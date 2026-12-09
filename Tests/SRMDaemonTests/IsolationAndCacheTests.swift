@@ -70,6 +70,49 @@ final class NamespaceIsolationTests: XCTestCase {
     }
 }
 
+extension NamespaceIsolationTests {
+    /// C-002: on a case-insensitive volume a differently capitalised (or Unicode-equivalent) spelling of a
+    /// production location is the same location, also for components that do not exist yet.
+    func testCaseVariantProductionAliasesAreRejected() throws {
+        if NamespaceIsolation.isCaseSensitive("/Users") {
+            // Case-sensitive volume: different case is a different directory.
+            XCTAssertNil(reject("/Users/u/library/application support/simulatorresourcemanager/authority", "/tmp/r"))
+        } else {
+            XCTAssertEqual(reject("/Users/u/library/application support/simulatorresourcemanager/authority", "/tmp/r"),
+                           .overlapsProduction(which: "state"), "nonexistent components in a different case")
+            XCTAssertEqual(reject("/USERS/U/LIBRARY/Application Support/SimulatorResourceManager/x", "/tmp/r"),
+                           .overlapsProduction(which: "state"), "inside the product folder, upper case")
+            XCTAssertEqual(reject("/tmp/s", "/var/folders/XX/t/SRM"), .overlapsProduction(which: "runtime"))
+        }
+        // Unicode-equivalent spellings (NFC vs NFD) are the same name on APFS and HFS+.
+        let nfc = NamespaceIsolation.ProductionPaths(stateDirectory: "/Users/u/Library/Application Support/Caf\u{E9}/authority",
+                                                     runtimeDirectory: "/var/folders/xx/T/srm")
+        XCTAssertThrowsError(try NamespaceIsolation.validateTest(
+            stateDirectory: "/Users/u/Library/Application Support/Cafe\u{301}/authority", runtimeDirectory: nil,
+            production: nfc))
+
+        // Real directories on this volume: existing and nonexistent components in another case.
+        var template = Array("/tmp/srmc.XXXXXX".utf8CString)
+        let p = template.withUnsafeMutableBufferPointer { mkdtemp($0.baseAddress!) }
+        let root = try XCTUnwrap(p.map { String(cString: $0) })
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        guard !NamespaceIsolation.isCaseSensitive(root) else { return }
+        let real = NamespaceIsolation.ProductionPaths(stateDirectory: root + "/Prod/State", runtimeDirectory: root + "/Prod/Run")
+        func rejected(_ state: String, _ runtime: String?) -> NamespaceIsolation.Rejection? {
+            do throws(NamespaceIsolation.Rejection) {
+                try NamespaceIsolation.validateTest(stateDirectory: state, runtimeDirectory: runtime, production: real)
+                return nil
+            } catch { return error }
+        }
+        XCTAssertEqual(rejected(root + "/prod/state", root + "/other/run"), .overlapsProduction(which: "state"))
+        XCTAssertEqual(rejected(root + "/other/state", root + "/PROD/run/x"), .overlapsProduction(which: "runtime"))
+        XCTAssertEqual(mkdir(root + "/Prod", 0o700), 0)
+        XCTAssertEqual(rejected(root + "/pROD/sTATE", root + "/other/run"), .overlapsProduction(which: "state"))
+        XCTAssertEqual(rejected(root + "/T/state", root + "/t/state/run"), .stateRuntimeOverlap)
+        XCTAssertNil(rejected(root + "/other/state", root + "/other/run"))
+    }
+}
+
 final class SnapshotCacheBoundsTests: XCTestCase {
     /// A collector that never returns until released (F-13).
     final class Gate: @unchecked Sendable {

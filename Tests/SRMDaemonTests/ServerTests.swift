@@ -374,6 +374,20 @@ final class ServerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dirs.state), "nothing was created")
     }
 
+    /// C-002: a case variant of a nonexistent production path is refused before any directory is created.
+    func testTestNamespaceRefusesCaseVariantProductionPathBeforeCreatingIt() throws {
+        guard !NamespaceIsolation.isCaseSensitive(dirs.root) else { throw XCTSkip("case-sensitive volume") }
+        var c = config()
+        c.productionPaths = .init(stateDirectory: dirs.root + "/Prod/State", runtimeDirectory: "/nonexistent-srm-prod/run")
+        c.stateDirectory = dirs.root + "/prod/state"
+        XCTAssertThrowsError(try DaemonServer(configuration: c).start()) { e in
+            guard case .namespacePaths(.overlapsProduction(let which)) = e as? DaemonStartError else { return XCTFail("\(e)") }
+            XCTAssertEqual(which, "state")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dirs.root + "/Prod"), "nothing was created")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dirs.runtime), "nothing was created")
+    }
+
     func testHandshakeNamespaceMismatchOverIPC() throws {
         try start()
         let c = try client()

@@ -454,13 +454,13 @@ final class StateStoreTests: XCTestCase {
         }
         let d = try openSession(s)
         XCTAssertEqual(code { _ = try self.acquire(s, d) }, .queueHasWaiters)
-        let g1 = try XCTUnwrap(try s.grantNextQueued(pool: "p", now: now))
+        let g1 = try XCTUnwrap(try s.grantNextQueued(pool: "p", now: now, authorize: { _ in .grant }))
         XCTAssertEqual(g1.0.id, qb.id)
         XCTAssertEqual(g1.0.state, .granted)
         XCTAssertEqual(g1.1.queueRequestId, qb.id)
-        let g2 = try XCTUnwrap(try s.grantNextQueued(pool: "p", now: now))
+        let g2 = try XCTUnwrap(try s.grantNextQueued(pool: "p", now: now, authorize: { _ in .grant }))
         XCTAssertEqual(g2.0.id, qc.id)
-        XCTAssertNil(try s.grantNextQueued(pool: "p", now: now))
+        XCTAssertNil(try s.grantNextQueued(pool: "p", now: now, authorize: { _ in .grant }))
         XCTAssertEqual(try s.invariantViolations(), [])
     }
 
@@ -486,7 +486,7 @@ final class StateStoreTests: XCTestCase {
     // MARK: - Phase 04-A: migration, fencing instance, atomic idempotency
 
     /// Builds a genuine v1 store (Phase 04 layout) without going through the current migration.
-    func makeV1Store() throws {
+    func makeV1Store(namespaceKind: String = "test") throws {
         let c = try SQLiteConnection(path: dbPath, create: true)
         _ = try c.scalarText("PRAGMA journal_mode = WAL")
         try c.execute("BEGIN IMMEDIATE")
@@ -494,7 +494,7 @@ final class StateStoreTests: XCTestCase {
         _ = try c.run("INSERT INTO schema_meta (key, value) VALUES ('application', ?), ('schema_version', '1'), ('created_at_ms', '0')",
                       [.text(StoreSchema.applicationTag)])
         _ = try c.run("INSERT INTO authority (id, namespace_id, namespace_kind, epoch, recovery_reason, recovery_since_ms, "
-                      + "updated_at_ms) VALUES (1, 'ns_v1store', 'test', 1, NULL, NULL, 0)")
+                      + "updated_at_ms) VALUES (1, 'ns_v1store', '\(namespaceKind)', 1, NULL, NULL, 0)")
         try c.execute("PRAGMA user_version = 1")
         try c.execute("COMMIT")
         c.close()
@@ -517,6 +517,23 @@ final class StateStoreTests: XCTestCase {
         XCTAssertThrowsError(try c.run("UPDATE leases SET authority_instance_id = 'ins_x'"))
         XCTAssertNoThrow(try c.run("UPDATE sessions SET last_request_seq = 10"))
         XCTAssertThrowsError(try c.run("UPDATE sessions SET last_request_seq = 9"))
+        c.close()
+    }
+
+    /// C-002: a v1 production store opened by a test daemon is refused before WAL, pragmas or
+    /// migration: the file stays a byte-identical v1 production store.
+    func testMismatchedV1ProductionStoreIsRefusedWithoutMigration() throws {
+        try makeV1Store(namespaceKind: "default")
+        let before = sha(dbPath)
+        guard case .refused(let f) = StateStore.open(path: dbPath, namespaceKind: .test, now: now) else {
+            return XCTFail("expected refusal")
+        }
+        XCTAssertEqual(f.code, .notTestNamespace)
+        XCTAssertEqual(sha(dbPath), before, "the production store is not modified")
+        let c = try SQLiteConnection(path: dbPath, create: false)
+        XCTAssertEqual(try c.scalarInt("PRAGMA user_version"), 1, "not migrated")
+        XCTAssertEqual(try c.scalarInt("SELECT COUNT(*) FROM pragma_table_info('leases') WHERE name = 'authority_instance_id'"), 0)
+        XCTAssertEqual(try c.scalarText("SELECT namespace_kind FROM authority"), "default")
         c.close()
     }
 

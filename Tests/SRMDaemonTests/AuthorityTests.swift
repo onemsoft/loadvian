@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import XCTest
 import IPCKit
 import LeaseKit
@@ -602,6 +603,151 @@ final class AuthorityTests: XCTestCase {
         XCTAssertTrue(waitUntil { !a.health.probeBatchInFlight })
         XCTAssertEqual(a.health.staleObservationsRejected, 1)
         XCTAssertEqual(try availability(a, "synthetic-0"), .quarantined)
+    }
+}
+
+extension AuthorityTests {
+    // MARK: - M2 blocker fixes (C-001, C-003)
+
+    /// Inserts `count` waiting queue rows for `session` in filler pools straight into the database,
+    /// ahead (by `seq`) of anything enqueued later. The authority holds no deadline for them.
+    func insertFillerWaiting(_ count: Int, session: String) throws {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(dirs.database, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
+            sqlite3_close(db)
+            throw LeaseFailure(.internalError)
+        }
+        defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 2_000)
+        var sql = "BEGIN IMMEDIATE;"
+        for i in 0..<count {
+            let pool = String(format: "filler%03d", i)
+            sql += "INSERT INTO pools (name, created_at_ms) VALUES ('\(pool)', 0);"
+            sql += "INSERT INTO queue_requests (id, session_id, pool, project, ttl_ms, state, lease_id, enqueued_at_ms, "
+                + "wait_deadline_ms, ended_at_ms, end_reason) VALUES ('q_filler\(i)', '\(session)', '\(pool)', 'proj', "
+                + "60000, 'waiting', NULL, 0, 0, NULL, NULL);"
+        }
+        sql += "COMMIT;"
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw LeaseFailure(.internalError) }
+    }
+
+    /// Releases the only device and lets reconciliation quarantine it (probe `unknown`), so that a
+    /// later `resolveQuarantine` is a grant boundary that runs without `tick()`.
+    func quarantineOnlyDevice(_ a: LeaseAuthority, _ holder: String, _ g: LeaseGrantResult) throws {
+        probe.set("synthetic-0", .unknown)
+        _ = try a.release(sessionId: holder, fence(holder, g))
+        a.tick()
+        XCTAssertEqual(try availability(a, "synthetic-0"), .quarantined)
+    }
+
+    /// C-001: an expired queue request that is not among the first 500 waiting records is refused at
+    /// the grant boundary itself (no tick in between): no lease, no fencing generation.
+    func testExpiredQueueRequestOutsideFirst500IsNeverGranted() throws {
+        let a = try makeAuthority(devices: 1)
+        let holder = try session(a).session.id
+        let waiter = try session(a).session.id
+        let g = try acquire(a, holder, device: "synthetic-0")
+        try insertFillerWaiting(500, session: holder)
+        let q = try acquire(a, waiter, wait: true) // 30 s wait
+        XCTAssertEqual(q.status, .queued)
+        let firstPage = try XCTUnwrap(a.store?.queueRequests(state: .waiting, limit: 500))
+        XCTAssertFalse(firstPage.contains { $0.id == q.queue!.id }, "the request is outside the first 500")
+        try quarantineOnlyDevice(a, holder, g)
+        let fenceBefore = try XCTUnwrap(a.store?.device("synthetic-0")?.fenceGeneration)
+        clock.advance(seconds: 31) // wait deadline passed; no tick runs
+        _ = try a.heartbeat(sessionId: waiter)
+        _ = try a.resolveQuarantine(deviceId: "synthetic-0")
+        let record = try XCTUnwrap(a.store?.queueRequest(q.queue!.id))
+        XCTAssertEqual(record.state, .expired)
+        XCTAssertEqual(record.endReason, .queueWaitExpired)
+        XCTAssertNil(record.leaseId)
+        XCTAssertEqual(try a.store?.leases(state: .active, limit: 10).count, 0)
+        XCTAssertEqual(try a.store?.device("synthetic-0")?.fenceGeneration, fenceBefore, "no fencing token issued")
+        XCTAssertEqual(try availability(a, "synthetic-0"), .available)
+        XCTAssertEqual(a.pendingDeadlineCounts.queue, 0)
+        // FIFO and exclusivity still hold for a live request after the refused one.
+        let next = try acquire(a, waiter, wait: true)
+        XCTAssertEqual(next.status, .granted)
+    }
+
+    /// C-001: a session that is idle-expired by the monotonic clock, but not yet ended by a tick, never
+    /// receives a lease through queue promotion; a missing wait deadline is refused too.
+    func testExpiredSessionAndMissingDeadlineAreRefusedAtQueuePromotion() throws {
+        timing.sessionIdleTimeoutMilliseconds = 10_000
+        let a = try makeAuthority(devices: 1)
+        let holder = try session(a).session.id
+        let waiter = try session(a).session.id
+        let g = try acquire(a, holder, device: "synthetic-0")
+        let q = try acquire(a, waiter, wait: true) // 30 s wait, longer than the 10 s idle timeout
+        try quarantineOnlyDevice(a, holder, g)
+        let fenceBefore = try XCTUnwrap(a.store?.device("synthetic-0")?.fenceGeneration)
+        clock.advance(seconds: 15) // waiter idle-expired; queue wait still open; no tick runs
+        XCTAssertEqual(try a.store?.session(waiter)?.state, .active, "not yet ended in the store")
+        _ = try a.resolveQuarantine(deviceId: "synthetic-0")
+        let record = try XCTUnwrap(a.store?.queueRequest(q.queue!.id))
+        XCTAssertEqual(record.state, .cancelled)
+        XCTAssertEqual(record.endReason, .sessionExpired)
+        XCTAssertNil(record.leaseId)
+        XCTAssertEqual(try a.store?.leases(state: .active, limit: 10).count, 0)
+        XCTAssertEqual(try a.store?.device("synthetic-0")?.fenceGeneration, fenceBefore)
+
+        // Missing deadline: a waiting request the authority has no deadline for is never granted.
+        let b = try session(a).session.id
+        let c = try session(a).session.id
+        let gb = try acquire(a, b, device: "synthetic-0")
+        let qc = try acquire(a, c, wait: true)
+        a.forgetQueueDeadlineForTesting(queueId: qc.queue!.id)
+        try quarantineOnlyDevice(a, b, gb)
+        _ = try a.resolveQuarantine(deviceId: "synthetic-0")
+        let missing = try XCTUnwrap(a.store?.queueRequest(qc.queue!.id))
+        XCTAssertEqual(missing.state, .expired)
+        XCTAssertNil(missing.leaseId)
+        XCTAssertEqual(try a.store?.leases(state: .active, limit: 10).count, 0)
+    }
+
+    /// C-003: an in-flight probe that reports `idle` after shutdown began, with a queued request
+    /// waiting, creates no capacity, no lease and no fencing token; nor does any later boundary.
+    func testShutdownDuringInFlightProbeGrantsNothing() throws {
+        timing.reconcileBoundMilliseconds = 60_000
+        let slow = BlockingProbe()
+        let queue = DispatchQueue(label: "test.probes.shutdown")
+        let a = try LeaseAuthorityFactory.make(self, probe: slow, queue: queue)
+        let holder = try session(a).session.id
+        let waiter = try session(a).session.id
+        let g0 = try acquire(a, holder, device: "synthetic-0")
+        _ = try acquire(a, holder, device: "synthetic-1")
+        let q = try acquire(a, waiter, wait: true)
+        XCTAssertEqual(q.status, .queued)
+        _ = try a.release(sessionId: holder, fence(holder, g0))
+        a.tick() // dispatches the probe batch, which blocks
+        XCTAssertTrue(slow.waitStarted(timeout: 5))
+        let fenceBefore = try XCTUnwrap(a.store?.device("synthetic-0")?.fenceGeneration)
+        // Shutdown races with the in-flight probe.
+        let shutdown = DispatchGroup()
+        DispatchQueue.global().async(group: shutdown) { a.beginShutdown() }
+        XCTAssertEqual(shutdown.wait(timeout: .now() + 5), .success)
+        slow.finish(.idle)
+        XCTAssertTrue(waitUntil { !a.health.probeBatchInFlight })
+        XCTAssertEqual(a.health.staleObservationsRejected, 1, "the late idle result is not applied")
+        XCTAssertEqual(try availability(a, "synthetic-0"), .reconciling)
+        // Other paths that used to promote the queue: ending the holder's session and tick (whose
+        // probe batch, now for both reconciling devices, again reports idle while draining).
+        _ = try a.closeSession(sessionId: holder)
+        a.tick()
+        XCTAssertTrue(slow.waitStarted(timeout: 5))
+        slow.finish(.idle)
+        slow.finish(.idle)
+        XCTAssertTrue(waitUntil { !a.health.probeBatchInFlight })
+        XCTAssertEqual(a.health.staleObservationsRejected, 3)
+        XCTAssertEqual(try availability(a, "synthetic-0"), .reconciling)
+        XCTAssertEqual(try availability(a, "synthetic-1"), .reconciling)
+        let record = try XCTUnwrap(a.store?.queueRequest(q.queue!.id))
+        XCTAssertEqual(record.state, .waiting)
+        XCTAssertNil(record.leaseId)
+        XCTAssertEqual(try a.store?.leases(state: .active, limit: 10).count, 0)
+        XCTAssertEqual(try a.store?.device("synthetic-0")?.fenceGeneration, fenceBefore, "no fencing token issued")
+        XCTAssertEqual(code { _ = try self.acquire(a, waiter, wait: true) }, .shuttingDown)
+        a.close(recordStop: true)
     }
 }
 

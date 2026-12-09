@@ -91,6 +91,20 @@ public final class StateStore: @unchecked Sendable {
                     conn.close()
                     return .unavailable(.unsupportedSchema, detail: "application tag mismatch")
                 }
+                // C-002: the stored namespace is checked before WAL, pragmas or migration touch the
+                // file, so a store of the other namespace (for example a v1 production store opened
+                // by a test daemon) is refused byte-for-byte unchanged.
+                let stored = try conn.scalarText("SELECT namespace_kind FROM authority WHERE id = 1",
+                                                 operation: "namespace")
+                guard let stored, let storedKind = AuthorityNamespaceKind(rawValue: stored) else {
+                    conn.close()
+                    return .unavailable(.unsupportedSchema, detail: "authority namespace missing")
+                }
+                if storedKind != namespaceKind {
+                    conn.close()
+                    return .refused(LeaseFailure(.notTestNamespace, ["stored": storedKind.rawValue,
+                                                                      "requested": namespaceKind.rawValue]))
+                }
             }
             let mode = try conn.scalarText("PRAGMA journal_mode = WAL", operation: "journal_mode")
             guard mode?.lowercased() == "wal" else {
@@ -990,7 +1004,13 @@ public final class StateStore: @unchecked Sendable {
 
     /// Grants the head of `pool`'s FIFO queue if a device is available. Waiting requests whose session
     /// is no longer active are cancelled on the way (they can never be served).
-    public func grantNextQueued(pool: String, now: Date) throws -> (QueueRecord, LeaseRecord, FencingToken)? {
+    ///
+    /// C-001/C-003: `authorize` is consulted for the exact head request selected inside the grant
+    /// transaction, immediately before a device is taken. `.end` ends that request (no lease, no fence)
+    /// and moves on to the next head; `.stop` grants nothing and leaves every request untouched.
+    /// There is no default: a caller cannot grant from the queue without deciding per request.
+    public func grantNextQueued(pool: String, now: Date, authorize: (QueueRecord) -> QueueGrantDecision)
+        throws -> (QueueRecord, LeaseRecord, FencingToken)? {
         try lock.withLock {
             try write("queue.grant") { () -> (QueueRecord, LeaseRecord, FencingToken)? in
                 let authority = try authorityLocked()
@@ -999,6 +1019,22 @@ public final class StateStore: @unchecked Sendable {
                     guard let head = try connection.query(Self.queueSelect + " WHERE pool = ? AND state = 'waiting' ORDER BY seq LIMIT 1",
                                                           [.text(pool)], operation: "queue.head", Self.mapQueue).first
                     else { return nil }
+                    switch authorize(head) {
+                    case .grant:
+                        break
+                    case .stop:
+                        return nil
+                    case .end(let state, let reason):
+                        precondition(state == .expired || state == .cancelled)
+                        let n = try connection.run("""
+                            UPDATE queue_requests SET state = ?, end_reason = ?, ended_at_ms = ?
+                            WHERE id = ? AND state = 'waiting'
+                            """, [.text(state.rawValue), .text(reason.rawValue), .int(now.milliseconds), .text(head.id)],
+                                                   operation: "queue.refuse")
+                        guard n == 1 else { throw LeaseFailure(.internalError) }
+                        try audit("queue.ended", subject: head.id, reason: reason, detail: "state=\(state.rawValue)", now: now)
+                        continue
+                    }
                     let session = try sessionLocked(head.sessionId)?.0
                     let held = try count("SELECT COUNT(*) FROM leases WHERE session_id = ? AND state = 'active'",
                                          [.text(head.sessionId)])
@@ -1228,4 +1264,14 @@ public final class StateStore: @unchecked Sendable {
 extension Date {
     public var milliseconds: Int64 { Int64((timeIntervalSince1970 * 1_000).rounded()) }
     public init(milliseconds: Int64) { self.init(timeIntervalSince1970: Double(milliseconds) / 1_000) }
+}
+
+/// Per-request decision of the lease authority at the queue grant boundary (C-001, C-003).
+public enum QueueGrantDecision: Sendable, Hashable {
+    /// The request is still authorized: grant it if a device is available.
+    case grant
+    /// The request can never be served (expired wait, missing deadline, expired session): end it.
+    case end(QueueRequestState, LeaseReasonCode)
+    /// No grant may happen now (for example shutdown): grant nothing, change nothing.
+    case stop
 }

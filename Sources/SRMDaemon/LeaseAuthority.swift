@@ -129,7 +129,9 @@ public final class LeaseAuthority: @unchecked Sendable {
 
     // MARK: - Lifecycle (F-08)
 
-    /// Shutdown has begun: new mutations and new sessions are refused with `shutting_down`.
+    /// Shutdown has begun: new mutations and new sessions are refused with `shutting_down`, and no
+    /// lease or fencing token is issued anymore by any path (C-003: queue promotion after a release,
+    /// session end, reconciliation or tick; idle probe results are not applied).
     public func beginShutdown() { lock.withLock { shuttingDown = true } }
 
     /// Stops all store access and closes the store. Later calls get `store_unavailable`; no caller can
@@ -893,6 +895,11 @@ public final class LeaseAuthority: @unchecked Sendable {
                     continue
                 }
                 switch observation {
+                case .idle where shuttingDown:
+                    // C-003: a delayed probe result never returns capacity while draining. The device
+                    // stays `reconciling` (never granted) and is reconciled again after restart.
+                    staleObservations += 1
+                    continue
                 case .idle:
                     if (try? guarded({ try store.transition(deviceId: device.id, from: .reconciling, to: .available,
                                                             reason: .reconcileIdleConfirmed, now: wall) })) == true {
@@ -938,26 +945,49 @@ public final class LeaseAuthority: @unchecked Sendable {
         reconcileLastCheck[deviceId] = nil
     }
 
+    /// Queue promotion (C-001, C-003). Authorization is decided for the exact request the store selects
+    /// as FIFO head, inside the grant transaction (`queueGrantDecisionLocked`); it does not depend on a
+    /// bounded pre-scan or on `tick()`. Nothing is granted once shutdown has begun.
     private func grantQueuedLocked(pool: String) {
-        guard recoveryState == nil, !closed, let store else { return }
-        let mono = clock.now().monotonicNanoseconds
-        // Fail closed before granting: an overdue or deadline-less waiting request is expired first.
-        if let waiting = try? store.queueRequests(state: .waiting, limit: store.options.limits.maxListLimit) {
-            for q in waiting where q.pool == pool {
-                if let d = queueDeadlines[q.id], mono < d { continue }
-                if queueDeadlines[q.id] == nil { queueDeadlines[q.id] = 0 }
-                expireQueueLocked(q.id, mono)
-                if queueDeadlines[q.id] != nil { return } // expiry failed: do not grant past it
-            }
-        }
+        guard recoveryState == nil, !closed, !shuttingDown, let store else { return }
         for _ in 0..<64 {
-            guard let granted = try? guarded({ try store.grantNextQueued(pool: pool, now: clock.now().wallClock) }) else {
-                return
+            var ended: [String] = []
+            let result = try? guarded {
+                try store.grantNextQueued(pool: pool, now: clock.now().wallClock) { head in
+                    let decision = self.queueGrantDecisionLocked(head)
+                    if case .end = decision { ended.append(head.id) }
+                    return decision
+                }
             }
+            // Ended requests commit only with the transaction; after a rollback they stay waiting with
+            // their deadlines and are refused again at the next grant boundary.
+            for id in ended {
+                if let state = (try? store.queueRequest(id))?.state, state != .waiting {
+                    queueDeadlines[id] = nil
+                    retries["queue:" + id] = nil
+                }
+            }
+            guard let granted = result else { return }
             let (queue, lease, _) = granted
             queueDeadlines[queue.id] = nil
             leaseDeadlines[lease.id] = clock.now().monotonicNanoseconds &+ UInt64(lease.ttlMilliseconds) &* 1_000_000
         }
+    }
+
+    /// Grant-boundary check for one selected queue request, evaluated now from the monotonic clock:
+    /// shutdown stops all grants; a missing or passed wait deadline, or a session that is unknown to
+    /// this authority, idle-expired or past its lifetime, ends the request without a lease or fence.
+    /// Called under the authority lock (from inside the store transaction); takes no lock itself.
+    private func queueGrantDecisionLocked(_ head: QueueRecord) -> QueueGrantDecision {
+        if shuttingDown || closed || recoveryState != nil { return .stop }
+        let mono = clock.now().monotonicNanoseconds
+        guard let deadline = queueDeadlines[head.id], deadline > 0 else {
+            return .end(.expired, .queueWaitExpired)
+        }
+        if mono >= deadline { return .end(.expired, .queueWaitExpired) }
+        guard sessionActivity[head.sessionId] != nil else { return .end(.cancelled, .sessionNotActive) }
+        if let reason = sessionDue(head.sessionId, mono) { return .end(.cancelled, reason) }
+        return .grant
     }
 
     private func detectClockAnomaliesLocked(_ now: MeasurementTimestamp) {
@@ -990,4 +1020,7 @@ public final class LeaseAuthority: @unchecked Sendable {
 
     /// Test hook: forgets a lease deadline to exercise the fail-closed path.
     func forgetDeadlineForTesting(leaseId: String) { lock.withLock { leaseDeadlines[leaseId] = nil } }
+
+    /// Test hook: forgets a queue wait deadline to exercise the fail-closed grant boundary (C-001).
+    func forgetQueueDeadlineForTesting(queueId: String) { lock.withLock { queueDeadlines[queueId] = nil } }
 }

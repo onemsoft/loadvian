@@ -138,7 +138,8 @@ public final class FixtureWorkloadProbe: WorkloadProbe, @unchecked Sendable {
 
 /// Physical separation of test and production authority state (F-05). A test namespace must use
 /// explicit state and runtime directories that are neither a production default location, nor
-/// inside one, nor containing one, after canonicalisation (symlinks, `.`/`..`, trailing slashes).
+/// inside one, nor containing one, after canonicalisation (symlinks, `.`/`..`, trailing slashes) and,
+/// on case-insensitive volumes, case folding (C-002).
 /// The namespace label stored in SQLite and the client handshake check remain as further layers.
 public enum NamespaceIsolation {
     public struct ProductionPaths: Sendable, Hashable {
@@ -194,8 +195,33 @@ public enum NamespaceIsolation {
         return "/" + tail.reversed().joined(separator: "/")
     }
 
+    /// Whether the volume holding `path` (its deepest existing ancestor) compares names case-sensitively.
+    /// Anything that cannot be determined counts as case-insensitive (fail closed: more overlaps).
+    static func isCaseSensitive(_ path: String) -> Bool {
+        var head = (path as NSString).standardizingPath
+        while true {
+            var st = stat()
+            if lstat(head, &st) == 0 { return pathconf(head, _PC_CASE_SENSITIVE) == 1 }
+            guard !head.isEmpty, head != "/" else { return false }
+            head = (head as NSString).deletingLastPathComponent
+        }
+    }
+
+    /// Comparison key for a canonical path (C-002). APFS and HFS+ treat Unicode-equivalent names as the
+    /// same name, and on a case-insensitive volume also differently capitalised names, including
+    /// components that do not exist yet (they are created on the volume of their existing ancestor).
+    static func comparisonKey(_ path: String, foldCase: Bool) -> String {
+        let normalized = path.decomposedStringWithCanonicalMapping
+        return foldCase ? normalized.folding(options: [.caseInsensitive], locale: nil) : normalized
+    }
+
+    /// Containment in either direction (or equality). Case is folded unless both paths live on
+    /// case-sensitive volumes.
     static func overlaps(_ a: String, _ b: String) -> Bool {
-        a == b || a.hasPrefix(b.hasSuffix("/") ? b : b + "/") || b.hasPrefix(a.hasSuffix("/") ? a : a + "/")
+        let fold = !(isCaseSensitive(a) && isCaseSensitive(b))
+        let x = comparisonKey(a, foldCase: fold)
+        let y = comparisonKey(b, foldCase: fold)
+        return x == y || x.hasPrefix(y.hasSuffix("/") ? y : y + "/") || y.hasPrefix(x.hasSuffix("/") ? x : x + "/")
     }
 
     /// `runtimeDirectory` nil checks the state directory only (`srmd recover`).
