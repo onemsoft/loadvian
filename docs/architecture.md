@@ -1,6 +1,6 @@
 # Architecture (Proposed)
 
-Status: Phase 00-A revision (review findings R-004, R-009 and the host-wide scope clarification), updated through Phase 03. This is a **proposal**; implemented parts are listed in §11 (read-only modules of Phases 01–03). The daemon, IPC, state store, policy and execution layers are not implemented.
+Status: Phase 00-A revision (review findings R-004, R-009 and the host-wide scope clarification), updated through Phase 04. This is a **proposal**; implemented parts are listed in §11 (read-only modules of Phases 01–03; Phase 04 daemon, IPC, state store and leasing in §11.5). Policy, admission, scheduling and execution layers are not implemented.
 
 ## 1. Principles
 
@@ -221,5 +221,19 @@ Planned for later phases (not created yet): `PolicyKit`, `SchedulerKit`,
   means adding catalog entries, with no change to `SRMCore`, `StorageKit` or other domain targets.
 - Locale-aware formatting for numbers, dates and byte sizes; completeness and fallback tests;
   no external translation API.
+
+### 11.5 Phase 04 component boundaries
+
+- `LeaseKit` (pure domain, depends on `SRMCore`): reason codes, records, timing/limits, transition
+  tables, fence validation, invariant checker. No I/O.
+- `StateStore` (depends on `LeaseKit`, system SQLite3): the only code that writes the authority
+  database; every write one `BEGIN IMMEDIATE` transaction; DB-level invariants (`state-store.md`).
+- `IPCKit` (depends on `LeaseKit`): protocol v1, framing, Unix socket, peer credentials, runtime
+  paths, instance lock, rate limiter, client. Used by `srmd`, `srm` and tests.
+- `SRMDaemon` (depends on all of the above plus the read-only collectors): `LeaseAuthority`,
+  `RequestRouter`, `DaemonServer`, `SnapshotCache`. `srmd` is a thin executable around it.
+- Real simulators are observed through `SimulatorDiscovery` only (default namespace); no module
+  issues a mutating `simctl` verb. Details: `daemon-architecture.md`, `ipc-protocol.md`,
+  `recovery-model.md`.
 
 `srm` / `srmd` are placeholders until the permanent name is chosen (Q-001).

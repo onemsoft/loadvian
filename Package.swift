@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
 // Simulator Resource Manager (working name). Phase 01 read-only foundation, Phase 02 resource intelligence,
-// Phase 03 storage intelligence (read-only).
+// Phase 03 storage intelligence (read-only), Phase 04 foreground daemon and exclusive leasing foundation.
 // No third-party dependencies by design (no installs without approval).
 import PackageDescription
 
@@ -10,12 +10,18 @@ let package = Package(
     products: [
         // Temporary developer CLI name; replaceable once branding is decided (Q-001).
         .executable(name: "srm", targets: ["srm"]),
+        // Phase 04 foreground daemon (never installed as a LaunchAgent in Phase 04).
+        .executable(name: "srmd", targets: ["srmd"]),
         .library(name: "SRMCore", targets: ["SRMCore"]),
         .library(name: "SimulatorKit", targets: ["SimulatorKit"]),
         .library(name: "ResourceKit", targets: ["ResourceKit"]),
         .library(name: "HostIntelKit", targets: ["HostIntelKit"]),
         .library(name: "ProviderKit", targets: ["ProviderKit"]),
         .library(name: "StorageKit", targets: ["StorageKit"]),
+        .library(name: "LeaseKit", targets: ["LeaseKit"]),
+        .library(name: "StateStore", targets: ["StateStore"]),
+        .library(name: "IPCKit", targets: ["IPCKit"]),
+        .library(name: "SRMDaemon", targets: ["SRMDaemon"]),
     ],
     targets: [
         .target(name: "SRMCore"),
@@ -25,9 +31,20 @@ let package = Package(
         .target(name: "ProviderKit", dependencies: ["SRMCore"]),
         // Phase 03: read-only storage intelligence and non-executable cleanup planning.
         .target(name: "StorageKit", dependencies: ["SRMCore"]),
+        // Phase 04: pure lease model and rules (no I/O).
+        .target(name: "LeaseKit"),
+        // Phase 04: native SQLite (Darwin SQLite3 module, no package dependency).
+        .target(name: "StateStore", dependencies: ["LeaseKit"]),
+        // Phase 04: Unix socket transport, framing and protocol types.
+        .target(name: "IPCKit", dependencies: ["SRMCore", "LeaseKit"]),
+        .target(name: "SRMDaemon", dependencies: ["SRMCore", "LeaseKit", "StateStore", "IPCKit"]),
         .target(name: "SRMCLI",
-                dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit"]),
+                dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit",
+                               "IPCKit", "LeaseKit"]),
         .executableTarget(name: "srm", dependencies: ["SRMCLI"]),
+        .executableTarget(name: "srmd",
+                          dependencies: ["SRMDaemon", "SRMCore", "LeaseKit", "StateStore", "IPCKit", "SimulatorKit",
+                                         "ResourceKit", "StorageKit"]),
         .testTarget(name: "SRMCoreTests", dependencies: ["SRMCore"]),
         .testTarget(
             name: "SimulatorKitTests",
@@ -38,9 +55,15 @@ let package = Package(
         .testTarget(name: "HostIntelKitTests", dependencies: ["HostIntelKit", "SRMCore"]),
         .testTarget(name: "ProviderKitTests", dependencies: ["ProviderKit", "SRMCore"]),
         .testTarget(name: "StorageKitTests", dependencies: ["StorageKit", "SRMCore"]),
+        .testTarget(name: "LeaseKitTests", dependencies: ["LeaseKit"]),
+        .testTarget(name: "StateStoreTests", dependencies: ["StateStore", "LeaseKit"]),
+        .testTarget(name: "IPCKitTests", dependencies: ["IPCKit", "LeaseKit", "SRMCore"]),
+        // Multi-process tests spawn the built `srmd` and `srm` executables (test-owned subprocesses only).
+        .testTarget(name: "SRMDaemonTests",
+                    dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "srmd", "srm"]),
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
-                                   "StorageKit"]),
+                                   "StorageKit", "IPCKit", "LeaseKit"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -1,0 +1,209 @@
+/// Versioned SQLite schema for the Phase 04 authority store. Only Phase 04 tables exist here
+/// (no build slots, no admission or scheduling tables). Timestamps are wall-clock milliseconds
+/// since 1970 and are informational; monotonic deadlines are never persisted.
+enum StoreSchema {
+    static let currentVersion: Int64 = 1
+    static let applicationTag = "simulator-resource-manager.authority"
+
+    /// Applied inside one transaction on a fresh database.
+    static let v1: [String] = [
+        """
+        CREATE TABLE schema_meta (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE authority (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          namespace_id TEXT NOT NULL,
+          namespace_kind TEXT NOT NULL CHECK (namespace_kind IN ('default', 'test')),
+          epoch INTEGER NOT NULL CHECK (epoch >= 1),
+          recovery_reason TEXT,
+          recovery_since_ms INTEGER,
+          updated_at_ms INTEGER NOT NULL
+        )
+        """,
+        """
+        CREATE TRIGGER authority_epoch_never_decreases BEFORE UPDATE OF epoch ON authority
+        WHEN NEW.epoch < OLD.epoch BEGIN SELECT RAISE(ABORT, 'epoch_regression'); END
+        """,
+        """
+        CREATE TRIGGER authority_namespace_immutable BEFORE UPDATE OF namespace_id, namespace_kind ON authority
+        WHEN NEW.namespace_id <> OLD.namespace_id OR NEW.namespace_kind <> OLD.namespace_kind
+        BEGIN SELECT RAISE(ABORT, 'namespace_immutable'); END
+        """,
+        """
+        CREATE TABLE daemon_instances (
+          id TEXT PRIMARY KEY,
+          pid INTEGER NOT NULL,
+          boot_session TEXT,
+          started_at_ms INTEGER NOT NULL,
+          stopped_at_ms INTEGER,
+          clean_shutdown INTEGER NOT NULL DEFAULT 0 CHECK (clean_shutdown IN (0, 1))
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE clients (
+          id TEXT PRIMARY KEY,
+          uid INTEGER NOT NULL,
+          pid INTEGER,
+          pid_start_us INTEGER,
+          kind TEXT NOT NULL,
+          first_seen_at_ms INTEGER NOT NULL
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE sessions (
+          id TEXT PRIMARY KEY,
+          client_id TEXT NOT NULL REFERENCES clients(id),
+          instance_id TEXT NOT NULL REFERENCES daemon_instances(id),
+          token_hash TEXT NOT NULL,
+          label TEXT,
+          client_kind TEXT NOT NULL,
+          bound INTEGER NOT NULL CHECK (bound IN (0, 1)),
+          state TEXT NOT NULL CHECK (state IN ('active', 'closed', 'expired', 'holder_lost', 'authority_lost')),
+          end_reason TEXT,
+          created_at_ms INTEGER NOT NULL,
+          last_seen_at_ms INTEGER NOT NULL,
+          ended_at_ms INTEGER,
+          idle_timeout_ms INTEGER NOT NULL CHECK (idle_timeout_ms > 0),
+          peer_pid INTEGER,
+          CHECK ((state = 'active' AND ended_at_ms IS NULL) OR (state <> 'active' AND ended_at_ms IS NOT NULL))
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TRIGGER sessions_never_reactivate BEFORE UPDATE OF state ON sessions
+        WHEN OLD.state <> 'active' AND NEW.state = 'active' BEGIN SELECT RAISE(ABORT, 'session_reactivation'); END
+        """,
+        """
+        CREATE TABLE pools (
+          name TEXT PRIMARY KEY,
+          created_at_ms INTEGER NOT NULL
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE managed_devices (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          pool TEXT NOT NULL REFERENCES pools(name),
+          ownership TEXT NOT NULL CHECK (ownership IN ('synthetic_fixture')),
+          device_type TEXT,
+          runtime TEXT,
+          fence_generation INTEGER NOT NULL DEFAULT 0 CHECK (fence_generation >= 0),
+          enrolled_at_ms INTEGER NOT NULL
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TRIGGER fence_never_decreases BEFORE UPDATE OF fence_generation ON managed_devices
+        WHEN NEW.fence_generation < OLD.fence_generation BEGIN SELECT RAISE(ABORT, 'fence_regression'); END
+        """,
+        """
+        CREATE TABLE device_availability (
+          device_id TEXT PRIMARY KEY REFERENCES managed_devices(id),
+          state TEXT NOT NULL CHECK (state IN ('available', 'reserved', 'leased', 'reconciling', 'quarantined', 'unavailable')),
+          reason TEXT NOT NULL,
+          since_ms INTEGER NOT NULL,
+          reconcile_attempts INTEGER NOT NULL DEFAULT 0
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE queue_requests (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          id TEXT NOT NULL UNIQUE,
+          session_id TEXT NOT NULL REFERENCES sessions(id),
+          pool TEXT NOT NULL REFERENCES pools(name),
+          project TEXT NOT NULL,
+          ttl_ms INTEGER NOT NULL CHECK (ttl_ms > 0),
+          state TEXT NOT NULL CHECK (state IN ('waiting', 'granted', 'cancelled', 'expired')),
+          lease_id TEXT,
+          enqueued_at_ms INTEGER NOT NULL,
+          wait_deadline_ms INTEGER NOT NULL,
+          ended_at_ms INTEGER,
+          end_reason TEXT
+        )
+        """,
+        "CREATE UNIQUE INDEX queue_one_waiting_per_session_pool ON queue_requests(session_id, pool) WHERE state = 'waiting'",
+        "CREATE INDEX queue_waiting_by_pool ON queue_requests(pool, seq) WHERE state = 'waiting'",
+        """
+        CREATE TABLE leases (
+          id TEXT PRIMARY KEY,
+          device_id TEXT NOT NULL REFERENCES managed_devices(id),
+          session_id TEXT NOT NULL REFERENCES sessions(id),
+          project TEXT NOT NULL,
+          epoch INTEGER NOT NULL CHECK (epoch >= 1),
+          fence INTEGER NOT NULL CHECK (fence >= 1),
+          state TEXT NOT NULL CHECK (state IN ('active', 'ended')),
+          end_reason TEXT,
+          created_at_ms INTEGER NOT NULL,
+          expires_at_ms INTEGER NOT NULL,
+          renewed_at_ms INTEGER,
+          ended_at_ms INTEGER,
+          ttl_ms INTEGER NOT NULL CHECK (ttl_ms > 0),
+          renew_count INTEGER NOT NULL DEFAULT 0,
+          queue_request_id TEXT REFERENCES queue_requests(id),
+          CHECK ((state = 'active' AND end_reason IS NULL AND ended_at_ms IS NULL)
+              OR (state = 'ended' AND end_reason IS NOT NULL AND ended_at_ms IS NOT NULL))
+        ) WITHOUT ROWID
+        """,
+        // I1 at the database level: at most one active lease per device, whatever the caller does.
+        "CREATE UNIQUE INDEX leases_one_active_per_device ON leases(device_id) WHERE state = 'active'",
+        // A fencing generation is issued once per device.
+        "CREATE UNIQUE INDEX leases_unique_fence ON leases(device_id, fence)",
+        "CREATE INDEX leases_by_session ON leases(session_id, state)",
+        """
+        CREATE TRIGGER leases_never_reactivate BEFORE UPDATE OF state ON leases
+        WHEN OLD.state = 'ended' BEGIN SELECT RAISE(ABORT, 'lease_reactivation'); END
+        """,
+        """
+        CREATE TRIGGER leases_identity_immutable BEFORE UPDATE OF device_id, session_id, fence, epoch ON leases
+        BEGIN SELECT RAISE(ABORT, 'lease_identity_immutable'); END
+        """,
+        """
+        CREATE TABLE ownership_evidence (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id TEXT NOT NULL REFERENCES managed_devices(id),
+          kind TEXT NOT NULL,
+          detail TEXT NOT NULL,
+          recorded_at_ms INTEGER NOT NULL
+        )
+        """,
+        """
+        CREATE TRIGGER ownership_evidence_append_only_update BEFORE UPDATE ON ownership_evidence
+        BEGIN SELECT RAISE(ABORT, 'append_only'); END
+        """,
+        """
+        CREATE TRIGGER ownership_evidence_append_only_delete BEFORE DELETE ON ownership_evidence
+        BEGIN SELECT RAISE(ABORT, 'append_only'); END
+        """,
+        """
+        CREATE TABLE idempotency (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          session_id TEXT NOT NULL REFERENCES sessions(id),
+          request_id TEXT NOT NULL,
+          method TEXT NOT NULL,
+          params_digest TEXT NOT NULL,
+          response TEXT NOT NULL,
+          created_at_ms INTEGER NOT NULL,
+          UNIQUE (session_id, request_id)
+        )
+        """,
+        """
+        CREATE TABLE audit_events (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          at_ms INTEGER NOT NULL,
+          instance_id TEXT,
+          kind TEXT NOT NULL,
+          subject TEXT,
+          reason TEXT,
+          detail TEXT
+        )
+        """,
+    ]
+
+    /// Tables that a valid v1 store must contain (used to detect foreign or half-migrated files).
+    static let v1Tables: Set<String> = [
+        "schema_meta", "authority", "daemon_instances", "clients", "sessions", "pools", "managed_devices",
+        "device_availability", "queue_requests", "leases", "ownership_evidence", "idempotency", "audit_events",
+    ]
+}

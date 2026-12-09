@@ -1,6 +1,6 @@
 # Security Model
 
-Status: Phase 00-A revision (review finding R-005, also R-004 and R-010). Applies to every future phase.
+Status: Phase 00-A revision (review finding R-005, also R-004 and R-010); §7 Phase 04 daemon threat model. Applies to every future phase.
 
 ## 1. Principles → controls
 
@@ -76,3 +76,54 @@ Never silently discard lease or ownership state. On integrity failure: preserve 
 - Pinned versions, `Package.resolved` committed, licenses in `THIRD_PARTY_NOTICES`.
 - No code from unlicensed repositories (e.g. SimLease) and no GPL code (e.g. DevCleaner) in the MIT core.
 - Signed and notarized releases (Phase 10).
+
+## 7. Phase 04 daemon threat model (for security review)
+
+Scope: foreground `srmd`, Unix socket IPC, SQLite store, `srm` diagnostic CLI. Out of scope: anything that mutates real simulators (none exists), MCP, app.
+
+### 7.1 Assets
+
+| Asset | Why it matters |
+|---|---|
+| Lease authority (who holds which device) | Double grants would let two agents fight over one simulator |
+| Fence tokens and session tokens | Proof of holding a lease / being a session |
+| Store integrity | Basis of every decision; silent corruption could grant twice |
+| Daemon availability | Clients fall back to uncoordinated use if it is down |
+| Host privacy | Daemon must not collect arguments, environments or file contents |
+
+### 7.2 Trust boundary (unchanged from §2)
+
+Other users are kept out (socket `0600` in a `0700` directory, peer euid check). **Same-user processes are cooperative peers**: they can connect, read the store, replay a token they can read, or edit the database. Peer pid, session tokens and file permissions are **attribution and accident prevention, not authentication**. No Phase 04 path can damage a real simulator, so the worst case of a same-user attacker is denial of service or wrong lease bookkeeping for synthetic devices.
+
+### 7.3 Threats and controls (implemented)
+
+| # | Threat | Control | Verification | Residual |
+|---|---|---|---|---|
+| T1 | Other local user connects | `0600` socket, `0700` dir, `getpeereid` == euid | fixture (peer policy rejection) | – |
+| T2 | Attacker pre-creates socket/state dir or symlink | `SecureDirectory` refuses non-directory, symlink, foreign owner, group/other bits; never re-permissions; SQLite `NOFOLLOW` | fixture | same-user can still create a valid dir first (DoS only) |
+| T3 | Stale-socket removal deletes something else | only under lock, only `S_ISSOCK`, owned by euid, connect refused | fixture | TOCTOU between check and unlink within our own `0700` dir |
+| T4 | Second daemon / split brain | `flock`; second instance exits 75 and never signals the first | multi-process | – |
+| T5 | Oversized / slow / malformed frames | 64 KiB request, 1 MiB response, frame 5 s, idle 30 s, write 5 s, 32 connections, 20 req/s burst 50 | fixture | slowloris up to 32 × 30 s |
+| T6 | Method injection / arbitrary execution | fixed 17-method enum; no shell, no exec, no file paths in params; identifiers `[A-Za-z0-9._:-]{1,64}` | fixture | – |
+| T7 | Stale holder acts after expiry or re-grant | fence `{namespace, epoch, device, generation}` + session match; DB uniqueness and monotonic triggers | fixture + multi-process (forged fence refused) | only for calls through the daemon (cooperative, §6 of leasing) |
+| T8 | Reconnect/resume restores ended authority | ended sessions/leases are terminal (triggers); resume only for active unbound sessions; restart ends all authority | fixture | – |
+| T9 | Token theft | token returned once, only SHA-256 stored, constant-time compare | fixture | a same-user process that reads the CLI's environment can reuse an unbound session |
+| T10 | Replay of a mutating request | per-session `requestId` + params digest; conflicting replay refused | fixture | – |
+| T11 | Direct DB tampering | triggers (I9, I10, fence/epoch monotonic, append-only evidence), invariant checker → recovery mode | fixture (bypass rejections) | determined same-user writer can drop triggers: detected at next check, not prevented |
+| T12 | Corrupt / foreign / newer store | open probes, recovery mode, never deleted or rewritten | fixture | manual recovery for unreadable stores |
+| T13 | Persistence failure mid-transaction | single `BEGIN IMMEDIATE` per operation, rollback, recovery on `FULL`/`IOERR` | fixture (fault injection) | – |
+| T14 | Wall-clock manipulation extends a lease | monotonic in-memory deadlines; wall time informational | fixture | – |
+| T15 | Real device captured by name match | default namespace has no managed devices; fixtures must be `synthetic-*` | fixture | – |
+| T16 | Information disclosure | no argv, environment, paths of other processes stored or returned; errors are codes, not free text; diagnostics sanitized | review | peer pid is stored (attribution) |
+| T17 | Uncertain workload treated as idle | production probe always `unknown` → quarantine | fixture | quarantine needs a future approved resolution surface (Q-016) |
+
+### 7.4 Explicit non-goals in Phase 04
+
+No authorization of destructive operations exists; TTY confirmation is not an approval (Q-016 open). `pool.resolve_quarantine` is test-namespace only. No LaunchAgent, TCP, XPC, telemetry, root, cloud.
+
+### 7.5 Questions for the security reviewer
+
+1. Is per-connection (not per-session) rate limiting sufficient, given 32 connections?
+2. Should unbound CLI sessions be allowed at all, given T9, or should acquire/renew/release require a long-lived bound client (future MCP/app)?
+3. Should the daemon refuse to start when the store directory is on a network or removable volume?
+4. Is storing peer pid in `clients` acceptable under the privacy rules, or should it be in memory only?

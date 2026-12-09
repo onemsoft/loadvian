@@ -66,6 +66,11 @@ public final class ManualClock: SRMClock, @unchecked Sendable {
 
     public func advance(seconds: Double) { advance(nanoseconds: UInt64(seconds * 1e9)) }
 
+    /// Simulates a wall-clock adjustment (NTP step, manual change): only the wall clock moves.
+    public func adjustWallClock(seconds: Double) {
+        lock.withLock { current.wallClock = current.wallClock.addingTimeInterval(seconds) }
+    }
+
     /// Simulates the host sleeping: monotonic (and wall) time moves, uptime does not.
     public func sleep(seconds: Double) {
         lock.withLock {

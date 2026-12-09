@@ -1,0 +1,76 @@
+# IPC Protocol v1
+
+Status: Phase 04, **implemented, fixture-verified** (`IPCKitTests`, `ServerTests`, `MultiProcessTests`). Replaces the Phase 00-A hypothesis values in `security-model.md` §2.1 (D-054).
+
+## 1. Transport
+
+- One Unix domain stream socket per user: `$TMPDIR/srm/srmd.sock` (mode `0600`, directory `0700`). No TCP listener, no XPC (D-013, D-025).
+- Peer check on accept: `getpeereid` uid must equal the daemon's euid; peer pid via `LOCAL_PEERPID` is recorded for audit only. Same-uid is **not** authentication (§ security-model.md).
+- `SO_NOSIGPIPE` on every socket.
+
+## 2. Framing
+
+```
++----------------------+-------------------------------+
+| length: UInt32 (BE)  | payload: UTF-8 JSON object     |
++----------------------+-------------------------------+
+```
+
+| Limit | Value | On violation |
+|---|---|---|
+| Request frame | 64 KiB | `frame_too_large`, connection closed |
+| Response frame | 1 MiB | `response_too_large` (error replaces result) |
+| Zero-length frame | invalid | `malformed_request`, connection closed |
+| Idle (no frame started) | 30 s | connection closed |
+| Frame completion after first byte | 5 s | `request_timeout`, connection closed |
+| Write | 5 s | connection closed |
+| Connections | 32 | `connection_limit` (retryable), closed |
+| Rate | 20 req/s, burst 50 per connection | `rate_limited` (retryable) |
+
+## 3. Envelopes
+
+Request: `{"v":1,"id":"<client correlation id>","method":"lease.acquire","params":{...}}`
+
+Response: `{"v":1,"id":"<echo>","ok":true,"result":{...}}` or `{"v":1,"id":"<echo>","ok":false,"error":{"code":"stale_fence","args":{"device_id":"synthetic-a"},"retryable":false}}`
+
+- Errors carry a `LeaseReasonCode` (snake_case, English identifiers), string `args`, and `retryable`. **No free text** — clients render text themselves (`LeaseReasonText` in the CLI), consistent with D-045/D-047.
+- Unknown JSON members in `params` are ignored; missing required members → `invalid_params`.
+- `v` outside 1…1 → `unsupported_protocol_version`. Unknown method → `unknown_method`. Unparseable JSON → `malformed_request` (counted in `daemon.status`; the connection stays open because framing is still synchronised).
+- Identifiers from clients must match `[A-Za-z0-9._:-]{1,64}` (`invalid_identifier`). Server ids are a prefix plus 32 hex chars (`ses_`, `lea_`, `que_`, `cli_`, `ins_`).
+
+## 4. Methods (fixed set; no generic execute)
+
+| Method | Session | Mutation (test namespace only) | Purpose |
+|---|---|---|---|
+| `daemon.hello` | – | – | protocol range, instance id, namespace kind, authority mode |
+| `daemon.status` | – | – | instance, clocks, store stats, connection stats, self metrics |
+| `session.open` | – | – | new session; returns token once; `bindToConnection` |
+| `session.resume` | – | – | attach an unbound session with `sessionId` + `token` |
+| `session.heartbeat` | ✓ | – | refresh idle deadline |
+| `session.close` | ✓ | – | end session; its leases end `session_closed` |
+| `sessions.list` | – | – | sessions (no token hashes) |
+| `pool.list` | – | – | managed devices + effective availability; observed unmanaged devices |
+| `leases.list` / `leases.inspect` | – | – | leases, fence, audit trail |
+| `lease.acquire` | ✓ | ✓ | by pool or device; optional wait → queue |
+| `lease.renew` | ✓ | ✓ | requires matching fence |
+| `lease.release` | ✓ | ✓ | requires matching fence |
+| `queue.status` / `queue.cancel` | ✓ | cancel ✓ | own queue entries only |
+| `resources.snapshot` | – | – | cached read-only host/storage snapshot with freshness |
+| `pool.resolve_quarantine` | ✓ | ✓ | **test namespace only**: synthetic resolution; the production surface is deferred to Q-016 |
+
+In the default namespace every mutation returns `not_test_namespace`; in recovery mode they return `recovery_mode`.
+
+## 5. Sessions and idempotency
+
+- A connection carries at most one session. Bound sessions end `holder_lost` when the connection closes. Unbound sessions (CLI) survive between invocations; every session ends `expired` after 15 min without activity (heartbeat every idle/3).
+- The token is 256 random bits (hex), returned once; only `SHA256(token)` is stored; comparison is constant-time.
+- Mutating calls carry `requestId`. The daemon stores `(session, requestId) → method, SHA256(params), response` (bounded 64 per session). A replay with identical params returns the stored response with `replayed: true`; different params → `idempotency_conflict`.
+- Reconnecting or resuming never restores authority that ended (expired, released, restart).
+
+## 6. Versioning
+
+Additive fields may be added within v1; removing or retyping a field, changing semantics, or adding a mutating method requires v2. The daemon advertises `minimumVersion`/`maximumVersion` in `daemon.hello`.
+
+## 7. CLI mapping
+
+`srm daemon status`, `srm pool list`, `srm sessions list`, `srm leases list`, `srm leases inspect <id>`; test namespace only: `srm leases acquire|renew|release` (session via `SRM_SESSION_ID`/`SRM_SESSION_TOKEN`). Fence on the command line: `namespace:epoch:device:generation`. Exit codes: 0 ok, 2 refused by policy, 64 invalid input, 69 recovery mode / not test namespace / unavailable, 75 retryable.

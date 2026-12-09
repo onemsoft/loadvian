@@ -141,3 +141,16 @@ The protocol is defined independently of the transport (`architecture.md` §6), 
 | Lightweight storage commands (release) | 0.2–1.2 s wall (simctl dominated), ~14 MB max RSS [V] |
 | DerivedData Xcode hash | Recomputed hash matched 4/4 projects on the host [V]; more projects needed (Q-027) |
 | Detailed real-host scan | Not run: pressure never normal, no measurement window (Q-026) |
+
+## 9. Phase 04 findings (daemon, IPC, SQLite; reference host, pressure WARN)
+
+| Item | Result |
+|---|---|
+| `SQLITE_OPEN_NOFOLLOW` | Rejects a symlink in **any** path component (`/tmp`, `/var` → `/private/...`, extended code 1550); resolve the parent directory with `realpath`, keep the file name unresolved [V] |
+| Swift 6 top-level closures | A `DispatchSource` handler written in top-level `main.swift` code is main-actor isolated and traps (`dispatch_assert_queue`, SIGTRAP) when it runs on another queue; install it from a nonisolated function [V] |
+| `getpeereid` / `LOCAL_PEERPID` | Work without privileges on Unix sockets [V]; attribution only, not authentication |
+| `CLOCK_MONOTONIC_RAW` vs uptime | Used for deadlines (includes sleep); divergence detection implemented, sleep not exercised live [A] |
+| Daemon footprint | ~4.3 MB `phys_footprint` idle, ~5.2–5.4 MB after 64 leases; ~0.2 % CPU idle at 250 ms tick [V] |
+| IPC / lease latency | `hello` p50 0.5 ms; acquire/release p50 ~2.5 ms, SQLite transaction p50 ~0.2 ms [V] |
+| Startup / crash restart | ~20–30 ms to first `hello`; restart with 32 leases ~31–36 ms [V] |
+| Concurrency | Zero double grants across in-process, two-connection and 8-process races (light load) [V] |

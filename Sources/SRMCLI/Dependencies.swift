@@ -1,5 +1,6 @@
 import Foundation
 import HostIntelKit
+import IPCKit
 import ProviderKit
 import ResourceKit
 import SimulatorKit
@@ -26,6 +27,10 @@ public struct CLIDependencies: Sendable {
     public var write: @Sendable (String) -> Void
     /// Phase 03 storage observation; nil reports the storage commands unavailable.
     public var storage: StorageEnvironment?
+    /// Phase 04: default `srmd` socket path (overridden by `--socket`).
+    public var socketPath: @Sendable () -> String
+    /// Phase 04: environment lookup for `SRM_SESSION_ID` / `SRM_SESSION_TOKEN` only.
+    public var environment: @Sendable () -> [String: String]
 
     public init(inventory: @escaping @Sendable () async throws(DiagnosticError) -> SimulatorInventory,
                 xcode: @escaping @Sendable () async -> XcodeEnvironment,
@@ -37,7 +42,9 @@ public struct CLIDependencies: Sendable {
                 providers: @escaping @Sendable () -> [any OptimizationProvider] = { [] },
                 sleeper: any SamplingSleeper = TaskSleeper(),
                 write: @escaping @Sendable (String) -> Void = { _ in },
-                storage: StorageEnvironment? = nil) {
+                storage: StorageEnvironment? = nil,
+                socketPath: @escaping @Sendable () -> String = { SRMPaths.defaultSocketPath() },
+                environment: @escaping @Sendable () -> [String: String] = { [:] }) {
         self.inventory = inventory
         self.xcode = xcode
         self.host = host
@@ -49,6 +56,8 @@ public struct CLIDependencies: Sendable {
         self.sleeper = sleeper
         self.write = write
         self.storage = storage
+        self.socketPath = socketPath
+        self.environment = environment
     }
 
     public static func live() -> CLIDependencies {
@@ -68,7 +77,13 @@ public struct CLIDependencies: Sendable {
             providers: { [SimSlimProvider(runner: runner)] },
             sleeper: TaskSleeper(),
             write: { line in FileHandle.standardOutput.write(Data(line.utf8)) },
-            storage: .live(runner: runner)
+            storage: .live(runner: runner),
+            socketPath: { SRMPaths.defaultSocketPath() },
+            environment: {
+                let env = ProcessInfo.processInfo.environment
+                return ["SRM_SESSION_ID": env["SRM_SESSION_ID"], "SRM_SESSION_TOKEN": env["SRM_SESSION_TOKEN"]]
+                    .compactMapValues { $0 }
+            }
         )
     }
 }

@@ -30,3 +30,8 @@
 | Q-026 | Authorize a detailed real-host storage measurement window (`srm storage scan` / `storage plan` at **normal** pressure, read-only, bounded by `--max-duration`/`--max-entries`)? Phase 03 live verification was lightweight only because pressure stayed WARN | Onur | Phase 03 acceptance or later |
 | Q-027 | Validate the DerivedData hash algorithm against Xcode 27 on more projects (Phase 03 live check covered only the projects present on the reference Mac) | Engineering | Phase 05 (DerivedData policy) |
 | Q-028 | Should a future storage executor support permanent deletion at all, or only Trash moves plus `simctl delete` for product-owned devices? | Onur | With Q-016 |
+| Q-029 | How should an **unreadable** authority store be handled? Phase 04 preserves it and documents a manual move-aside; should a future `srmd recover --archive` move it aside (never delete) with explicit confirmation? | Onur + security review | Phase 05 |
+| Q-030 | Keep unbound CLI sessions (token in environment, reusable by any same-user process) or require bound clients for lease mutation once MCP/app exist? | Security review (Codex) | Phase 05/07 |
+| Q-031 | LaunchAgent installation / auto-start for `srmd` (excluded from Phase 04) — when and with which approval flow? | Onur | Before Phase 07 (MCP) |
+| Q-032 | Retention for ended sessions/leases (audit is capped at 10,000; ended rows are kept) | Engineering | Phase 05 |
+| Q-033 | Production quarantine resolution needs a trusted approval surface (depends on Q-016) — until then production devices can never leave quarantine | Onur | With Q-016 |

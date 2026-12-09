@@ -1,6 +1,6 @@
 # Simulator Resource Manager (working title)
 
-> Status: **Phase 03 — Storage Intelligence & Safe Cleanup** (**APPROVED WITH EXPLICIT LIMITATIONS** 2026-12-09 after corrections R-015…R-018; report: `docs/phases/phase-03-report.md`; Phase 04 Simulator Pool & Exclusive Leasing has GO). Phases 01 and 02 accepted 2026-12-09. Read-only Swift foundation, resource intelligence, read-only SimSlim provider, read-only storage intelligence with non-executable cleanup plans, and a developer CLI; no daemon, no mutations, no cleanup. Private repository, not public.
+> Status: **Phase 04 — Simulator Pool & Exclusive Leasing** (implemented, **awaiting Product Owner acceptance**; report: `docs/phases/phase-04-report.md`). Phases 01–03 accepted 2026-12-09 (02 and 03 with explicit limitations). Read-only Swift foundation, resource and storage intelligence, read-only SimSlim provider, and a foreground lease daemon `srmd` whose lease mutations work only in an isolated test namespace with synthetic devices. No LaunchAgent, no simulator mutations, no cleanup. Private repository, not public.
 
 ## Developer harness (Phase 01)
 
@@ -16,9 +16,17 @@ swift test  -j 2 --parallel --num-workers 2
 .build/debug/srm resources snapshot [--json]
 .build/debug/srm storage summary [--json]   # Phase 03, lightweight under WARN
 .build/debug/srm storage plan --json        # dry run; executable is always false
+
+# Phase 04: foreground daemon (no LaunchAgent). Default namespace observes only.
+.build/debug/srmd run                       # Ctrl-C stops it gracefully
+.build/debug/srm daemon status [--json]
+.build/debug/srm pool list | sessions list | leases list [--json]
+# Lease mutations only against a test-namespace daemon with synthetic fixtures:
+.build/debug/srmd run --test-namespace --fixture pool.json --state-dir /tmp/x/state --runtime-dir /tmp/x/run
+.build/debug/srm leases acquire --pool p --project demo --socket /tmp/x/run/srmd.sock --json
 ```
 
-`srm` is a temporary name (Q-001) and a development harness: it is not installed globally, every command is read-only, and it never boots, creates, erases, deletes or shuts down simulators. JSON contract and exit codes: [docs/cli.md](docs/cli.md).
+`srm`/`srmd` are temporary names (Q-001) and a development harness: nothing is installed globally, `srmd` runs only in the foreground, and nothing boots, creates, erases, deletes or shuts down simulators. Lease mutations are refused by a default-namespace daemon (`not_test_namespace`). JSON contract and exit codes: [docs/cli.md](docs/cli.md).
 
 A native, local-first macOS resource intelligence and orchestration tool for developers who run several AI coding agents (Claude Code, Codex, Cursor) and Apple Simulator workloads on one Mac. It aims to measure real memory/CPU/swap/disk usage, admit simulator and build work only when the Mac can afford it, hand out simulators under exclusive leases, and explain developer storage with safe, previewed cleanup. SimSlim is supported as an optional optimization provider.
 
@@ -36,7 +44,8 @@ Local-first · no cloud · no telemetry · no root · no silent destructive acti
 | [docs/technical-feasibility.md](docs/technical-feasibility.md) | Measurement APIs, storage semantics, IPC, dependencies |
 | [docs/architecture.md](docs/architecture.md) | Proposed modules, daemon, protocol |
 | [docs/resource-policy.md](docs/resource-policy.md) | Admission controller, build coordination, DerivedData identity |
-| [docs/simulator-leasing.md](docs/simulator-leasing.md) | Pools, leases, recovery |
+| [docs/simulator-leasing.md](docs/simulator-leasing.md) | Pools, leases, state machines, invariants (§9 Phase 04) |
+| [docs/daemon-architecture.md](docs/daemon-architecture.md) · [docs/ipc-protocol.md](docs/ipc-protocol.md) · [docs/state-store.md](docs/state-store.md) · [docs/recovery-model.md](docs/recovery-model.md) | Phase 04 daemon, IPC v1, SQLite store, recovery |
 | [docs/storage-safety.md](docs/storage-safety.md) | Cleanup safety rules |
 | [docs/storage-intelligence.md](docs/storage-intelligence.md) · [docs/storage-measurement-methodology.md](docs/storage-measurement-methodology.md) · [docs/storage-attribution.md](docs/storage-attribution.md) · [docs/cleanup-planning.md](docs/cleanup-planning.md) | Phase 03 storage intelligence, measurement, attribution, dry-run plans |
 | [docs/simslim-integration.md](docs/simslim-integration.md) | Provider adapter, compatibility matrix |

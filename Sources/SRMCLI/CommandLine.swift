@@ -83,7 +83,7 @@ public enum SRMCommandLine {
     public static var helpText: String {
         let n = SRMIdentity.cliName
         return """
-        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 03, read-only)
+        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 04)
 
         USAGE:
           \(n) <command> [--json]
@@ -105,6 +105,18 @@ public enum SRMCommandLine {
           storage runtimes     Runtime images and their device dependencies (removal disabled)
           storage plan         Non-executable cleanup preview (no apply command exists)
 
+        DAEMON COMMANDS (Phase 04; talk to a running `srmd` over its Unix socket):
+          daemon status        Daemon mode, namespace, epoch, store, connections, own memory
+          pool list            Managed (synthetic, test namespace) devices and observed unmanaged simulators
+          sessions list        Sessions (labels are descriptive, not authenticated)
+          leases list          Leases, newest first (--state active|ended, --device <id>, --limit <n>)
+          leases inspect <id>  One lease with its device, session and audit events
+          leases acquire       Test namespace only: --project <p> (--pool <p> | --device <id>)
+                               [--ttl <s>] [--wait [--wait-seconds <s>]]
+          leases renew <id>    Test namespace only: --fence <token> [--ttl <s>]; needs SRM_SESSION_ID/TOKEN
+          leases release <id>  Test namespace only: --fence <token>; needs SRM_SESSION_ID/TOKEN
+          --socket <path>      Daemon socket (default: per-user temporary directory)
+
         OPTIONS:
           --json               Print JSON on stdout (watch: one JSON document per line)
           --interval <s>       watch: seconds between samples (0.5-3600, default 5);
@@ -121,12 +133,13 @@ public enum SRMCommandLine {
           --version            Show version
 
         EXIT CODES:
-          0 success, 1 partial data, 64 usage, 65 invalid/empty/truncated data,
+          0 success, 1 partial data, 2 refused by the daemon, 64 usage, 65 invalid/empty/truncated data,
           69 Xcode/simctl/CoreSimulator unavailable, 70 internal error,
           75 timed out or refused under unsafe conditions (retry later), 130 cancelled
 
         NOTES:
-          Development harness only; not installed globally. All commands are read-only.
+          Development harness only; not installed globally. All commands are read-only, except lease
+          acquire/renew/release, which a daemon accepts only in an isolated test namespace with synthetic devices.
           Storage commands never delete, move, trash or modify files; plans are previews only.
           No command terminates, suspends or signals other processes. Provider mutations
           (optimize/restore/watch/disk-clean) are not available.
@@ -263,6 +276,10 @@ public enum SRMCommandLine {
     }
 
     public static func run(_ arguments: [String], dependencies: CLIDependencies) async -> CLIOutput {
+        if let first = arguments.first(where: { !$0.hasPrefix("-") }), Phase04CLI.groups.contains(first),
+           !arguments.contains("-h"), !arguments.contains("--help") {
+            return Phase04CLI.run(arguments, dependencies)
+        }
         let invocation: Invocation
         switch parse(arguments) {
         case .success(let i): invocation = i

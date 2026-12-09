@@ -1,0 +1,215 @@
+import Darwin
+import Foundation
+import IPCKit
+import LeaseKit
+import ResourceKit
+import SimulatorKit
+import SRMCore
+import SRMDaemon
+import StateStore
+import StorageKit
+
+// srmd: foreground per-user coordination daemon (Phase 04). Never installs itself, never runs as
+// root, never listens on TCP, never restarts itself, never touches a real simulator.
+
+let usage = """
+srmd \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (Phase 04, foreground only)
+
+USAGE:
+  srmd run [--state-dir <dir>] [--runtime-dir <dir>] [--test-namespace [--fixture <file>]]
+  srmd recover --state-dir <dir> [--test-namespace] [--acknowledge]
+  srmd version
+
+RUN OPTIONS:
+  --state-dir <dir>       Authority store directory (0700; created if missing)
+  --runtime-dir <dir>     Socket directory (0700; created if missing; socket path < 104 bytes)
+  --test-namespace        Isolated test namespace: synthetic fixture devices, lease mutations enabled
+  --fixture <file>        Synthetic pool fixture (test namespace only; ids must start with 'synthetic-')
+  --no-observation        Disable read-only resource/volume/simulator snapshots
+  --tick-ms <n>           Housekeeping interval (10-5000, default 250)
+  --session-idle-ms <n>   Test namespace only: session idle timeout (1000-3600000)
+  --grace-ms <n>          Test namespace only: lease expiry grace (0-600000)
+  --reconcile-interval-ms <n>  Test namespace only (0-600000)
+  --min-ttl-ms <n>        Test namespace only: minimum lease TTL (100-60000)
+
+RECOVER:
+  Without --acknowledge prints the recovery state only. With --acknowledge (daemon must be stopped):
+  ends active leases as revoked_recovery, quarantines every managed device, raises the epoch.
+  Never deletes or rewrites the database file; an unreadable or corrupt file is left untouched.
+
+The daemon stops on SIGINT or SIGTERM. Default directories: state in Application Support,
+socket in the per-user temporary directory.
+
+"""
+
+func fail(_ message: String, _ code: Int32) -> Never {
+    FileHandle.standardError.write(Data("srmd: \(message)\n".utf8))
+    exit(code)
+}
+
+func logLine(_ message: String) {
+    let stamp = ISO8601DateFormatter().string(from: Date())
+    FileHandle.standardError.write(Data("\(stamp) \(message)\n".utf8))
+}
+
+/// Signal sources run on their own queue. This function is nonisolated on purpose: a handler closure
+/// written in top-level code would be main-actor isolated, and the runtime isolation check traps
+/// (`dispatch_assert_queue`) when the handler runs on the signal queue while the main thread is
+/// blocked in `server.run()`.
+nonisolated func installShutdownSignals(_ server: DaemonServer) -> [DispatchSourceSignal] {
+    let signalQueue = DispatchQueue(label: "srmd.signals")
+    return [SIGINT, SIGTERM].map { sig -> DispatchSourceSignal in
+        let s = DispatchSource.makeSignalSource(signal: sig, queue: signalQueue)
+        s.setEventHandler { server.requestShutdown() }
+        s.resume()
+        return s
+    }
+}
+
+var args = Array(CommandLine.arguments.dropFirst())
+guard let command = args.first else {
+    FileHandle.standardOutput.write(Data(usage.utf8))
+    exit(0)
+}
+args.removeFirst()
+
+var stateDir = SRMPaths.defaultStateDirectory()
+var runtimeDir = SRMPaths.defaultRuntimeDirectory()
+var testNamespace = false
+var fixturePath: String?
+var acknowledge = false
+var observation = true
+var tickMs = 250
+var timing = LeaseTiming.standard
+var timingOverridden = false
+
+var i = 0
+@MainActor func value(_ name: String) -> String {
+    guard i + 1 < args.count else { fail("\(name) needs a value", 64) }
+    i += 1
+    return args[i]
+}
+@MainActor func number(_ name: String, _ range: ClosedRange<Int>) -> Int {
+    guard let v = Int(value(name)), range.contains(v) else { fail("\(name) must be in \(range)", 64) }
+    return v
+}
+while i < args.count {
+    switch args[i] {
+    case "--state-dir": stateDir = value("--state-dir")
+    case "--runtime-dir": runtimeDir = value("--runtime-dir")
+    case "--test-namespace": testNamespace = true
+    case "--fixture": fixturePath = value("--fixture")
+    case "--acknowledge": acknowledge = true
+    case "--no-observation": observation = false
+    case "--tick-ms": tickMs = number("--tick-ms", 10...5_000)
+    case "--session-idle-ms":
+        timing.sessionIdleTimeoutMilliseconds = Int64(number("--session-idle-ms", 1_000...3_600_000)); timingOverridden = true
+    case "--grace-ms":
+        timing.graceMilliseconds = Int64(number("--grace-ms", 0...600_000)); timingOverridden = true
+    case "--reconcile-interval-ms":
+        timing.reconcileIntervalMilliseconds = Int64(number("--reconcile-interval-ms", 0...600_000)); timingOverridden = true
+    case "--min-ttl-ms":
+        timing.minimumTTLMilliseconds = Int64(number("--min-ttl-ms", 100...60_000)); timingOverridden = true
+    case "-h", "--help":
+        FileHandle.standardOutput.write(Data(usage.utf8))
+        exit(0)
+    default:
+        fail("unknown option '\(DiagnosticSanitizer(maxCharacters: 40).sanitize(args[i]))'", 64)
+    }
+    i += 1
+}
+for p in [stateDir, runtimeDir] where !p.hasPrefix("/") { fail("directories must be absolute paths", 64) }
+if timingOverridden && !testNamespace { fail("timing overrides require --test-namespace", 64) }
+if fixturePath != nil && !testNamespace { fail("--fixture requires --test-namespace", 64) }
+let namespace: AuthorityNamespaceKind = testNamespace ? .test : .default
+
+switch command {
+case "version", "--version":
+    print("srmd \(SRMIdentity.version) protocol \(IPCProtocol.version)")
+    exit(0)
+case "recover":
+    do { try SecureDirectory.ensure(stateDir, create: false) } catch { fail("state directory rejected: \(error)", 69) }
+    let lock: InstanceLock
+    do { lock = try InstanceLock.acquire(path: stateDir + "/" + SRMPaths.lockFileName) } catch {
+        fail("the daemon appears to be running (instance lock held); stop it first. Nothing was changed.", 75)
+    }
+    defer { lock.release() }
+    let dbPath = stateDir + "/" + SRMPaths.databaseFileName
+    guard FileManager.default.fileExists(atPath: dbPath) else { fail("no authority store in the state directory", 69) }
+    switch StateStore.open(path: dbPath, namespaceKind: namespace, now: Date()) {
+    case .ready(let store):
+        store.close()
+        print("{\"mode\":\"normal\",\"action\":\"none\"}")
+        exit(0)
+    case .unavailable(let reason, let detail):
+        fail("store unavailable (\(reason.rawValue)): \(DiagnosticSanitizer(maxCharacters: 200).sanitize(detail)). "
+             + "The file was not modified. Preserve it for diagnosis; recovery from an unreadable store is manual.", 69)
+    case .refused(let f):
+        fail("store refused: \(f.code.rawValue) \(f.args)", 64)
+    case .recovery(let store, let reason, _):
+        guard acknowledge else {
+            store.close()
+            print("{\"mode\":\"recovery\",\"reason\":\"\(reason.rawValue)\",\"action\":\"none\",\"hint\":\"rerun with --acknowledge\"}")
+            exit(1)
+        }
+        do {
+            let ack = try store.acknowledgeRecovery(now: Date())
+            store.close()
+            let data = try SRMJSON.encoder(pretty: true).encode(ack)
+            FileHandle.standardOutput.write(data + Data("\n".utf8))
+            exit(ack.remainingViolations.isEmpty ? 0 : 1)
+        } catch {
+            store.close()
+            fail("recovery acknowledgement failed; nothing was committed", 70)
+        }
+    }
+case "run":
+    var fixture: PoolFixture?
+    if let fixturePath {
+        do { fixture = try PoolFixture.load(path: fixturePath) } catch { fail("fixture rejected", 65) }
+    }
+    var sources = SnapshotSources.none
+    if observation {
+        let collector = HostCollector()
+        sources.resources = { JSONValue.from(collector.resourceSnapshot()) }
+        let home = NSHomeDirectory()
+        sources.storageVolume = {
+            JSONValue.from(DarwinVolumeCapacityProbe().volume(path: home, label: "~", at: SystemClock().now()))
+        }
+        if !testNamespace {
+            // Observation only: `simctl list -j` never boots, creates or changes a device.
+            let discovery = SimulatorDiscovery(runner: ProcessCommandRunner(), clock: SystemClock())
+            sources.observedDevices = {
+                do {
+                    let inventory = try await discovery.inventory()
+                    return .success(inventory.devices.map {
+                        ObservedDevice(udid: $0.udid, name: $0.name, bootState: $0.state.rawValue,
+                                       runtime: $0.runtimeIdentifier)
+                    })
+                } catch {
+                    return .failure(LeaseFailure(.snapshotUnavailable))
+                }
+            }
+        }
+    }
+    let config = DaemonConfiguration(stateDirectory: stateDir, runtimeDirectory: runtimeDir, namespaceKind: namespace,
+                                     fixture: fixture, timing: timing, tickIntervalMilliseconds: tickMs)
+    let server = DaemonServer(configuration: config, snapshots: sources, log: { logLine($0) })
+    signal(SIGPIPE, SIG_IGN)
+    signal(SIGINT, SIG_IGN)
+    signal(SIGTERM, SIG_IGN)
+    let sources2 = installShutdownSignals(server)
+    do {
+        try server.run()
+    } catch {
+        let e = error
+        switch e {
+        case .alreadyRunning: fail("\(e.description). The running daemon was not touched.", 75)
+        default: fail(e.description, 69)
+        }
+    }
+    _ = sources2
+    exit(0)
+default:
+    fail("unknown command '\(DiagnosticSanitizer(maxCharacters: 40).sanitize(command))'", 64)
+}

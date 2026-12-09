@@ -39,13 +39,13 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 | S-302 | E3 | `dev-light` profile applies SimSlim to disposable devices and runs `doctor --requires` | Lease handed out only if doctor OK | P1 |
 | S-401 | E4 | Storage report with logical/allocated/private sizes per category | Unreadable ≠ 0. **Phase 03: implemented (`srm storage summary/scan/devices/runtimes`); real-host detailed sizes pending a normal-pressure window (Q-026)** | P1 |
 | S-402 | E4 | Cleanup plan with five measurement fields; execution only via trusted approval surface; Trash never reported as reclaimed | Safety suite green; disabled until approval surface exists. **Phase 03: dry-run plans only (`srm storage plan`, `executable: false`); execution not implemented (Q-016)** | P1 |
-| S-501 | E5 | Single-writer daemon with SQLite WAL and one Unix socket transport (protocol v1) | Two daemons cannot run | P0 |
-| S-502 | E5 | Protocol limits: frame size, timeouts, rate limits, session binding, replay-safe ids | Fuzz tests pass | P0 |
-| S-1201 | E12 | Degraded mode on integrity failure: preserve files, observe-only, admission suspended | No automatic discard of state | P0 |
-| S-1202 | E12 | Explicit recovery procedure with ownership-journal reconciliation | Uncertain devices stay quarantined | P0 |
-| S-601 | E6 | Acquire/renew/release fenced leases with TTL | Zero double grants in stress test | P0 |
-| S-602 | E6 | End leases of dead clients (pid + start time) and move devices to `reconciling` | Device never re-granted while workload uncertain | P0 |
-| S-605 | E6 | Quarantine state with user-visible reasons and resolution actions | — | P0 |
+| S-501 | E5 | Single-writer daemon with SQLite WAL and one Unix socket transport (protocol v1) | Two daemons cannot run. **Phase 04: implemented (foreground `srmd`, `flock`, second instance exits 75), fixture- and multi-process-verified** | P0 |
+| S-502 | E5 | Protocol limits: frame size, timeouts, rate limits, session binding, replay-safe ids | Fuzz tests pass. **Phase 04: limits implemented and tested (64 KiB/1 MiB, timeouts, 20 req/s, sessions, `requestId` idempotency); fuzzing deferred to Phase 09** | P0 |
+| S-1201 | E12 | Degraded mode on integrity failure: preserve files, observe-only, admission suspended | No automatic discard of state. **Phase 04: recovery mode implemented (mutations refused, state preserved)** | P0 |
+| S-1202 | E12 | Explicit recovery procedure with ownership-journal reconciliation | Uncertain devices stay quarantined. **Phase 04: `srmd recover --acknowledge` implemented; ownership journal for real devices deferred** | P0 |
+| S-601 | E6 | Acquire/renew/release fenced leases with TTL | Zero double grants in stress test. **Phase 04: implemented for synthetic devices; concurrent in-process, two-connection and multi-process races verified (light load only, host at WARN)** | P0 |
+| S-602 | E6 | End leases of dead clients (pid + start time) and move devices to `reconciling` | Device never re-granted while workload uncertain. **Phase 04: bound sessions end `holder_lost` on disconnect; restart ends all authority; production probe always `unknown` → quarantine** | P0 |
+| S-605 | E6 | Quarantine state with user-visible reasons and resolution actions | **Phase 04: quarantine + reasons implemented; resolution only in test namespace (production needs Q-016/Q-033)** | P0 |
 | S-603 | E6 | Pools with warm reuse and idle shutdown (managed devices only) | User devices never shut down | P1 |
 | S-604 | E6 | Detect lease violations (leased UDID in foreign xcodebuild argv) | Event logged | P2 |
 | S-701 | E7 | Admission by request kind; hard gates before reuse; no grants under critical pressure | Property tests | P0 |

@@ -1,0 +1,221 @@
+import Foundation
+import LeaseKit
+import SRMCore
+
+/// Versioned local IPC contract (Phase 04). One Unix domain socket, length-prefixed JSON frames:
+/// a 4-byte big-endian unsigned payload length followed by one UTF-8 JSON object.
+public enum IPCProtocol {
+    public static let version = 1
+    public static let minimumSupportedVersion = 1
+    public static let maximumSupportedVersion = 1
+    public static let headerBytes = 4
+    /// Requests are small (identifiers and numbers); 64 KiB leaves wide headroom.
+    public static let defaultMaxRequestFrameBytes = 64 * 1024
+    /// Responses are bounded by list limits; 1 MiB covers `leases.list` at its 500-row maximum.
+    public static let defaultMaxResponseFrameBytes = 1024 * 1024
+
+    public static func supports(_ v: Int) -> Bool { (minimumSupportedVersion...maximumSupportedVersion).contains(v) }
+}
+
+/// Server-side resource limits. Values are hypotheses measured in Phase 04 (see ipc-protocol.md).
+public struct IPCLimits: Sendable, Hashable, Codable {
+    public var maxConnections: Int
+    public var maxRequestFrameBytes: Int
+    public var maxResponseFrameBytes: Int
+    /// Close a connection that sends no request for this long.
+    public var idleTimeoutMilliseconds: Int
+    /// Once a frame has started, the rest must arrive within this time.
+    public var frameTimeoutMilliseconds: Int
+    public var writeTimeoutMilliseconds: Int
+    public var rateLimitPerSecond: Double
+    public var rateLimitBurst: Double
+
+    public init(maxConnections: Int = 32, maxRequestFrameBytes: Int = IPCProtocol.defaultMaxRequestFrameBytes,
+                maxResponseFrameBytes: Int = IPCProtocol.defaultMaxResponseFrameBytes,
+                idleTimeoutMilliseconds: Int = 30_000, frameTimeoutMilliseconds: Int = 5_000,
+                writeTimeoutMilliseconds: Int = 5_000, rateLimitPerSecond: Double = 20, rateLimitBurst: Double = 50) {
+        self.maxConnections = maxConnections
+        self.maxRequestFrameBytes = maxRequestFrameBytes
+        self.maxResponseFrameBytes = maxResponseFrameBytes
+        self.idleTimeoutMilliseconds = idleTimeoutMilliseconds
+        self.frameTimeoutMilliseconds = frameTimeoutMilliseconds
+        self.writeTimeoutMilliseconds = writeTimeoutMilliseconds
+        self.rateLimitPerSecond = rateLimitPerSecond
+        self.rateLimitBurst = rateLimitBurst
+    }
+
+    public static let standard = IPCLimits()
+}
+
+/// Every method of protocol version 1. There is no generic "execute" or "invoke" method and no
+/// method that runs an external command, touches a real simulator or deletes anything.
+public enum IPCMethod: String, Codable, Sendable, CaseIterable {
+    case daemonHello = "daemon.hello"
+    case daemonStatus = "daemon.status"
+    case sessionOpen = "session.open"
+    case sessionResume = "session.resume"
+    case sessionHeartbeat = "session.heartbeat"
+    case sessionClose = "session.close"
+    case sessionsList = "sessions.list"
+    case poolList = "pool.list"
+    case leasesList = "leases.list"
+    case leasesInspect = "leases.inspect"
+    case leaseAcquire = "lease.acquire"
+    case leaseRenew = "lease.renew"
+    case leaseRelease = "lease.release"
+    case queueStatus = "queue.status"
+    case queueCancel = "queue.cancel"
+    case resourcesSnapshot = "resources.snapshot"
+    /// Test namespace only: explicit per-device quarantine resolution for synthetic devices.
+    case poolResolveQuarantine = "pool.resolve_quarantine"
+
+    /// Needs a session attached to the connection (`session.open` or `session.resume` first).
+    public var requiresSession: Bool {
+        switch self {
+        case .sessionHeartbeat, .sessionClose, .leaseAcquire, .leaseRenew, .leaseRelease, .queueStatus, .queueCancel,
+             .poolResolveQuarantine: true
+        default: false
+        }
+    }
+
+    /// Changes lease authority state. Accepted only by a test-namespace daemon in Phase 04.
+    public var isLeaseMutation: Bool {
+        switch self {
+        case .leaseAcquire, .leaseRenew, .leaseRelease, .queueCancel, .poolResolveQuarantine: true
+        default: false
+        }
+    }
+}
+
+public struct IPCRequestHeader: Decodable, Sendable {
+    public var v: Int
+    public var id: String
+    public var method: String
+}
+
+public struct IPCRequest<Params: Encodable>: Encodable {
+    public var v: Int
+    public var id: String
+    public var method: String
+    public var params: Params
+
+    public init(v: Int = IPCProtocol.version, id: String, method: IPCMethod, params: Params) {
+        self.v = v
+        self.id = id
+        self.method = method.rawValue
+        self.params = params
+    }
+}
+
+/// Decodes only the `params` member of a request (the header is decoded separately).
+public struct IPCParamsEnvelope<Params: Decodable>: Decodable {
+    public var params: Params
+}
+
+/// Structured, language-independent error. No free text: clients render `code` themselves.
+public struct IPCErrorBody: Codable, Sendable, Hashable, Error {
+    public var code: LeaseReasonCode
+    public var args: [String: String]
+    /// True when retrying the same request later may succeed (busy store, rate limit, queue).
+    public var retryable: Bool
+
+    public init(code: LeaseReasonCode, args: [String: String] = [:], retryable: Bool = false) {
+        self.code = code
+        self.args = args
+        self.retryable = retryable
+    }
+
+    public init(_ failure: LeaseFailure) {
+        self.init(code: failure.code, args: failure.args, retryable: IPCErrorBody.isRetryable(failure.code))
+    }
+
+    public static func isRetryable(_ code: LeaseReasonCode) -> Bool {
+        switch code {
+        case .storeBusy, .rateLimited, .connectionLimit, .noDeviceAvailable, .queueHasWaiters, .queueFull, .requestTimeout:
+            true
+        default: false
+        }
+    }
+}
+
+public struct IPCResponse<Result: Encodable>: Encodable {
+    public var v: Int
+    /// Echoes the request's correlation id (nil when the request could not be parsed).
+    public var id: String?
+    public var ok: Bool
+    public var result: Result?
+    public var error: IPCErrorBody?
+
+    public init(id: String?, result: Result) {
+        v = IPCProtocol.version
+        self.id = id
+        ok = true
+        self.result = result
+        error = nil
+    }
+
+    public init(id: String?, error: IPCErrorBody) {
+        v = IPCProtocol.version
+        self.id = id
+        ok = false
+        result = nil
+        self.error = error
+    }
+}
+
+public struct IPCDecodedResponse<Result: Decodable>: Decodable {
+    public var v: Int
+    public var id: String?
+    public var ok: Bool
+    public var result: Result?
+    public var error: IPCErrorBody?
+}
+
+public struct EmptyParams: Codable, Sendable, Hashable {
+    public init() {}
+}
+
+/// Opaque JSON value for read-only snapshots passed through the daemon unchanged.
+public indirect enum JSONValue: Codable, Sendable, Hashable {
+    case null
+    case bool(Bool)
+    case number(Double)
+    case string(String)
+    case array([JSONValue])
+    case object([String: JSONValue])
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() {
+            self = .null
+        } else if let b = try? c.decode(Bool.self) {
+            self = .bool(b)
+        } else if let n = try? c.decode(Double.self) {
+            self = .number(n)
+        } else if let s = try? c.decode(String.self) {
+            self = .string(s)
+        } else if let a = try? c.decode([JSONValue].self) {
+            self = .array(a)
+        } else {
+            self = .object(try c.decode([String: JSONValue].self))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .null: try c.encodeNil()
+        case .bool(let b): try c.encode(b)
+        case .number(let n): try c.encode(n)
+        case .string(let s): try c.encode(s)
+        case .array(let a): try c.encode(a)
+        case .object(let o): try c.encode(o)
+        }
+    }
+
+    /// Converts any Encodable value through the canonical JSON coder.
+    public static func from<T: Encodable>(_ value: T) -> JSONValue? {
+        guard let data = try? SRMJSON.encoder(pretty: false).encode(value) else { return nil }
+        return try? SRMJSON.decoder().decode(JSONValue.self, from: data)
+    }
+}

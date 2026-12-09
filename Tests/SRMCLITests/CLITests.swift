@@ -185,6 +185,6 @@ final class CLITests: XCTestCase {
     }
 
     func testExitCodeValuesAreStable() {
-        XCTAssertEqual(ExitCode.allCases.map(\.rawValue), [0, 1, 64, 65, 69, 70, 75, 130])
+        XCTAssertEqual(ExitCode.allCases.map(\.rawValue), [0, 1, 2, 64, 65, 69, 70, 75, 130])
     }
 }

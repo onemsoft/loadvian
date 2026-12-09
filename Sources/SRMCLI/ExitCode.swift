@@ -6,6 +6,8 @@ public enum ExitCode: Int32, Sendable, CaseIterable {
     case success = 0
     /// Completed, but some data is missing or partial (see `errors` / `isPartial` in JSON).
     case partial = 1
+    /// Phase 04: the daemon refused the request (see the error code, e.g. `stale_fence`).
+    case refused = 2
     /// Invalid command line.
     case usage = 64
     /// A source returned malformed, empty or truncated data.

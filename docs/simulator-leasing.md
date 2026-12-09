@@ -1,6 +1,6 @@
 # Simulator Pool & Leasing (Design)
 
-Status: Phase 00-A revision (review findings R-004, R-013). Prior art: manzanas (in-memory leases, SIGSTOP warm pool), SimLease/Simurgh (journaled daemon, per-lease isolation; unlicensed, no code reuse), Voltline simlease (flock + JSON, budget), simvalet (SQLite, fenced leases), anivaros simlease (purpose pools, UDID-in-argv detection). See `competitive-analysis.md`.
+Status: Phase 00-A revision (review findings R-004, R-013); §9 Phase 04 implementation. Prior art: manzanas (in-memory leases, SIGSTOP warm pool), SimLease/Simurgh (journaled daemon, per-lease isolation; unlicensed, no code reuse), Voltline simlease (flock + JSON, budget), simvalet (SQLite, fenced leases), anivaros simlease (purpose pools, UDID-in-argv detection). See `competitive-analysis.md`.
 
 ## 1. Concepts
 
@@ -101,3 +101,80 @@ ownership_records(id, intent_at, udid, name, device_type, runtime, confirmed_at)
 queue(id, client_id, request_json, kind, priority, enqueued_at, last_poll_at)
 clients(id, pid, pid_start_time, kind, agent_label, created_at, last_seen_at)
 ```
+
+## 9. Phase 04 implementation (what exists now)
+
+Labels: **implemented**, **fixture-verified**, **live-verified** (reference Mac, test namespace), **deferred**. Details: `daemon-architecture.md`, `ipc-protocol.md`, `state-store.md`, `recovery-model.md`.
+
+### 9.1 Scope actually built
+
+| Item | Status |
+|---|---|
+| Foreground `srmd`, single instance (`flock`), Unix socket | implemented, fixture-verified, live-verified (test namespace) |
+| Sessions (bound / unbound, token hash, idle expiry) | implemented, fixture-verified |
+| Exclusive leases with TTL, grace, renew, release, fencing | implemented, fixture-verified, live-verified (CLI, test namespace) |
+| FIFO queue per pool, bounds, coalescing | implemented, fixture-verified |
+| Reconciling / quarantine / test-only resolution | implemented, fixture-verified |
+| Restart ends authority, recovery mode, `srmd recover` | implemented, fixture-verified, live-verified (SIGKILL + restart) |
+| Managed real devices, reset policies, warm pool, creation journal, MCP tools, exec wrapper | **deferred** (Phase 05+ with separate approval) |
+
+The data model of §8 was a sketch; the implemented schema is in `state-store.md` §3 (ownership is `synthetic_fixture` only).
+
+### 9.2 Device availability (implemented)
+
+```
+              enroll (fixture, idempotent; never resets an existing row)
+                          │
+                          ▼
+   ┌───────────────▶ available ──grant──▶ leased
+   │                                        │ release / expire+grace / session end /
+   │ idle observed                          │ holder lost / restart / recovery-ack*
+   │                                        ▼
+   └──────────────────────────────── reconciling ──unknown / busy past bound──▶ quarantined
+                                                                                   │
+                                     explicit resolution (test namespace only) ◀───┘
+   unmanaged: observed real devices; no transitions at all
+   * recovery acknowledgement moves every device straight to quarantined
+```
+
+Allowed transitions are a table (`AvailabilityTransitions`); `leased → available` does not exist, so **released or expired never means available** (D-055).
+
+### 9.3 Lease and session states
+
+```
+lease:   active ──release──▶ ended(lease_released)
+                ──TTL + 120 s grace──▶ ended(lease_expired)
+                ──session closed / expired / holder lost──▶ ended(session_closed | session_expired | holder_lost)
+                ──daemon restart──▶ ended(authority_lost_restart)
+                ──recovery acknowledgement──▶ ended(revoked_recovery)
+         ended is terminal (DB trigger)
+
+session: active ──close──▶ closed
+                ──no activity for 15 min──▶ expired
+                ──connection closed (bound)──▶ holder_lost
+                ──restart / recovery──▶ authority_lost
+         every non-active state is terminal; resume never revives it
+```
+
+### 9.4 Fencing token
+
+`{namespaceId, epoch, deviceId, generation}`. `generation` = per-device `fence_generation`, incremented in the grant transaction, never decreases (trigger), unique per device (index). `epoch` increases only on recovery acknowledgement. A new store has a new random `namespaceId`. Renew/release validate all four fields plus the lease's session: mismatches return `stale_fence`, `stale_epoch`, `lease_session_mismatch` or `lease_not_active`. CLI form: `ns:epoch:device:generation`.
+
+### 9.5 Formal invariants
+
+Checked at startup, every 60 s and after recovery acknowledgement (`InvariantChecker`); any violation enters recovery mode.
+
+| Id | Invariant | Enforced by |
+|---|---|---|
+| I1 | ∀ device: \|{lease : lease.device = device ∧ lease.state = active}\| ≤ 1 | partial unique index + checker |
+| I2 | lease.state = active ⇒ availability(lease.device) = leased | transaction + checker |
+| I3 | availability(d) = leased ⇒ exactly one active lease on d | transaction + checker |
+| I4 | ∀ lease: lease.fence ≤ device.fence_generation | grant transaction, no-decrease trigger, checker |
+| I5 | lease.state = active ⇒ session(lease).state = active | session end cascades + checker |
+| I6 | lease.state = active ⇒ lease.epoch = authority.epoch | recovery ack revokes all + checker |
+| I7 | managed(d) ⇒ ∃ ownership_evidence(d) (append-only) | enroll transaction, append-only triggers, checker |
+| I8 | queue.state = granted ⇒ ∃ lease(queue.lease_id) | grant transaction + checker |
+| I9 | ended leases / non-active sessions never become active | triggers |
+| I10 | lease identity (device, session, fence, epoch) is immutable | trigger |
+| I11 | no device in the default namespace is managed; real devices are `unmanaged` | namespace rules, fixture `synthetic-` prefix |
+| I12 | no persisted timestamp is used as a deadline | design (monotonic in-memory deadlines) |
