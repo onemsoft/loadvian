@@ -1,0 +1,34 @@
+import SRMCore
+
+/// Process exit codes of the developer CLI (based on sysexits.h). Part of the CLI contract.
+public enum ExitCode: Int32, Sendable, CaseIterable {
+    /// Completed; all requested data is present.
+    case success = 0
+    /// Completed, but some data is missing or partial (see `errors` / `isPartial` in JSON).
+    case partial = 1
+    /// Invalid command line.
+    case usage = 64
+    /// A source returned malformed, empty or truncated data.
+    case dataError = 65
+    /// Xcode / simctl / CoreSimulator service is unavailable.
+    case unavailable = 69
+    /// Unexpected internal error.
+    case software = 70
+    /// A bounded operation timed out; retrying later may succeed.
+    case tempFailure = 75
+    /// Cancelled (SIGINT).
+    case cancelled = 130
+
+    public static func forDiagnostic(_ code: DiagnosticCode) -> ExitCode {
+        switch code {
+        case .xcodeNotFound, .commandLineToolsOnly, .developerDirectoryInvalid,
+             .simulatorServiceUnavailable, .commandSpawnFailed, .commandFailed:
+            .unavailable
+        case .commandTimedOut: .tempFailure
+        case .invalidOutput, .emptyOutput, .outputTruncated: .dataError
+        case .commandCancelled: .cancelled
+        case .usage: .usage
+        default: .software
+        }
+    }
+}

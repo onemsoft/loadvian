@@ -4,7 +4,7 @@ Guidance for Claude Code working in this repository.
 
 ## Project state
 
-Phase 00 (discovery) was reviewed (CONDITIONAL GO). Phase 00-A (architecture review + workspace) awaits approval. **Do not start a new phase without Onur's explicit approval.** Each phase ends with a Turkish report in `docs/phases/phase-NN-report.md` and stops at its acceptance gate.
+Phase 00 (CONDITIONAL GO) and Phase 00-A (APPROVED) are done. Phase 01 (read-only Swift foundation, `srm` developer harness) awaits approval at its gate. **Do not start a new phase without Onur's explicit approval.** Each phase ends with a Turkish report in `docs/phases/phase-NN-report.md` and stops at its acceptance gate.
 
 ## Language
 
@@ -28,7 +28,9 @@ Phase 00 (discovery) was reviewed (CONDITIONAL GO). Phase 00-A (architecture rev
 - One per-user daemon, SQLite WAL, one versioned Unix socket transport for every client. No TCP listener, no XPC until a decision-log entry justifies it.
 - Observe other applications (browsers, editors, AI agents) but never terminate or signal them.
 - Destructive features stay disabled until a trusted approval surface exists (docs/security-model.md).
-- Run `benchmarks/tests/run_tests.sh` after changing benchmark scripts. Dependencies: `swift-argument-parser` only, unless a decision-log entry approves more.
+- Run `benchmarks/tests/run_tests.sh` after changing benchmark scripts. Dependencies: none in Phase 01 (D-024); adding `swift-argument-parser` or anything else needs approval.
+- Build/test with limited parallelism on the 16 GB host and check memory pressure first: `swift build -j 2`, `swift test -j 2 --parallel --num-workers 2`.
+- External commands only through `KnownCommand` + `CommandRunner` (D-026); never `simctl bootstatus`.
 - Keep `PolicyKit`, scheduler state machine and storage planner pure and unit-tested with recorded `simctl -j` fixtures.
 - Memory = `phys_footprint`; never sum RSS.
 - Distinguish logical / allocated / private / verified-reclaimed sizes.

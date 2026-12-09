@@ -158,6 +158,31 @@ check "journal entry naming a user device is not trusted" 'printf "%s" "$out" | 
 "$S/recover_benchmarks.sh" --i-approve >/dev/null 2>&1
 check "recovery deletes only the owned device" '[ "$(grep -c "simctl delete" "$FAKE_DIR/xcrun.calls")" = 1 ] && grep -q 99999999-0000-0000-0000-000000000001 "$FAKE_DIR/sim.json"'
 
+# R-001 edge case (Phase 01): `intent` row, no `created` row, and a device with the exact unique
+# name/type/runtime exists. Intent + name is NOT ownership: report UNCERTAIN, never adopt or delete.
+new_env 1; python3 - "$FAKE_DIR/sim.json" <<'PY'
+import json,sys; p=sys.argv[1]; s=json.load(open(p))
+s["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-27-2"].append({"udid":"22222222-3333-4444-5555-666666666666","name":"SRM-Bench-y-1","deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-17","state":"Shutdown","isAvailable":True})
+json.dump(s,open(p,"w"))
+PY
+printf 't\tintent\t-\tSRM-Bench-y-1\t%s\t%s\ty\t1\t\n' "$DT" "$RT" > "$SRM_BENCH_JOURNAL"
+out=$("$S/recover_benchmarks.sh" 2>/dev/null)
+check "intent-only unique name is reported UNCERTAIN" 'printf "%s" "$out" | grep -q "UNCERTAIN ownership of 22222222-3333-4444-5555-666666666666"'
+"$S/recover_benchmarks.sh" --i-approve >/dev/null 2>&1
+check "intent-only device is never adopted or deleted" '! grep -q "simctl delete\|simctl shutdown" "$FAKE_DIR/xcrun.calls" && ! cut -f2 "$SRM_BENCH_JOURNAL" | grep -qx created && grep -q 22222222-3333-4444-5555-666666666666 "$FAKE_DIR/sim.json"'
+check "intent-only device recorded as uncertain, not created" '[ "$(awk -F"\t" "\$2==\"uncertain\"{print \$3}" "$SRM_BENCH_JOURNAL")" = 22222222-3333-4444-5555-666666666666 ]'
+
+echo "# recorded host fixtures (Phase 01, S-07)"
+REC="$FIX/recorded"
+out=$(awk -f "$LIB/parse_vm_stat.awk" "$REC/vm_stat.txt")
+check "recorded vm_stat: 16 KiB pages and no NA" 'printf "%s" "$out" | grep -qx page_size_bytes=16384 && ! printf "%s" "$out" | grep -q NA'
+out=$(awk -f "$LIB/parse_swapusage.awk" "$REC/swapusage.txt")
+check "recorded swapusage parsed" '[ "$(printf "%s" "$out" | tr "\n" ,)" = "swap_total_mb=16384.00,swap_used_mb=15120.31,swap_free_mb=1263.69" ]'
+out=$(awk -f "$LIB/parse_iostat.awk" "$REC/iostat.txt")
+check "recorded iostat: last sample, 3 disks flagged" 'printf "%s" "$out" | grep -qx disk_count=3 && printf "%s" "$out" | grep -qx cpu_idle_pct=85 && printf "%s" "$out" | grep -qx disk_tps=803'
+out=$(awk -f "$LIB/parse_top_mem.awk" "$REC/top_mem.txt")
+check "recorded top: 15 rows, none NA" '[ "$(printf "%s\n" "$out" | grep -c .)" = 15 ] && ! printf "%s" "$out" | grep -q NA'
+
 echo "# syntax"
 for f in "$S"/*.sh "$S"/lib/*.sh "$T"/run_tests.sh; do bash -n "$f" && ok "bash -n $(basename "$f")" || bad "bash -n $(basename "$f")"; done
 python3 -m py_compile "$S/summarize.py" && ok "py_compile summarize.py" || bad "py_compile summarize.py"

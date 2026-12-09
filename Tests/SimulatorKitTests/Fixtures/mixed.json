@@ -1,0 +1,18 @@
+{
+  "futureTopLevelKey" : { "anything" : [1, 2, 3] },
+  "devicetypes" : [ { "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-17", "unknownField" : true } ],
+  "runtimes" : [
+    { "identifier" : "com.apple.CoreSimulator.SimRuntime.iOS-25-0", "name" : "iOS 25.0", "platform" : "iOS", "version" : "25.0", "isAvailable" : false, "availabilityError" : "runtime profile not found" },
+    { "identifier" : "com.apple.CoreSimulator.SimRuntime.watchOS-12-0", "platform" : "watchOS", "version" : "12.0" },
+    { "name" : "no identifier" }
+  ],
+  "devices" : {
+    "com.apple.CoreSimulator.SimRuntime.iOS-25-0" : [
+      { "udid" : "CCCCCCCC-0000-4000-8000-000000000001", "name" : "Old Phone", "state" : "Shutdown", "isAvailable" : false, "availabilityError" : "runtime profile not found" },
+      { "udid" : "CCCCCCCC-0000-4000-8000-000000000002", "name" : "Sleepy", "state" : "Hibernating", "isAvailable" : true, "newField" : { "x" : 1 } },
+      { "udid" : "CCCCCCCC-0000-4000-8000-000000000003", "name" : "Minimal", "state" : "Booting" },
+      { "udid" : "CCCCCCCC-0000-4000-8000-000000000004", "name" : "Going", "state" : "Shutting Down", "isAvailable" : true },
+      { "udid" : "CCCCCCCC-0000-4000-8000-000000000005", "name" : "New", "state" : "Creating", "isAvailable" : true }
+    ]
+  }
+}

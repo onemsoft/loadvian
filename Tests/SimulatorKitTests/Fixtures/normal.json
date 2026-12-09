@@ -1,0 +1,20 @@
+{
+  "devicetypes" : [
+    { "productFamily" : "iPhone", "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-17", "name" : "iPhone 17", "minRuntimeVersionString" : "26.0.0", "maxRuntimeVersionString" : "65535.255.255" },
+    { "productFamily" : "iPad", "identifier" : "com.apple.CoreSimulator.SimDeviceType.iPad-A16", "name" : "iPad (A16)" }
+  ],
+  "runtimes" : [
+    { "identifier" : "com.apple.CoreSimulator.SimRuntime.iOS-27-2", "name" : "iOS 27.2", "platform" : "iOS", "version" : "27.2", "buildversion" : "24C5", "isAvailable" : true, "isInternal" : false },
+    { "identifier" : "com.apple.CoreSimulator.SimRuntime.iOS-26-5", "name" : "iOS 26.5", "platform" : "iOS", "version" : "26.5", "buildversion" : "23F77", "isAvailable" : true, "isInternal" : false }
+  ],
+  "devices" : {
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-2" : [
+      { "udid" : "aaaaaaaa-0000-4000-8000-000000000002", "name" : "iPhone 17", "state" : "Booted", "isAvailable" : true, "deviceTypeIdentifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-17", "dataPathSize" : 1048576, "lastUsedAt" : "2026-12-01T10:00:00Z" },
+      { "udid" : "AAAAAAAA-0000-4000-8000-000000000001", "name" : "iPad (A16)", "state" : "Shutdown", "isAvailable" : true, "deviceTypeIdentifier" : "com.apple.CoreSimulator.SimDeviceType.iPad-A16" }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-5" : [
+      { "udid" : "BBBBBBBB-0000-4000-8000-000000000001", "name" : "iPhone 17", "state" : "Shutdown", "isAvailable" : true, "deviceTypeIdentifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-17" }
+    ]
+  },
+  "pairs" : {}
+}

@@ -5,8 +5,8 @@ Each phase ends at an acceptance gate with a Turkish phase report and requires e
 | Phase | Goal | Key deliverables | Exit criteria |
 |---|---|---|---|
 | **00** Discovery & Engineering Validation | Evidence for build/contribute decision | Docs set, competitive matrix, host record, benchmark scripts | Reviewed: CONDITIONAL GO |
-| **00-A** Architecture Review & Workspace | Address review R-001…R-014, initialize local workspace | Updated docs, hardened scripts + fixture tests, review record | Awaiting approval |
-| **01** Core Foundation & Simulator Discovery | SPM workspace, `SRMCore`, `SimulatorKit`, read-only discovery CLI, engineering spikes S-01…S-08 (below) | Fixture-based tests, spike reports | Discovery matches `simctl` on host; zero mutations; spike results documented |
+| **00-A** Architecture Review & Workspace | Address review R-001…R-014, initialize local workspace | Updated docs, hardened scripts + fixture tests, review record | APPROVED (2026-12-09) |
+| **01** Core Foundation & Simulator Discovery | SPM workspace, `SRMCore`, `SimulatorKit`, read-only discovery CLI, engineering spikes S-01…S-08 (below) | Fixture-based tests, spike reports | Discovery matches `simctl` on host; zero mutations; spike results documented — **delivered, awaiting gate approval** (see phase-01-report) |
 | **02** Resource Intelligence & SimSlim Integration | `ResourceKit` + `HostIntelKit` (host-wide attribution), pressure/swap rates, `OptimizationProvider` + SimSlim adapter (read-only parts) | `resources`, `top-consumers` commands, overhead benchmark | Within performance budget; **differentiation checkpoint** (below) |
 | **03** Storage Intelligence & Safe Cleanup | `StorageKit` scanner (logical/allocated/private), plans, approval tokens, Trash-first execution, audit | `srm storage plan`, `srm storage apply --plan` | Estimate vs verified reclaimed within ±10 %; safety test suite (symlink, cross-volume, TOCTOU) green |
 | **04** Simulator Pool & Exclusive Leasing | `srmd` daemon, Unix socket protocol v1, leases/fences/TTL/heartbeat, reaper, pools, reset policies | `srm lease …`, crash-recovery tests | Multi-client stress test: zero double grants; daemon restart keeps leases |
@@ -19,9 +19,9 @@ Each phase ends at an acceptance gate with a Turkish phase report and requires e
 | **11** Onemsoft HQ Integration | Internal integration (scope TBD) | — | TBD |
 | Future | Android emulator support | — | Out of scope for v1 |
 
-## Phase 01 scope (proposal)
+## Phase 01 scope (as approved; delivered state in `docs/phases/phase-01-report.md`)
 
-In scope: SPM package skeleton (Swift 6, strict concurrency), `SRMCore` models, `SimulatorKit` read-only inventory (`simctl list -j` parsing with recorded fixtures, runtimes incl. cryptex runtimes), FSEvents-based change detection prototype, read-only CLI (`devices`, `runtimes`, `doctor`), fixture test suite, and the spikes below.
+In scope: SPM package skeleton (Swift 6, strict concurrency), `SRMCore` models, `SimulatorKit` read-only inventory (`simctl list -j` parsing with recorded fixtures, runtimes incl. cryptex runtimes), FSEvents-based change detection prototype, read-only CLI (`devices`, `runtimes`, `doctor`), fixture test suite, and the spikes below. Delivered CLI: `status`, `devices list`, `runtimes list`, `resources snapshot` (`status` covers `doctor`); FSEvents prototype deferred (needs device changes).
 Out of scope: daemon, SQLite store, IPC server, MCP server, GUI, any mutation of simulators or files.
 
 | Spike | Question | Method (no new boots without separate approval) | Exit evidence |

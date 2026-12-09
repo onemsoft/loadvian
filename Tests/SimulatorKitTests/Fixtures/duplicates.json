@@ -1,0 +1,8 @@
+{
+  "devicetypes" : [ { "identifier" : "t.one", "name" : "One" }, { "identifier" : "t.one", "name" : "One again" } ],
+  "runtimes" : [ { "identifier" : "r.one", "version" : "1.0", "isAvailable" : true }, { "identifier" : "r.one", "version" : "1.0", "isAvailable" : true } ],
+  "devices" : {
+    "r.one" : [ { "udid" : "EEEEEEEE-0000-4000-8000-000000000001", "name" : "A", "state" : "Shutdown", "isAvailable" : true } ],
+    "r.two" : [ { "udid" : "eeeeeeee-0000-4000-8000-000000000001", "name" : "A copy", "state" : "Shutdown", "isAvailable" : true } ]
+  }
+}

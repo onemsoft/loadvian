@@ -1,6 +1,22 @@
 # Simulator Resource Manager (working title)
 
-> Status: **Phase 00-A — Architecture Review & Workspace Initialization** (awaiting approval). No production code yet. Not published.
+> Status: **Phase 01 — Core Foundation & Simulator Discovery** (awaiting approval at the Phase 01 gate). Read-only Swift foundation and developer CLI; no daemon, no mutations. Not published.
+
+## Developer harness (Phase 01)
+
+Requires Apple silicon, macOS 26+ (tested only on macOS 27.2.1 + Xcode 27.2 + Swift 6.4.2) and a full Xcode for `simctl`.
+
+```sh
+swift build -j 2                     # limited parallelism on the 16 GB reference host
+swift test  -j 2 --parallel --num-workers 2
+.build/debug/srm --help
+.build/debug/srm status [--json]
+.build/debug/srm devices list [--json]
+.build/debug/srm runtimes list [--json]
+.build/debug/srm resources snapshot [--json]
+```
+
+`srm` is a temporary name (Q-001) and a development harness: it is not installed globally, every command is read-only, and it never boots, creates, erases, deletes or shuts down simulators. JSON contract and exit codes: [docs/cli.md](docs/cli.md).
 
 A native, local-first macOS resource intelligence and orchestration tool for developers who run several AI coding agents (Claude Code, Codex, Cursor) and Apple Simulator workloads on one Mac. It aims to measure real memory/CPU/swap/disk usage, admit simulator and build work only when the Mac can afford it, hand out simulators under exclusive leases, and explain developer storage with safe, previewed cleanup. SimSlim is supported as an optional optimization provider.
 
@@ -26,7 +42,9 @@ Local-first · no cloud · no telemetry · no root · no silent destructive acti
 | [docs/roadmap.md](docs/roadmap.md) · [docs/product-backlog.md](docs/product-backlog.md) | Phases and stories |
 | [docs/decision-log.md](docs/decision-log.md) · [docs/open-questions.md](docs/open-questions.md) | Decisions and open items |
 | [docs/reviews/phase-00-artlim-review.md](docs/reviews/phase-00-artlim-review.md) | Phase 00 review findings R-001…R-014 and resolutions |
-| [docs/phases/phase-00-report.md](docs/phases/phase-00-report.md) · [docs/phases/phase-00-a-report.md](docs/phases/phase-00-a-report.md) | Phase reports (Turkish) |
+| [docs/phases/phase-00-report.md](docs/phases/phase-00-report.md) · [docs/phases/phase-00-a-report.md](docs/phases/phase-00-a-report.md) · [docs/phases/phase-01-report.md](docs/phases/phase-01-report.md) | Phase reports (Turkish) |
+| [docs/spikes/phase-01-engineering-spikes.md](docs/spikes/phase-01-engineering-spikes.md) | Spikes S-01…S-08 evidence and results |
+| [docs/cli.md](docs/cli.md) | Developer CLI: commands, JSON envelope, exit codes |
 | [benchmarks/README.md](benchmarks/README.md) | Benchmark scripts and fixture tests |
 
 ## License

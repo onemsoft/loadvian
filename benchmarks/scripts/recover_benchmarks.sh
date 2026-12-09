@@ -1,8 +1,12 @@
 #!/bin/bash
 # Recovery for interrupted benchmark runs (R-001). Default is a read-only report.
 # With --i-approve it shuts down and deletes ONLY devices whose journal `created` record matches
-# simctl exactly (UDID, name, device type, runtime). `intent` rows without a UDID are resolved
-# by exact unique name; if more than one device has that name, nothing is touched.
+# simctl exactly (UDID, name, device type, runtime).
+# `intent` rows without a `created` record are NEVER adopted: a creation intent plus a matching
+# (even unique) name is not proof of ownership (R-001 edge case, Phase 01). Such devices are
+# reported as UNCERTAIN, recorded as `uncertain` in the journal with --i-approve (not an ownership
+# record), and are never shut down or deleted. Resolving them needs a separate, explicit,
+# per-UDID recovery authorization that this script does not implement.
 # Usage: ./recover_benchmarks.sh [--i-approve]
 set -u
 SRM_SCRIPT_NAME=recover_benchmarks
@@ -24,10 +28,11 @@ m = [x["udid"] for r, v in d.items() for x in v if x.get("name") == n and x.get(
 print(" ".join(m))' "$name" "$dt" "$rt")
   set -- $matches
   if [ $# -eq 0 ]; then echo "intent '$name': no device exists (create never completed)"; [ "$APPLY" -eq 1 ] && srm_journal abandoned - "$name" "$dt" "$rt" "$label" "no_device"
-  elif [ $# -gt 1 ]; then echo "intent '$name': $# devices share the name; NOT touching any"
   else
-    echo "intent '$name': adopting $1 (exact name/type/runtime match)"
-    [ "$APPLY" -eq 1 ] && srm_journal created "$1" "$name" "$dt" "$rt" "$label" "adopted_by_recovery"
+    for u in "$@"; do
+      echo "intent '$name': UNCERTAIN ownership of $u (intent + name match only); NOT adopting, NOT deleting; needs explicit recovery authorization"
+      [ "$APPLY" -eq 1 ] && srm_journal uncertain "$u" "$name" "$dt" "$rt" "$label" "intent_without_created"
+    done
   fi
 done
 

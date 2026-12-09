@@ -3,6 +3,7 @@
 # Append-only TSV; one line per state transition:
 #   mono_utc  event  udid  name  device_type  runtime  label  owner_pid  note
 # Events: intent (before create) | created | booted | shutdown | deleted | cleanup_failed | abandoned
+#         | uncertain (recovery saw an intent-matching device without a `created` record; NOT ownership)
 # A device is "owned" only if the journal has a `created` event for its exact UDID with the exact
 # name, device type and runtime that simctl reports now. A name prefix alone is never sufficient.
 SRM_JOURNAL=$(cd "$SRM_LIB_DIR/../.." && pwd)/state/benchmark-journal.tsv

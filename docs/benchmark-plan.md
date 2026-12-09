@@ -91,7 +91,9 @@ Known measurement gaps (planned for the Swift sampler, Phase 02): per-process CP
 | Storage scan refuses unknown/unsafe pressure, re-checks before every category and during `du`, no override flag | `storage_sizes.sh` (R-002) |
 | Test hooks (fake binaries) honoured only with `SRM_BENCH_TEST_MODE=1` | `lib/common.sh` |
 
-Fixture tests: `benchmarks/tests/run_tests.sh` (66 checks, fake `xcrun`, `sysctl`, `vm_stat`, `iostat`, `ps`, `top`, `du`; no real simulator calls). Parser fixtures are synthetic, modelled on macOS output; recorded fixtures from the reference host are planned in spike S-07.
+Fixture tests: `benchmarks/tests/run_tests.sh` (73 checks since Phase 01, fake `xcrun`, `sysctl`, `vm_stat`, `iostat`, `ps`, `top`, `du`; no real simulator calls). Synthetic parser fixtures plus sanitized recorded host fixtures from spike S-07 (`benchmarks/tests/fixtures/recorded/`, see `PROVENANCE.md`).
+
+Recovery (R-001 edge case, D-029): `recover_benchmarks.sh` never adopts a device from an `intent` row plus a name match, even when the name is unique. Such devices are reported `UNCERTAIN`, journaled as `uncertain` with `--i-approve` (not an ownership record) and are never shut down or deleted; resolving them requires a future explicit per-UDID recovery authorization.
 
 ## 6. Limitations to document with results
 

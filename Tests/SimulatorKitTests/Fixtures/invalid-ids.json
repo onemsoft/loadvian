@@ -1,0 +1,15 @@
+{
+  "devicetypes" : [],
+  "runtimes" : [ { "identifier" : "com.apple.CoreSimulator.SimRuntime.iOS-27-2", "isAvailable" : true } ],
+  "devices" : {
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-2" : [
+      { "udid" : "not-a-udid", "name" : "Bad", "state" : "Shutdown", "isAvailable" : true },
+      { "udid" : "DDDDDDDD-0000-4000-8000-00000000000G", "name" : "Bad hex", "state" : "Shutdown", "isAvailable" : true },
+      { "name" : "No udid", "state" : "Shutdown" },
+      { "udid" : "DDDDDDDD-0000-4000-8000-000000000001", "name" : "No state", "isAvailable" : true },
+      "not an object",
+      { "udid" : "DDDDDDDD-0000-4000-8000-000000000002", "name" : "Good", "state" : "Shutdown", "isAvailable" : true }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.broken" : "not a list"
+  }
+}

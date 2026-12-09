@@ -2,7 +2,7 @@
 
 Instructions for any AI coding agent (Codex, Cursor, Claude Code, others) working in this repository. `CLAUDE.md` contains the same rules; if they ever differ, the stricter rule applies.
 
-1. **Phase gates.** The project is developed in approved phases (`docs/roadmap.md`). Work only within the currently approved phase. Phase 00-A is awaiting approval; no production code yet.
+1. **Phase gates.** The project is developed in approved phases (`docs/roadmap.md`). Work only within the currently approved phase. Phase 01 (read-only Swift foundation) is awaiting approval at its gate; no daemon, no mutating code.
 2. **Languages.** English for code and documentation; Turkish for developer-facing reports.
 3. **Safety.** No sudo; no dependency installs without approval; no deletion of files, simulators, runtimes or caches; no process termination; no extra simulators without approval; no edits outside this repository.
 4. **Shell safety.** No `sh -c` with interpolated input. Validate UDIDs (`^[0-9A-F-]{36}$`) and bundle IDs before use.

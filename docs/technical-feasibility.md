@@ -82,7 +82,7 @@ The protocol is defined independently of the transport (`architecture.md` §6), 
 
 - Swift 6.4.2 toolchain available on host [V]. Swift Package Manager workspace with library targets (`SimulatorKit`, `ResourceKit`, `HostIntelKit`, `StorageKit`, `SchedulerKit`, `PolicyKit`, `SafetyKit`, `RecoveryKit`, `StateStore`) and executables (`daemon`, `cli`, `mcp`), plus an Xcode project only for the SwiftUI app.
 - **SQLite:** link the system `libsqlite3` (SQLite 3.54.0 on host [V]) through a thin in-house wrapper; avoids GRDB/SQLite.swift dependencies. Tradeoff: more code to own; benefit: zero third-party runtime deps.
-- **Argument parsing:** `swift-argument-parser` (Apple, Apache-2.0) is the only proposed third-party dependency (build-time; compiled in).
+- **Argument parsing:** `swift-argument-parser` (Apple, Apache-2.0) is the only proposed third-party dependency (build-time; compiled in). Phase 01 ships with **no** dependencies and a hand-written parser (D-024, Q-022).
 - **MCP:** the official Swift MCP SDK exists (`modelcontextprotocol/swift-sdk`) [A: verify license, maturity and transport support at Phase 07]. Alternative: implement the stdio JSON-RPC subset ourselves (~1 kLOC) to keep zero deps. Decision deferred (D-006).
 - **Process execution:** `Foundation.Process` with argument arrays only (`executableURL` + `arguments`), never `/bin/sh -c`. Absolute path to `xcrun` resolved via `xcode-select -p`/`xcrun --find`.
 - **Homebrew:** a formula can build from source with `swift build -c release` (Voltline simlease does this [V]); the GUI app is better shipped as a cask with a notarized DMG (Phase 10).
@@ -101,3 +101,16 @@ The protocol is defined independently of the transport (`architecture.md` §6), 
 | Safe cleanup | Yes, preview-first via `simctl` and bounded `FileManager` ops | Medium (safety-critical; Phase 03) |
 | Slimming | Delegate to SimSlim | Dependency risk (see `simslim-integration.md`) |
 | Controlling unmanaged `simctl`/`xcodebuild` | **No** — no interception without hooks/shims or privileged components | Documented limitation |
+
+## 6. Phase 01 findings (read-only spikes, see `docs/spikes/phase-01-engineering-spikes.md`)
+
+| Topic | Finding | Status |
+|---|---|---|
+| Pressure level | `kern.memorystatus_vm_pressure_level` readable as the user in ~27 µs; `DispatchSource` memory-pressure source delivers no initial event → sysctl is the source of truth, dispatch source is a change trigger (D-027) | Partially verified |
+| Per-process footprint | `proc_pid_rusage` readable for all 538 same-user processes; 196 other-user processes denied (reported as `permission_denied`, never zero); full walk 5.65 ms | Verified |
+| Host-wide grouping | Bundle-path grouping works for GUI apps + helpers; `node`-hosted CLI agents are not attributable by path (Q-021) | Partially verified |
+| UDID → process tree | Not observable: no simulator was booted (Q-007) | Blocked |
+| `simctl list -j` cost | 186–236 ms, 119 KB, n=3 under WARN pressure (Q-023 for a normal-pressure distribution) | Partially verified |
+| Socket activation | `Sockets` / `launch_activate_socket(3)` documented in macOS 27.2 SDK; no prototype (Q-009) | Desk only |
+| DerivedData identity | `info.plist` `WorkspacePath` present and valid for 4/4 project dirs | Partially verified |
+| Host statistics | `host_statistics64(HOST_VM_INFO64)` page size 16 384; counters agree in magnitude with `vm_stat` captured seconds apart | Verified (single sample) |

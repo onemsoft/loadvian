@@ -143,15 +143,37 @@ SQLite WAL at `~/Library/Application Support/SimulatorResourceManager/state.sqli
 | CoreSimulator private framework | Fragile; experimental only |
 | Unix socket + XPC | Second transport without a concrete requirement (§6) |
 
-## 11. Repository layout (Phase 01 proposal)
+## 11. Repository layout
+
+Implemented in Phase 01 (read-only foundation):
 
 ```
-Package.swift
-Sources/SRMCore SimulatorKit ResourceKit HostIntelKit StorageKit PolicyKit SchedulerKit SafetyKit RecoveryKit StateStore
-Sources/srmd Sources/srm
-Apps/SRMApp            (later phase)
-Tests/                 (fixture-based unit tests; integration tests opt-in)
+Package.swift                 swift-tools 6.0, Swift 6 language mode, platforms macOS 26, zero third-party deps (D-024)
+Sources/SRMCore               models (Codable/Sendable), Measured<T>, DiagnosticError, sanitizer, clock, subprocess runner
+Sources/SimulatorKit          KnownCommand allow-list, simctl JSON parser, SimulatorDiscovery, XcodeLocator
+Sources/ResourceKit           HostProbe (sysctl, host_statistics64, URL resource values), HostCollector
+Sources/SRMCLI                command parsing, JSON envelope, exit codes (testable without spawning)
+Sources/srm                   thin executable (developer harness, not installed globally)
+Tests/<Target>Tests           unit + fixture tests (recorded host simctl capture, sanitized)
+spikes/phase-01               throwaway read-only spike probe and capture tools (not part of the package)
 benchmarks/ docs/
 ```
+
+Planned for later phases (not created yet): `HostIntelKit` (Phase 02; S-04 showed it is needed for
+process attribution, but Phase 01 did not require it), `StorageKit`, `PolicyKit`, `SchedulerKit`,
+`SafetyKit`, `RecoveryKit`, `StateStore`, `srmd`, `Apps/SRMApp`.
+
+### 11.1 Phase 01 component boundaries
+
+- **No module mutates anything.** The only external commands are `KnownCommand` cases
+  (`simctl list -j`, `xcode-select -p`, `xcodebuild -version`); a test asserts none contains a
+  mutating verb. `simctl bootstatus` is excluded because it can boot a shutdown device.
+- **Dependency injection:** `CommandRunner`, `HostProbe`, `SRMClock` and `CLIDependencies` are
+  protocols/values so tests never touch the host (except one explicit read-only smoke test).
+- **Unknown is explicit:** `Measured<T>` carries `value`, `unit`, `source`, `validity`, `derivation`;
+  a nil value can never be `valid`. Unrecognized simctl states and codes are preserved verbatim.
+- **Subprocess safety (D-026):** see `SRMCore/Subprocess.swift`. Cancellation/timeout signal only the
+  child the runner started; grandchildren are not signalled (documented limitation: a grandchild may
+  outlive a timed-out command until it exits on its own).
 
 `srm` / `srmd` are placeholders until the permanent name is chosen (Q-001).
