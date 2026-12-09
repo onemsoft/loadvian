@@ -129,3 +129,15 @@ The protocol is defined independently of the transport (`architecture.md` §6), 
 | IOKit disk statistics | available without privileges; 26.6 MB/s read observed in a burst [V]; double counting with disk images possible [A] |
 | Simulator attribution | implemented; **not live-verified** (0 booted devices) |
 
+
+## 8. Phase 03 findings (storage, reference host, pressure WARN)
+
+| Item | Result |
+|---|---|
+| `O_NOFOLLOW_ANY` | Available on macOS 27.2; combined with `O_NOFOLLOW` → `EINVAL`; alone it rejects a symlink final component with `ELOOP` [V] |
+| `getattrlistat(ATTR_CMNEXT_PRIVATESIZE)` | Works per file without privileges; clones report 0 private bytes [V]; roughly halves scan throughput [V] |
+| Fixture scan throughput (release, 21 021 entries) | ~434 k entries/s without private size, ~206 k entries/s with it; 3 open directories peak [V] |
+| `simctl runtime list -j` | Read-only; gives `sizeBytes`, `kind`, `deletable`, `lastUsedAt`, mount state; image paths are system locations and are not retained [V] |
+| Lightweight storage commands (release) | 0.2–1.2 s wall (simctl dominated), ~14 MB max RSS [V] |
+| DerivedData Xcode hash | Recomputed hash matched 4/4 projects on the host [V]; more projects needed (Q-027) |
+| Detailed real-host scan | Not run: pressure never normal, no measurement window (Q-026) |

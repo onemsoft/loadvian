@@ -4,6 +4,7 @@ import ProviderKit
 import ResourceKit
 import SimulatorKit
 import SRMCore
+import StorageKit
 
 /// Everything the CLI reads from the outside world. Injected so tests never touch the host.
 public struct CLIDependencies: Sendable {
@@ -23,6 +24,8 @@ public struct CLIDependencies: Sendable {
     public var sleeper: any SamplingSleeper
     /// Writes streamed output (one line per `resources watch` tick) immediately.
     public var write: @Sendable (String) -> Void
+    /// Phase 03 storage observation; nil reports the storage commands unavailable.
+    public var storage: StorageEnvironment?
 
     public init(inventory: @escaping @Sendable () async throws(DiagnosticError) -> SimulatorInventory,
                 xcode: @escaping @Sendable () async -> XcodeEnvironment,
@@ -33,7 +36,8 @@ public struct CLIDependencies: Sendable {
                 makeScanner: (@Sendable () -> AttributionScanner)? = nil,
                 providers: @escaping @Sendable () -> [any OptimizationProvider] = { [] },
                 sleeper: any SamplingSleeper = TaskSleeper(),
-                write: @escaping @Sendable (String) -> Void = { _ in }) {
+                write: @escaping @Sendable (String) -> Void = { _ in },
+                storage: StorageEnvironment? = nil) {
         self.inventory = inventory
         self.xcode = xcode
         self.host = host
@@ -44,6 +48,7 @@ public struct CLIDependencies: Sendable {
         self.providers = providers
         self.sleeper = sleeper
         self.write = write
+        self.storage = storage
     }
 
     public static func live() -> CLIDependencies {
@@ -62,7 +67,8 @@ public struct CLIDependencies: Sendable {
             makeScanner: { AttributionScanner(probe: DarwinProcessProbe(), clock: clock) },
             providers: { [SimSlimProvider(runner: runner)] },
             sleeper: TaskSleeper(),
-            write: { line in FileHandle.standardOutput.write(Data(line.utf8)) }
+            write: { line in FileHandle.standardOutput.write(Data(line.utf8)) },
+            storage: .live(runner: runner)
         )
     }
 }

@@ -1,5 +1,6 @@
 // swift-tools-version: 6.0
-// Simulator Resource Manager (working name). Phase 01 read-only foundation + Phase 02 resource intelligence.
+// Simulator Resource Manager (working name). Phase 01 read-only foundation, Phase 02 resource intelligence,
+// Phase 03 storage intelligence (read-only).
 // No third-party dependencies by design (no installs without approval).
 import PackageDescription
 
@@ -14,6 +15,7 @@ let package = Package(
         .library(name: "ResourceKit", targets: ["ResourceKit"]),
         .library(name: "HostIntelKit", targets: ["HostIntelKit"]),
         .library(name: "ProviderKit", targets: ["ProviderKit"]),
+        .library(name: "StorageKit", targets: ["StorageKit"]),
     ],
     targets: [
         .target(name: "SRMCore"),
@@ -21,7 +23,10 @@ let package = Package(
         .target(name: "ResourceKit", dependencies: ["SRMCore"]),
         .target(name: "HostIntelKit", dependencies: ["SRMCore"]),
         .target(name: "ProviderKit", dependencies: ["SRMCore"]),
-        .target(name: "SRMCLI", dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit"]),
+        // Phase 03: read-only storage intelligence and non-executable cleanup planning.
+        .target(name: "StorageKit", dependencies: ["SRMCore"]),
+        .target(name: "SRMCLI",
+                dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit"]),
         .executableTarget(name: "srm", dependencies: ["SRMCLI"]),
         .testTarget(name: "SRMCoreTests", dependencies: ["SRMCore"]),
         .testTarget(
@@ -32,8 +37,10 @@ let package = Package(
         .testTarget(name: "ResourceKitTests", dependencies: ["ResourceKit", "SRMCore"]),
         .testTarget(name: "HostIntelKitTests", dependencies: ["HostIntelKit", "SRMCore"]),
         .testTarget(name: "ProviderKitTests", dependencies: ["ProviderKit", "SRMCore"]),
+        .testTarget(name: "StorageKitTests", dependencies: ["StorageKit", "SRMCore"]),
         .testTarget(name: "SRMCLITests",
-                    dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit"]),
+                    dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
+                                   "StorageKit"]),
     ],
     swiftLanguageModes: [.v6]
 )

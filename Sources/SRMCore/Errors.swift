@@ -23,6 +23,8 @@ public enum DiagnosticCode: Sendable, Hashable, Codable {
     case providerUnavailable
     case providerIncompatible
     case operationDisabled
+    /// Phase 03: refused because host conditions (memory pressure) are not safe for the requested work.
+    case unsafeConditions
     case unrecognized(String)
 
     public var rawValue: String {
@@ -48,6 +50,7 @@ public enum DiagnosticCode: Sendable, Hashable, Codable {
         case .providerUnavailable: "provider_unavailable"
         case .providerIncompatible: "provider_incompatible"
         case .operationDisabled: "operation_disabled"
+        case .unsafeConditions: "unsafe_conditions"
         case .unrecognized(let raw): raw
         }
     }
@@ -57,7 +60,7 @@ public enum DiagnosticCode: Sendable, Hashable, Codable {
         .commandSpawnFailed, .commandTimedOut, .commandCancelled, .commandFailed, .outputTruncated,
         .invalidOutput, .emptyOutput, .partialData, .duplicateIdentifier, .invalidIdentifier,
         .measurementUnavailable, .permissionDenied, .usage, .internalError,
-        .providerUnavailable, .providerIncompatible, .operationDisabled,
+        .providerUnavailable, .providerIncompatible, .operationDisabled, .unsafeConditions,
     ]
 
     public init(rawValue: String) {

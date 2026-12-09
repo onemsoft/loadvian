@@ -33,9 +33,12 @@ Status: Phase 00-A revision (review findings R-003, R-007, R-014). All numeric t
 | "Available memory" estimates | Not used for admission | free + inactive + speculative + purgeable double-counts reclaimable pages and is not a budget |
 | Process attribution (per simulator, per app) | Informational + cost-model input | May be incomplete; unknown is never treated as 0 |
 | Host CPU %, thermal state | Secondary, mainly for builds | — |
-| Disk available (strict and important-usage) | Hard floor | — |
+| Disk available (strict and important-usage) | Hard floor | From `VolumeCapacityProbe` (Phase 03); "important" capacity includes purgeable space |
+| Storage inventory / cleanup plan totals (Phase 03) | Informational; may explain a disk-floor WAIT | Admission must never start a storage scan; a partial inventory or `insufficient_evidence` entries are not free space |
 | Managed builds/leases, observed unmanaged builds/simulators/XCTest clones | Concurrency limits | Unmanaged load is counted but cannot be queued |
 | Snapshot age and validity | Gate | Stale or invalid snapshots block new consumption |
+
+Storage scans themselves are load: detailed scans run only at normal pressure, one at a time, with entry and duration budgets, and stop when pressure leaves normal (D-038).
 
 The absence of simulators does not imply spare capacity: the reference host was at pressure WARN with none booted [V].
 

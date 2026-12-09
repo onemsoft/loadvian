@@ -1,6 +1,6 @@
 # Storage Safety
 
-Status: Phase 00-A revision (review findings R-008, R-010). **No cleanup is performed in Phase 00 or 00-A.** Locations are listed in `technical-feasibility.md` §2.
+Status: Phase 00-A revision (review findings R-008, R-010), updated in Phase 03. **No cleanup is performed in Phases 00–03.** Phase 03 implements the read-only parts (measurement, attribution, protection, non-executable plans): see `storage-intelligence.md`, `storage-measurement-methodology.md`, `storage-attribution.md`, `cleanup-planning.md`. Locations are listed in `technical-feasibility.md` §2.
 
 ## 1. Measurement fields (R-008)
 
@@ -11,8 +11,8 @@ Each item and category carries five separate fields. Unknown values stay `unknow
 | `logicalBytes` | Sum of file lengths | `URLResourceKey.totalFileSizeKey` / `fileSizeKey` |
 | `allocatedBytes` | Blocks allocated, counting APFS clones fully for each reference; sparse files by allocated blocks | `totalFileAllocatedSizeKey`; `du -skx` reports this (not logical size) |
 | `privateBytes` | Bytes not shared with any other file (APFS), where the volume supports it | `getattrlist(ATTR_CMNEXT_PRIVATESIZE)`; otherwise `unknown` |
-| `estimatedReclaimable` | A **range**, not a number: lower bound from private bytes of items that would be fully removed; upper bound from allocated bytes; both reduced by known holds (local snapshots, open files, Trash on the same volume) | Derived; labelled "estimate" |
-| `observedFreeDelta` | Change in volume free space measured before/after an operation | `volumeAvailableCapacity` |
+| `estimatedReclaimable` | An **upper bound** (allocated bytes) with caveat codes; no lower bound is claimed (R-015, D-048): private size is a separate observation, not a guaranteed minimum | Derived; labelled "estimate"; `unavailable` when no defensible bound exists |
+| `observedFreeDelta` | Change in volume free space measured before/after an operation | `volumeAvailableCapacity`; always `unsupported` in Phase 03 (no operation runs) |
 
 Rules:
 - APFS private size alone is not "exact reclaimable space": snapshots, hard links, open file handles, purgeable caches and concurrent writes all change the outcome.
@@ -45,10 +45,10 @@ UI and reports must use different wording: "Moved to Trash (no space reclaimed y
 | Risk | Protection |
 |---|---|
 | Path outside allowlisted root | Canonicalize the root once; walk with directory file descriptors (`openat`/`fdopendir`) from the root, never by re-resolving string paths |
-| Symlink substitution | `O_NOFOLLOW` on every component (`O_NOFOLLOW_ANY` where available on macOS [A: verify availability on macOS 26]); `AT_SYMLINK_NOFOLLOW` for stat/unlink |
+| Symlink substitution | Absolute paths opened with `O_NOFOLLOW_ANY` (never together with `O_NOFOLLOW`: EINVAL on macOS 27.2); descriptor-relative `openat` with `O_NOFOLLOW` [V: macOS 27, Phase 03 tests; macOS 26 still unverified, Q-015]; `AT_SYMLINK_NOFOLLOW` for stat/unlink |
 | Swap between scan and execution | Record `(st_dev, st_ino)` at scan; at execution re-open via parent dir fd and compare; mismatch → skip |
 | Cross-volume (DeviceFS, runtime volumes, network mounts) | Same `st_dev` as root required |
-| Hard links | `st_nlink > 1` → mark private size as `unknown`; never count as reclaimable lower bound |
+| Hard links | `st_nlink > 1` → counted once per `(dev, ino)`; private size of the group becomes `unavailable`; never counted as reclaimable lower bound |
 | Concurrent use (active build, running device) | Check process table and lease/build state at execution time |
 | Residual race windows | Documented per operation; operations are idempotent and re-checkable |
 
@@ -78,3 +78,14 @@ Plans, approvals and executed items are appended to the audit log with all five 
 ## 8. Snapshot caveat
 
 Local Time Machine / APFS snapshots can retain deleted blocks; observed free space may change later than the deletion. Reports must say so.
+
+## 9. Phase 03 implementation status
+
+| Rule | Status |
+|---|---|
+| Five measurement fields, unknown ≠ 0, partial ≠ total | Implemented [V: `MeasurementTests`] |
+| Descriptor-relative traversal, `(dev, ino)` re-check, no symlink following, no mount crossing | Implemented for scanning [V]; execution-time re-validation not implemented (no executor) |
+| Protected categories (§5) | Implemented as `protected` dispositions [V: `PlanningTests`] |
+| Candidate categories (§6) | At most `potential_candidate` in a non-executable plan |
+| Approval token, Trash-first execution, audit (§3, §7) | **Not implemented** — blocked on Q-016 |
+| Pressure gate for scans | Implemented (D-038) |

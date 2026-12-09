@@ -1,6 +1,6 @@
 # Simulator Resource Manager (working title)
 
-> Status: **Phase 02 — Resource Intelligence & SimSlim Integration** (**APPROVED WITH EXPLICIT LIMITATIONS** by the Product Owner on 2026-12-09; report: `docs/phases/phase-02-report.md`). Phase 01 accepted 2026-12-09. Phase 03 not started (awaits its own brief). Read-only Swift foundation, resource intelligence (rates, host attribution, simulator attribution, read-only SimSlim provider) and developer CLI; no daemon, no mutations. Private repository, not public.
+> Status: **Phase 03 — Storage Intelligence & Safe Cleanup** (**APPROVED WITH EXPLICIT LIMITATIONS** 2026-12-09 after corrections R-015…R-018; report: `docs/phases/phase-03-report.md`; Phase 04 Simulator Pool & Exclusive Leasing has GO). Phases 01 and 02 accepted 2026-12-09. Read-only Swift foundation, resource intelligence, read-only SimSlim provider, read-only storage intelligence with non-executable cleanup plans, and a developer CLI; no daemon, no mutations, no cleanup. Private repository, not public.
 
 ## Developer harness (Phase 01)
 
@@ -14,6 +14,8 @@ swift test  -j 2 --parallel --num-workers 2
 .build/debug/srm devices list [--json]
 .build/debug/srm runtimes list [--json]
 .build/debug/srm resources snapshot [--json]
+.build/debug/srm storage summary [--json]   # Phase 03, lightweight under WARN
+.build/debug/srm storage plan --json        # dry run; executable is always false
 ```
 
 `srm` is a temporary name (Q-001) and a development harness: it is not installed globally, every command is read-only, and it never boots, creates, erases, deletes or shuts down simulators. JSON contract and exit codes: [docs/cli.md](docs/cli.md).
@@ -36,13 +38,14 @@ Local-first · no cloud · no telemetry · no root · no silent destructive acti
 | [docs/resource-policy.md](docs/resource-policy.md) | Admission controller, build coordination, DerivedData identity |
 | [docs/simulator-leasing.md](docs/simulator-leasing.md) | Pools, leases, recovery |
 | [docs/storage-safety.md](docs/storage-safety.md) | Cleanup safety rules |
+| [docs/storage-intelligence.md](docs/storage-intelligence.md) · [docs/storage-measurement-methodology.md](docs/storage-measurement-methodology.md) · [docs/storage-attribution.md](docs/storage-attribution.md) · [docs/cleanup-planning.md](docs/cleanup-planning.md) | Phase 03 storage intelligence, measurement, attribution, dry-run plans |
 | [docs/simslim-integration.md](docs/simslim-integration.md) | Provider adapter, compatibility matrix |
 | [docs/security-model.md](docs/security-model.md) | Safety and threat model |
 | [docs/benchmark-plan.md](docs/benchmark-plan.md) | Performance budget, benchmark methodology |
 | [docs/roadmap.md](docs/roadmap.md) · [docs/product-backlog.md](docs/product-backlog.md) | Phases and stories |
 | [docs/decision-log.md](docs/decision-log.md) · [docs/open-questions.md](docs/open-questions.md) | Decisions and open items |
 | [docs/reviews/phase-00-artlim-review.md](docs/reviews/phase-00-artlim-review.md) | Phase 00 review findings R-001…R-014 and resolutions |
-| [docs/phases/phase-00-report.md](docs/phases/phase-00-report.md) · [docs/phases/phase-00-a-report.md](docs/phases/phase-00-a-report.md) · [docs/phases/phase-01-report.md](docs/phases/phase-01-report.md) | Phase reports (Turkish) |
+| [docs/phases/phase-00-report.md](docs/phases/phase-00-report.md) · [docs/phases/phase-00-a-report.md](docs/phases/phase-00-a-report.md) · [docs/phases/phase-01-report.md](docs/phases/phase-01-report.md) · [docs/phases/phase-02-report.md](docs/phases/phase-02-report.md) · [docs/phases/phase-03-report.md](docs/phases/phase-03-report.md) | Phase reports (Turkish) |
 | [docs/spikes/phase-01-engineering-spikes.md](docs/spikes/phase-01-engineering-spikes.md) | Spikes S-01…S-08 evidence and results |
 | [docs/cli.md](docs/cli.md) | Developer CLI: commands, JSON envelope, exit codes |
 | [benchmarks/README.md](benchmarks/README.md) | Benchmark scripts and fixture tests |

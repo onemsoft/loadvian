@@ -5,7 +5,7 @@ public enum SRMIdentity {
     /// Working product name (not final branding).
     public static let productName = "Simulator Resource Manager"
     /// Semantic version of the developer harness.
-    public static let version = "0.2.0-dev+phase02"
+    public static let version = "0.3.0-dev+phase03"
     /// Version of every JSON document the CLI prints. Bump on breaking changes.
     public static let jsonSchemaVersion = 1
 }

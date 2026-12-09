@@ -25,7 +25,7 @@ public enum ExitCode: Int32, Sendable, CaseIterable {
              .simulatorServiceUnavailable, .commandSpawnFailed, .commandFailed,
              .measurementUnavailable, .providerUnavailable, .providerIncompatible, .operationDisabled:
             .unavailable
-        case .commandTimedOut: .tempFailure
+        case .commandTimedOut, .unsafeConditions: .tempFailure
         case .invalidOutput, .emptyOutput, .outputTruncated: .dataError
         case .commandCancelled: .cancelled
         case .usage: .usage

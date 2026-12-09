@@ -1,4 +1,4 @@
-# Developer CLI (`srm`, Phase 01–02)
+# Developer CLI (`srm`, Phase 01–03)
 
 `srm` is a temporary name (Q-001) for a **read-only development harness**. It is built with
 `swift build` and run from `.build/`; it is not installed globally and starts no daemon.
@@ -17,8 +17,13 @@
 | `srm devices resources [--interval s] [--json]` | `simctl list -j`, libproc | Phase 02. Booted devices only; never boots anything |
 | `srm providers list [--json]` | provider detection | Phase 02 |
 | `srm providers simslim status [--catalog] [--json]` | `simslim --version` (+ `profiles --json`, `doctor --list --json` with `--catalog`) from fixed absolute locations | Phase 02. Not installed / incompatible are answers (exit 0), not failures |
+| `srm storage summary [--json]` | allow-listed roots (existence, top-level counts), `simctl list -j`, `simctl runtime list -j`, volume capacity, process names | Phase 03. Lightweight/minimal by pressure; never scans recursively |
+| `srm storage scan [--category c]… [--max-duration s] [--max-entries n] [--json]` | bounded recursive scan of allow-listed roots | Phase 03. **Normal pressure only**, otherwise `unsafe_conditions` (exit 75); progress on stderr |
+| `srm storage devices [--json]` | as summary | Phase 03. Per-device storage, protection, runtime |
+| `srm storage runtimes [--json]` | as summary | Phase 03. Runtime images counted once, dependent devices, always protected |
+| `srm storage plan [--category c]… [--max-duration s] [--max-entries n] [--json]` | as scan (normal pressure) or summary | Phase 03. Dry-run plan, `executable: false`; under non-normal pressure falls back to the lightweight inventory (exit 1) |
 
-Options are bounded numbers only (`--interval` 0.5–3600, `--count` 1–10000, `--duration` 1–86400, `--limit` 1–100) and are rejected on commands where they mean nothing. No provider mutation command exists. No command accepts a path, a command or a device identifier from the user; nothing typed on the
+Options are bounded numbers only (`--interval` 0.5–3600, `--count` 1–10000, `--duration` 1–86400, `--limit` 1–100, `--max-duration` 1–600, `--max-entries` 1000–5000000) or validated category identifiers (`--category`, see `storage-intelligence.md`), and are rejected on commands where they mean nothing. No provider or storage mutation command exists (`storage apply/delete/purge/force-clean` are deliberately absent). No command accepts a path, a command or a device identifier from the user; nothing typed on the
 command line can become a subprocess argument.
 
 ## JSON envelope (`schemaVersion` 1, D-028)
@@ -32,7 +37,7 @@ command line can become a subprocess argument.
   "ok": true,
   "schemaVersion": 1,
   "tool": "srm",
-  "toolVersion": "0.2.0-dev+phase02"
+  "toolVersion": "0.3.0-dev+phase03"
 }
 ```
 
@@ -52,7 +57,7 @@ command line can become a subprocess argument.
 | 65 | Malformed, empty or truncated source data |
 | 69 | Xcode / simctl / CoreSimulator service unavailable |
 | 70 | Internal error |
-| 75 | Timed out (bounded command) |
+| 75 | Timed out (bounded command), or `unsafe_conditions` (detailed storage scan refused because memory pressure is not normal) |
 | 130 | Cancelled (SIGINT) |
 
 ## Side effects to be aware of

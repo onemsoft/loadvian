@@ -23,10 +23,15 @@ final class DiscoveryTests: XCTestCase {
 
     func testNoKnownCommandCanMutateSimulators() {
         let forbidden: Set<String> = ["boot", "bootstatus", "shutdown", "erase", "delete", "create", "clone",
-                                      "install", "uninstall", "launch", "terminate", "spawn", "runtime", "rename"]
+                                      "install", "uninstall", "launch", "terminate", "spawn", "rename", "add",
+                                      "mount", "unmount", "dyld_shared_cache", "match", "pair", "upgrade"]
         for c in KnownCommand.allCases {
             XCTAssertTrue(forbidden.isDisjoint(with: c.spec.arguments), "\(c) must be read-only")
             XCTAssertTrue(c.spec.executablePath.hasPrefix("/usr/bin/"))
+            // The only permitted `simctl runtime` form is the listing.
+            if let i = c.spec.arguments.firstIndex(of: "runtime") {
+                XCTAssertEqual(Array(c.spec.arguments[i...]), ["runtime", "list", "-j"], "\(c)")
+            }
         }
     }
 

@@ -32,6 +32,10 @@ It is **not** another generic simulator leasing tool and not a cache cleaner.
 - Missing or unreadable attribution is shown as unknown, never as zero.
 - The value for the user: understanding *why* admission says WAIT (for example "pressure is WARN; Chrome helpers account for 6.1 GB attributed; no managed simulators running").
 
+## Languages (D-045, approved 2026-12-09)
+
+The product speaks English and Turkish. English is the primary and fallback language; the app follows the macOS preferred language and offers System Default / English / Turkish. Machine interfaces (CLI commands and arguments, JSON keys, error codes, IPC and MCP schemas) stay English so scripts and agents behave the same in every locale. Public documentation ships in English and Turkish at release. No external translation service is used. Localized: UI labels, notifications, warnings, confirmation dialogs, accessibility labels, user-facing errors and CLI human-readable text; numbers, dates, durations and sizes follow the user's locale.
+
 ## Target users
 
 1. Individual iOS developers running 2–6 AI agent sessions on a 16–36 GB Apple silicon Mac.

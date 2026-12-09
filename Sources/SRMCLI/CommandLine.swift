@@ -17,6 +17,11 @@ public enum SRMCommandLine {
         case devicesResources
         case providersList
         case providersSimSlimStatus
+        case storageSummary
+        case storageScan
+        case storageDevices
+        case storageRuntimes
+        case storagePlan
 
         var name: String {
             switch self {
@@ -31,6 +36,11 @@ public enum SRMCommandLine {
             case .devicesResources: "devices resources"
             case .providersList: "providers list"
             case .providersSimSlimStatus: "providers simslim status"
+            case .storageSummary: "storage summary"
+            case .storageScan: "storage scan"
+            case .storageDevices: "storage devices"
+            case .storageRuntimes: "storage runtimes"
+            case .storagePlan: "storage plan"
             }
         }
     }
@@ -44,15 +54,23 @@ public enum SRMCommandLine {
         public var limit: Int?
         public var attribution = false
         public var catalog = false
+        /// Phase 03 storage options. Categories are validated raw `StorageCategory` values.
+        public var categories: [String] = []
+        public var maxDuration: Double?
+        public var maxEntries: Int?
 
         public init(interval: Double? = nil, count: Int? = nil, duration: Double? = nil, limit: Int? = nil,
-                    attribution: Bool = false, catalog: Bool = false) {
+                    attribution: Bool = false, catalog: Bool = false, categories: [String] = [],
+                    maxDuration: Double? = nil, maxEntries: Int? = nil) {
             self.interval = interval
             self.count = count
             self.duration = duration
             self.limit = limit
             self.attribution = attribution
             self.catalog = catalog
+            self.categories = categories
+            self.maxDuration = maxDuration
+            self.maxEntries = maxEntries
         }
     }
 
@@ -65,7 +83,7 @@ public enum SRMCommandLine {
     public static var helpText: String {
         let n = SRMIdentity.cliName
         return """
-        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 02, read-only)
+        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 03, read-only)
 
         USAGE:
           \(n) <command> [--json]
@@ -81,6 +99,11 @@ public enum SRMCommandLine {
           providers list       Optional optimization providers and their availability
           providers simslim status
                                SimSlim detection, version compatibility, capabilities (read-only)
+          storage summary      Lightweight developer-storage inventory (no recursive scan)
+          storage scan         Bounded detailed scan; refused unless memory pressure is normal
+          storage devices      Per-simulator storage view (all devices unmanaged)
+          storage runtimes     Runtime images and their device dependencies (removal disabled)
+          storage plan         Non-executable cleanup preview (no apply command exists)
 
         OPTIONS:
           --json               Print JSON on stdout (watch: one JSON document per line)
@@ -91,15 +114,20 @@ public enum SRMCommandLine {
           --attribution        watch: include application groups (every 10 s, stretched under pressure)
           --limit <n>          host top: number of groups to show (1-100, default 15)
           --catalog            providers simslim status: also read the SimSlim category/feature catalog
+          --category <c>       storage scan/plan: limit to a category (repeatable), e.g. derived-data-index
+          --max-duration <s>   storage scan/plan: scan time budget (1-600, default 60)
+          --max-entries <n>    storage scan/plan: entry budget (1000-5000000, default 500000)
           -h, --help           Show this help
           --version            Show version
 
         EXIT CODES:
           0 success, 1 partial data, 64 usage, 65 invalid/empty/truncated data,
-          69 Xcode/simctl/CoreSimulator unavailable, 70 internal error, 75 timed out, 130 cancelled
+          69 Xcode/simctl/CoreSimulator unavailable, 70 internal error,
+          75 timed out or refused under unsafe conditions (retry later), 130 cancelled
 
         NOTES:
           Development harness only; not installed globally. All commands are read-only.
+          Storage commands never delete, move, trash or modify files; plans are previews only.
           No command terminates, suspends or signals other processes. Provider mutations
           (optimize/restore/watch/disk-clean) are not available.
           `simctl list` may cause launchd to start CoreSimulatorService on demand; it never boots a device.
@@ -148,6 +176,26 @@ public enum SRMCommandLine {
                 case .success(let v): options.duration = v
                 case .failure(let e): return .failure(e)
                 }
+            case "--category":
+                guard i + 1 < arguments.count else { return usage("--category needs a value") }
+                i += 1
+                let value = arguments[i]
+                guard StorageCategoryNames.all.contains(value) else {
+                    return usage("unknown category '\(DiagnosticSanitizer(maxCharacters: 60).sanitize(value))'; valid: "
+                                 + StorageCategoryNames.all.sorted().joined(separator: ", "))
+                }
+                options.categories.append(value)
+            case "--max-duration":
+                switch number(a, 1...600) {
+                case .success(let v): options.maxDuration = v
+                case .failure(let e): return .failure(e)
+                }
+            case "--max-entries":
+                switch number(a, 1_000...5_000_000) {
+                case .success(let v) where v == v.rounded(): options.maxEntries = Int(v)
+                case .success: return usage("--max-entries must be a whole number")
+                case .failure(let e): return .failure(e)
+                }
             case "--limit":
                 switch number(a, 1...100) {
                 case .success(let v) where v == v.rounded(): options.limit = Int(v)
@@ -176,6 +224,11 @@ public enum SRMCommandLine {
         case ["devices", "resources"]: command = .devicesResources
         case ["providers", "list"]: command = .providersList
         case ["providers", "simslim", "status"]: command = .providersSimSlimStatus
+        case ["storage", "summary"]: command = .storageSummary
+        case ["storage", "scan"]: command = .storageScan
+        case ["storage", "devices"]: command = .storageDevices
+        case ["storage", "runtimes"]: command = .storageRuntimes
+        case ["storage", "plan"]: command = .storagePlan
         default:
             let shown = DiagnosticSanitizer(maxCharacters: 80).sanitize(words.joined(separator: " "))
             return usage("unknown command '\(shown)'")
@@ -187,6 +240,7 @@ public enum SRMCommandLine {
         case .hostTop: allowed = ["interval", "limit"]
         case .devicesResources: allowed = ["interval"]
         case .providersSimSlimStatus: allowed = ["catalog"]
+        case .storageScan, .storagePlan: allowed = ["category", "max-duration", "max-entries"]
         default: allowed = []
         }
         var given: [String] = []
@@ -196,6 +250,9 @@ public enum SRMCommandLine {
         if options.limit != nil { given.append("limit") }
         if options.attribution { given.append("attribution") }
         if options.catalog { given.append("catalog") }
+        if !options.categories.isEmpty { given.append("category") }
+        if options.maxDuration != nil { given.append("max-duration") }
+        if options.maxEntries != nil { given.append("max-entries") }
         if let bad = given.first(where: { !allowed.contains($0) }) {
             return usage("--\(bad) is not valid for '\(command.name)'")
         }
@@ -241,6 +298,16 @@ public enum SRMCommandLine {
             return await providersList(invocation, dependencies)
         case .providersSimSlimStatus:
             return await simslimStatus(invocation, dependencies)
+        case .storageSummary:
+            return await storageSummary(invocation, dependencies)
+        case .storageScan:
+            return await storageScan(invocation, dependencies)
+        case .storageDevices:
+            return await storageDevices(invocation, dependencies)
+        case .storageRuntimes:
+            return await storageRuntimes(invocation, dependencies)
+        case .storagePlan:
+            return await storagePlan(invocation, dependencies)
         }
     }
 

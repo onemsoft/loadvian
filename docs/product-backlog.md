@@ -19,6 +19,7 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 | E9 | MCP & agent integration | 07 (min. in 05) | P0 |
 | E10 | Menu bar & notifications | 08 | P2 |
 | E11 | Hardening, benchmarks, release | 09–10 | P0 |
+| E13 | Localization EN/TR (D-045) | 06–08, 10 | P1 |
 
 ## Stories
 
@@ -36,8 +37,8 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 | S-204 | E2 | Detect unmanaged builds and simulators | Labelled "unmanaged" | P0 |
 | S-301 | E3 | Detect SimSlim path/version and compatibility | Disabled outside version range. **Phase 02: done (`srm providers simslim status`)** | P1 |
 | S-302 | E3 | `dev-light` profile applies SimSlim to disposable devices and runs `doctor --requires` | Lease handed out only if doctor OK | P1 |
-| S-401 | E4 | Storage report with logical/allocated/private sizes per category | Unreadable ≠ 0 | P1 |
-| S-402 | E4 | Cleanup plan with five measurement fields; execution only via trusted approval surface; Trash never reported as reclaimed | Safety suite green; disabled until approval surface exists | P1 |
+| S-401 | E4 | Storage report with logical/allocated/private sizes per category | Unreadable ≠ 0. **Phase 03: implemented (`srm storage summary/scan/devices/runtimes`); real-host detailed sizes pending a normal-pressure window (Q-026)** | P1 |
+| S-402 | E4 | Cleanup plan with five measurement fields; execution only via trusted approval surface; Trash never reported as reclaimed | Safety suite green; disabled until approval surface exists. **Phase 03: dry-run plans only (`srm storage plan`, `executable: false`); execution not implemented (Q-016)** | P1 |
 | S-501 | E5 | Single-writer daemon with SQLite WAL and one Unix socket transport (protocol v1) | Two daemons cannot run | P0 |
 | S-502 | E5 | Protocol limits: frame size, timeouts, rate limits, session binding, replay-safe ids | Fuzz tests pass | P0 |
 | S-1201 | E12 | Degraded mode on integrity failure: preserve files, observe-only, admission suspended | No automatic discard of state | P0 |
@@ -59,3 +60,15 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 | S-208 | E2b | Attribute `node`-hosted CLI agents (Claude Code, Codex CLI, MCP servers) with confidence | Depends on Q-021 | P0 |
 | S-209 | E2b | Resolve the application a macOS service works for (WebKit content, Virtualization) | Only with a public API; otherwise stays `macos_services` | P2 |
 | S-210 | E2 | Validate per-device attribution on a booted simulator (S-01) | `matched/partial` → verified; compare with `simslim measure` | P0 |
+| S-403 | E4 | Storage attribution per simulator, runtime (counted once) and DerivedData project with confirmed/probable/ambiguous/unknown | Runtimes never per device; workspace paths never printed. **Phase 03: implemented** | P1 |
+| S-404 | E4 | Phase 04 interface: daemon persists `StorageInventory`/`CleanupPlan` snapshots and serves them over the socket; one scan at a time, cancellable | No scan triggered under WARN/CRITICAL; snapshot age exposed | P1 |
+| S-405 | E4 | Phase 05 interface: admission reads volume available capacity and plan totals as inputs; DerivedData policy uses `DerivedDataAttributor` identities | Admission never starts a scan; unknown storage ≠ free | P1 |
+| S-406 | E4 | Storage executor (after Q-016): plan re-derivation, single-use approval token, per-item `(dev, ino)` re-validation, Trash-first, audit, observed free delta | Safety suite incl. TOCTOU green; Trash never reported as reclaimed | P1 |
+| S-1301 | E13 | App UI in EN/TR via String Catalogs, follows macOS language, System Default / English / Turkish override | Completeness test: every key translated; fallback to English | P1 |
+| S-1302 | E13 | CLI human-readable output localizable; JSON keys, error codes, commands stay English | Snapshot tests in both languages; JSON identical across locales | P1 |
+| S-1303 | E13 | Notifications and menu bar EN/TR | Completeness test | P2 |
+| S-1304 | E13 | EN and TR README/public docs at release | Both present and in sync at release | P1 |
+| S-1306 | E13 | Storage `reasons` (risk/plan explanations) become stable codes with arguments; English sentences only in the render layer | `storage plan --json` identical across locales; schema change recorded | P1 |
+| S-1307 | E13 | Language setting System Default / English / Turkish; switching changes no business-logic behaviour | Phase 06 | P1 |
+| S-1308 | E13 | A new language can be added through catalogs only | No change to domain targets; fallback tests green | P2 |
+| S-1305 | E13 | Locale-aware number, date and byte formatting in human output | Tests for `en` and `tr` (decimal separator, dates) | P1 |

@@ -1,6 +1,6 @@
 # Benchmark Plan & Performance Budget
 
-Status: Phase 02 revision (adds §7 methodology refinement and §8 live benchmark approval package; earlier content from Phase 00-A, review findings R-001, R-002, R-008, R-011, R-012). **No live benchmark has been executed.** Scripts are hardened and fixture-tested only. No number in this document is a measured result unless labelled [V].
+Status: Phase 03 update (adds §9 storage measurements); Phase 02 revision (adds §7 methodology refinement and §8 live benchmark approval package; earlier content from Phase 00-A, review findings R-001, R-002, R-008, R-011, R-012). **No live benchmark has been executed.** Scripts are hardened and fixture-tested only. No number in this document is a measured result unless labelled [V].
 
 ## 1. Performance budget (targets for the tool itself; hypotheses)
 
@@ -134,3 +134,12 @@ Requested decision (Product Owner): authorize scenario **B4-lite** (stock vs Sim
 | Duration | ~1 h 15 min for 5 ABAB pairs |
 | Outputs | Raw NDJSON/CSV under the git-ignored `benchmarks/results/`, summary in a Phase 03 report; no device identifiers in public artifacts |
 | Explicitly excluded | `simslim watch`, slimming any device not created by the benchmark, Onemsoft project builds (neutral sample app only, D-023) |
+
+## 9. Storage measurement (Phase 03)
+
+| Measurement | Status |
+|---|---|
+| Fixture scan throughput, debug and release, private size on/off | Done [V] — `StoragePerformanceTests` (opt-in, `SRM_STORAGE_PERF=1`); results in phase-03-report §17 |
+| Lightweight CLI cost on the real host | Done [V] — phase-03-report §17 |
+| Detailed scan of real developer storage (duration, entries/s, max RSS, completeness) | **Not run** — needs normal pressure and a PO-authorized window (Q-026). Proposal: `srm storage scan --max-duration 120 --max-entries 2000000 --json` once, release build, `/usr/bin/time -l`, abort on pressure change (built in) |
+| Estimate vs observed free-space delta (±10 %) | Requires execution; deferred until Q-016 and an executor exist |

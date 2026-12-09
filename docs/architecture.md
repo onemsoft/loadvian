@@ -1,6 +1,6 @@
 # Architecture (Proposed)
 
-Status: Phase 00-A revision (review findings R-004, R-009 and the host-wide scope clarification). This is a **proposal**; Phase 01–02 spikes validate it. Nothing here is implemented.
+Status: Phase 00-A revision (review findings R-004, R-009 and the host-wide scope clarification), updated through Phase 03. This is a **proposal**; implemented parts are listed in §11 (read-only modules of Phases 01–03). The daemon, IPC, state store, policy and execution layers are not implemented.
 
 ## 1. Principles
 
@@ -59,7 +59,7 @@ Status: Phase 00-A revision (review findings R-004, R-009 and the host-wide scop
 | `SimulatorKit` | Device/runtime inventory, boot state, readiness, command builders | No |
 | `ResourceKit` | Host sampling (pressure, compressor, swap rates, CPU, disk I/O), snapshot validity | No |
 | `HostIntelKit` | Process tree walk, grouping into applications/agents/simulators/builds, attribution confidence | No |
-| `StorageKit` | Scans with five measurement fields, cleanup plans | No |
+| `StorageKit` | Scans with five measurement fields, attribution, protection, non-executable cleanup plans (Phase 03) | No |
 | `PolicyKit` | Pure `decide(request, snapshot, config, state)` | No |
 | `SchedulerKit` | Leases, device availability, queue, build slots, reconciliation scheduling | State only |
 | `SafetyKit` | Authorization, approval tokens, path guards, argv building, audit | Gatekeeper |
@@ -162,7 +162,9 @@ benchmarks/ docs/
 Phase 02 added `HostIntelKit` (process probe, attribution rules, scanner) and `ProviderKit`
 (optional provider abstraction, read-only SimSlim provider, compatibility profiles); `ResourceKit`
 gained rates and the sampling session. See `resource-intelligence.md` §1 and §11.2 below.
-Planned for later phases (not created yet): `StorageKit`, `PolicyKit`, `SchedulerKit`,
+Phase 03 added `StorageKit` (read-only storage intelligence and non-executable cleanup plans,
+see `storage-intelligence.md`) and the `srm storage …` commands.
+Planned for later phases (not created yet): `PolicyKit`, `SchedulerKit`,
 `SafetyKit`, `RecoveryKit`, `StateStore`, `srmd`, `Apps/SRMApp`.
 
 ### 11.1 Phase 01 component boundaries
@@ -189,5 +191,35 @@ Planned for later phases (not created yet): `StorageKit`, `PolicyKit`, `Schedule
   runner's own child.
 - `SimSlimProvider` runs three fixed catalog commands; mutating and per-device operations are
   represented as disabled capabilities and non-executable plans.
+
+### 11.3 Phase 03 component boundaries
+
+- `StorageKit` depends on `SRMCore` only (D-037). Simulator inventory, runtime images, pressure and
+  activity are passed in as values (`InventoryInputs`); the CLI composes them (`StorageEnvironment`).
+- Pure cores: `StorageInventoryBuilder`, `ProtectionRules`, `StorageRiskClassifier`,
+  `DerivedDataAttributor` and `CleanupPlanner` are deterministic functions over values.
+  `StorageScanner` is an actor that serialises scans and owns only bounded state.
+- Filesystem access is limited to a fixed allow-list of roots (D-039) and descriptor-relative,
+  non-following traversal (D-040). No API in the package deletes, moves or writes a file.
+- New external command: `simctl runtime list -j` only (D-046).
+
+### 11.4 Localization (D-045)
+
+- Languages: English (primary, fallback) and Turkish; the app follows the macOS preferred language
+  with a System Default / English / Turkish override.
+- App strings in String Catalogs (`.xcstrings`, Phase 06); CLI human-readable text localizable
+  (Phase 07); notifications and menu bar (Phase 08); EN/TR public README (Phase 10).
+- Never localized: CLI command names and arguments, JSON keys and enum values, error codes, IPC and
+  MCP schemas, logs meant for machines, code, comments and technical docs.
+- Core modules return codes and values; user-facing text is produced in presentation layers only
+  (CLI render functions today), so localization does not touch domain logic. Errors carry a stable
+  code plus structured arguments; messages are rendered from the code at the presentation edge.
+- JSON output keeps raw, unit-explicit values (bytes, nanoseconds, ISO 8601 timestamps) and is
+  byte-identical across locales; locale-aware formatters (`FormatStyle`, `ByteCountFormatStyle`)
+  run only in presentation layers.
+- A missing translation falls back to English, never to a key or an empty string. Adding a language
+  means adding catalog entries, with no change to `SRMCore`, `StorageKit` or other domain targets.
+- Locale-aware formatting for numbers, dates and byte sizes; completeness and fallback tests;
+  no external translation API.
 
 `srm` / `srmd` are placeholders until the permanent name is chosen (Q-001).
