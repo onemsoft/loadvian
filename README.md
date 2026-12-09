@@ -1,6 +1,6 @@
 # Simulator Resource Manager (working title)
 
-> Status: **Phase 02 — Resource Intelligence & SimSlim Integration** (implementation complete, **awaiting Product Owner acceptance**; report: `docs/phases/phase-02-report.md`). Phase 01 accepted 2026-12-09. Read-only Swift foundation, resource intelligence (rates, host attribution, simulator attribution, read-only SimSlim provider) and developer CLI; no daemon, no mutations. Private repository, not public.
+> Status: **Phase 02 — Resource Intelligence & SimSlim Integration** (**APPROVED WITH EXPLICIT LIMITATIONS** by the Product Owner on 2026-12-09; report: `docs/phases/phase-02-report.md`). Phase 01 accepted 2026-12-09. Phase 03 not started (awaits its own brief). Read-only Swift foundation, resource intelligence (rates, host attribution, simulator attribution, read-only SimSlim provider) and developer CLI; no daemon, no mutations. Private repository, not public.
 
 ## Developer harness (Phase 01)
 

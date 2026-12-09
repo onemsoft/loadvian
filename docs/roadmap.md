@@ -37,7 +37,7 @@ Out of scope: daemon, SQLite store, IPC server, MCP server, GUI, any mutation of
 
 ## Phase 02 differentiation checkpoint
 
-Result (2026-12-09): **CONTINUE WITH REVISED POSITIONING** (D-035, `reviews/phase-02-differentiation-gate.md`), pending PO approval (Q-024). Benchmark-based benefit evidence (B4/B6) is still outstanding because live benchmarks were not authorized.
+Result (2026-12-09): **CONTINUE WITH REVISED POSITIONING** (D-035, `reviews/phase-02-differentiation-gate.md`), **approved by the PO on 2026-12-09** (Q-024 closed). Phase 02 itself: **APPROVED WITH EXPLICIT LIMITATIONS** (2026-12-09). Benchmark-based benefit evidence (B4/B6) is still outstanding because live benchmarks were not authorized.
 
 
 Go on only if evidence shows at least one measurable benefit over existing open-source tools on the reference host, for example: pressure-driven admission avoids critical pressure where a static budget/load-average gate (Voltline simlease, manzanas) would admit; host-wide attribution explains WAIT decisions; overhead stays within budget. Otherwise recommend contribution (D-001).

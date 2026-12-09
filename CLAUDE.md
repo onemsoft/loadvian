@@ -4,7 +4,7 @@ Guidance for Claude Code working in this repository.
 
 ## Project state
 
-Phase 00 (CONDITIONAL GO) and Phase 00-A (APPROVED) are done. Phase 01 (read-only Swift foundation, `srm` developer harness) was ACCEPTED by the Product Owner on 2026-12-09. Phase 02 (Resource Intelligence & SimSlim, GO 2026-12-09) is implemented and **awaiting acceptance** (`docs/phases/phase-02-report.md`); Phase 03 is not started; no push, no SimSlim install, no simulator create/boot without separate approval. **Do not start a new phase without Onur's explicit approval.** Each phase ends with a Turkish report in `docs/phases/phase-NN-report.md` and stops at its acceptance gate.
+Phase 00 (CONDITIONAL GO) and Phase 00-A (APPROVED) are done. Phase 01 (read-only Swift foundation, `srm` developer harness) was ACCEPTED by the Product Owner on 2026-12-09. Phase 02 (Resource Intelligence & SimSlim, GO 2026-12-09) was **APPROVED WITH EXPLICIT LIMITATIONS** on 2026-12-09 (`docs/phases/phase-02-report.md`); SimSlim installation (Q-005) was approved the same day; Phase 03 is not started and needs its own brief; no push, no further installs, no simulator create/boot/optimize/restore without separate approval. **Do not start a new phase without Onur's explicit approval.** Each phase ends with a Turkish report in `docs/phases/phase-NN-report.md` and stops at its acceptance gate.
 
 ## Language
 

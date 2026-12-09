@@ -151,7 +151,7 @@ Mac, `swift test -j 2 --parallel --num-workers 2`:
 
 Faz 01 son commit'i: `3c3d242`. Faz 02 için iki yerel commit planlandı: (1) `docs: record Phase 01 acceptance and start Phase 02` (yalnız kabul kaydı belgeleri), (2) `feat: Phase 02 resource intelligence, host attribution and read-only SimSlim provider`. Claude Code izin sınıflandırıcısı CLAUDE.md'deki açık onay kuralı gereği ilk denemeyi durdurdu; commit'ler Ürün Sahibinin açık onayıyla (2026-12-09) atıldı. Bu rapor ikinci commit'in içinde olduğu için kendi hash'ini içeremez; hash'ler için `git log --oneline -3`.
 
-Push yapılmadı.
+Push, Ürün Sahibinin ayrı onayıyla yapıldı (§22).
 
 ## 19. Çalışma ağacı durumu
 
@@ -166,3 +166,18 @@ Kurulum (SimSlim, Homebrew tap, Go) yok; `brew update/tap` yok; sudo yok; simül
 ## 21. Faz 03 hazırlık önerisi
 
 Faz 03'e geçilebilir, ancak brief şu kararları içermeli: Q-024 (konumlama), Q-021 (argv), Q-005 (+ istenirse Q-025). Öneri: Faz 03 depolama zekâsı (planlandığı gibi) ile birlikte, kabul kararlarının **dry-run** modunu (karar verir ama hiçbir şey yapmaz) erken prototiplemek; böylece D-035'teki ayırt edici değer, yetkilendirilmiş benchmark (B6) ile ölçülebilir hale gelir. Faz 03 otomatik başlatılmadı.
+
+## 22. Kabul kaydı ve kabul sonrası SimSlim kurulumu (2026-12-09)
+
+**Kabul:** Ürün Sahibi Faz 02'yi **APPROVED WITH EXPLICIT LIMITATIONS** olarak kabul etti. Rekabet kararı **CONTINUE WITH REVISED POSITIONING** ve D-035/Q-024 kapsamındaki revize konumlama onaylandı. Faz 03 otomatik başlatılmadı; ayrı geliştirme brief'i bekleniyor.
+
+**Q-005 onaylandı (D-036).** SimSlim v0.16.0 kuruldu:
+- Tap `mobai-app/tap` commit `58eb530`; formül 0.16.0, MIT, çalışma zamanı bağımlılığı yok.
+- Homebrew 7 güvenilmeyen tap'ten formül yüklemiyor; Ürün Sahibi yalnızca **formül düzeyinde** güveni onayladı (tap'in tamamına güven verilmedi).
+- Onaylı komut aynen çalıştırıldı; macOS 27 üzerinde `arm64_sequoia` **bottle** döküldü, bottle sha256'sı formülle eşleşti; kaynaktan derleme yok, Go kurulmadı.
+- `simslim --version` → `simslim 0.16.0`. `srm providers list` → `available / tested / read-only`; `srm providers simslim status --json --catalog` → 16 kategori, 27 özellik, 0 hata.
+- Simülatörlere dokunulmadı (boot edilmiş simülatör yoktu); watch modu ve canlı benchmark yok. Bellek baskısı süreç boyunca WARN (swap ~17,2/18,4 GB).
+- Geri alma: `brew uninstall simslim && brew untap mobai-app/tap`.
+
+Ayrıntılar: `docs/simslim-integration.md` §7. Faz 01 kabul commit'i `345972a`, Faz 02 commit'i `617e276` (origin/main'e Ürün Sahibi onayıyla push edildi).
+

@@ -6,7 +6,7 @@
 | Q-002 | ~~Build new vs contribute~~ — answered: independent product, checkpoint at end of Phase 02 | — | Closed 2026-12-09 |
 | Q-003 | ~~Minimum macOS / Xcode~~ — direction: macOS 26+ deployment target, Xcode 26/27 compatibility target (D-014) | — | Closed 2026-12-09 |
 | Q-004 | ~~Apple silicon or Intel~~ — Apple silicon first (D-014) | — | Closed 2026-12-09 |
-| Q-005 | Approve installing SimSlim (Homebrew tap) on the reference Mac? Phase 02 prepared the exact request (simslim-integration §8); not installed, not authorized | Onur | Phase 03 (provider validation) |
+| Q-005 | ~~Approve installing SimSlim?~~ — **APPROVED** 2026-12-09 (bottle only, `HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install mobai-app/tap/simslim`; source build or Go needs separate approval). Result: simslim-integration §7 | — | Closed 2026-12-09 |
 | Q-006 | Approve a low-load measurement window (B0 storage sizes; B1–B3 with disposable clones)? Under what app conditions (reboot, close browsers/Cursor)? | Onur | Benchmark step |
 | Q-007 | Exact mapping from simulator UDID to its `launchd_sim` process tree using public data only — implemented in Phase 02 with `partial` confidence (corroborated by SimSlim and Ramback sources) but still **not live-verified**: needs a moment when the PO has a simulator booted, or one approved disposable boot | Onur | Phase 03 |
 | Q-008 | Is `kern.memorystatus_vm_pressure_level` stable on macOS 27 (S-05: readable, level 2, 27 µs); `DispatchSource` gives no initial event (D-027); behaviour under repeated transitions still unobserved | Spike | Phase 02 |
@@ -25,5 +25,5 @@
 | Q-021 | (More pressing after Phase 02: Ramback attributes agents via argv) May the tool read process arguments of same-user `node`/interpreter processes to attribute CLI agents (Claude Code, Codex CLI, MCP servers)? S-04: 27 `node` processes (≈2.15 GB) are unattributable by path. Alternative: ancestry only (parent app/terminal), lower confidence | Onur | Phase 02 |
 | Q-022 | Add `swift-argument-parser` (D-002) or keep the hand-written parser (D-024)? Fetching it is an install | Onur | Phase 04 (CLI growth) |
 | Q-023 | Repeat S-02 at **normal** pressure (×20) for a real median/p90; Phase 01 only got n=3 under WARN | Onur (low-load window) | Phase 02 |
-| Q-024 | Approve the revised positioning (D-035): admission/coordination layer as the product, host attribution as supporting evidence | Onur | Phase 03 brief |
+| Q-024 | ~~Approve the revised positioning (D-035)?~~ — **APPROVED** 2026-12-09: CONTINUE WITH REVISED POSITIONING | — | Closed 2026-12-09 |
 | Q-025 | Authorize the live benchmark package B4-lite and compatibility verification (benchmark-plan §8)? Requires Q-005 and a normal-pressure window | Onur | Phase 03 |

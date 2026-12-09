@@ -97,9 +97,25 @@ Not done (by brief): no bundling, no redistribution, no watch mode, no automatic
 
 ## 7. Q-005 installation status
 
-Determined read-only on the reference host in Phase 02 (Remote Control session; see phase-02 report §10): result recorded in the report. As of the Phase 00 check SimSlim was **not installed**.
+**Decision:** Q-005 **APPROVED** by the Product Owner on 2026-12-09 (D-036), together with the Phase 02 acceptance. Scope: bottle install only; a source build or a Go install would need separate approval; no watch mode, no simulator mutations, no live benchmarks.
 
-## 8. Installation approval request (Q-005) — for the Product Owner
+**Installation result (2026-12-09, reference host: Apple silicon, macOS 27.2.1, Homebrew 7.0.15, memory pressure WARN throughout):**
+
+| Step | Result |
+|---|---|
+| Tap | `brew tap mobai-app/tap` → commit `58eb530976ea3a62c22c93323e8301aec8c6fe7f` (expected) |
+| Formula check | stable 0.16.0, MIT, no runtime dependencies, `go` build-only; source tarball sha256 `e2b21e29…8b56`; bottle `arm64_sequoia` sha256 `7608e888…84e6` |
+| Homebrew trust | Homebrew 7 refuses formulae from untrusted taps. The PO approved **formula-level** trust only (`brew trust --formula mobai-app/tap/simslim`; Homebrew reported it as already trusted after the tap). The whole tap was **not** trusted |
+| Dry run | would install only `mobai-app/tap/simslim 0.16.0`; no `go` |
+| Install | exact approved command; **poured** `simslim-0.16.0.arm64_sequoia.bottle.tar.gz` on macOS 27 (the §8 assumption is now verified); independently computed bottle sha256 matched the formula; `go` not installed; 6 files, 6.3 MB |
+| Version | `simslim --version` → `simslim 0.16.0`; `brew info` → `stable 0.16.0 (bottled)`, installed on request |
+| Read-only catalog | `simslim profiles --json` and `simslim doctor --list --json` returned valid JSON (no simulator access) |
+| srm integration | `srm providers list` → `simslim available 0.16.0 tested read-only`; `srm providers simslim status --json --catalog` → ok, availability `available`, compatibility `tested` (0.16.x), read-only, 16 categories, 27 features, 12 capabilities, 2 compatibility profiles, 0 errors |
+| Simulators | no booted simulator before or after; nothing created, booted, optimized, restored or deleted; watch mode not used; no benchmark |
+
+Host changes: tap `mobai-app/tap`, formula-level trust for `simslim`, package `simslim 0.16.0`. Rollback: `brew uninstall simslim && brew untap mobai-app/tap`.
+
+## 8. Installation approval request (Q-005) — approved 2026-12-09 (kept for the record)
 
 | Item | Verified fact |
 |---|---|
