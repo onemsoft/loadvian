@@ -159,8 +159,10 @@ spikes/phase-01               throwaway read-only spike probe and capture tools 
 benchmarks/ docs/
 ```
 
-Planned for later phases (not created yet): `HostIntelKit` (Phase 02; S-04 showed it is needed for
-process attribution, but Phase 01 did not require it), `StorageKit`, `PolicyKit`, `SchedulerKit`,
+Phase 02 added `HostIntelKit` (process probe, attribution rules, scanner) and `ProviderKit`
+(optional provider abstraction, read-only SimSlim provider, compatibility profiles); `ResourceKit`
+gained rates and the sampling session. See `resource-intelligence.md` §1 and §11.2 below.
+Planned for later phases (not created yet): `StorageKit`, `PolicyKit`, `SchedulerKit`,
 `SafetyKit`, `RecoveryKit`, `StateStore`, `srmd`, `Apps/SRMApp`.
 
 ### 11.1 Phase 01 component boundaries
@@ -175,5 +177,17 @@ process attribution, but Phase 01 did not require it), `StorageKit`, `PolicyKit`
 - **Subprocess safety (D-026):** see `SRMCore/Subprocess.swift`. Cancellation/timeout signal only the
   child the runner started; grandchildren are not signalled (documented limitation: a grandchild may
   outlive a timed-out command until it exits on its own).
+
+### 11.2 Phase 02 component boundaries
+
+- `HostIntelKit` and `ProviderKit` depend on `SRMCore` only (not on each other or on `ResourceKit`);
+  `ProbeFailure` moved to `SRMCore` so every probe shares it.
+- Pure cores, thin shells: `RateCalculator` and `Attributor` are pure functions over values;
+  `SamplingSession` and `AttributionScanner` are actors owning only bounded in-memory state.
+- Read-only process access: libproc + `KERN_PROCARGS2` for `launchd_sim` only (UUIDs extracted).
+  No API in the package can signal, suspend or terminate a process other than the subprocess
+  runner's own child.
+- `SimSlimProvider` runs three fixed catalog commands; mutating and per-device operations are
+  represented as disabled capabilities and non-executable plans.
 
 `srm` / `srmd` are placeholders until the permanent name is chosen (Q-001).

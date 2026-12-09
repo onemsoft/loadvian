@@ -114,3 +114,18 @@ The protocol is defined independently of the transport (`architecture.md` §6), 
 | Socket activation | `Sockets` / `launch_activate_socket(3)` documented in macOS 27.2 SDK; no prototype (Q-009) | Desk only |
 | DerivedData identity | `info.plist` `WorkspacePath` present and valid for 4/4 project dirs | Partially verified |
 | Host statistics | `host_statistics64(HOST_VM_INFO64)` page size 16 384; counters agree in magnitude with `vm_stat` captured seconds apart | Verified (single sample) |
+
+## 7. Phase 02 findings (reference host, release build, pressure WARN)
+
+| Item | Result |
+|---|---|
+| Host sample (sysctl + Mach + IOKit disk stats) | 0.2–0.65 ms per tick (`collectionSeconds`) [V] — within the 10 ms budget |
+| Full process attribution scan (~528 pids, libproc, rusage, bundle plists) | 35 ms wall clock (first run, cold plist cache) [V] — over the 10 ms "sample incl. process walk" budget, so attribution runs every 10 s (stretched under pressure), not every host tick |
+| `srm resources snapshot` | 0.43 s real (process start dominated), 11.2 MB max RSS [V] |
+| `srm host top` (two scans 1 s apart) | 1.16 s real, 0.06 s CPU, 15.4 MB max RSS [V] |
+| `srm resources watch --count 3 --interval 2` | 8.3 MB max RSS, ~0 CPU [V] |
+| Readable process memory | same-user processes readable; other users `permission_denied` (as S-03) [V] |
+| CPU per group | from CPU-time deltas over ~1.1 s [V] |
+| IOKit disk statistics | available without privileges; 26.6 MB/s read observed in a burst [V]; double counting with disk images possible [A] |
+| Simulator attribution | implemented; **not live-verified** (0 booted devices) |
+

@@ -22,7 +22,8 @@ public enum ExitCode: Int32, Sendable, CaseIterable {
     public static func forDiagnostic(_ code: DiagnosticCode) -> ExitCode {
         switch code {
         case .xcodeNotFound, .commandLineToolsOnly, .developerDirectoryInvalid,
-             .simulatorServiceUnavailable, .commandSpawnFailed, .commandFailed:
+             .simulatorServiceUnavailable, .commandSpawnFailed, .commandFailed,
+             .measurementUnavailable, .providerUnavailable, .providerIncompatible, .operationDisabled:
             .unavailable
         case .commandTimedOut: .tempFailure
         case .invalidOutput, .emptyOutput, .outputTruncated: .dataError

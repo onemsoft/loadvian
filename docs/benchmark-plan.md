@@ -1,6 +1,6 @@
 # Benchmark Plan & Performance Budget
 
-Status: Phase 00-A revision (review findings R-001, R-002, R-008, R-011, R-012). **No live benchmark has been executed.** Scripts are hardened and fixture-tested only. No number in this document is a measured result unless labelled [V].
+Status: Phase 02 revision (adds §7 methodology refinement and §8 live benchmark approval package; earlier content from Phase 00-A, review findings R-001, R-002, R-008, R-011, R-012). **No live benchmark has been executed.** Scripts are hardened and fixture-tested only. No number in this document is a measured result unless labelled [V].
 
 ## 1. Performance budget (targets for the tool itself; hypotheses)
 
@@ -59,6 +59,7 @@ Both modes need separate approval. Phase 00-A does **not** reboot the Mac, close
 | Boot-to-ready | monotonic Δ around boot + bootstatus | s |
 
 Known measurement gaps (planned for the Swift sampler, Phase 02): per-process CPU time and disk I/O via `proc_pid_rusage`, per-core and P/E cluster CPU, thermal state.
+Phase 02 update: the Swift sampler (`srm resources watch --json`, `srm host top --json`, `srm devices resources --json`) now provides every metric above natively (no `vm_stat`/`iostat`/`top` parsing) with explicit validity/confidence; see `resource-measurement-methodology.md`. Per-core/P-E CPU and thermal state remain gaps. The shell scripts stay as an independent cross-check.
 
 ## 4. Scenarios
 
@@ -98,3 +99,38 @@ Recovery (R-001 edge case, D-029): `recover_benchmarks.sh` never adopts a device
 ## 6. Limitations to document with results
 
 `top` MEM is a point-in-time footprint; RSS is not used. The pressure level is coarse. APFS snapshots skew disk deltas. Laptop thermal throttling. Background apps vary between runs (mode B by design). The `launchd_sim` ↔ UDID mapping is a hypothesis until spike S-01.
+
+## 7. Methodology refinement (Phase 02): separating SimSlim benefit from our own overhead
+
+Three quantities must never be mixed in one number:
+
+| Quantity | Definition | How measured |
+|---|---|---|
+| **Provider benefit** | Δ simulator footprint (and Δ process count, Δ boot-to-ready) between stock and slimmed state of the **same disposable device type/runtime**, both measured by the same instrument | `srm devices resources --json` device footprint, cross-checked with `simslim measure --json` (once device reads are validated); ABAB order, ≥ 5 runs each |
+| **Our overhead** | Footprint/CPU of `srm` itself while sampling | `/usr/bin/time -l` on release builds (max RSS, user/sys time); per-tick `collectionSeconds`; later `srm` own group in `host top` |
+| **Host effect** | Δ host pressure level distribution, swap-in/out rates, compressor occupancy during the window | `srm resources watch --json` at 2 s, same window as the benefit measurement |
+
+Rules:
+
+1. The sampler runs in **both** arms (stock and slim) with identical settings, so its overhead cancels in the provider-benefit delta; it is reported separately, never subtracted.
+2. Provider benefit is reported per device and per category set (`--except` profile), with the runtime version and upstream SimSlim version.
+3. Host effect is reported as distributions (median/p90 of swap-out B/s, share of samples per pressure level), not single values; intervals with `discontinuity`/`insufficient_data` are counted and excluded, never zero-filled.
+4. Footprint of shared CoreSimulator services and Simulator.app is reported next to device totals (it does not shrink with slimming and must not be attributed to a device).
+5. Results under `warning` pressure are labelled as such; publishable (mode A) numbers require stable `normal` pressure (Q-023).
+
+## 8. Live benchmark approval package (prepared, NOT authorized)
+
+Requested decision (Product Owner): authorize scenario **B4-lite** (stock vs SimSlim on one disposable device) and, separately, the compatibility verification in `compatibility-profiles.md` §4.
+
+| Item | Proposal |
+|---|---|
+| Prerequisites | Q-005 approved and SimSlim 0.16.x installed; host pressure `normal` for ≥ 120 s (currently WARN all day, so likely an evening window or after closing apps the PO chooses — we never close apps ourselves) |
+| Device | One **new** disposable device created by the benchmark tooling (`simctl create`, name prefix `srm-bench-`, journaled UDID; D-021/D-029). No existing user device is cloned, slimmed, shut down or deleted |
+| Runtime | Newest installed iOS runtime (≥ 18.5 so slimming persists) |
+| Steps | (1) create → boot → 60 s warm-up → 300 s measure (stock); (2) `simslim on <UDID>` (reboots the device) → 60 s warm-up → 300 s measure (slim); (3) `simslim off <UDID>`; repeat ABAB ×5; (4) shutdown + delete only the journaled disposable device |
+| Measurements | §7 quantities; `simslim doctor --requires …` before/after; boot-to-ready; process count |
+| Stop rules | Abort and shut down only our device on: pressure `critical` or `unknown`, swap-out > 50 MB/s for 30 s, disk free < 20 GB, any user-reported disruption |
+| Expected changes | One device created then deleted (~1–3 GB transient disk); simulator launchd overrides inside that device only; no host configuration change |
+| Duration | ~1 h 15 min for 5 ABAB pairs |
+| Outputs | Raw NDJSON/CSV under the git-ignored `benchmarks/results/`, summary in a Phase 03 report; no device identifiers in public artifacts |
+| Explicitly excluded | `simslim watch`, slimming any device not created by the benchmark, Onemsoft project builds (neutral sample app only, D-023) |

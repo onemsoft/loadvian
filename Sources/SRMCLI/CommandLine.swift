@@ -2,7 +2,8 @@ import Foundation
 import SRMCore
 
 /// Read-only developer harness. It never boots, creates, erases, deletes or shuts down simulators,
-/// never builds, never starts a daemon and never runs a command derived from user input.
+/// never builds, never starts a daemon, never signals other processes and never runs a command
+/// derived from user input. Provider mutation commands are not exposed.
 public enum SRMCommandLine {
     public enum Command: Equatable, Sendable {
         case help
@@ -11,6 +12,11 @@ public enum SRMCommandLine {
         case devicesList
         case runtimesList
         case resourcesSnapshot
+        case resourcesWatch
+        case hostTop
+        case devicesResources
+        case providersList
+        case providersSimSlimStatus
 
         var name: String {
             switch self {
@@ -20,19 +26,46 @@ public enum SRMCommandLine {
             case .devicesList: "devices list"
             case .runtimesList: "runtimes list"
             case .resourcesSnapshot: "resources snapshot"
+            case .resourcesWatch: "resources watch"
+            case .hostTop: "host top"
+            case .devicesResources: "devices resources"
+            case .providersList: "providers list"
+            case .providersSimSlimStatus: "providers simslim status"
             }
+        }
+    }
+
+    /// Bounded numeric options. Defaults keep every command finite.
+    public struct Options: Equatable, Sendable {
+        /// Seconds between samples (`resources watch`) or between the two CPU scans (`host top`).
+        public var interval: Double?
+        public var count: Int?
+        public var duration: Double?
+        public var limit: Int?
+        public var attribution = false
+        public var catalog = false
+
+        public init(interval: Double? = nil, count: Int? = nil, duration: Double? = nil, limit: Int? = nil,
+                    attribution: Bool = false, catalog: Bool = false) {
+            self.interval = interval
+            self.count = count
+            self.duration = duration
+            self.limit = limit
+            self.attribution = attribution
+            self.catalog = catalog
         }
     }
 
     public struct Invocation: Equatable, Sendable {
         public var command: Command
         public var json: Bool
+        public var options = Options()
     }
 
     public static var helpText: String {
         let n = SRMIdentity.cliName
         return """
-        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 01, read-only)
+        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 02, read-only)
 
         USAGE:
           \(n) <command> [--json]
@@ -42,9 +75,22 @@ public enum SRMCommandLine {
           devices list         Simulator devices (from `xcrun simctl list -j`)
           runtimes list        Simulator runtimes
           resources snapshot   Single-shot host resource snapshot (memory, swap, VM counters, CPU, volume)
+          resources watch      Foreground sampling with derived rates (swap/page/CPU/disk); bounded
+          host top             Memory/CPU by application group (Xcode, agents, browsers, simulators, ...)
+          devices resources    Per-booted-simulator attribution (passive; never boots a device)
+          providers list       Optional optimization providers and their availability
+          providers simslim status
+                               SimSlim detection, version compatibility, capabilities (read-only)
 
         OPTIONS:
-          --json               Print one JSON document on stdout (errors also go to stderr)
+          --json               Print JSON on stdout (watch: one JSON document per line)
+          --interval <s>       watch: seconds between samples (0.5-3600, default 5);
+                               host top / devices resources: seconds between CPU scans (0.5-10, default 1)
+          --count <n>          watch: number of samples (1-10000, default 10 unless --duration)
+          --duration <s>       watch: stop after this many seconds (1-86400)
+          --attribution        watch: include application groups (every 10 s, stretched under pressure)
+          --limit <n>          host top: number of groups to show (1-100, default 15)
+          --catalog            providers simslim status: also read the SimSlim category/feature catalog
           -h, --help           Show this help
           --version            Show version
 
@@ -54,6 +100,8 @@ public enum SRMCommandLine {
 
         NOTES:
           Development harness only; not installed globally. All commands are read-only.
+          No command terminates, suspends or signals other processes. Provider mutations
+          (optimize/restore/watch/disk-clean) are not available.
           `simctl list` may cause launchd to start CoreSimulatorService on demand; it never boots a device.
 
         """
@@ -62,17 +110,57 @@ public enum SRMCommandLine {
     public static func parse(_ arguments: [String]) -> Result<Invocation, DiagnosticError> {
         var json = false
         var words: [String] = []
-        for a in arguments {
+        var options = Options()
+        var i = 0
+        func usage(_ message: String) -> Result<Invocation, DiagnosticError> {
+            .failure(DiagnosticError(code: .usage, message: message))
+        }
+        func number(_ name: String, _ range: ClosedRange<Double>) -> Result<Double, DiagnosticError> {
+            guard i + 1 < arguments.count else { return .failure(DiagnosticError(code: .usage, message: "\(name) needs a value")) }
+            i += 1
+            guard let v = Double(arguments[i]), v.isFinite, range.contains(v) else {
+                return .failure(DiagnosticError(code: .usage,
+                                                message: "\(name) must be a number in \(range.lowerBound)...\(range.upperBound)"))
+            }
+            return .success(v)
+        }
+        while i < arguments.count {
+            let a = arguments[i]
             switch a {
             case "--json": json = true
             case "-h", "--help": return .success(Invocation(command: .help, json: false))
             case "--version": words.append("--version")
+            case "--attribution": options.attribution = true
+            case "--catalog": options.catalog = true
+            case "--interval":
+                switch number(a, 0.5...3600) {
+                case .success(let v): options.interval = v
+                case .failure(let e): return .failure(e)
+                }
+            case "--count":
+                switch number(a, 1...10_000) {
+                case .success(let v) where v == v.rounded(): options.count = Int(v)
+                case .success: return usage("--count must be a whole number")
+                case .failure(let e): return .failure(e)
+                }
+            case "--duration":
+                switch number(a, 1...86_400) {
+                case .success(let v): options.duration = v
+                case .failure(let e): return .failure(e)
+                }
+            case "--limit":
+                switch number(a, 1...100) {
+                case .success(let v) where v == v.rounded(): options.limit = Int(v)
+                case .success: return usage("--limit must be a whole number")
+                case .failure(let e): return .failure(e)
+                }
             default:
                 if a.hasPrefix("-") {
-                    return .failure(DiagnosticError(code: .usage, message: "unknown option '\(DiagnosticSanitizer().sanitize(a))'"))
+                    return usage("unknown option '\(DiagnosticSanitizer().sanitize(a))'")
                 }
                 words.append(a)
             }
+            i += 1
         }
         let command: Command
         switch words {
@@ -83,11 +171,38 @@ public enum SRMCommandLine {
         case ["devices", "list"]: command = .devicesList
         case ["runtimes", "list"]: command = .runtimesList
         case ["resources", "snapshot"]: command = .resourcesSnapshot
+        case ["resources", "watch"]: command = .resourcesWatch
+        case ["host", "top"]: command = .hostTop
+        case ["devices", "resources"]: command = .devicesResources
+        case ["providers", "list"]: command = .providersList
+        case ["providers", "simslim", "status"]: command = .providersSimSlimStatus
         default:
             let shown = DiagnosticSanitizer(maxCharacters: 80).sanitize(words.joined(separator: " "))
-            return .failure(DiagnosticError(code: .usage, message: "unknown command '\(shown)'"))
+            return usage("unknown command '\(shown)'")
         }
-        return .success(Invocation(command: command, json: json))
+        // Options are only accepted where they mean something.
+        let allowed: Set<String>
+        switch command {
+        case .resourcesWatch: allowed = ["interval", "count", "duration", "attribution"]
+        case .hostTop: allowed = ["interval", "limit"]
+        case .devicesResources: allowed = ["interval"]
+        case .providersSimSlimStatus: allowed = ["catalog"]
+        default: allowed = []
+        }
+        var given: [String] = []
+        if options.interval != nil { given.append("interval") }
+        if options.count != nil { given.append("count") }
+        if options.duration != nil { given.append("duration") }
+        if options.limit != nil { given.append("limit") }
+        if options.attribution { given.append("attribution") }
+        if options.catalog { given.append("catalog") }
+        if let bad = given.first(where: { !allowed.contains($0) }) {
+            return usage("--\(bad) is not valid for '\(command.name)'")
+        }
+        if command != .resourcesWatch, let interval = options.interval, interval > 10 {
+            return usage("--interval must be at most 10 for '\(command.name)'")
+        }
+        return .success(Invocation(command: command, json: json, options: options))
     }
 
     public static func run(_ arguments: [String], dependencies: CLIDependencies) async -> CLIOutput {
@@ -116,6 +231,16 @@ public enum SRMCommandLine {
             return await runtimes(invocation, dependencies)
         case .resourcesSnapshot:
             return snapshot(invocation, dependencies)
+        case .resourcesWatch:
+            return await watch(invocation, dependencies)
+        case .hostTop:
+            return await hostTop(invocation, dependencies)
+        case .devicesResources:
+            return await devicesResources(invocation, dependencies)
+        case .providersList:
+            return await providersList(invocation, dependencies)
+        case .providersSimSlimStatus:
+            return await simslimStatus(invocation, dependencies)
         }
     }
 
@@ -290,7 +415,10 @@ public enum SRMCommandLine {
         out += "Compressor occupied:  \(Render.bytes(m.compressorOccupiedBytes.value)) (derived)\n"
         out += "Wired:                \(Render.bytes(m.wiredBytes.value)) (derived)\n"
         if let c = m.vmCounters.value {
-            out += "Cumulative swapouts:  \(c.cumulativeSwapouts) pages since boot\n"
+            out += "Cumulative swapouts:  \(c.cumulativeSwapouts) pages since boot (use 'resources watch' for rates)\n"
+        }
+        if let l = snap.loadAverages?.value {
+            out += String(format: "Load average:         %.2f %.2f %.2f\n", l.oneMinute, l.fiveMinutes, l.fifteenMinutes)
         }
         let cpu = snap.cpu
         out += "CPU cores:            \(cpu.logicalCores.value.map(String.init) ?? "unknown") logical "

@@ -6,9 +6,9 @@
 | Q-002 | ~~Build new vs contribute~~ — answered: independent product, checkpoint at end of Phase 02 | — | Closed 2026-12-09 |
 | Q-003 | ~~Minimum macOS / Xcode~~ — direction: macOS 26+ deployment target, Xcode 26/27 compatibility target (D-014) | — | Closed 2026-12-09 |
 | Q-004 | ~~Apple silicon or Intel~~ — Apple silicon first (D-014) | — | Closed 2026-12-09 |
-| Q-005 | Approve installing SimSlim (Homebrew tap) on the reference Mac for Phase 02 measurements? | Onur | Phase 02 |
+| Q-005 | Approve installing SimSlim (Homebrew tap) on the reference Mac? Phase 02 prepared the exact request (simslim-integration §8); not installed, not authorized | Onur | Phase 03 (provider validation) |
 | Q-006 | Approve a low-load measurement window (B0 storage sizes; B1–B3 with disposable clones)? Under what app conditions (reboot, close browsers/Cursor)? | Onur | Benchmark step |
-| Q-007 | Exact mapping from simulator UDID to its `launchd_sim` process tree using public data only — S-01 **blocked** in Phase 01 (no booted device); probe ready in `spikes/phase-01/probe.swift` | Onur (a booted moment or one approved disposable boot) | Phase 02 |
+| Q-007 | Exact mapping from simulator UDID to its `launchd_sim` process tree using public data only — implemented in Phase 02 with `partial` confidence (corroborated by SimSlim and Ramback sources) but still **not live-verified**: needs a moment when the PO has a simulator booted, or one approved disposable boot | Onur | Phase 03 |
 | Q-008 | Is `kern.memorystatus_vm_pressure_level` stable on macOS 27 (S-05: readable, level 2, 27 µs); `DispatchSource` gives no initial event (D-027); behaviour under repeated transitions still unobserved | Spike | Phase 02 |
 | Q-009 | Launchd socket activation for a Unix socket when installed via Homebrew (no app bundle) — S-06 desk evidence positive; prototype needs approval to load a LaunchAgent | Onur / spike | Phase 04 |
 | Q-010 | Official Swift MCP SDK: license, transports, maturity (D-006) | Research | Phase 05/07 |
@@ -18,10 +18,12 @@
 | Q-014 | ~~Surface non-simulator consumers?~~ — yes, Host-wide Resource Intelligence (D-022), observation only | — | Closed 2026-12-09 |
 | Q-015 | How can macOS 26 be tested when the only host runs macOS 27? (second Mac, VM on Apple silicon, CI runner) | Onur | Before claiming macOS 26 support |
 | Q-016 | Trusted approval surface: is a GUI confirmation enough? A TTY confirmation alone is **not approved** (Phase 01 brief). Destructive features stay disabled and no authorization tokens are implemented until decided (D-017) | Onur | Phase 03 |
-| Q-017 | Public, supported way to resolve the "responsible application" of helper processes (Chrome/Cursor helpers) on macOS 26/27 | Spike S-04 | Phase 02 |
+| Q-017 | ~~Responsible application of helpers~~ — Phase 02 uses enclosing-bundle + verified ancestry (host-attribution §3); no private API needed. Reopen only if a helper escapes both | — | Closed 2026-12-09 |
 | Q-018 | Exact reconciliation bound and quarantine resolution UX (how long to wait for leftover xcodebuild/XCTest before quarantining) | Engineering | Phase 04 |
 | Q-019 | Thresholds (`swapWarn`, `swapCritical`, cooldown, snapshot age, max wait) — all unvalidated hypotheses | Benchmarks | Phase 02/05 |
 | Q-020 | Approval and timing for mode A (controlled baseline: reboot, minimal apps) and mode B (real-world) measurement windows | Onur | Before any live benchmark |
-| Q-021 | May the tool read process arguments of same-user `node`/interpreter processes to attribute CLI agents (Claude Code, Codex CLI, MCP servers)? S-04: 27 `node` processes (≈2.15 GB) are unattributable by path. Alternative: ancestry only (parent app/terminal), lower confidence | Onur | Phase 02 |
+| Q-021 | (More pressing after Phase 02: Ramback attributes agents via argv) May the tool read process arguments of same-user `node`/interpreter processes to attribute CLI agents (Claude Code, Codex CLI, MCP servers)? S-04: 27 `node` processes (≈2.15 GB) are unattributable by path. Alternative: ancestry only (parent app/terminal), lower confidence | Onur | Phase 02 |
 | Q-022 | Add `swift-argument-parser` (D-002) or keep the hand-written parser (D-024)? Fetching it is an install | Onur | Phase 04 (CLI growth) |
 | Q-023 | Repeat S-02 at **normal** pressure (×20) for a real median/p90; Phase 01 only got n=3 under WARN | Onur (low-load window) | Phase 02 |
+| Q-024 | Approve the revised positioning (D-035): admission/coordination layer as the product, host attribution as supporting evidence | Onur | Phase 03 brief |
+| Q-025 | Authorize the live benchmark package B4-lite and compatibility verification (benchmark-plan §8)? Requires Q-005 and a normal-pressure window | Onur | Phase 03 |

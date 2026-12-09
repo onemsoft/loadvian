@@ -39,32 +39,17 @@ public struct HostCollector: Sendable {
 
     public func resourceSnapshot() -> ResourceSnapshot {
         let now = clock.now()
-        let pressureSource = "sysctl kern.memorystatus_vm_pressure_level"
-        let level: Measured<Int>
-        switch probe.sysctlInteger("kern.memorystatus_vm_pressure_level") {
-        case .success(let v): level = .valid(Int(v), unit: "level", source: pressureSource)
-        case .failure(let f): level = .missing(unit: "level", source: pressureSource, validity: f.validity, detail: f.detail)
-        }
-
-        let swap: Measured<SwapUsage>
-        switch probe.swapUsage() {
-        case .success(let s): swap = .valid(s, unit: "bytes", source: "sysctl vm.swapusage")
-        case .failure(let f): swap = .missing(unit: "bytes", source: "sysctl vm.swapusage", validity: f.validity, detail: f.detail)
-        }
-
-        let vmSource = "host_statistics64(HOST_VM_INFO64)"
-        let vm: Measured<VMCounters>
+        let level = pressureLevel()
+        let swap = swapUsage()
+        let vm = vmCounters()
         let compressor: Measured<UInt64>
         let wired: Measured<UInt64>
-        switch probe.vmCounters() {
-        case .success(let c):
-            vm = .valid(c, unit: "pages", source: vmSource)
-            compressor = Self.pagesToBytes(c.compressorPages, c.pageSizeBytes, source: vmSource)
-            wired = Self.pagesToBytes(c.wiredPages, c.pageSizeBytes, source: vmSource)
-        case .failure(let f):
-            vm = .missing(unit: "pages", source: vmSource, validity: f.validity, detail: f.detail)
-            compressor = .missing(unit: "bytes", source: vmSource, validity: f.validity, detail: f.detail)
-            wired = .missing(unit: "bytes", source: vmSource, validity: f.validity, detail: f.detail)
+        if let c = vm.value {
+            compressor = Self.pagesToBytes(c.compressorPages, c.pageSizeBytes, source: Self.vmSource)
+            wired = Self.pagesToBytes(c.wiredPages, c.pageSizeBytes, source: Self.vmSource)
+        } else {
+            compressor = .missing(unit: "bytes", source: Self.vmSource, validity: vm.validity, detail: vm.detail)
+            wired = .missing(unit: "bytes", source: Self.vmSource, validity: vm.validity, detail: vm.detail)
         }
 
         let memory = MemorySnapshot(
@@ -76,7 +61,54 @@ public struct HostCollector: Sendable {
             wiredBytes: wired
         )
         return ResourceSnapshot(memory: memory, cpu: cpuConfiguration(), volume: volume(),
-                                notes: Self.snapshotNotes, collectedAt: now)
+                                notes: Self.snapshotNotes, collectedAt: now, loadAverages: loadAverages())
+    }
+
+    /// Phase 02: one sample of the dynamic host sources (inputs for `RateCalculator`).
+    /// Reads sysctl/Mach/IOKit once each; no subprocess, no filesystem traversal.
+    public func sample(sequence: UInt64) -> HostSample {
+        let pressure = MemoryPressureReading(level: pressureLevel())
+        let swap = swapUsage()
+        let vm = vmCounters()
+        let boot = Self.measured(probe.bootTimeMicroseconds(), unit: "us", source: "sysctl kern.boottime")
+        let ticks = Self.measured(probe.cpuTicks(), unit: "ticks", source: "host_statistics(HOST_CPU_LOAD_INFO)",
+                                  confidence: .high)
+        let disk = Self.measured(probe.diskIOCounters(), unit: "bytes/operations",
+                                 source: "IOKit IOBlockStorageDriver Statistics", confidence: .medium)
+        // The timestamp is taken after the reads so the interval covers the counters just read.
+        let now = clock.now()
+        return HostSample(sequence: sequence, collectedAt: now, bootTimeMicroseconds: boot, pressure: pressure,
+                          swap: swap, vmCounters: vm, cpuTicks: ticks, loadAverages: loadAverages(), diskIO: disk)
+    }
+
+    static let vmSource = "host_statistics64(HOST_VM_INFO64)"
+
+    static func measured<T: Sendable & Hashable & Codable>(_ result: Result<T, ProbeFailure>, unit: String, source: String,
+                            confidence: MeasurementConfidence? = .high) -> Measured<T> {
+        switch result {
+        case .success(let v): .valid(v, unit: unit, source: source, confidence: confidence)
+        case .failure(let f): .missing(unit: unit, source: source, validity: f.validity, detail: f.detail)
+        }
+    }
+
+    private func pressureLevel() -> Measured<Int> {
+        let source = "sysctl kern.memorystatus_vm_pressure_level"
+        switch probe.sysctlInteger("kern.memorystatus_vm_pressure_level") {
+        case .success(let v): return .valid(Int(v), unit: "level", source: source)
+        case .failure(let f): return .missing(unit: "level", source: source, validity: f.validity, detail: f.detail)
+        }
+    }
+
+    private func swapUsage() -> Measured<SwapUsage> {
+        Self.measured(probe.swapUsage(), unit: "bytes", source: "sysctl vm.swapusage", confidence: nil)
+    }
+
+    private func vmCounters() -> Measured<VMCounters> {
+        Self.measured(probe.vmCounters(), unit: "pages", source: Self.vmSource, confidence: nil)
+    }
+
+    private func loadAverages() -> Measured<LoadAverages> {
+        Self.measured(probe.loadAverages(), unit: "runnable threads", source: "getloadavg")
     }
 
     static func pagesToBytes(_ pages: UInt64, _ pageSize: UInt64, source: String) -> Measured<UInt64> {

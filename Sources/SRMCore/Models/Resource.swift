@@ -168,14 +168,17 @@ public struct ResourceSnapshot: Sendable, Hashable, Codable {
     public var memory: MemorySnapshot
     public var cpu: CPUConfiguration
     public var volume: VolumeCapacity
+    /// Phase 02 (additive, optional in JSON): 1/5/15 minute load averages.
+    public var loadAverages: Measured<LoadAverages>?
     public var notes: [String]
     public var collectedAt: MeasurementTimestamp
 
     public init(memory: MemorySnapshot, cpu: CPUConfiguration, volume: VolumeCapacity,
-                notes: [String], collectedAt: MeasurementTimestamp) {
+                notes: [String], collectedAt: MeasurementTimestamp, loadAverages: Measured<LoadAverages>? = nil) {
         self.memory = memory
         self.cpu = cpu
         self.volume = volume
+        self.loadAverages = loadAverages
         self.notes = notes
         self.collectedAt = collectedAt
     }

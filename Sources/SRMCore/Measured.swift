@@ -11,6 +11,14 @@ public enum MeasurementValidity: Sendable, Hashable, Codable {
     case unsupported
     /// The source returned output that could not be parsed.
     case invalidOutput
+    /// Not enough samples or too short an interval to derive the value (for example the first sample of a rate).
+    case insufficientData
+    /// The underlying counters are discontinuous (counter reset, reboot, sleep/wake): the value is not computed.
+    case discontinuity
+    /// The value is older than the freshness bound of its consumer.
+    case stale
+    /// Collection was deliberately skipped (overlap, backpressure, pressure-adaptive sampling).
+    case skipped
     /// A validity reported by a newer version; preserved verbatim.
     case unrecognized(String)
 
@@ -21,6 +29,10 @@ public enum MeasurementValidity: Sendable, Hashable, Codable {
         case .permissionDenied: "permission_denied"
         case .unsupported: "unsupported"
         case .invalidOutput: "invalid_output"
+        case .insufficientData: "insufficient_data"
+        case .discontinuity: "discontinuity"
+        case .stale: "stale"
+        case .skipped: "skipped"
         case .unrecognized(let raw): raw
         }
     }
@@ -32,6 +44,10 @@ public enum MeasurementValidity: Sendable, Hashable, Codable {
         case "permission_denied": self = .permissionDenied
         case "unsupported": self = .unsupported
         case "invalid_output": self = .invalidOutput
+        case "insufficient_data": self = .insufficientData
+        case "discontinuity": self = .discontinuity
+        case "stale": self = .stale
+        case "skipped": self = .skipped
         default: self = .unrecognized(rawValue)
         }
     }
@@ -44,6 +60,16 @@ public enum MeasurementValidity: Sendable, Hashable, Codable {
         var c = encoder.singleValueContainer()
         try c.encode(rawValue)
     }
+}
+
+/// How much a valid value can be trusted. `nil` on a `Measured` means "not assessed" (Phase 01 values).
+public enum MeasurementConfidence: String, Sendable, Hashable, Codable {
+    /// Direct read of a documented kernel/OS counter.
+    case high
+    /// Derived, aggregated or depends on an assumption documented next to the metric.
+    case medium
+    /// Heuristic or known to double count / undercount.
+    case low
 }
 
 /// Whether a value was read directly from a source or computed from other values.
@@ -60,23 +86,31 @@ public struct Measured<Value: Sendable & Hashable & Codable>: Sendable, Hashable
     public var source: String
     public var validity: MeasurementValidity
     public var derivation: ValueDerivation
-    /// Sanitized detail when the value is missing (for example "errno=1").
+    /// Sanitized detail when the value is missing (for example "errno=1"), or a caveat on a valid value.
     public var detail: String?
+    /// Trust level of a valid value; nil when not assessed.
+    public var confidence: MeasurementConfidence?
 
     public init(value: Value?, unit: String, source: String, validity: MeasurementValidity,
-                derivation: ValueDerivation = .raw, detail: String? = nil) {
+                derivation: ValueDerivation = .raw, detail: String? = nil,
+                confidence: MeasurementConfidence? = nil) {
         self.value = validity == .valid ? value : nil
         self.unit = unit
         self.source = source
         self.validity = value == nil && validity == .valid ? .unavailable : validity
         self.derivation = derivation
         self.detail = detail
+        self.confidence = self.validity == .valid ? confidence : nil
     }
 
     public static func valid(_ value: Value, unit: String, source: String,
-                             derivation: ValueDerivation = .raw) -> Measured {
-        Measured(value: value, unit: unit, source: source, validity: .valid, derivation: derivation)
+                             derivation: ValueDerivation = .raw,
+                             confidence: MeasurementConfidence? = nil, detail: String? = nil) -> Measured {
+        Measured(value: value, unit: unit, source: source, validity: .valid, derivation: derivation,
+                 detail: detail, confidence: confidence)
     }
+
+    public var isValid: Bool { validity == .valid && value != nil }
 
     public static func missing(unit: String, source: String, validity: MeasurementValidity,
                                detail: String? = nil) -> Measured {

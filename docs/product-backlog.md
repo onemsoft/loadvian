@@ -27,14 +27,14 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 | S-101 | E1 | As a developer I can list devices and runtimes with state, ownership and runtime availability | Matches `simctl list -j`; works with cryptex runtimes. **Phase 01: devices/runtimes/state/availability done (`srm devices list`, `srm runtimes list`); ownership pending (leases, Phase 04)** | P0 |
 | S-102 | E1 | Device inventory updates on FSEvents without polling | Change visible ≤ 2 s after `simctl create`. **Deferred: observing it needs device changes (S-02)** | P1 |
 | S-103 | E1 | Boot state is reported from CoreSimulator, independent of Simulator.app windows | Test: close window, device still Booted | P0 |
-| S-201 | E2 | Host snapshot: pressure, swap rate, compressor, CPU, disk | Within 5 ms per sample. **Phase 01: single-shot snapshot done (`srm resources snapshot`); rates need two samples (Phase 02)** | P0 |
-| S-202 | E2 | Per-simulator footprint and process count | ±10 % vs SimSlim `measure` | P0 |
-| S-203 | E2b | Group processes into applications/agents (Claude, Codex, Cursor, Chrome, Brave, others) with attributed footprint and confidence | Unknown ≠ 0; sums labelled "attributed" | P0 |
-| S-205 | E2b | Show host counters (pressure, compressor, swap rates) separately from attributed sums | Never present process sums as host usage | P0 |
+| S-201 | E2 | Host snapshot: pressure, swap rate, compressor, CPU, disk | Within 5 ms per sample. **Phase 02: done (`srm resources watch`, 0.2–0.65 ms per sample)** | P0 |
+| S-202 | E2 | Per-simulator footprint and process count | ±10 % vs SimSlim `measure`. **Phase 02: implemented (`srm devices resources`), not live-verified (no booted device; SimSlim not installed)** | P0 |
+| S-203 | E2b | Group processes into applications/agents (Claude, Codex, Cursor, Chrome, Brave, others) with attributed footprint and confidence | Unknown ≠ 0; sums labelled "attributed". **Phase 02: done (`srm host top`)** | P0 |
+| S-205 | E2b | Show host counters (pressure, compressor, swap rates) separately from attributed sums | Never present process sums as host usage. **Phase 02: done** | P0 |
 | S-206 | E2b | Count unmanaged simulators, XCTest clones and builds as load | Labelled unmanaged | P0 |
 | S-207 | E2b | Read-only MCP tool `host_top_consumers` | No termination capability anywhere | P1 |
 | S-204 | E2 | Detect unmanaged builds and simulators | Labelled "unmanaged" | P0 |
-| S-301 | E3 | Detect SimSlim path/version and compatibility | Disabled outside version range | P1 |
+| S-301 | E3 | Detect SimSlim path/version and compatibility | Disabled outside version range. **Phase 02: done (`srm providers simslim status`)** | P1 |
 | S-302 | E3 | `dev-light` profile applies SimSlim to disposable devices and runs `doctor --requires` | Lease handed out only if doctor OK | P1 |
 | S-401 | E4 | Storage report with logical/allocated/private sizes per category | Unreadable ≠ 0 | P1 |
 | S-402 | E4 | Cleanup plan with five measurement fields; execution only via trusted approval surface; Trash never reported as reclaimed | Safety suite green; disabled until approval surface exists | P1 |
@@ -57,3 +57,5 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 | S-105 | E1 | Developer harness `srm status` / `--json` with stable envelope and exit codes (D-028) | JSON valid, deterministic, no ANSI; errors on stderr | P0 |
 | S-1203 | E12 | Benchmark recovery never adopts devices from intent + name (D-029); future explicit per-UDID recovery authorization | `UNCERTAIN` reported, nothing deleted | P0 |
 | S-208 | E2b | Attribute `node`-hosted CLI agents (Claude Code, Codex CLI, MCP servers) with confidence | Depends on Q-021 | P0 |
+| S-209 | E2b | Resolve the application a macOS service works for (WebKit content, Virtualization) | Only with a public API; otherwise stays `macos_services` | P2 |
+| S-210 | E2 | Validate per-device attribution on a booted simulator (S-01) | `matched/partial` → verified; compare with `simslim measure` | P0 |

@@ -1,27 +1,6 @@
 import Foundation
 import SRMCore
 
-/// Why a low-level probe failed.
-public struct ProbeFailure: Error, Sendable, Hashable {
-    public var validity: MeasurementValidity
-    public var detail: String
-
-    public init(validity: MeasurementValidity, detail: String) {
-        self.validity = validity
-        self.detail = detail
-    }
-
-    public static func errno(_ code: Int32, _ what: String) -> ProbeFailure {
-        let validity: MeasurementValidity
-        switch code {
-        case EPERM, EACCES: validity = .permissionDenied
-        case ENOENT, ENOTSUP, EOPNOTSUPP: validity = .unsupported
-        default: validity = .unavailable
-        }
-        return ProbeFailure(validity: validity, detail: "\(what): errno=\(code)")
-    }
-}
-
 /// Raw access to host facts. The Darwin implementation uses sysctl, Mach host statistics and
 /// URL resource values only: no subprocesses, no recursive scans, no polling.
 public protocol HostProbe: Sendable {
@@ -30,4 +9,29 @@ public protocol HostProbe: Sendable {
     func swapUsage() -> Result<SwapUsage, ProbeFailure>
     func vmCounters() -> Result<VMCounters, ProbeFailure>
     func volumeCapacity(path: String) -> Result<(total: Int64?, available: Int64?, important: Int64?), ProbeFailure>
+    /// Phase 02: cumulative CPU ticks (`HOST_CPU_LOAD_INFO`).
+    func cpuTicks() -> Result<CPUTicks, ProbeFailure>
+    /// Phase 02: `getloadavg`.
+    func loadAverages() -> Result<LoadAverages, ProbeFailure>
+    /// Phase 02: cumulative block-storage counters (IOKit `IOBlockStorageDriver` "Statistics").
+    func diskIOCounters() -> Result<DiskIOCounters, ProbeFailure>
+    /// Phase 02: `kern.boottime` in microseconds since the epoch.
+    func bootTimeMicroseconds() -> Result<Int64, ProbeFailure>
+}
+
+/// Defaults keep Phase 01 probes (and test fakes) source compatible: a probe that does not
+/// implement a Phase 02 source reports it as unsupported, never as zero.
+extension HostProbe {
+    public func cpuTicks() -> Result<CPUTicks, ProbeFailure> {
+        .failure(ProbeFailure(validity: .unsupported, detail: "cpu ticks not provided by this probe"))
+    }
+    public func loadAverages() -> Result<LoadAverages, ProbeFailure> {
+        .failure(ProbeFailure(validity: .unsupported, detail: "load averages not provided by this probe"))
+    }
+    public func diskIOCounters() -> Result<DiskIOCounters, ProbeFailure> {
+        .failure(ProbeFailure(validity: .unsupported, detail: "disk counters not provided by this probe"))
+    }
+    public func bootTimeMicroseconds() -> Result<Int64, ProbeFailure> {
+        .failure(ProbeFailure(validity: .unsupported, detail: "boot time not provided by this probe"))
+    }
 }

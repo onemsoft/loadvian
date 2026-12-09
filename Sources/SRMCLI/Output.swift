@@ -42,12 +42,20 @@ enum Render {
 
     static func bytes(_ value: UInt64?) -> String {
         guard let value else { return "unknown" }
-        return ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .memory)
+        return formatted(Int64(clamping: value), .memory)
+    }
+
+    /// Never prints "Zero KB": a real zero must read as a number.
+    static func formatted(_ value: Int64, _ style: ByteCountFormatter.CountStyle) -> String {
+        let f = ByteCountFormatter()
+        f.countStyle = style
+        f.allowsNonnumericFormatting = false
+        return f.string(fromByteCount: value)
     }
 
     static func bytes(_ value: Int64?) -> String {
         guard let value else { return "unknown" }
-        return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+        return formatted(value, .file)
     }
 
     static func table(_ header: [String], _ rows: [[String]]) -> String {

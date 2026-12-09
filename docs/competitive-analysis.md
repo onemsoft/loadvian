@@ -1,6 +1,6 @@
 # Competitive Analysis
 
-Status: Phase 00 — verified 2026-12-09
+Status: Phase 00 — verified 2026-12-09; **Phase 02 update in §9** (differentiation checkpoint, see `reviews/phase-02-differentiation-gate.md`)
 Method: every repository below was shallow-cloned from GitHub on 2026-12-09 and its README, LICENSE file, source layout and selected source files were read. Commit dates come from `git log -1` on the default branch; tags from `git ls-remote --tags`. Star/fork counts were **not** collected (GitHub REST API was not available to this research session) and are intentionally omitted rather than guessed.
 
 Legend: **V** = verified from source/README at the stated commit, **R** = claimed in README only (not reproduced), **A** = assumption.
@@ -109,3 +109,52 @@ Legend: **V** = verified from source/README at the stated commit, **R** = claime
 ## 8. Sources
 
 All URLs in sections 1–2 were cloned successfully on 2026-12-09. Simlock details beyond the license file come from https://incubator.callstack.com/simlock/.
+
+## 9. Phase 02 update (2026-12-09)
+
+Method: the Phase 00 repositories were re-checked with `git ls-remote`/shallow clones; new projects were found by web/GitHub search for "simulator memory", "AI agent RAM mac", "simctl lease", "dev stack RAM". Only facts read from source/README are marked V.
+
+### 9.1 Changes to known projects
+
+| Project | Change since Phase 00 |
+|---|---|
+| SimSlim | Unchanged: v0.16.0 = HEAD `364ace3` [V] |
+| Simlock (Callstack) | v0.11.0: changelog/ADR updates only; no new resource features found [V] |
+| Others (manzanas, simfleet, SimCleaner, MobileBuildMCP, XcodesApp, SSM, SimLease variants, simvalet) | No change relevant to this analysis [V: HEAD/tag check] |
+
+### 9.2 New projects
+
+| Project | URL | License | Last commit | Language | Relevance |
+|---|---|---|---|---|---|
+| **Ramback** (CLI + MCP; engine of a closed-source menu bar app) | https://github.com/heykadirhan/ramback-cli | MIT (© 2026 Kadir Yılmaz) | 2026-10-27 (`7c9861f`) | Swift 6.2, ~2.5k LOC | **High overlap with host-wide resource intelligence.** Groups the dev stack (simulators incl. Xcode Previews, emulators, Gradle/Kotlin daemons, Xcode helpers, Docker by Compose project, bundlers, dev servers, tunnels, DBs, coding agents Claude Code/Codex/Cursor Agent/Gemini CLI with the servers they started); memory "as Activity Monitor counts it" (phys_footprint), one row per process; shows pressure and swap. Reads full process argv (KERN_PROCARGS2) for agent and simulator detection. **Acts**: `stop`, `free <GB>` (simctl shutdown, `adb emu kill`, `docker stop`, SIGTERM to process trees), MCP tools `list_running`, `stop`, `free_memory`, `find_free_port` [V] |
+| Mac Memory Monitor | (menu bar app; source repository not identified) | ? | 2026-11-28 (announcement) | ? | Menu bar memory monitor that can pause idle Claude Code sessions [R, unverified] |
+| simless (Abacus.AI) | GitHub `abacusai/simless` | Apache-2.0 | 2026-11 | Swift | Simulator-free SwiftUI checks: reduces the need for simulators in agent loops rather than managing them [V: README] |
+| SimLease (jdelaire) | GitHub `jdelaire/SimLease` | MIT | 2026-11 | Swift | Command shims that serialize simulator use between agents; no memory awareness [V: README] |
+
+### 9.3 Implemented-vs-implemented comparison (Phase 02 state)
+
+Only shipped capabilities are compared. Our planned features (admission, leases, build slots, storage cleanup, MCP, GUI) are **not** counted.
+
+| Implemented capability | srm (Phase 01–02) | Ramback | SimSlim | manzanas | SimLease (Roshan) |
+|---|---|---|---|---|---|
+| Per-process phys_footprint, exclusive grouping | ✔ | ✔ | ◐ (per device) | ◐ | ? |
+| Coding-agent attribution | ◐ (path + verified ancestry; `node` scripts ambiguous without argv, Q-021) | ✔ (argv) | ✗ | ✗ | ✗ |
+| Per-simulator attribution | ◐ (launchd_sim UDID, not live-verified) | ✔ | ✔ | ✔ | ? |
+| Shared CoreSimulator services kept separate | ✔ | ? | ◐ | ? | ? |
+| Explicit validity/confidence per value, missing ≠ 0 | ✔ | ✗ | ✗ | ✗ | ✗ |
+| Derived rates (swap-in/out, page-in/out, CPU, disk) with discontinuity/sleep/reboot handling | ✔ | ✗ (levels only) | ✗ | ✗ | ? |
+| Per-group CPU from CPU-time deltas, PID-reuse safe | ✔ | ? | ◐ (`ps` %cpu) | ? | ? |
+| Bounded, non-overlapping sampler with skip/drop reporting | ✔ | ✗ (on demand) | ✗ | ? | ? |
+| Stops/frees processes or simulators | ✗ (by design) | ✔ | ✔ (shutdown) | ✔ | ✔ |
+| MCP | ✗ (planned) | ✔ | ✗ | ✔ | ✔ |
+| GUI | ✗ (planned) | ✔ (closed source) | ✔ | web | ✗ |
+| Leasing / admission | ✗ (planned) | ✗ | ✗ | ✔ (load avg) | ✔ (memory pressure) |
+
+### 9.4 Assessment
+
+1. "Show me what is eating RAM on my dev Mac, including agents and simulators" is now **an implemented, MIT, Swift product** (Ramback) with MCP and a menu bar app. Host-wide attribution alone is not a defensible differentiator; Ramback's argv-based agent detection is ahead of ours.
+2. What remains unoccupied, as far as verified: **admission and coordination** of simulator boots and builds for parallel agents, driven by pressure dynamics (swap-out rate, pressure transitions) with explicit measurement validity, without ever terminating user processes. Ramback is a reactive "stop things" tool; leasing projects use static budgets or load average.
+3. Our Phase 02 measurement layer (validity, confidence, rates, discontinuity handling) is a foundation for that admission logic, not a product by itself.
+4. Interoperation over duplication: SimSlim stays an optional provider; Ramback-style attribution could be consumed or matched later, but our product must not compete on "stop/free".
+
+Verdict and rationale: `reviews/phase-02-differentiation-gate.md`.

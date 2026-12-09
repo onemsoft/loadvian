@@ -1,6 +1,10 @@
 import Darwin
 import Foundation
+import IOKit
 import SRMCore
+
+/// The host port is obtained once per process: every `mach_host_self()` call adds a send right.
+private let cachedHostPort: mach_port_t = mach_host_self()
 
 public struct DarwinHostProbe: HostProbe {
     public init() {}
@@ -47,9 +51,7 @@ public struct DarwinHostProbe: HostProbe {
     public func vmCounters() -> Result<VMCounters, ProbeFailure> {
         var stats = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
-        let host = mach_host_self()
-        // Note: each mach_host_self() call adds a send-right reference. Acceptable for a single-shot
-        // CLI; a long-running daemon must cache the host port (tracked for Phase 02+).
+        let host = cachedHostPort
         let kr = withUnsafeMutablePointer(to: &stats) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
                 host_statistics64(host, HOST_VM_INFO64, $0, &count)
@@ -93,5 +95,85 @@ public struct DarwinHostProbe: HostProbe {
         } catch {
             return .failure(ProbeFailure(validity: .unavailable, detail: "volume resource values unavailable"))
         }
+    }
+
+    public func cpuTicks() -> Result<CPUTicks, ProbeFailure> {
+        var info = host_cpu_load_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics(cachedHostPort, HOST_CPU_LOAD_INFO, $0, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else {
+            return .failure(ProbeFailure(validity: .unavailable, detail: "host_statistics(HOST_CPU_LOAD_INFO): kern_return=\(kr)"))
+        }
+        // cpu_ticks is a tuple indexed by CPU_STATE_USER(0), SYSTEM(1), IDLE(2), NICE(3).
+        let t = info.cpu_ticks
+        return .success(CPUTicks(user: UInt64(t.0), system: UInt64(t.1), idle: UInt64(t.2), nice: UInt64(t.3),
+                                 counterBits: MemoryLayout.size(ofValue: t.0) * 8))
+    }
+
+    public func loadAverages() -> Result<LoadAverages, ProbeFailure> {
+        var values = [Double](repeating: 0, count: 3)
+        let n = getloadavg(&values, 3)
+        guard n == 3, values.allSatisfy({ $0.isFinite && $0 >= 0 }) else {
+            return .failure(ProbeFailure(validity: .unavailable, detail: "getloadavg returned \(n)"))
+        }
+        return .success(LoadAverages(oneMinute: values[0], fiveMinutes: values[1], fifteenMinutes: values[2]))
+    }
+
+    public func bootTimeMicroseconds() -> Result<Int64, ProbeFailure> {
+        var tv = timeval()
+        var size = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &tv, &size, nil, 0) == 0 else { return .failure(.errno(errno, "kern.boottime")) }
+        guard size == MemoryLayout<timeval>.size, tv.tv_sec > 0 else {
+            return .failure(ProbeFailure(validity: .invalidOutput, detail: "kern.boottime: unexpected value"))
+        }
+        let (micros, overflow) = Int64(tv.tv_sec).multipliedReportingOverflow(by: 1_000_000)
+        guard !overflow else { return .failure(ProbeFailure(validity: .invalidOutput, detail: "kern.boottime: overflow")) }
+        return .success(micros + Int64(tv.tv_usec))
+    }
+
+    /// Reads only the "Statistics" dictionary of each `IOBlockStorageDriver`. No filesystem access,
+    /// no per-process data. Counters are summed; a sum overflow is reported as invalid output.
+    public func diskIOCounters() -> Result<DiskIOCounters, ProbeFailure> {
+        guard let matching = IOServiceMatching("IOBlockStorageDriver") else {
+            return .failure(ProbeFailure(validity: .unavailable, detail: "IOServiceMatching failed"))
+        }
+        var iterator: io_iterator_t = 0
+        let kr = IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator)
+        guard kr == KERN_SUCCESS else {
+            return .failure(ProbeFailure(validity: .unavailable, detail: "IOServiceGetMatchingServices: kern_return=\(kr)"))
+        }
+        defer { IOObjectRelease(iterator) }
+        var totals = (read: UInt64(0), written: UInt64(0), readOps: UInt64(0), writeOps: UInt64(0))
+        var drivers = 0
+        var overflow = false
+        func add(_ a: inout UInt64, _ b: UInt64) {
+            let r = a.addingReportingOverflow(b)
+            a = r.partialValue
+            overflow = overflow || r.overflow
+        }
+        func number(_ dict: NSDictionary, _ key: String) -> UInt64 {
+            (dict[key] as? NSNumber)?.uint64Value ?? 0
+        }
+        while true {
+            let service = IOIteratorNext(iterator)
+            if service == 0 { break }
+            defer { IOObjectRelease(service) }
+            guard let raw = IORegistryEntryCreateCFProperty(service, "Statistics" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue(), let stats = raw as? NSDictionary else { continue }
+            drivers += 1
+            add(&totals.read, number(stats, "Bytes (Read)"))
+            add(&totals.written, number(stats, "Bytes (Write)"))
+            add(&totals.readOps, number(stats, "Operations (Read)"))
+            add(&totals.writeOps, number(stats, "Operations (Write)"))
+        }
+        guard !overflow else { return .failure(ProbeFailure(validity: .invalidOutput, detail: "disk counter sum overflow")) }
+        guard drivers > 0 else { return .failure(ProbeFailure(validity: .unavailable, detail: "no block storage statistics")) }
+        return .success(DiskIOCounters(bytesRead: totals.read, bytesWritten: totals.written,
+                                       readOperations: totals.readOps, writeOperations: totals.writeOps,
+                                       driverCount: drivers))
     }
 }

@@ -1,4 +1,6 @@
 import Foundation
+import HostIntelKit
+import ProviderKit
 import ResourceKit
 import SimulatorKit
 import SRMCore
@@ -10,17 +12,38 @@ public struct CLIDependencies: Sendable {
     public var host: @Sendable () -> HostEnvironment
     public var snapshot: @Sendable () -> ResourceSnapshot
     public var clock: any SRMClock
+    // Phase 02 (optional so Phase 01 call sites keep compiling; nil reports the feature unavailable).
+    /// One host sample for rates (`resources watch`).
+    public var sample: (@Sendable (UInt64) -> HostSample)?
+    /// Creates a fresh process attribution scanner (`host top`, `devices resources`).
+    public var makeScanner: (@Sendable () -> AttributionScanner)?
+    /// Optional optimization providers (`providers ...`).
+    public var providers: @Sendable () -> [any OptimizationProvider]
+    /// Suspends between samples; injected for deterministic tests.
+    public var sleeper: any SamplingSleeper
+    /// Writes streamed output (one line per `resources watch` tick) immediately.
+    public var write: @Sendable (String) -> Void
 
     public init(inventory: @escaping @Sendable () async throws(DiagnosticError) -> SimulatorInventory,
                 xcode: @escaping @Sendable () async -> XcodeEnvironment,
                 host: @escaping @Sendable () -> HostEnvironment,
                 snapshot: @escaping @Sendable () -> ResourceSnapshot,
-                clock: any SRMClock) {
+                clock: any SRMClock,
+                sample: (@Sendable (UInt64) -> HostSample)? = nil,
+                makeScanner: (@Sendable () -> AttributionScanner)? = nil,
+                providers: @escaping @Sendable () -> [any OptimizationProvider] = { [] },
+                sleeper: any SamplingSleeper = TaskSleeper(),
+                write: @escaping @Sendable (String) -> Void = { _ in }) {
         self.inventory = inventory
         self.xcode = xcode
         self.host = host
         self.snapshot = snapshot
         self.clock = clock
+        self.sample = sample
+        self.makeScanner = makeScanner
+        self.providers = providers
+        self.sleeper = sleeper
+        self.write = write
     }
 
     public static func live() -> CLIDependencies {
@@ -34,7 +57,12 @@ public struct CLIDependencies: Sendable {
             xcode: { await locator.environment() },
             host: { collector.hostEnvironment() },
             snapshot: { collector.resourceSnapshot() },
-            clock: clock
+            clock: clock,
+            sample: { collector.sample(sequence: $0) },
+            makeScanner: { AttributionScanner(probe: DarwinProcessProbe(), clock: clock) },
+            providers: { [SimSlimProvider(runner: runner)] },
+            sleeper: TaskSleeper(),
+            write: { line in FileHandle.standardOutput.write(Data(line.utf8)) }
         )
     }
 }

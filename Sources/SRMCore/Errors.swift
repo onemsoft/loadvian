@@ -20,6 +20,9 @@ public enum DiagnosticCode: Sendable, Hashable, Codable {
     case permissionDenied
     case usage
     case internalError
+    case providerUnavailable
+    case providerIncompatible
+    case operationDisabled
     case unrecognized(String)
 
     public var rawValue: String {
@@ -42,6 +45,9 @@ public enum DiagnosticCode: Sendable, Hashable, Codable {
         case .permissionDenied: "permission_denied"
         case .usage: "usage"
         case .internalError: "internal_error"
+        case .providerUnavailable: "provider_unavailable"
+        case .providerIncompatible: "provider_incompatible"
+        case .operationDisabled: "operation_disabled"
         case .unrecognized(let raw): raw
         }
     }
@@ -51,6 +57,7 @@ public enum DiagnosticCode: Sendable, Hashable, Codable {
         .commandSpawnFailed, .commandTimedOut, .commandCancelled, .commandFailed, .outputTruncated,
         .invalidOutput, .emptyOutput, .partialData, .duplicateIdentifier, .invalidIdentifier,
         .measurementUnavailable, .permissionDenied, .usage, .internalError,
+        .providerUnavailable, .providerIncompatible, .operationDisabled,
     ]
 
     public init(rawValue: String) {
