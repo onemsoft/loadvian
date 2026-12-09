@@ -1,0 +1,10 @@
+    1     0 /sbin/launchd
+  100     1 /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/bin/launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/11111111-2222-3333-4444-555555555555/data/var/run/launchd_bootstrap.plist
+  101   100 /System/Library/Frameworks/x/SpringBoard
+  102   100 /usr/libexec/backboardd
+  103   101 /usr/libexec/child_of_springboard
+  104   100 /usr/libexec/weird
+  105   100 /usr/libexec/assetsd
+  200     1 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+  300     1 /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/bin/launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/data/x.plist
+  301     1 /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/bin/launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/data/y.plist

@@ -1,0 +1,26 @@
+# Benchmark outputs and local state (machine-specific, may contain host data)
+benchmarks/results/
+benchmarks/state/
+
+# SwiftPM / Xcode build products and user data
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+Package.resolved.orig
+
+# Private host reports and temporary diagnostics
+private/
+*.private.md
+*.private.json
+tmp/
+diagnostics/
+
+# OS / editor noise
+.DS_Store
+*.swp
+*~
+
+# Phase 01 spike raw outputs (unsanitized host data)
+spikes/phase-01/out/

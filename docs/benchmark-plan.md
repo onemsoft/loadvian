@@ -1,0 +1,98 @@
+# Benchmark Plan & Performance Budget
+
+Status: Phase 00-A revision (review findings R-001, R-002, R-008, R-011, R-012). **No live benchmark has been executed.** Scripts are hardened and fixture-tested only. No number in this document is a measured result unless labelled [V].
+
+## 1. Performance budget (targets for the tool itself; hypotheses)
+
+| Metric | Target | Hard ceiling | How measured |
+|---|---|---|---|
+| Idle daemon `phys_footprint` | ≤ 15 MB | 30 MB | after 10 min idle |
+| Idle app (menu bar only) | ≤ 40 MB | 80 MB | same |
+| Dashboard open | ≤ 120 MB | 200 MB | same |
+| Idle daemon CPU | ≤ 0.1 % of one core | 0.5 % | CPU time delta over 10 min |
+| Active polling (1 s, 2 booted sims) | ≤ 0.5 % of one core | 1 % | same |
+| One host sample incl. process walk (~800 pids) | ≤ 10 ms | 30 ms | signpost |
+| Simulator discovery (cached / cold `simctl list -j`) | ≤ 5 ms / ≤ 500 ms | 20 ms / 1.5 s | wall clock |
+| Lease acquire (REUSE, no boot) | ≤ 50 ms | 200 ms | CLI round trip |
+| Policy evaluation | ≤ 1 ms | 5 ms | unit benchmark |
+| MCP non-blocking tool response | ≤ 100 ms | 300 ms | stdio round trip |
+| DerivedData scan (100k files) | ≤ 15 s at `.utility` QoS | 60 s | wall clock + CPU |
+
+## 2. Measurement modes (approval boundaries)
+
+Both modes need separate approval. Phase 00-A does **not** reboot the Mac, close applications, install SimSlim, boot devices or run destructive operations.
+
+| | A. Controlled baseline | B. Real-world workload |
+|---|---|---|
+| Purpose | Reproducible, publishable numbers | Validate value on Onemsoft's actual working conditions |
+| Power | AC power, Low Power Mode off | As used |
+| Desktop apps | Minimal agreed set; recorded | Normal Onemsoft environment; recorded (top consumers list) |
+| Memory pressure | Stable **normal** for ≥ 120 s before start (preflight enforced) | Recorded; safety limits still enforced (abort on critical/unknown) |
+| Other workloads | No unrelated builds, no unrelated booted simulators (preflight enforced) | Recorded AI coding sessions (count, tools), no changes to existing projects |
+| Workload app | **Neutral open sample application** (to be selected, Q-011) | Neutral app first; Chessaro, HayırMatik or other Onemsoft projects only with explicit approval, read-only use of their sources, separate DerivedData identity |
+| Devices | Freshly created disposable devices only | Same |
+
+## 3. Standard protocol
+
+- Environment record: `env_snapshot.sh` (bounded commands; no serials/UUIDs).
+- Sampling: `sample_host.sh` at 1 s nominal; each row has wall-clock UTC, **monotonic** time, **actual interval**, status (`ok`/`partial`) and the list of failed sub-measurements.
+- Per-simulator: `sim_footprint.sh` every 5 s with attribution status and confidence; footprint `NA` unless matched.
+- Warm-up: 60 s after `bootstatus` succeeds, then measurement window (default 300 s).
+- Repeats: ≥ 5 runs per scenario, ABAB ordering; record run order.
+- Outputs: raw CSV, env record, device record (UDID, boot-to-ready time), summary (`summarize.py`): median, p90, peak, sample count, missing count, interval quality.
+- Missing values are never replaced by 0; rows with failed measurements are counted and reported.
+
+### Recorded metrics and units
+
+| Metric | Source | Unit |
+|---|---|---|
+| Memory pressure level | `kern.memorystatus_vm_pressure_level` | normal/warn/critical/unknown |
+| Swap used / total | `vm.swapusage` | MiB |
+| Swap-in / swap-out rate | `vm_stat` cumulative counters ÷ monotonic Δt | pages/s (× page size for bytes/s) |
+| Page-in / page-out rate | same | pages/s |
+| Free / active / inactive / speculative / wired / purgeable / compressor pages | `vm_stat` | pages (16 KiB on host [V]) |
+| Host CPU user / sys / idle | `iostat` second report | % |
+| Disk throughput / transfers | `iostat` (first disk; disk count recorded) | MB/s, tps |
+| Load average (1 min) | `vm.loadavg` | — |
+| Simulator footprint | `top -stats pid,mem` over attributed tree | MiB (phys_footprint) |
+| Attribution confidence | `sim_footprint.sh` | high / partial / none |
+| Boot-to-ready | monotonic Δ around boot + bootstatus | s |
+
+Known measurement gaps (planned for the Swift sampler, Phase 02): per-process CPU time and disk I/O via `proc_pid_rusage`, per-core and P/E cluster CPU, thermal state.
+
+## 4. Scenarios
+
+| ID | Scenario | Mode | Mutates? |
+|---|---|---|---|
+| B0 | Host baseline, no simulators; storage inventory (`storage_sizes.sh`, allocated size) | A and B | No (heavy read I/O) |
+| B1 | One iPhone simulator, freshly created disposable device, stock | A | Yes |
+| B2 | One iPad simulator, same | A | Yes |
+| B3 | Two concurrent simulators (iPhone + iPad) | A | Yes |
+| B4 | Stock vs SimSlim slim on the same disposable device type | A | Yes + SimSlim install |
+| B5 | Two concurrent `xcodebuild build` of the neutral app, separate DerivedData identities | A | Yes (build products only) |
+| B6 | Controlled (queue, 1 slot) vs unmanaged scheduling of B5 + one simulator | A and B | Yes |
+| B7 | Reuse warm device vs create+boot ×10 | A | Yes |
+| B8 | Storage before/after an approved permanent deletion | A | Yes, destructive |
+
+## 5. Script safeguards (implemented in Phase 00-A)
+
+| Safeguard | Where |
+|---|---|
+| `--i-approve` required; `--dry-run` runs every preflight without mutation | `scenario_single_sim.sh` |
+| Validated numeric parameters with ranges; strict uppercase UDID; label/device-type/runtime patterns | `lib/common.sh`, scenario |
+| Preflight: runtime installed, device type known, **no other booted devices**, free disk ≥ limit, **5 consecutive normal pressure reads** (unknown = refuse) | scenario |
+| Fresh device from explicit device type + runtime; cloning only from UDIDs listed in `approved-templates.txt` (empty by default) | scenario (R-012) |
+| Ownership journal: `intent` before create, `created` with exact UDID after; ownership verified (UDID + name + type + runtime) before shutdown/delete; name prefix alone never trusted | `lib/journal.sh` |
+| Bounded create (120 s), boot (180 s), bootstatus (420 s), shutdown (90 s), delete (120 s), every `simctl list` (30 s) | scenario |
+| Continuous watchdog: abort on critical pressure or 3 consecutive unknown reads | scenario |
+| INT/TERM/HUP/EXIT traps; long waits run as background jobs so traps fire immediately; idempotent cleanup | scenario |
+| Cleanup deletes only after shutdown is confirmed; failures journaled as `cleanup_failed` | scenario |
+| Recovery of interrupted runs (dry-run by default) | `recover_benchmarks.sh` |
+| Storage scan refuses unknown/unsafe pressure, re-checks before every category and during `du`, no override flag | `storage_sizes.sh` (R-002) |
+| Test hooks (fake binaries) honoured only with `SRM_BENCH_TEST_MODE=1` | `lib/common.sh` |
+
+Fixture tests: `benchmarks/tests/run_tests.sh` (66 checks, fake `xcrun`, `sysctl`, `vm_stat`, `iostat`, `ps`, `top`, `du`; no real simulator calls). Parser fixtures are synthetic, modelled on macOS output; recorded fixtures from the reference host are planned in spike S-07.
+
+## 6. Limitations to document with results
+
+`top` MEM is a point-in-time footprint; RSS is not used. The pressure level is coarse. APFS snapshots skew disk deltas. Laptop thermal throttling. Background apps vary between runs (mode B by design). The `launchd_sim` ↔ UDID mapping is a hypothesis until spike S-01.

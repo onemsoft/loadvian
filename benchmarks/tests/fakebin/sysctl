@@ -1,0 +1,15 @@
+#!/bin/bash
+# Fake sysctl. Pressure comes from $FAKE_DIR/pressure (one value per line, consumed in order;
+# the last line repeats). "FAIL" makes the call fail.
+key=""; for a in "$@"; do case "$a" in -n) ;; *) key=$a ;; esac; done
+case "$key" in
+  kern.memorystatus_vm_pressure_level)
+    f="$FAKE_DIR/pressure"; c="$FAKE_DIR/pressure.idx"
+    n=$(wc -l < "$f" | tr -d ' '); i=$(cat "$c" 2>/dev/null || echo 1)
+    [ "$i" -gt "$n" ] && i=$n
+    v=$(sed -n "${i}p" "$f"); echo $((i + 1)) > "$c"
+    [ "$v" = FAIL ] && exit 1; echo "$v" ;;
+  vm.swapusage) cat "$FIX/swapusage.txt" ;;
+  vm.loadavg) echo "{ 4.74 3.37 2.81 }" ;;
+  *) echo "fake" ;;
+esac

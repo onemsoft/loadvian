@@ -1,0 +1,54 @@
+# Product Vision
+
+Working title: **Simulator Resource Manager** (permanent name pending). Organization: Onemsoft Labs. License (proposed): MIT. Platform: macOS 26+, Apple silicon first.
+Status: Phase 00-A revision (host-wide scope clarification).
+
+## Problem (observed at Onemsoft)
+
+Parallel iOS development with several AI coding agents (Claude Code, Codex, Cursor) on one Mac leads to too many booted iPhone/iPad simulators, overlapping `xcodebuild` runs, memory pressure, heavy swap and growing developer storage. On the reference MacBook Pro M4 / 16 GB the machine was already at memory-pressure WARN with 95 % swap used **before any simulator was booted** [V: `host-environment.md`]. In that snapshot the largest consumers were Electron/Chromium applications (Claude desktop, Cursor, Chrome, Brave), not simulators.
+
+## Vision
+
+A native, local-first resource orchestrator that lets several AI agents and humans share one Mac's memory, CPU, simulators and build capacity **predictably**. It shows honestly what is consuming the machine, admits new simulator and build work only when the machine can afford it, hands out simulators under exclusive leases, and explains developer storage with safe, previewed actions.
+
+It is **not** another generic simulator leasing tool and not a cache cleaner.
+
+## Product capabilities
+
+| Capability | Summary |
+|---|---|
+| **Host-wide Resource Intelligence** | Observes the whole host: Claude Code and related processes, Codex, Cursor, Chrome, Brave, other high-memory applications, managed and unmanaged simulators, managed and unmanaged Xcode builds, XCTest clones, kernel memory pressure, compression and swap activity. Attributes memory/CPU to applications and simulators where reliable, with confidence levels |
+| Resource-aware orchestration | Admission control (ALLOW / REUSE / WAIT / DEFER / DENY / REQUEST_USER_APPROVAL) driven primarily by kernel memory pressure and swap-out rate |
+| Simulator coordination | Fenced exclusive leases, pools, reconciliation and quarantine, warm reuse |
+| Build coordination | Managed build slots and per-project/worktree DerivedData identities for builds launched through the tool |
+| Storage intelligence | Logical / allocated / APFS-private / estimated / observed measurements; previews; protected categories |
+| Optimization provider | SimSlim as an optional external provider for lightweight dev profiles |
+| Native integration | One daemon shared by CLI, MCP (Claude Code, Codex, Cursor), SwiftUI app and menu bar |
+
+### Host-wide Resource Intelligence rules
+
+- **Observe and attribute; never act on unrelated processes.** The product never terminates, suspends or signals browsers, editors, AI agents or any process it did not start.
+- Per-application numbers are **attributed sums** of `phys_footprint`, labelled as such. They do not add up exactly to host memory usage (shared, compressed and swapped pages, GPU and kernel memory). Host totals come from host counters.
+- Missing or unreadable attribution is shown as unknown, never as zero.
+- The value for the user: understanding *why* admission says WAIT (for example "pressure is WARN; Chrome helpers account for 6.1 GB attributed; no managed simulators running").
+
+## Target users
+
+1. Individual iOS developers running 2–6 AI agent sessions on a 16–36 GB Apple silicon Mac.
+2. Small teams/agencies (like Onemsoft) with several concurrent app projects.
+3. Agent tool builders who need a reliable, resource-aware "give me a simulator / build slot" primitive via CLI or MCP.
+
+## Non-goals (initial product)
+
+Android emulators, cloud/remote device farms, multi-Mac federation, UI automation (tap/stream), subscriptions or paid features, telemetry, root helpers, terminating user processes, controlling builds or simulators launched outside the integration boundary.
+
+## Success criteria (to be measured, Phase 09)
+
+- With the default policy, managed work never pushes a 16 GB Mac from normal into sustained critical pressure in the controlled benchmarks.
+- Zero double grants and zero collisions among managed clients in a 4-agent benchmark.
+- Tool overhead within the performance budget (`benchmark-plan.md` §1).
+- Storage estimates bracket the observed free-space change for approved permanent deletions.
+
+## Positioning and checkpoint
+
+At least six open-source projects shipped simulator leasing for AI agents in late 2026 (`competitive-analysis.md`). Uniqueness is **not claimed**. The bet is that host-wide resource intelligence, pressure-driven admission and native coordination give measurable benefits. The Phase 02 differentiation checkpoint tests this with evidence; if the benefit is not measurable, contributing to an existing MIT project is the fallback (D-001).

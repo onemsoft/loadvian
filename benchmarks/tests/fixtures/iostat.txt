@@ -1,0 +1,4 @@
+              disk0       cpu    load average
+    KB/t  tps  MB/s  us sy id   1m   5m   15m
+   24.18   61  1.44  12  8 80  4.74 3.37 2.81
+   18.50   40  0.72  10  6 84  4.70 3.36 2.81

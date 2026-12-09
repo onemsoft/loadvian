@@ -1,0 +1,2 @@
+# Clean benchmark template UDIDs approved by the Product Owner (one uppercase UDID per line).
+# Empty by default: benchmarks create fresh devices from an explicit device type + runtime.

@@ -1,0 +1,44 @@
+# Roadmap
+
+Each phase ends at an acceptance gate with a Turkish phase report and requires explicit approval before the next phase starts. Exit criteria are proposals.
+
+| Phase | Goal | Key deliverables | Exit criteria |
+|---|---|---|---|
+| **00** Discovery & Engineering Validation | Evidence for build/contribute decision | Docs set, competitive matrix, host record, benchmark scripts | Reviewed: CONDITIONAL GO |
+| **00-A** Architecture Review & Workspace | Address review R-001…R-014, initialize local workspace | Updated docs, hardened scripts + fixture tests, review record | Awaiting approval |
+| **01** Core Foundation & Simulator Discovery | SPM workspace, `SRMCore`, `SimulatorKit`, read-only discovery CLI, engineering spikes S-01…S-08 (below) | Fixture-based tests, spike reports | Discovery matches `simctl` on host; zero mutations; spike results documented |
+| **02** Resource Intelligence & SimSlim Integration | `ResourceKit` + `HostIntelKit` (host-wide attribution), pressure/swap rates, `OptimizationProvider` + SimSlim adapter (read-only parts) | `resources`, `top-consumers` commands, overhead benchmark | Within performance budget; **differentiation checkpoint** (below) |
+| **03** Storage Intelligence & Safe Cleanup | `StorageKit` scanner (logical/allocated/private), plans, approval tokens, Trash-first execution, audit | `srm storage plan`, `srm storage apply --plan` | Estimate vs verified reclaimed within ±10 %; safety test suite (symlink, cross-volume, TOCTOU) green |
+| **04** Simulator Pool & Exclusive Leasing | `srmd` daemon, Unix socket protocol v1, leases/fences/TTL/heartbeat, reaper, pools, reset policies | `srm lease …`, crash-recovery tests | Multi-client stress test: zero double grants; daemon restart keeps leases |
+| **05** Resource Policy Engine & Build Coordinator | `PolicyKit`, admission decisions, hysteresis, fairness; `srm build`/`srm exec` wrapper, build slots, DerivedData policy | Benchmarks B5/B6 | Controlled scheduling beats unmanaged on peak swap rate and failure count |
+| **06** Native macOS Dashboard | SwiftUI app (resources, devices, leases, storage plans) over XPC/socket | App bundle | Dashboard within memory budget; read-only by default |
+| **07** CLI, MCP & Agent Integration | `srm mcp` stdio server, agent instruction snippets, optional audit shim | MCP tools list, docs for Claude Code/Codex/Cursor | 4-agent benchmark: zero collisions |
+| **08** Menu Bar & Notifications | Menu bar extra, pressure/lease notifications (UserNotifications) | — | Idle footprint budget met |
+| **09** Benchmarks & Production Hardening | Full benchmark suite, fuzzing of protocol, migration tests, docs | Benchmark report | All budgets met or documented |
+| **10** Public Release & Homebrew | Public repo, MIT, signed/notarized app (cask), formula for CLI/daemon | v1.0 | Approved release checklist |
+| **11** Onemsoft HQ Integration | Internal integration (scope TBD) | — | TBD |
+| Future | Android emulator support | — | Out of scope for v1 |
+
+## Phase 01 scope (proposal)
+
+In scope: SPM package skeleton (Swift 6, strict concurrency), `SRMCore` models, `SimulatorKit` read-only inventory (`simctl list -j` parsing with recorded fixtures, runtimes incl. cryptex runtimes), FSEvents-based change detection prototype, read-only CLI (`devices`, `runtimes`, `doctor`), fixture test suite, and the spikes below.
+Out of scope: daemon, SQLite store, IPC server, MCP server, GUI, any mutation of simulators or files.
+
+| Spike | Question | Method (no new boots without separate approval) | Exit evidence |
+|---|---|---|---|
+| S-01 | Map UDID → `launchd_sim` tree reliably (R-006) | Inspect argv/paths of existing processes when a device is already booted by the user, or in an approved disposable boot; compare with `simctl list -j` `dataPath` | Mapping rule + confidence levels; failure cases listed |
+| S-02 | `simctl` latency and FSEvents coverage | Time `simctl list -j` (read-only) ×20 at normal pressure; watch device-set dirs | Median/p90 latency; event coverage notes |
+| S-03 | `proc_pid_rusage` access to simulator and app processes as same user | Read-only Swift prototype over existing processes | Readable fields; failures recorded as unknown |
+| S-04 | Host-wide grouping (Claude, Codex, Cursor, Chrome, Brave) | Read-only process walk prototype | Grouping rules; confidence per group |
+| S-05 | Pressure signals: sysctl level vs `DispatchSource`, startup behaviour, stale-snapshot detection | Read-only prototype, passive observation | Signal agreement; startup rule validated or revised |
+| S-06 | Unix socket on-demand activation via LaunchAgent `Sockets` for Homebrew-style installs | Desk research + throwaway prototype **outside** the user's launchd (no agent installed without approval) | Feasible/not feasible |
+| S-07 | Recorded parser fixtures | Capture read-only `vm_stat`, `iostat -c 2 -w 1`, `vm.swapusage`, `top -l 1 -stats pid,mem`, `ps` output on host; add to `benchmarks/tests/fixtures` | Parsers pass on recorded output |
+| S-08 | DerivedData identity | Derive identities for existing worktrees read-only (no builds) | Identity rule stable across runs |
+
+## Phase 02 differentiation checkpoint
+
+Go on only if evidence shows at least one measurable benefit over existing open-source tools on the reference host, for example: pressure-driven admission avoids critical pressure where a static budget/load-average gate (Voltline simlease, manzanas) would admit; host-wide attribution explains WAIT decisions; overhead stays within budget. Otherwise recommend contribution (D-001).
+
+Explicitly out of scope for v1: Android, cloud infrastructure, remote device farms, subscriptions, paid features.
+
+Suggested re-ordering (for approval, D-009): ship a minimal `srm mcp` (lease + status tools only) together with Phase 05, before the dashboard (06). AI agents are the primary consumers of leases; waiting until Phase 07 delays real-world validation of the core value.

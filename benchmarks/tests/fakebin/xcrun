@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Fake `xcrun simctl` backed by $FAKE_DIR/sim.json. Logs every call to $FAKE_DIR/xcrun.calls."""
+import json, os, sys, uuid
+d = os.environ["FAKE_DIR"]; st = os.path.join(d, "sim.json")
+with open(os.path.join(d, "xcrun.calls"), "a") as fh: fh.write(" ".join(sys.argv[1:]) + "\n")
+if os.path.exists(os.path.join(d, "xcrun_fail")): sys.exit(1)
+s = json.load(open(st))
+a = sys.argv[1:]
+if a[:1] != ["simctl"]: sys.exit(0)
+cmd = a[1]
+def save(): json.dump(s, open(st, "w"))
+def find(u):
+    for rt, v in s["devices"].items():
+        for x in v:
+            if x["udid"] == u: return rt, x
+    return None, None
+if cmd == "list":
+    print(json.dumps(s))
+elif cmd == "create":
+    name, dt, rt = a[2], a[3], a[4]
+    u = os.environ.get("FAKE_NEW_UDID") or str(uuid.uuid4()).upper()
+    s["devices"].setdefault(rt, []).append({"udid": u, "name": name, "deviceTypeIdentifier": dt, "state": "Shutdown", "isAvailable": True})
+    save(); print(u)
+elif cmd == "boot":
+    rt, x = find(a[2]); x["state"] = "Booted"; save()
+    if os.environ.get("FAKE_RENAME_AFTER_BOOT"): x["name"] = "Renamed by someone"; save()
+elif cmd == "bootstatus":
+    pass
+elif cmd == "shutdown":
+    rt, x = find(a[2])
+    if x: x["state"] = "Shutdown"; save()
+elif cmd == "delete":
+    rt, x = find(a[2])
+    if not x: sys.exit(1)
+    s["devices"][rt].remove(x); save()

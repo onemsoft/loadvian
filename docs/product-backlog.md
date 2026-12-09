@@ -1,0 +1,56 @@
+# Product Backlog
+
+Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All items are proposals.
+
+## Epics
+
+| ID | Epic | Phase | Priority |
+|---|---|---|---|
+| E1 | Simulator & runtime discovery | 01 | P0 |
+| E2 | Resource sampling & attribution | 02 | P0 |
+| E2b | Host-wide Resource Intelligence | 02 | P0 |
+| E12 | Recovery, degraded mode, quarantine | 04 | P0 |
+| E3 | Optimization provider (SimSlim) | 02 | P1 |
+| E4 | Storage analysis & safe cleanup | 03 | P1 |
+| E5 | Daemon, state store, protocol | 04 | P0 |
+| E6 | Leasing, pools, reset policies | 04 | P0 |
+| E7 | Policy engine & build coordinator | 05 | P0 |
+| E8 | Dashboard app | 06 | P1 |
+| E9 | MCP & agent integration | 07 (min. in 05) | P0 |
+| E10 | Menu bar & notifications | 08 | P2 |
+| E11 | Hardening, benchmarks, release | 09–10 | P0 |
+
+## Stories
+
+| ID | Epic | Story | Acceptance | P |
+|---|---|---|---|---|
+| S-101 | E1 | As a developer I can list devices and runtimes with state, ownership and runtime availability | Matches `simctl list -j`; works with cryptex runtimes | P0 |
+| S-102 | E1 | Device inventory updates on FSEvents without polling | Change visible ≤ 2 s after `simctl create` | P1 |
+| S-103 | E1 | Boot state is reported from CoreSimulator, independent of Simulator.app windows | Test: close window, device still Booted | P0 |
+| S-201 | E2 | Host snapshot: pressure, swap rate, compressor, CPU, disk | Within 5 ms per sample | P0 |
+| S-202 | E2 | Per-simulator footprint and process count | ±10 % vs SimSlim `measure` | P0 |
+| S-203 | E2b | Group processes into applications/agents (Claude, Codex, Cursor, Chrome, Brave, others) with attributed footprint and confidence | Unknown ≠ 0; sums labelled "attributed" | P0 |
+| S-205 | E2b | Show host counters (pressure, compressor, swap rates) separately from attributed sums | Never present process sums as host usage | P0 |
+| S-206 | E2b | Count unmanaged simulators, XCTest clones and builds as load | Labelled unmanaged | P0 |
+| S-207 | E2b | Read-only MCP tool `host_top_consumers` | No termination capability anywhere | P1 |
+| S-204 | E2 | Detect unmanaged builds and simulators | Labelled "unmanaged" | P0 |
+| S-301 | E3 | Detect SimSlim path/version and compatibility | Disabled outside version range | P1 |
+| S-302 | E3 | `dev-light` profile applies SimSlim to disposable devices and runs `doctor --requires` | Lease handed out only if doctor OK | P1 |
+| S-401 | E4 | Storage report with logical/allocated/private sizes per category | Unreadable ≠ 0 | P1 |
+| S-402 | E4 | Cleanup plan with five measurement fields; execution only via trusted approval surface; Trash never reported as reclaimed | Safety suite green; disabled until approval surface exists | P1 |
+| S-501 | E5 | Single-writer daemon with SQLite WAL and one Unix socket transport (protocol v1) | Two daemons cannot run | P0 |
+| S-502 | E5 | Protocol limits: frame size, timeouts, rate limits, session binding, replay-safe ids | Fuzz tests pass | P0 |
+| S-1201 | E12 | Degraded mode on integrity failure: preserve files, observe-only, admission suspended | No automatic discard of state | P0 |
+| S-1202 | E12 | Explicit recovery procedure with ownership-journal reconciliation | Uncertain devices stay quarantined | P0 |
+| S-601 | E6 | Acquire/renew/release fenced leases with TTL | Zero double grants in stress test | P0 |
+| S-602 | E6 | End leases of dead clients (pid + start time) and move devices to `reconciling` | Device never re-granted while workload uncertain | P0 |
+| S-605 | E6 | Quarantine state with user-visible reasons and resolution actions | — | P0 |
+| S-603 | E6 | Pools with warm reuse and idle shutdown (managed devices only) | User devices never shut down | P1 |
+| S-604 | E6 | Detect lease violations (leased UDID in foreign xcodebuild argv) | Event logged | P2 |
+| S-701 | E7 | Admission by request kind; hard gates before reuse; no grants under critical pressure | Property tests | P0 |
+| S-702 | E7 | Hysteresis and cooldown | No oscillation in replayed traces | P0 |
+| S-703 | E7 | `build` / `exec` wrapper with build slots, destination injection, per-worktree DerivedData identity and per-identity lock | No two builds write one DerivedData | P0 |
+| S-704 | E7 | Parallel testing caps | Worker count limited by policy | P1 |
+| S-901 | E9 | MCP tools: lease_acquire/renew/release/status, pool_status, resources_snapshot | Works in Claude Code, Codex, Cursor | P0 |
+| S-902 | E9 | Agent instruction snippets (CLAUDE.md/AGENTS.md) printed, not auto-written | — | P1 |
+| S-1101 | E11 | Overhead benchmarks in CI-like harness | Budgets met | P0 |
