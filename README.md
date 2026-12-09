@@ -1,6 +1,6 @@
 # Simulator Resource Manager (working title)
 
-> Status: **Phase 01 — Core Foundation & Simulator Discovery** (awaiting approval at the Phase 01 gate). Read-only Swift foundation and developer CLI; no daemon, no mutations. Not published.
+> Status: **Phase 02 — Resource Intelligence & SimSlim Integration** (in progress). Phase 01 accepted 2026-12-09. Read-only Swift foundation and developer CLI; no daemon, no mutations. Private repository, not public.
 
 ## Developer harness (Phase 01)
 

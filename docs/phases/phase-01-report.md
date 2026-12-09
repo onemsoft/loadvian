@@ -1,5 +1,7 @@
 # Faz 01 Raporu — Core Foundation & Simulator Discovery
 
+> **Kabul kaydı:** Faz 01, Product Owner (Onur) tarafından 2026-12-09 tarihinde kabul edildi ("onay veriyorum", 15:27 UTC). Faz 02 GO aynı gün verildi. Faz 01 commit'i: `3c3d242`.
+
 Tarih: 2026-12-09 · Referans host: MacBook Pro M4 (Mac16,1), 16 GB, macOS 27.2.1 (26B131), Xcode 27.2 (27B52), Swift 6.4.2
 
 ## 1. Karar
