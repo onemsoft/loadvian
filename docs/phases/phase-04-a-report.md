@@ -1,6 +1,6 @@
 # Phase 04-A Raporu — Security & Concurrency Remediation
 
-Tarih: 2026-12-09 · Hazırlayan: Claude (uygulayıcı) · Durum: **kabul kapısında, bağımsız inceleme bekliyor**
+Tarih: 2026-12-09 · Hazırlayan: Claude (uygulayıcı) · Durum: **APPROVED FOR INDEPENDENT REVIEW** (Product Owner, 2026-12-09 21:39 UTC; bkz. §17) · Commit: `5ea25d0`
 
 > Bu rapor uygulayıcının kendi raporudur. Phase 04-A **bağımsız olarak denetlenmemiştir**. 04-R de yalnızca bir öz-denetimdi. Bağımsız inceleme (Codex) henüz yapılmadı.
 
@@ -225,3 +225,18 @@ Testler Mac'te, Remote Control oturumu üzerinden hedefli olarak koşuldu. Param
   4. F-12 yalnızca strateji olarak var.
   5. Aynı kullanıcıya karşı izolasyon iddia edilmiyor.
 - Bağımsız incelemeye girmeye engel bir durum yok. Phase 05 başlatılmadı ve onaysız başlatılmayacak.
+
+## 17. Kabul kaydı (Product Owner, 2026-12-09 21:39 UTC)
+
+Karar: **Phase 04-A — APPROVED FOR INDEPENDENT REVIEW.** Raporlanan düzeltmeler ve hedefli doğrulama sonuçları kabul edildi.
+
+- IPC v2 ve SQLite şema v2 kabul edildi.
+- Güncellenen fencing ve lease authority sözleşmeleri kabul edildi.
+- Mevcut oturum kimlik bilgisi yönetimi (`--session-file`) kabul edildi.
+- F-12 retention uygulaması M5'e ertelendi (S-1401).
+- F-14 gözlem gizliliği sınırı belgelendiği haliyle kabul edildi.
+- Gelecekteki MCP istemcileri için bağlantıya bağlı (connection-bound) oturumlar tercih edilir (Q-030, S-1404).
+- Testler ve performans ölçümleri tekrarlanmayacak; doğrulanmış engelleyici bir kusur olmadan yeni remediation işi açılmayacak.
+- Yerel remediation commit'i PO onayıyla oluşturuldu: `5ea25d0` (taban `0a8b2ec`). Depo özel kalıyor; onaysız push yok.
+- M2 devam ediyor. Sıradaki adım: `0a8b2ec..5ea25d0` aralığının odaklı bağımsız Codex incelemesi. Phase 05 otomatik olarak başlatılmayacak.
+

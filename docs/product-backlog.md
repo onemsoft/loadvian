@@ -79,8 +79,8 @@ Milestones (D-075, see roadmap): M0 = phases 00–00-A, M1 = 01–03, M2 = 04–
 
 | ID | Item | Origin | Milestone |
 |---|---|---|---|
-| S-1401 | Implement retention/pruning for ended sessions, leases and queue rows after the strategy in state-store §7 is approved | F-12, Q-032 | M5 |
+| S-1401 | Implement retention/pruning for ended sessions, leases and queue rows following the strategy in state-store §7 (deferred to M5 by the PO, D-076) | F-12, Q-032 | M5 |
 | S-1402 | Comprehensive benchmarks, stress tests and protocol fuzzing of `srmd` (concurrency, restart, WAL growth under load) | 04-A brief, M5 scope | M5 |
 | S-1403 | Release-mode overhead measurement of `srmd` at normal memory pressure (Phase 04 figures 4.26 MB / 0.19 % are short-window observations; 04-A did not measure because the host stayed at WARN) | 04-A §13 | M5 |
-| S-1404 | Bound-client-only lease mutation for MCP and app (Q-030) | F-07 | M4 |
+| S-1404 | Connection-bound sessions for MCP clients (PO preference, D-076); decide for the app (Q-030) | F-07 | M4 |
 | S-1405 | Verify UDID → workload attribution on a booted device (S-01) before enabling a production workload probe | F-10, S-210 | M2/M3 |
