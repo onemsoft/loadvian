@@ -22,7 +22,8 @@ public struct SnapshotSources: Sendable {
 }
 
 /// Bounded in-memory cache with exactly three entries. Reads never wait for a refresh: they return
-/// the last value with its age and status, and start at most one background refresh per entry.
+/// the last value with its age and status, and start at most one background refresh per entry
+/// (never an overlapping replacement), with failure backoff and explicit shutdown (F-13).
 /// Leasing never depends on a snapshot (no admission decisions in Phase 04).
 public final class SnapshotCache: @unchecked Sendable {
     public enum Kind: String, CaseIterable, Sendable {
@@ -39,6 +40,9 @@ public final class SnapshotCache: @unchecked Sendable {
         var refreshing = false
         var lastFailure: LeaseReasonCode?
         var refreshStartedMonotonic: UInt64?
+        var consecutiveFailures = 0
+        var nextAttemptMonotonic: UInt64 = 0
+        var task: Task<Void, Never>?
     }
 
     public struct Policy: Sendable {
@@ -46,23 +50,29 @@ public final class SnapshotCache: @unchecked Sendable {
         public var refreshAfterMilliseconds: Int64
         /// Report `stale` when older than this.
         public var staleAfterMilliseconds: Int64
-        /// A refresh that runs longer is considered hung; a new one may start (the old result is dropped).
+        /// A refresh running longer than this is reported as hung (`unavailable`). It is never
+        /// replaced by an overlapping refresh: the source stays at one task until it finishes (F-13).
         public var refreshTimeoutMilliseconds: Int64
         /// Upper bound on cached observed devices (memory bound).
         public var maxObservedDevices: Int
+        /// Failure backoff: refreshAfter × 2^failures, capped here.
+        public var maxBackoffMilliseconds: Int64
 
         public init(refreshAfterMilliseconds: Int64 = 5_000, staleAfterMilliseconds: Int64 = 30_000,
-                    refreshTimeoutMilliseconds: Int64 = 20_000, maxObservedDevices: Int = 500) {
+                    refreshTimeoutMilliseconds: Int64 = 20_000, maxObservedDevices: Int = 500,
+                    maxBackoffMilliseconds: Int64 = 300_000) {
             self.refreshAfterMilliseconds = refreshAfterMilliseconds
             self.staleAfterMilliseconds = staleAfterMilliseconds
             self.refreshTimeoutMilliseconds = refreshTimeoutMilliseconds
             self.maxObservedDevices = maxObservedDevices
+            self.maxBackoffMilliseconds = maxBackoffMilliseconds
         }
     }
 
     private let lock = NSLock()
     private var entries: [Kind: Entry] = [:]
     private var generation: [Kind: UInt64] = [:]
+    private var isShutDown = false
     private let sources: SnapshotSources
     private let clock: any SRMClock
     public let policy: Policy
@@ -82,48 +92,62 @@ public final class SnapshotCache: @unchecked Sendable {
         }
     }
 
+    /// Requests cancellation of running refreshes and prevents new ones. Cancellation is a request,
+    /// not proof of termination: an entry stays `refreshing` until its task actually returns.
+    public func shutdown() {
+        lock.withLock {
+            isShutDown = true
+            for k in Kind.allCases { entries[k]?.task?.cancel() }
+        }
+    }
+
+    /// Number of refresh tasks currently running (tests: the per-source bound is one).
+    public var refreshesInFlight: Int { lock.withLock { entries.values.filter(\.refreshing).count } }
+
     /// Returns the view and, if needed, schedules a refresh (never awaited by the caller).
     func view(_ kind: Kind) -> (status: SnapshotStatus, observedAt: Date?, age: Double?, refreshing: Bool,
                                  resources: JSONValue?, devices: [ObservedDevice]?, reason: LeaseReasonCode?) {
         guard isEnabled(kind) else { return (.disabled, nil, nil, false, nil, nil, nil) }
         let now = clock.now().monotonicNanoseconds
-        var startRefresh = false
-        var myGeneration: UInt64 = 0
-        let entry: Entry = lock.withLock {
+        let (entry, hung): (Entry, Bool) = lock.withLock {
             var e = entries[kind] ?? Entry()
+            let hung = e.refreshing && (e.refreshStartedMonotonic.map {
+                now >= $0 && Int64((now - $0) / 1_000_000) > policy.refreshTimeoutMilliseconds
+            } ?? false)
             let ageMs = e.observedMonotonic.map { now >= $0 ? Int64((now - $0) / 1_000_000) : 0 }
-            let hung = e.refreshing && (e.refreshStartedMonotonic.map { now >= $0 && Int64((now - $0) / 1_000_000)
-                > policy.refreshTimeoutMilliseconds } ?? false)
-            if (!e.refreshing || hung), ageMs.map({ $0 >= policy.refreshAfterMilliseconds }) ?? true {
+            // At most one refresh per source; a hung one is never replaced (bounded tasks).
+            if !e.refreshing, !isShutDown, now >= e.nextAttemptMonotonic,
+               ageMs.map({ $0 >= policy.refreshAfterMilliseconds }) ?? true {
                 e.refreshing = true
                 e.refreshStartedMonotonic = now
                 generation[kind, default: 0] &+= 1
-                myGeneration = generation[kind] ?? 0
-                startRefresh = true
+                e.task = startRefresh(kind, generation: generation[kind] ?? 0)
                 entries[kind] = e
             }
-            return e
+            return (e, hung)
         }
-        if startRefresh { refresh(kind, generation: myGeneration) }
         let age = entry.observedMonotonic.map { now >= $0 ? Double(now - $0) / 1e9 : 0 }
         let status: SnapshotStatus
-        if entry.observedAt == nil {
+        if hung || entry.observedAt == nil {
             status = .unavailable
         } else if let age, age * 1_000 > Double(policy.staleAfterMilliseconds) {
             status = .stale
         } else {
             status = .fresh
         }
-        let reason: LeaseReasonCode? = status == .unavailable ? (entry.lastFailure ?? .snapshotUnavailable)
-            : (status == .stale ? .snapshotStale : nil)
-        return (status, entry.observedAt, age, entry.refreshing, entry.resources, entry.devices, reason)
+        let reason: LeaseReasonCode? = hung ? .snapshotCollectorHung
+            : (status == .unavailable ? (entry.lastFailure ?? .snapshotUnavailable)
+               : (status == .stale ? .snapshotStale : nil))
+        return (status, entry.observedAt, age, entry.refreshing, hung ? nil : entry.resources,
+                hung ? nil : entry.devices, reason)
     }
 
-    private func refresh(_ kind: Kind, generation: UInt64) {
+    /// Called with `lock` held.
+    private func startRefresh(_ kind: Kind, generation: UInt64) -> Task<Void, Never> {
         let sources = self.sources
         let clock = self.clock
         let maxDevices = policy.maxObservedDevices
-        Task.detached(priority: .utility) { [weak self] in
+        return Task.detached(priority: .utility) { [weak self] in
             var value: JSONValue?
             var devices: [ObservedDevice]?
             var failure: LeaseReasonCode?
@@ -152,14 +176,21 @@ public final class SnapshotCache: @unchecked Sendable {
             guard self.generation[kind] == generation, var e = entries[kind] else { return }
             e.refreshing = false
             e.refreshStartedMonotonic = nil
+            e.task = nil
             if let failure {
                 e.lastFailure = failure
+                e.consecutiveFailures += 1
+                let shift = Int64(min(e.consecutiveFailures, 16))
+                let backoff = min(policy.refreshAfterMilliseconds &* (Int64(1) << shift), policy.maxBackoffMilliseconds)
+                e.nextAttemptMonotonic = t.monotonicNanoseconds &+ UInt64(max(backoff, 0)) &* 1_000_000
             } else {
                 e.resources = value
                 e.devices = devices
                 e.observedAt = t.wallClock
                 e.observedMonotonic = t.monotonicNanoseconds
                 e.lastFailure = nil
+                e.consecutiveFailures = 0
+                e.nextAttemptMonotonic = 0
             }
             entries[kind] = e
         }

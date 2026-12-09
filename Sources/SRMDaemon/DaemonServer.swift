@@ -17,6 +17,8 @@ public enum DaemonStartError: Error, Sendable, CustomStringConvertible {
     case storeRefused(LeaseFailure)
     case fixtureNotAllowed
     case fixture(LeaseFailure)
+    /// Test namespace paths overlap production locations (F-05).
+    case namespacePaths(NamespaceIsolation.Rejection)
 
     public var code: String {
         switch self {
@@ -30,6 +32,7 @@ public enum DaemonStartError: Error, Sendable, CustomStringConvertible {
         case .storeRefused: "store_refused"
         case .fixtureNotAllowed: "fixture_requires_test_namespace"
         case .fixture: "fixture_rejected"
+        case .namespacePaths: "test_namespace_paths_rejected"
         }
     }
 
@@ -43,6 +46,7 @@ public enum DaemonStartError: Error, Sendable, CustomStringConvertible {
         case .listen(let e): "\(code): \(e)"
         case .storeRefused(let f), .fixture(let f): "\(code): \(f.code.rawValue)"
         case .fixtureNotAllowed: code
+        case .namespacePaths(let r): "\(code): \(r.description)"
         }
     }
 }
@@ -58,19 +62,30 @@ public final class DaemonServer: @unchecked Sendable {
     /// Peer admission rule; the default accepts only the daemon's own effective UID.
     private let peerAllowed: @Sendable (PeerCredentials) -> Bool
 
+    /// Lifecycle (F-08): created → running → draining → stopped. Guarded by `stateLock`.
+    public enum Lifecycle: String, Sendable { case created, running, draining, stopped }
+
     private let stateLock = NSLock()
+    private var lifecycle = Lifecycle.created
     private var listener: Int32 = -1
+    private var socketIdentity: NodeIdentity?
     private var instanceLock: InstanceLock?
-    public private(set) var authority: LeaseAuthority?
-    private var router: RequestRouter?
+    private var authorityRef: LeaseAuthority?
+    private var routerRef: RequestRouter?
     private var cache: SnapshotCache?
     private var stopping = false
-    private var stopped = false
-    private var started = false
     private var activeConnections = 0
+    /// Open client sockets, so shutdown can interrupt blocked reads and writes (F-08).
+    private var connectionFDs: [Int: Int32] = [:]
+    private var peerConnections: [String: Int] = [:]
+    /// Reconnect-loop protection per client process (F-09); bounded, idle entries pruned.
+    private var peerConnectBuckets: [String: RateLimiter] = [:]
+    private var globalLimiter: RateLimiter
     private var stats = ConnectionStatistics()
     private var nextConnectionId = 0
     private let workers = DispatchGroup()
+    private let probeQueue = DispatchQueue(label: "srmd.reconcile-probes")
+    static let maxTrackedPeers = 1_024
     private let shutdownRequested = DispatchSemaphore(value: 0)
     public private(set) var startup: (mode: AuthorityMode, reason: LeaseReasonCode?, detail: String?) = (.normal, nil, nil)
 
@@ -83,15 +98,22 @@ public final class DaemonServer: @unchecked Sendable {
         snapshotSources = snapshots
         self.log = log
         self.peerAllowed = peerAllowed ?? { $0.uid == geteuid() }
+        globalLimiter = RateLimiter(ratePerSecond: configuration.ipcLimits.globalRateLimitPerSecond,
+                                    burst: configuration.ipcLimits.globalRateLimitBurst,
+                                    nowNanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
     }
 
     private var isStopping: Bool { stateLock.withLock { stopping } }
+
+    public var authority: LeaseAuthority? { stateLock.withLock { authorityRef } }
+    public var state: Lifecycle { stateLock.withLock { lifecycle } }
 
     public var connectionStatistics: ConnectionStatistics {
         stateLock.withLock {
             var s = stats
             s.active = activeConnections
             s.maximum = configuration.ipcLimits.maxConnections
+            s.serverBusy = routerRef?.serverBusyCount ?? 0
             return s
         }
     }
@@ -100,6 +122,13 @@ public final class DaemonServer: @unchecked Sendable {
 
     public func start() throws(DaemonStartError) {
         let cfg = configuration
+        // F-05: validated before anything is created, so a rejected test daemon touches no directory.
+        if cfg.namespaceKind == .test {
+            do throws(NamespaceIsolation.Rejection) {
+                try NamespaceIsolation.validateTest(stateDirectory: cfg.stateDirectory, runtimeDirectory: cfg.runtimeDirectory,
+                                                    production: cfg.productionPaths)
+            } catch { throw .namespacePaths(error) }
+        }
         do { try SecureDirectory.ensure(cfg.stateDirectory, create: true) } catch let e as DirectoryCheckError {
             throw .stateDirectory(e)
         } catch { throw .stateDirectory(DirectoryCheckError(.statFailed)) }
@@ -111,6 +140,7 @@ public final class DaemonServer: @unchecked Sendable {
             throw .socketPathTooLong(bytes: pathBytes, limit: UnixSocket.maxPathBytes)
         }
         if cfg.fixture != nil, cfg.namespaceKind != .test { throw .fixtureNotAllowed }
+        guard stateLock.withLock({ lifecycle == .created }) else { throw .lock(.lockFailed(errno: EALREADY)) }
 
         let lock: InstanceLock
         do { lock = try InstanceLock.acquire(path: cfg.lockPath) } catch let e as InstanceLockError {
@@ -160,7 +190,8 @@ public final class DaemonServer: @unchecked Sendable {
             ?? (cfg.fixture.map { FixtureWorkloadProbe(fixture: $0) } ?? UnverifiedWorkloadProbe())
         let authority = LeaseAuthority(store: store, recovery: recovery, clock: clock, timing: cfg.timing,
                                        namespaceKind: cfg.namespaceKind, probe: probe, instanceId: instanceId,
-                                       restart: restart)
+                                       restart: restart, probeExecution: .queue(probeQueue),
+                                       maxSessionsPerPeer: cfg.maxSessionsPerPeer, log: log)
         let cache = SnapshotCache(sources: snapshotSources, clock: clock)
         let router = RequestRouter(authority: authority, snapshots: cache, limits: cfg.ipcLimits,
                                    status: { [weak self] in self?.statusResult() ?? Self.placeholderStatus() })
@@ -183,20 +214,23 @@ public final class DaemonServer: @unchecked Sendable {
             lock.release()
             throw .listen(SocketError(.system, "listen"))
         }
+        let identity = StaleSocket.identity(path: cfg.socketPath)
         stateLock.withLock {
             listener = fd
+            socketIdentity = identity
             instanceLock = lock
-            self.authority = authority
-            self.router = router
+            authorityRef = authority
+            routerRef = router
             self.cache = cache
-            started = true
+            lifecycle = .running
             startup = (authority.recovery == nil ? .normal : .recovery, authority.recovery?.reason,
                        authority.recovery?.detail)
         }
         log("srmd started instance=\(instanceId) namespace=\(cfg.namespaceKind.rawValue) "
             + "mode=\(authority.recovery == nil ? "normal" : "recovery")"
             + (authority.recovery.map { " reason=\($0.reason.rawValue)" } ?? ""))
-        spawn { [self] in acceptLoop(fd) }
+        // The router is handed to the accept loop directly (safe publication, no unlocked field read).
+        spawn { [self] in acceptLoop(fd, router: router) }
         spawn { [self] in tickLoop(authority) }
     }
 
@@ -226,38 +260,47 @@ public final class DaemonServer: @unchecked Sendable {
         if first { shutdownRequested.signal() }
     }
 
-    /// Graceful stop: no new connections, connections finish their current request, bounded wait,
-    /// clean-shutdown record, own socket node removed, instance lock released.
+    /// Graceful, bounded stop (F-08):
+    /// 1. draining: no new connections, new mutations and sessions refused (`shutting_down`);
+    /// 2. in-flight requests get half the grace period to finish;
+    /// 3. tracked client sockets are shut down (blocked reads/writes return), workers get the rest;
+    /// 4. the authority closes the store (later callbacks get `store_unavailable`, never a closed
+    ///    handle); an undrained stop is recorded as unclean;
+    /// 5. only our own socket node (same device/inode) is removed; the instance lock is released.
     public func stop() {
         let proceed = stateLock.withLock { () -> Bool in
             stopping = true
-            if stopped || !started { return false }
-            stopped = true
+            guard lifecycle == .running else { return false }
+            lifecycle = .draining
             return true
         }
         guard proceed else { return }
-        let grace = DispatchTime.now() + .milliseconds(configuration.shutdownGraceMilliseconds)
-        let drained = workers.wait(timeout: grace) == .success
-        let (fd, authority, lock) = stateLock.withLock { (listener, self.authority, instanceLock) }
-        if fd >= 0 { close(fd) }
-        if let store = authority?.store {
-            if let id = authority?.instanceId, authority?.recovery == nil {
-                try? store.markInstanceStopped(id: id, clean: drained, now: clock.now().wallClock)
-            }
-            store.close()
+        let (authority, cache) = stateLock.withLock { (authorityRef, self.cache) }
+        authority?.beginShutdown()
+        cache?.shutdown()
+        let grace = max(configuration.shutdownGraceMilliseconds, 2)
+        var drained = workers.wait(timeout: .now() + .milliseconds(grace / 2)) == .success
+        if !drained {
+            let fds = stateLock.withLock { Array(connectionFDs.values) }
+            for fd in fds { _ = Darwin.shutdown(fd, SHUT_RDWR) }
+            drained = workers.wait(timeout: .now() + .milliseconds(grace - grace / 2)) == .success
         }
-        try? StaleSocket.clear(path: configuration.socketPath)
+        let (fd, lock, identity) = stateLock.withLock { (listener, instanceLock, socketIdentity) }
+        if fd >= 0 { close(fd) }
+        authority?.close(recordStop: drained)
+        if let identity { try? StaleSocket.clear(path: configuration.socketPath, expected: identity) }
         lock?.release()
         stateLock.withLock {
             listener = -1
             instanceLock = nil
+            lifecycle = .stopped
         }
         log("srmd stopped drained=\(drained)")
     }
 
     // MARK: - Accept and serve
 
-    private func acceptLoop(_ listenerFD: Int32) {
+    private func acceptLoop(_ listenerFD: Int32, router: RequestRouter) {
         while !isStopping {
             let fd: Int32?
             do {
@@ -267,42 +310,68 @@ public final class DaemonServer: @unchecked Sendable {
                 continue
             }
             guard let fd else { continue }
-            admit(fd)
+            admit(fd, router: router)
         }
     }
 
-    private func admit(_ fd: Int32) {
-        guard let router else {
-            close(fd)
-            return
-        }
+    private enum Admission {
+        case accepted(Int)
+        case rejected(LeaseReasonCode)
+    }
+
+    private func admit(_ fd: Int32, router: RequestRouter) {
         guard let peer = UnixSocket.peerCredentials(fd), peerAllowed(peer) else {
             stateLock.withLock { stats.rejectedPeer += 1 }
             reject(fd, router.errorPayload(nil, IPCErrorBody(code: .peerRejected)))
             return
         }
-        let admitted = stateLock.withLock { () -> Int? in
-            guard !stopping else { return nil }
-            guard activeConnections < configuration.ipcLimits.maxConnections else {
+        let key = peer.processKey
+        let limits = configuration.ipcLimits
+        let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        let admitted = stateLock.withLock { () -> Admission in
+            guard !stopping else { return .rejected(.shuttingDown) }
+            if peerConnectBuckets.count >= Self.maxTrackedPeers {
+                // Bounded map: forget idle peers (no open connection) first.
+                peerConnectBuckets = peerConnectBuckets.filter { peerConnections[$0.key, default: 0] > 0 }
+            }
+            var bucket = peerConnectBuckets[key]
+                ?? RateLimiter(ratePerSecond: limits.peerConnectRatePerSecond, burst: limits.peerConnectBurst,
+                               nowNanoseconds: now)
+            let allowed = bucket.allow(nowNanoseconds: now)
+            if peerConnectBuckets.count < Self.maxTrackedPeers || peerConnectBuckets[key] != nil {
+                peerConnectBuckets[key] = bucket
+            }
+            guard allowed else {
+                stats.rejectedReconnectRate += 1
+                return .rejected(.rateLimited)
+            }
+            guard activeConnections < limits.maxConnections else {
                 stats.rejectedLimit += 1
-                return nil
+                return .rejected(.connectionLimit)
+            }
+            guard peerConnections[key, default: 0] < max(limits.maxConnectionsPerPeer, 1) else {
+                stats.rejectedPeerConnections += 1
+                return .rejected(.peerConnectionLimit)
             }
             activeConnections += 1
+            peerConnections[key, default: 0] += 1
             stats.accepted += 1
             nextConnectionId += 1
-            return nextConnectionId
+            connectionFDs[nextConnectionId] = fd
+            return .accepted(nextConnectionId)
         }
-        guard let connectionId = admitted else {
-            let code: LeaseReasonCode = isStopping ? .shuttingDown : .connectionLimit
+        switch admitted {
+        case .accepted(let connectionId):
+            spawn { [self] in serve(fd, connectionId: connectionId, peer: peer, peerKey: key, router: router) }
+        case .rejected(let code):
             reject(fd, router.errorPayload(nil, IPCErrorBody(code: code, retryable: true)))
-            return
         }
-        spawn { [self] in serve(fd, connectionId: connectionId, peer: peer, router: router) }
     }
 
+    /// Rejection never blocks the accept loop (F-09): one non-blocking write attempt, then close.
     private func reject(_ fd: Int32, _ payload: Data) {
         if let frame = try? FrameCodec.encode(payload, limit: configuration.ipcLimits.maxResponseFrameBytes) {
-            _ = FrameIO.writeAll(fd, frame, timeoutMilliseconds: 500)
+            _ = FrameIO.writeOnce(fd, frame)
         }
         close(fd)
     }
@@ -318,15 +387,21 @@ public final class DaemonServer: @unchecked Sendable {
         return false
     }
 
-    private func serve(_ fd: Int32, connectionId: Int, peer: PeerCredentials, router: RequestRouter) {
+    private func serve(_ fd: Int32, connectionId: Int, peer: PeerCredentials, peerKey: String, router: RequestRouter) {
         let limits = configuration.ipcLimits
         var context = ConnectionContext(id: connectionId, peer: peer)
         var limiter = RateLimiter(ratePerSecond: limits.rateLimitPerSecond, burst: limits.rateLimitBurst,
                                   nowNanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+        let authority = self.authority
         defer {
-            close(fd)
-            stateLock.withLock { activeConnections -= 1 }
             if let sid = context.sessionId { authority?.connectionClosed(sessionId: sid) }
+            stateLock.withLock {
+                activeConnections -= 1
+                connectionFDs[connectionId] = nil
+                let n = peerConnections[peerKey, default: 1] - 1
+                peerConnections[peerKey] = n > 0 ? n : nil
+            }
+            close(fd)
         }
         while !isStopping {
             let result = FrameIO.readFrame(fd, limit: limits.maxRequestFrameBytes,
@@ -335,8 +410,14 @@ public final class DaemonServer: @unchecked Sendable {
                                            shouldStop: { [self] in isStopping })
             switch result {
             case .success(let data):
-                guard limiter.allow(nowNanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) else {
-                    stateLock.withLock { stats.rateLimited += 1 }
+                let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                let globalOK = stateLock.withLock { () -> Bool in
+                    let ok = globalLimiter.allow(nowNanoseconds: now)
+                    if !ok { stats.globalRateLimited += 1 }
+                    return ok
+                }
+                guard globalOK, limiter.allow(nowNanoseconds: now) else {
+                    stateLock.withLock { if globalOK { stats.rateLimited += 1 } }
                     guard send(fd, router.errorPayload(nil, IPCErrorBody(code: .rateLimited, retryable: true)),
                                router: router) else { return }
                     continue
@@ -375,8 +456,8 @@ public final class DaemonServer: @unchecked Sendable {
             sinceInvariantCheck += interval
             if sinceInvariantCheck >= 60_000 {
                 sinceInvariantCheck = 0
-                if authority.recovery == nil, let store = authority.store,
-                   let violations = try? store.invariantViolations(), let first = violations.first {
+                if authority.recovery == nil, let violations = try? authority.read({ try $0.invariantViolations() }),
+                   let first = violations.first {
                     authority.enterRecovery(first.recoveryReason, detail: "\(first.kind.rawValue):\(first.subject)")
                     log("srmd entered recovery reason=\(first.recoveryReason.rawValue)")
                 }
@@ -392,9 +473,8 @@ public final class DaemonServer: @unchecked Sendable {
     // MARK: - Status
 
     func statusResult() -> DaemonStatusResult {
-        guard let authority = stateLock.withLock({ self.authority }) else { return Self.placeholderStatus() }
-        let store = authority.store
-        let record = try? store?.authority()
+        guard let authority = stateLock.withLock({ self.authorityRef }) else { return Self.placeholderStatus() }
+        let record = try? authority.read { try $0.authority() }
         let recovery = authority.recovery
         let started = authority.startedAt
         let now = clock.now()
@@ -405,9 +485,10 @@ public final class DaemonServer: @unchecked Sendable {
             namespaceKind: authority.namespaceKind, namespaceId: record?.namespaceId, epoch: record?.epoch,
             mode: recovery == nil ? .normal : .recovery, recoveryReason: recovery?.reason,
             recoveryDetail: recovery.map { String($0.detail.prefix(200)) }, restart: authority.restart,
-            store: try? store?.statistics(), connections: connectionStatistics,
+            store: try? authority.read { try $0.statistics() }, connections: connectionStatistics,
             activeSessions: authority.activeSessionCount, process: ProcessInfoReader.selfMetrics(),
-            clock: authority.clockStatus, limits: configuration.ipcLimits, timing: configuration.timing)
+            clock: authority.clockStatus, limits: configuration.ipcLimits, timing: configuration.timing,
+            health: authority.health)
     }
 
     static func placeholderStatus() -> DaemonStatusResult {

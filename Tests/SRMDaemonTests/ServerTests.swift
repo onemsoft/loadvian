@@ -56,7 +56,7 @@ final class ServerTests: XCTestCase {
         try start()
         let c = try client()
         let hello = try ok(c.call(.daemonHello, EmptyParams(), as: HelloResult.self))
-        XCTAssertEqual(hello.protocolVersion, 1)
+        XCTAssertEqual(hello.protocolVersion, 2)
         XCTAssertEqual(hello.namespaceKind, .test)
         let status = try ok(c.call(.daemonStatus, EmptyParams(), as: DaemonStatusResult.self))
         XCTAssertEqual(status.mode, .normal)
@@ -134,14 +134,14 @@ final class ServerTests: XCTestCase {
     func testVersionMethodMalformedAndSessionChecks() throws {
         try start()
         let c = try client()
-        XCTAssertEqual(errorCode(try c.call(.daemonHello, EmptyParams(), as: HelloResult.self, version: 2)),
+        XCTAssertEqual(errorCode(try c.call(.daemonHello, EmptyParams(), as: HelloResult.self, version: 1)),
                        .unsupportedProtocolVersion)
-        XCTAssertEqual(code(of: raw(c, #"{"v":1,"id":"a","method":"system.exec","params":{}}"#)), "unknown_method")
-        XCTAssertEqual(code(of: raw(c, #"{"v":1,"id":"a","method":"#)), "malformed_request")
+        XCTAssertEqual(code(of: raw(c, #"{"v":2,"id":"a","method":"system.exec","params":{}}"#)), "unknown_method")
+        XCTAssertEqual(code(of: raw(c, #"{"v":2,"id":"a","method":"#)), "malformed_request")
         XCTAssertEqual(code(of: raw(c, #"[1,2,3]"#)), "malformed_request")
-        XCTAssertEqual(code(of: raw(c, #"{"v":1,"id":"a b","method":"daemon.hello"}"#)), "malformed_request")
-        XCTAssertEqual(code(of: raw(c, #"{"v":1,"id":"a","method":"lease.acquire","params":{}}"#)), "session_required")
-        XCTAssertEqual(code(of: raw(c, #"{"v":1,"id":"a","method":"session.open","params":{"bindToConnection":"yes"}}"#)),
+        XCTAssertEqual(code(of: raw(c, #"{"v":2,"id":"a b","method":"daemon.hello"}"#)), "malformed_request")
+        XCTAssertEqual(code(of: raw(c, #"{"v":2,"id":"a","method":"lease.acquire","params":{}}"#)), "session_required")
+        XCTAssertEqual(code(of: raw(c, #"{"v":2,"id":"a","method":"session.open","params":{"bindToConnection":"yes"}}"#)),
                        "invalid_params")
         // The connection survives all of the above.
         XCTAssertNoThrow(try ok(c.call(.daemonHello, EmptyParams(), as: HelloResult.self)))
@@ -218,15 +218,17 @@ final class ServerTests: XCTestCase {
     // MARK: - Leasing over IPC
 
     func testConcurrentClientsGetExactlyOneLease() throws {
-        try start()
+        var limits = IPCLimits.standard
+        limits.maxConnectionsPerPeer = 16 // all clients are this test process
+        try start(config(limits: limits))
         let granted = LockedBox(0)
         let refused = LockedBox<[LeaseReasonCode]>([])
         let socket = dirs.socket
         DispatchQueue.concurrentPerform(iterations: 12) { i in
             guard let c = try? IPCClient(socketPath: socket) else { return }
-            guard case .success? = try? c.call(.sessionOpen, SessionOpenParams(label: "c\(i)", bindToConnection: true),
+            guard case .success? = try? c.call(.sessionOpen, SessionOpenParams(label: "c\(i)", bindToConnection: true, expectedNamespaceKind: .test),
                                                as: SessionOpenResult.self) else { return }
-            let r = try? c.call(.leaseAcquire, AcquireParams(requestId: "r\(i)", deviceId: "synthetic-0", project: "race"),
+            let r = try? c.call(.leaseAcquire, AcquireParams(requestId: "r\(i)", sequence: 1, deviceId: "synthetic-0", project: "race"),
                                 as: LeaseGrantResult.self)
             switch r {
             case .success?: granted.mutate { $0 += 1 }
@@ -244,9 +246,9 @@ final class ServerTests: XCTestCase {
         let probe = FixtureWorkloadProbe(["synthetic-0": .unknown, "synthetic-1": .idle])
         try start(probe: probe)
         let holder = try client()
-        _ = try ok(holder.call(.sessionOpen, SessionOpenParams(label: "holder", bindToConnection: true),
+        _ = try ok(holder.call(.sessionOpen, SessionOpenParams(label: "holder", bindToConnection: true, expectedNamespaceKind: .test),
                                as: SessionOpenResult.self))
-        let g = try ok(holder.call(.leaseAcquire, AcquireParams(requestId: "a", deviceId: "synthetic-0", project: "p"),
+        let g = try ok(holder.call(.leaseAcquire, AcquireParams(requestId: "a", sequence: 1, deviceId: "synthetic-0", project: "p"),
                                    as: LeaseGrantResult.self))
         holder.close() // simulated client crash: no session.close
         let observer = try client()
@@ -269,20 +271,20 @@ final class ServerTests: XCTestCase {
     func testUnboundSessionResumeRenewReleaseOverIPC() throws {
         try start(probe: FixtureWorkloadProbe(["synthetic-0": .idle, "synthetic-1": .idle]))
         let a = try client()
-        let opened = try ok(a.call(.sessionOpen, SessionOpenParams(label: "cli", bindToConnection: false),
+        let opened = try ok(a.call(.sessionOpen, SessionOpenParams(label: "cli", bindToConnection: false, expectedNamespaceKind: .test),
                                    as: SessionOpenResult.self))
-        let g = try ok(a.call(.leaseAcquire, AcquireParams(requestId: "acq", pool: "p", project: "p"),
+        let g = try ok(a.call(.leaseAcquire, AcquireParams(requestId: "acq", sequence: 1, pool: "p", project: "p"),
                               as: LeaseGrantResult.self))
         a.close()
         let b = try client()
-        XCTAssertEqual(errorCode(try b.call(.leaseRenew, LeaseFenceParams(requestId: "x", leaseId: g.lease!.id,
+        XCTAssertEqual(errorCode(try b.call(.leaseRenew, LeaseFenceParams(requestId: "x", sequence: 2, leaseId: g.lease!.id,
                                                                           fence: g.fence!), as: LeaseResult.self)),
                        .sessionRequired)
-        _ = try ok(b.call(.sessionResume, SessionResumeParams(sessionId: opened.session.id, token: opened.token),
+        _ = try ok(b.call(.sessionResume, SessionResumeParams(sessionId: opened.session.id, token: opened.token, expectedNamespaceKind: .test),
                           as: SessionResult.self))
-        _ = try ok(b.call(.leaseRenew, LeaseFenceParams(requestId: "ren", leaseId: g.lease!.id, fence: g.fence!),
+        _ = try ok(b.call(.leaseRenew, LeaseFenceParams(requestId: "ren", sequence: 2, leaseId: g.lease!.id, fence: g.fence!),
                           as: LeaseResult.self))
-        let rel = try ok(b.call(.leaseRelease, LeaseFenceParams(requestId: "rel", leaseId: g.lease!.id, fence: g.fence!),
+        let rel = try ok(b.call(.leaseRelease, LeaseFenceParams(requestId: "rel", sequence: 3, leaseId: g.lease!.id, fence: g.fence!),
                                 as: LeaseResult.self))
         XCTAssertEqual(rel.lease.endReason, .leaseReleased)
         let list = try ok(b.call(.leasesList, ListParams(state: "ended"), as: LeasesListResult.self))
@@ -293,15 +295,17 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(snap.resources.status, .disabled)
         _ = try ok(b.call(.sessionClose, EmptyParams(), as: SessionResult.self))
         XCTAssertEqual(errorCode(try b.call(.sessionResume, SessionResumeParams(sessionId: opened.session.id,
-                                                                                token: opened.token), as: SessionResult.self)),
+                                                                                token: opened.token,
+                                                                                expectedNamespaceKind: .test), as: SessionResult.self)),
                        .sessionNotActive)
     }
 
     func testDefaultNamespaceDaemonIsObservationOnly() throws {
         try start(config(kind: .default))
         let c = try client()
-        _ = try ok(c.call(.sessionOpen, SessionOpenParams(bindToConnection: true), as: SessionOpenResult.self))
-        XCTAssertEqual(errorCode(try c.call(.leaseAcquire, AcquireParams(requestId: "a", pool: "p", project: "p"),
+        _ = try ok(c.call(.sessionOpen, SessionOpenParams(bindToConnection: true, expectedNamespaceKind: .default),
+                          as: SessionOpenResult.self))
+        XCTAssertEqual(errorCode(try c.call(.leaseAcquire, AcquireParams(requestId: "a", sequence: 1, pool: "p", project: "p"),
                                             as: LeaseGrantResult.self)), .notTestNamespace)
         let pool = try ok(c.call(.poolList, EmptyParams(), as: PoolListResult.self))
         XCTAssertEqual(pool.devices, [])
@@ -321,7 +325,7 @@ final class ServerTests: XCTestCase {
         let status = try ok(c.call(.daemonStatus, EmptyParams(), as: DaemonStatusResult.self))
         XCTAssertEqual(status.mode, .recovery)
         XCTAssertEqual(status.recoveryReason, .storeCorrupt)
-        XCTAssertEqual(errorCode(try c.call(.sessionOpen, SessionOpenParams(bindToConnection: true),
+        XCTAssertEqual(errorCode(try c.call(.sessionOpen, SessionOpenParams(bindToConnection: true, expectedNamespaceKind: .test),
                                             as: SessionOpenResult.self)), .storeUnavailable)
         XCTAssertEqual(errorCode(try c.call(.poolList, EmptyParams(), as: PoolListResult.self)), .storeUnavailable)
         s.stop()
@@ -332,8 +336,9 @@ final class ServerTests: XCTestCase {
     func testRestartEndsAuthorityAndQuarantinesUnknownWorkload() throws {
         let s = try start()
         let c = try client()
-        _ = try ok(c.call(.sessionOpen, SessionOpenParams(bindToConnection: false), as: SessionOpenResult.self))
-        let g = try ok(c.call(.leaseAcquire, AcquireParams(requestId: "a", deviceId: "synthetic-1", project: "p"),
+        _ = try ok(c.call(.sessionOpen, SessionOpenParams(bindToConnection: false, expectedNamespaceKind: .test),
+                          as: SessionOpenResult.self))
+        let g = try ok(c.call(.leaseAcquire, AcquireParams(requestId: "a", sequence: 1, deviceId: "synthetic-1", project: "p"),
                               as: LeaseGrantResult.self))
         c.close()
         s.stop()
@@ -346,5 +351,142 @@ final class ServerTests: XCTestCase {
         XCTAssertTrue(waitUntil {
             (try? s2.authority?.store?.device("synthetic-1")?.availability) == .quarantined
         })
+    }
+
+    // MARK: - Phase 04-A (F-05, F-08, F-09)
+
+    /// F-05: a test daemon never runs on production locations (including aliases).
+    func testTestNamespaceRefusesProductionPaths() throws {
+        var c = config()
+        c.productionPaths = .init(stateDirectory: dirs.state, runtimeDirectory: "/nonexistent-srm-prod/run")
+        XCTAssertThrowsError(try DaemonServer(configuration: c).start()) { e in
+            guard case .namespacePaths(.overlapsProduction(let which)) = e as? DaemonStartError else { return XCTFail("\(e)") }
+            XCTAssertEqual(which, "state")
+        }
+        // Alias: the production runtime path spelled through /private (the test dirs live under /tmp).
+        var alias = config()
+        alias.productionPaths = .init(stateDirectory: "/nonexistent-srm-prod/state",
+                                      runtimeDirectory: "/private" + dirs.runtime)
+        XCTAssertThrowsError(try DaemonServer(configuration: alias).start()) { e in
+            guard case .namespacePaths(.overlapsProduction(let which)) = e as? DaemonStartError else { return XCTFail("\(e)") }
+            XCTAssertEqual(which, "runtime")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dirs.state), "nothing was created")
+    }
+
+    func testHandshakeNamespaceMismatchOverIPC() throws {
+        try start()
+        let c = try client()
+        XCTAssertEqual(errorCode(try c.call(.sessionOpen, SessionOpenParams(bindToConnection: true,
+                                                                            expectedNamespaceKind: .default),
+                                            as: SessionOpenResult.self)), .namespaceMismatch)
+    }
+
+    /// F-08: stop drains, closes the store behind the authority, removes only its own socket node
+    /// and leaves a restartable state.
+    func testStopDrainsClosesStoreAndRestarts() throws {
+        let s = try start()
+        let idle = try client() // connected, never sends: the server is blocked reading it
+        _ = try ok(idle.call(.sessionOpen, SessionOpenParams(bindToConnection: true, expectedNamespaceKind: .test),
+                             as: SessionOpenResult.self))
+        let started = Date()
+        s.stop()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3, "bounded by the shutdown grace")
+        XCTAssertEqual(s.state, .stopped)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dirs.socket))
+        XCTAssertThrowsError(try s.authority?.read { try $0.authority() }) { e in
+            XCTAssertEqual((e as? LeaseFailure)?.code, .storeUnavailable)
+        }
+        XCTAssertNotNil(idle.readRawFrame().failureValue, "the client connection was closed")
+        s.stop() // idempotent
+        servers = []
+        let again = try start()
+        XCTAssertEqual(again.authority?.restart?.previousShutdownClean, true)
+    }
+
+    /// F-09: one client process cannot take all connections.
+    func testPerPeerConnectionLimit() throws {
+        var limits = IPCLimits.standard
+        limits.maxConnectionsPerPeer = 2
+        let s = try start(config(limits: limits))
+        let a = try client(), b = try client()
+        XCTAssertNoThrow(try ok(a.call(.daemonHello, EmptyParams(), as: HelloResult.self)))
+        XCTAssertNoThrow(try ok(b.call(.daemonHello, EmptyParams(), as: HelloResult.self)))
+        let c = try client()
+        guard case .success(let d) = c.readRawFrame() else { return XCTFail("expected limit frame") }
+        XCTAssertEqual(code(of: d), "peer_connection_limit")
+        XCTAssertEqual(s.connectionStatistics.rejectedPeerConnections, 1)
+        a.close()
+        XCTAssertTrue(waitUntil { s.connectionStatistics.active == 1 })
+        XCTAssertNoThrow(try ok(client().call(.daemonHello, EmptyParams(), as: HelloResult.self)))
+    }
+
+    /// F-09: the global request budget applies across connections.
+    func testGlobalRateLimitAcrossConnections() throws {
+        var limits = IPCLimits.standard
+        limits.globalRateLimitBurst = 3
+        limits.globalRateLimitPerSecond = 0.01
+        let s = try start(config(limits: limits))
+        let a = try client(), b = try client()
+        var codes: [LeaseReasonCode?] = []
+        for i in 0..<5 {
+            let c = i % 2 == 0 ? a : b
+            codes.append(errorCode(try c.call(.daemonHello, EmptyParams(), as: HelloResult.self)))
+        }
+        XCTAssertEqual(codes.prefix(3).compactMap { $0 }, [])
+        XCTAssertEqual(codes.suffix(2), [.rateLimited, .rateLimited])
+        XCTAssertEqual(s.connectionStatistics.globalRateLimited, 2)
+    }
+
+    /// F-09: reconnect loops are bounded per client process.
+    func testReconnectLoopIsRateLimited() throws {
+        var limits = IPCLimits.standard
+        limits.peerConnectBurst = 3
+        limits.peerConnectRatePerSecond = 0.01
+        let s = try start(config(limits: limits))
+        for _ in 0..<3 {
+            let c = try client()
+            XCTAssertNoThrow(try ok(c.call(.daemonHello, EmptyParams(), as: HelloResult.self)))
+            c.close()
+        }
+        let c = try client()
+        guard case .success(let d) = c.readRawFrame() else { return XCTFail("expected rate frame") }
+        XCTAssertEqual(code(of: d), "rate_limited")
+        XCTAssertEqual(s.connectionStatistics.rejectedReconnectRate, 1)
+    }
+
+    /// F-09: expensive reads are bounded daemon-wide and never wait.
+    func testExpensiveReadsAreBoundedWithServerBusy() throws {
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let authority = LeaseAuthority(store: nil, recovery: nil, clock: ManualClock(), timing: .standard,
+                                       namespaceKind: .test, probe: FixtureWorkloadProbe(), instanceId: "ins_t",
+                                       restart: nil)
+        var limits = IPCLimits.standard
+        limits.maxConcurrentExpensiveReads = 1
+        let router = RequestRouter(authority: authority, snapshots: SnapshotCache(sources: .none, clock: ManualClock()),
+                                   limits: limits, status: {
+                                       entered.signal()
+                                       release.wait()
+                                       return DaemonServer.placeholderStatus()
+                                   })
+        let request = Data(#"{"v":2,"id":"s1","method":"daemon.status","params":{}}"#.utf8)
+        let peer = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(), pidStartMicroseconds: nil)
+        let first = LockedBox<Data?>(nil)
+        DispatchQueue.global().async {
+            var ctx = ConnectionContext(id: 1, peer: peer)
+            let out = router.handle(request, context: &ctx)
+            first.mutate { $0 = out.payload }
+        }
+        XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
+        var ctx = ConnectionContext(id: 2, peer: peer)
+        XCTAssertEqual(code(of: router.handle(request, context: &ctx).payload), "server_busy")
+        XCTAssertEqual(router.serverBusyCount, 1)
+        release.signal()
+        XCTAssertTrue(waitUntil { first.current != nil })
+        XCTAssertNil(code(of: first.current))
+        // The slot is free again.
+        DispatchQueue.global().async { entered.wait(); release.signal() }
+        XCTAssertNil(code(of: router.handle(request, context: &ctx).payload))
     }
 }

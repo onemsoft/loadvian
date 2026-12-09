@@ -2,6 +2,24 @@
 
 Each phase ends at an acceptance gate with a Turkish phase report and requires explicit approval before the next phase starts. Exit criteria are proposals.
 
+## Milestones (D-075, approved 2026-12-09)
+
+Phases keep their identifiers and are grouped into milestones. This is a planning view only; it does not authorize advancing any phase.
+
+| Milestone | Scope | Phases | Release | Status |
+|---|---|---|---|---|
+| M0 | Discovery & Architecture | 00–00-A | – | Completed |
+| M1 | Resource Intelligence Foundation | 01–03 | – | Completed with documented limitations |
+| M2 | Coordination & Orchestration | 04–05 | – | In progress: Phase 04-A remediation implemented, awaiting acceptance and independent review; Phase 05 not authorized |
+| M3 | Native Product Experience | 06 | Alpha | Planned |
+| M4 | AI Agent Ecosystem | 07–08 | Beta | Planned |
+| M5 | Production & Public Release | 09–10 | v1.0 | Planned; comprehensive benchmarks, stress testing and hardening are reserved here |
+| M6 | Onemsoft Ecosystem Integration | 11 | – | Planned |
+
+Principles (D-074, D-075): product delivery over excessive engineering; keep phase ids; no repeated work; targeted tests for confirmed defects; concise reports; low-risk debt goes to the backlog instead of extra remediation phases; English primary, Turkish secondary. Filesystem safety, exclusive leasing and authorization guarantees are never relaxed.
+
+## Phases
+
 | Phase | Goal | Key deliverables | Exit criteria |
 |---|---|---|---|
 | **00** Discovery & Engineering Validation | Evidence for build/contribute decision | Docs set, competitive matrix, host record, benchmark scripts | Reviewed: CONDITIONAL GO |
@@ -9,7 +27,7 @@ Each phase ends at an acceptance gate with a Turkish phase report and requires e
 | **01** Core Foundation & Simulator Discovery | SPM workspace, `SRMCore`, `SimulatorKit`, read-only discovery CLI, engineering spikes S-01…S-08 (below) | Fixture-based tests, spike reports | Discovery matches `simctl` on host; zero mutations; spike results documented — **ACCEPTED 2026-12-09** (see phase-01-report) |
 | **02** Resource Intelligence & SimSlim Integration | `ResourceKit` + `HostIntelKit` (host-wide attribution), pressure/swap rates, `OptimizationProvider` + SimSlim adapter (read-only parts) | `resources`, `top-consumers` commands, overhead benchmark | Within performance budget; **differentiation checkpoint** (below) — **APPROVED WITH EXPLICIT LIMITATIONS (2026-12-09)** |
 | **03** Storage Intelligence & Safe Cleanup | `StorageKit` read-only scanner (logical/allocated/private), attribution, protection/risk model, **non-executable** dry-run plans | `srm storage summary/scan/devices/runtimes/plan` | Safety test suite (symlink, cross-volume, TOCTOU, budgets, pressure) green; plans never executable — **APPROVED WITH EXPLICIT LIMITATIONS 2026-12-09** after R-015…R-018 (see phase-03-report). Approval tokens, Trash-first execution and audit moved to a later phase after Q-016; estimate-vs-observed (±10 %) needs execution and is deferred |
-| **04** Simulator Pool & Exclusive Leasing | Foreground `srmd`, Unix socket protocol v1, SQLite WAL store, sessions, leases/fences/TTL/heartbeat, FIFO queue, reconciliation/quarantine, recovery mode; mutations only in a test namespace with synthetic devices | `srm daemon status`, `pool/sessions/leases list`, `leases inspect/acquire/renew/release`, crash-recovery and multi-process tests | Concurrent clients: zero double grants; **daemon restart ends authority (D-051, revises "restart keeps leases")** and never makes a device available — implemented, awaiting acceptance (see phase-04-report). Reset policies, warm pool and real managed devices moved to a later phase |
+| **04** Simulator Pool & Exclusive Leasing | Foreground `srmd`, Unix socket protocol v1 (v2 since 04-A), SQLite WAL store, sessions, leases/fences/TTL/heartbeat, FIFO queue, reconciliation/quarantine, recovery mode; mutations only in a test namespace with synthetic devices | `srm daemon status`, `pool/sessions/leases list`, `leases inspect/acquire/renew/release`, crash-recovery and multi-process tests | Concurrent clients: zero double grants; **daemon restart ends authority (D-051, revises "restart keeps leases")** and never makes a device available — implemented, conditionally approved; **Phase 04-A** security & concurrency remediation (F-01…F-15) implemented, awaiting acceptance and independent review (see phase-04-a-report). Reset policies, warm pool and real managed devices moved to a later phase |
 | **05** Resource Policy Engine & Build Coordinator | `PolicyKit`, admission decisions, hysteresis, fairness; `srm build`/`srm exec` wrapper, build slots, DerivedData policy | Benchmarks B5/B6 | Controlled scheduling beats unmanaged on peak swap rate and failure count |
 | **06** Native macOS Dashboard | SwiftUI app (resources, devices, leases, storage plans) over XPC/socket; **app localization EN/TR with String Catalogs (D-045)** | App bundle | Dashboard within memory budget; read-only by default; EN/TR string completeness test green |
 | **07** CLI, MCP & Agent Integration | `srm mcp` stdio server, agent instruction snippets, optional audit shim; **CLI human-readable output localization EN/TR (D-045; JSON/MCP stay English)** | MCP tools list, docs for Claude Code/Codex/Cursor | 4-agent benchmark: zero collisions |

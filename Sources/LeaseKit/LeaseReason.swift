@@ -61,6 +61,17 @@ public enum LeaseReasonCode: String, Codable, Sendable, CaseIterable, Hashable {
     case ttlOutOfRange = "ttl_out_of_range"
     case idempotencyConflict = "idempotency_conflict"
     case invalidIdentifier = "invalid_identifier"
+    // Phase 04-A
+    case leaseDeadlineMissing = "lease_deadline_missing"
+    case sessionLifetimeExceeded = "session_lifetime_exceeded"
+    case requestSequenceStale = "request_sequence_stale"
+    case namespaceMismatch = "namespace_mismatch"
+    case staleAuthorityInstance = "stale_authority_instance"
+    case serverBusy = "server_busy"
+    case peerConnectionLimit = "peer_connection_limit"
+    case peerSessionLimit = "peer_session_limit"
+    case observationStale = "observation_stale"
+    case snapshotCollectorHung = "snapshot_collector_hung"
 
     // Recovery / persistence
     case recoveryMode = "recovery_mode"

@@ -1,4 +1,6 @@
-# IPC Protocol v1
+# IPC Protocol v2
+
+Version 2 (Phase 04-A, D-061) replaced v1; v1 clients are refused with `unsupported_protocol_version`. Changes: fencing token carries `authorityInstanceId`; mutations carry a per-session `sequence`; `session.open`/`session.resume` carry `expectedNamespaceKind`; responses carry present authority (`current`); new `lease.validate`; aggregate limits (§2).
 
 Status: Phase 04, **implemented, fixture-verified** (`IPCKitTests`, `ServerTests`, `MultiProcessTests`). Replaces the Phase 00-A hypothesis values in `security-model.md` §2.1 (D-054).
 
@@ -26,16 +28,23 @@ Status: Phase 04, **implemented, fixture-verified** (`IPCKitTests`, `ServerTests
 | Write | 5 s | connection closed |
 | Connections | 32 | `connection_limit` (retryable), closed |
 | Rate | 20 req/s, burst 50 per connection | `rate_limited` (retryable) |
+| Global rate (v2) | 200 req/s, burst 400 across all connections | `rate_limited` (retryable) |
+| Connections per client process (v2) | 8; process = pid + start time (uid if unknown), attribution only | `peer_connection_limit` (retryable) |
+| Reconnects per client process (v2) | 10/s, burst 20; peer map bounded to 1,024 | `rate_limited`, connection closed |
+| Sessions per client process (v2) | 32 | `peer_session_limit` |
+| Concurrent expensive reads (v2) | 4 daemon-wide (`daemon.status`, lists, inspect); never queued | `server_busy` (retryable) |
+
+Rejections are written with one non-blocking write and the socket is closed; they never block the accept loop.
 
 ## 3. Envelopes
 
-Request: `{"v":1,"id":"<client correlation id>","method":"lease.acquire","params":{...}}`
+Request: `{"v":2,"id":"<client correlation id>","method":"lease.acquire","params":{...}}`
 
-Response: `{"v":1,"id":"<echo>","ok":true,"result":{...}}` or `{"v":1,"id":"<echo>","ok":false,"error":{"code":"stale_fence","args":{"device_id":"synthetic-a"},"retryable":false}}`
+Response: `{"v":2,"id":"<echo>","ok":true,"result":{...}}` or `{"v":2,"id":"<echo>","ok":false,"error":{"code":"stale_fence","args":{"device_id":"synthetic-a"},"retryable":false}}`
 
 - Errors carry a `LeaseReasonCode` (snake_case, English identifiers), string `args`, and `retryable`. **No free text** — clients render text themselves (`LeaseReasonText` in the CLI), consistent with D-045/D-047.
 - Unknown JSON members in `params` are ignored; missing required members → `invalid_params`.
-- `v` outside 1…1 → `unsupported_protocol_version`. Unknown method → `unknown_method`. Unparseable JSON → `malformed_request` (counted in `daemon.status`; the connection stays open because framing is still synchronised).
+- `v` outside 2…2 → `unsupported_protocol_version`. Unknown method → `unknown_method`. Unparseable JSON → `malformed_request` (counted in `daemon.status`; the connection stays open because framing is still synchronised).
 - Identifiers from clients must match `[A-Za-z0-9._:-]{1,64}` (`invalid_identifier`). Server ids are a prefix plus 32 hex chars (`ses_`, `lea_`, `que_`, `cli_`, `ins_`).
 
 ## 4. Methods (fixed set; no generic execute)
@@ -53,24 +62,43 @@ Response: `{"v":1,"id":"<echo>","ok":true,"result":{...}}` or `{"v":1,"id":"<ech
 | `leases.list` / `leases.inspect` | – | – | leases, fence, audit trail |
 | `lease.acquire` | ✓ | ✓ | by pool or device; optional wait → queue |
 | `lease.renew` | ✓ | ✓ | requires matching fence |
-| `lease.release` | ✓ | ✓ | requires matching fence |
+| `lease.release` | ✓ | ✓ | requires matching fence; allowed in active and grace (surrender) |
+| `lease.validate` (v2) | ✓ | – | operation-boundary check: fence + lease + session identity; returns `current` (phase, `authorized`); ends an expired lease |
 | `queue.status` / `queue.cancel` | ✓ | cancel ✓ | own queue entries only |
 | `resources.snapshot` | – | – | cached read-only host/storage snapshot with freshness |
 | `pool.resolve_quarantine` | ✓ | ✓ | **test namespace only**: synthetic resolution; the production surface is deferred to Q-016 |
 
-In the default namespace every mutation returns `not_test_namespace`; in recovery mode they return `recovery_mode`.
+In the default namespace every mutation returns `not_test_namespace`; in recovery mode they return `recovery_mode`; while the daemon drains they return `shutting_down`.
+
+**Observation access (F-14).** Methods without a session (status, sessions/pool/leases lists and inspect, resources) are open to every accepted same-user peer. They never return tokens or token hashes. There is no finer permission system; same-user peers are one trust domain (security-model §2).
 
 ## 5. Sessions and idempotency
 
 - A connection carries at most one session. Bound sessions end `holder_lost` when the connection closes. Unbound sessions (CLI) survive between invocations; every session ends `expired` after 15 min without activity (heartbeat every idle/3).
 - The token is 256 random bits (hex), returned once; only `SHA256(token)` is stored; comparison is constant-time.
-- Mutating calls carry `requestId`. The daemon stores `(session, requestId) → method, SHA256(params), response` (bounded 64 per session). A replay with identical params returns the stored response with `replayed: true`; different params → `idempotency_conflict`.
+- Every session also ends when it reaches its absolute lifetime (12 h, `session_lifetime_exceeded`), whatever its activity (bounds token lifetime). Idle and lifetime are checked at every request, not only by the periodic cleanup.
+- Mutating calls carry `requestId` and `sequence` (v2). `sequence` must be greater than the session's high-water mark (`request_sequence_stale` otherwise); a retry reuses the same `requestId` and `sequence`. The sequence check, the mutation and the record `(session, requestId) → method, SHA256(params), response` commit in **one** transaction (F-03). Records are bounded to 64 per session; an evicted request can never run again because its sequence is not above the mark (F-15).
+- A replay with identical params returns the original outcome with `replayed: true`, but `lease` is re-read and `current` describes present authority; the fence is returned only while the same session can still renew (active or grace). A replay never grants usable authority for an ended or expired lease (F-04). Different params → `idempotency_conflict`. `queue.cancel` is not recorded: a repeated cancel returns `queue_not_waiting`.
+- `session.open` / `session.resume` carry `expectedNamespaceKind`; a mismatch fails closed with `namespace_mismatch` (F-05).
 - Reconnecting or resuming never restores authority that ended (expired, released, restart).
 
 ## 6. Versioning
 
-Additive fields may be added within v1; removing or retyping a field, changing semantics, or adding a mutating method requires v2. The daemon advertises `minimumVersion`/`maximumVersion` in `daemon.hello`.
+## 6a. Lease phases (v2, F-01)
+
+| Phase | When | Authorizes new work | Renew | Release (surrender) |
+|---|---|---|---|---|
+| `active` | before TTL deadline | yes | yes | yes |
+| `grace` | TTL elapsed, grace (120 s) not yet | **no** (reservation stays exclusive, existing work is not terminated) | owning session only | yes, non-authorizing |
+| `expired` | TTL + grace elapsed | no | `lease_expired` | – (lease is ended at that boundary; device → `reconciling`, never directly `available`) |
+| `ended` | released / expired / session ended / restart | no | `lease_not_active` | `lease_not_active` |
+
+Phases are computed from the monotonic clock at each request; a lease whose deadline is missing is treated as expired (`lease_deadline_missing`). Results carry `current: {phase, authorized, ttlRemainingMilliseconds, graceRemainingMilliseconds}`; clients must decide on `current.authorized`, never on a historical `status`.
+
+## 6b. Compatibility
+
+Additive fields may be added within v2; removing or retyping a field, changing semantics, or adding a mutating method requires v3. The daemon advertises `minimumVersion`/`maximumVersion` in `daemon.hello`.
 
 ## 7. CLI mapping
 
-`srm daemon status`, `srm pool list`, `srm sessions list`, `srm leases list`, `srm leases inspect <id>`; test namespace only: `srm leases acquire|renew|release` (session via `SRM_SESSION_ID`/`SRM_SESSION_TOKEN`). Fence on the command line: `namespace:epoch:device:generation`. Exit codes: 0 ok, 2 refused by policy, 64 invalid input, 69 recovery mode / not test namespace / unavailable, 75 retryable.
+`srm daemon status`, `srm pool list`, `srm sessions list`, `srm leases list`, `srm leases inspect <id>`; test namespace only: `srm leases acquire|renew|release|validate --session-file <path>` (private 0600 credential file; the token is never printed and never read from argv or the environment). Fence on the command line: `namespace:instance:epoch:generation:device`. Exit codes: 0 ok, 2 refused by policy, 64 invalid input, 69 recovery mode / not test namespace / unavailable, 75 retryable.

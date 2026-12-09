@@ -84,10 +84,10 @@ final class StateStoreTests: XCTestCase {
 
     // MARK: - Opening and migration
 
-    func testFreshStoreIsWALSchemaV1WithFullSync() throws {
+    func testFreshStoreIsWALSchemaV2WithFullSync() throws {
         let s = try openReady()
         let stats = try s.statistics()
-        XCTAssertEqual(stats.schemaVersion, 1)
+        XCTAssertEqual(stats.schemaVersion, 2)
         XCTAssertEqual(stats.journalMode, "wal")
         let a = try s.authority()
         XCTAssertEqual(a.epoch, 1)
@@ -279,6 +279,7 @@ final class StateStoreTests: XCTestCase {
     func testTwoConnectionsRacingForOneDeviceGrantExactlyOnce() throws {
         let (a, sessionA) = try prepared(options: .init(busyTimeoutMilliseconds: 5_000))
         let b = try openReady(options: .init(busyTimeoutMilliseconds: 5_000))
+        b.adoptInstanceForTesting("ins_1")
         var opened = [sessionA]
         for _ in 0..<7 { opened.append(try openSession(a)) }
         let sessions = opened
@@ -480,6 +481,170 @@ final class StateStoreTests: XCTestCase {
         XCTAssertEqual(code { _ = try s.endQueueRequest(qb.id, sessionId: c, state: .cancelled, reason: .queueCancelled,
                                                         now: self.now) }, .queueNotFound)
         guard case .queued = try acquire(s, d, wait: true) else { return XCTFail("space after cancel") }
+    }
+
+    // MARK: - Phase 04-A: migration, fencing instance, atomic idempotency
+
+    /// Builds a genuine v1 store (Phase 04 layout) without going through the current migration.
+    func makeV1Store() throws {
+        let c = try SQLiteConnection(path: dbPath, create: true)
+        _ = try c.scalarText("PRAGMA journal_mode = WAL")
+        try c.execute("BEGIN IMMEDIATE")
+        for statement in StoreSchema.v1 { try c.execute(statement) }
+        _ = try c.run("INSERT INTO schema_meta (key, value) VALUES ('application', ?), ('schema_version', '1'), ('created_at_ms', '0')",
+                      [.text(StoreSchema.applicationTag)])
+        _ = try c.run("INSERT INTO authority (id, namespace_id, namespace_kind, epoch, recovery_reason, recovery_since_ms, "
+                      + "updated_at_ms) VALUES (1, 'ns_v1store', 'test', 1, NULL, NULL, 0)")
+        try c.execute("PRAGMA user_version = 1")
+        try c.execute("COMMIT")
+        c.close()
+    }
+
+    func testV1StoreMigratesToV2InOneTransaction() throws {
+        try makeV1Store()
+        let s = try openReady()
+        XCTAssertEqual(try s.statistics().schemaVersion, 2)
+        XCTAssertEqual(try s.authority().namespaceId, "ns_v1store", "migration keeps the namespace")
+        _ = try s.registerInstance(id: "ins_1", pid: 1, bootSession: nil, now: now)
+        XCTAssertEqual(try s.enrollFixture(specs, now: now), 2)
+        let session = try openSession(s)
+        let (lease, token) = try granted(acquire(s, session, device: "synthetic-a"))
+        XCTAssertEqual(lease.authorityInstanceId, "ins_1")
+        XCTAssertEqual(token.authorityInstanceId, "ins_1")
+        s.close()
+        // The new columns are protected by triggers.
+        let c = try SQLiteConnection(path: dbPath, create: false)
+        XCTAssertThrowsError(try c.run("UPDATE leases SET authority_instance_id = 'ins_x'"))
+        XCTAssertNoThrow(try c.run("UPDATE sessions SET last_request_seq = 10"))
+        XCTAssertThrowsError(try c.run("UPDATE sessions SET last_request_seq = 9"))
+        c.close()
+    }
+
+    func testFailedV1MigrationLeavesTheV1StoreUntouched() throws {
+        try makeV1Store()
+        let faults = StoreFaults()
+        faults.failNextWrites(1)
+        guard case .unavailable(let r, _) = StateStore.open(path: dbPath, namespaceKind: .test, now: now,
+                                                             options: .init(faults: faults)) else {
+            return XCTFail("expected migration failure")
+        }
+        XCTAssertEqual(r, .migrationFailed)
+        let c = try SQLiteConnection(path: dbPath, create: false)
+        XCTAssertEqual(try c.scalarInt("PRAGMA user_version"), 1)
+        XCTAssertEqual(try c.scalarInt("SELECT COUNT(*) FROM pragma_table_info('leases') WHERE name = 'authority_instance_id'"), 0)
+        c.close()
+        XCTAssertEqual(try openReady().statistics().schemaVersion, 2)
+    }
+
+    /// F-06: restoring an older copy of the database repeats (namespace, epoch, device, generation).
+    /// A token from the lifetime before the restore must never validate against the new grant.
+    func testRestoredDatabaseNeverRevalidatesAnOldToken() throws {
+        let (s, session) = try prepared()
+        s.close()
+        let backup = dir.file("backup.sqlite3")
+        let c = try SQLiteConnection(path: dbPath, create: false)
+        try c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        c.close()
+        try FileManager.default.copyItem(atPath: dbPath, toPath: backup)
+
+        let s1 = try openReady()
+        s1.adoptInstanceForTesting("ins_1")
+        let (lease1, token1) = try granted(acquire(s1, session, device: "synthetic-a"))
+        s1.close()
+
+        // Restore the backup (isolated test files only) and start a new daemon lifetime.
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: dbPath + suffix) }
+        try FileManager.default.copyItem(atPath: backup, toPath: dbPath)
+        let s2 = try openReady()
+        _ = try s2.registerInstance(id: "ins_2", pid: 2, bootSession: nil, now: now)
+        let session2 = try openSession(s2, instance: "ins_2")
+        let (lease2, token2) = try granted(acquire(s2, session2, device: "synthetic-a"))
+        XCTAssertEqual(token2.generation, token1.generation, "the restore repeats the generation")
+        XCTAssertEqual(token2.epoch, token1.epoch)
+        XCTAssertEqual(token2.namespaceId, token1.namespaceId)
+        XCTAssertNotEqual(token2.authorityInstanceId, token1.authorityInstanceId)
+        XCTAssertNil(try s2.lease(lease1.id), "the old lease does not exist in the restored copy")
+        // The old token, even with the new lease id and the session that holds it now: refused.
+        XCTAssertEqual(code { _ = try s2.validateLease(sessionId: session2, leaseId: lease2.id, token: token1) },
+                       .staleAuthorityInstance)
+        XCTAssertEqual(code { _ = try s2.renew(sessionId: session2, leaseId: lease2.id, token: token1, ttlMilliseconds: 60_000,
+                                               now: self.now) }, .staleAuthorityInstance)
+        XCTAssertEqual(code { _ = try s2.release(sessionId: session2, leaseId: lease2.id, token: token1, now: self.now) },
+                       .staleAuthorityInstance)
+        XCTAssertEqual(try s2.validateLease(sessionId: session2, leaseId: lease2.id, token: token2).id, lease2.id)
+    }
+
+    func ctx(_ request: String, _ seq: Int64, digest: String = "d") -> IdempotencyContext {
+        IdempotencyContext(requestId: request, method: "lease.acquire", paramsDigest: digest, sequence: seq)
+    }
+
+    func idemAcquire(_ s: StateStore, _ session: String, _ c: IdempotencyContext) throws -> AcquireOutcome {
+        try s.acquire(AcquireRequest(sessionId: session, deviceId: nil, pool: "p", project: "proj", ttlMilliseconds: 60_000,
+                                     wait: false, waitMilliseconds: 60_000),
+                      idempotency: c,
+                      encode: { o -> String in
+                          if case .granted(let l, _) = o { return l.id }
+                          return "queued"
+                      },
+                      now: now)
+    }
+
+    /// F-03: a failure while recording the idempotency entry rolls back the grant and the sequence;
+    /// the retry grants exactly one device.
+    func testIdempotencyRecordFailureRollsBackTheGrant() throws {
+        let faults = StoreFaults()
+        let (s, session) = try prepared(options: .init(faults: faults))
+        for kind in [StoreFaults.Kind.busy, .io] {
+            faults.fail(at: "idempotency.record", kind: kind)
+            XCTAssertThrowsError(try idemAcquire(s, session, ctx("r1", 1)))
+            XCTAssertEqual(try s.leases(state: .active, limit: 10), [])
+            XCTAssertEqual(try s.device("synthetic-a")?.availability, .available)
+            XCTAssertEqual(try s.device("synthetic-a")?.fenceGeneration, 0)
+            XCTAssertNil(try s.idempotentResponse(sessionId: session, requestId: "r1"))
+            XCTAssertEqual(try s.session(session)?.lastRequestSequence, 0)
+        }
+        guard case .granted(let lease, _) = try idemAcquire(s, session, ctx("r1", 1)) else { return XCTFail("grant") }
+        XCTAssertEqual(try s.idempotentResponse(sessionId: session, requestId: "r1")?.response, lease.id)
+        XCTAssertEqual(try s.leases(state: .active, limit: 10).count, 1)
+        // A duplicate of the same request can never grant again at the store level.
+        XCTAssertEqual(code { _ = try self.idemAcquire(s, session, self.ctx("r1", 1)) }, .idempotencyConflict)
+        XCTAssertEqual(try s.leases(state: .active, limit: 10).count, 1)
+        XCTAssertEqual(try s.invariantViolations(), [])
+    }
+
+    /// F-03: a failure right before COMMIT (busy) also leaves nothing behind.
+    func testBusyCommitLeavesNoGrantOrRecord() throws {
+        let faults = StoreFaults()
+        let (s, session) = try prepared(options: .init(faults: faults))
+        faults.failNextWritesBusy(1, operation: "lease.acquire")
+        XCTAssertThrowsError(try idemAcquire(s, session, ctx("r1", 1))) { e in
+            XCTAssertEqual((e as? SQLiteError)?.kind, .busy)
+        }
+        XCTAssertEqual(try s.leases(limit: 10), [])
+        XCTAssertNil(try s.idempotentResponse(sessionId: session, requestId: "r1"))
+        _ = try idemAcquire(s, session, ctx("r1", 1))
+        XCTAssertEqual(try s.leases(state: .active, limit: 10).count, 1)
+    }
+
+    /// F-15: after the record window, an evicted request cannot be replayed into a new mutation
+    /// because its sequence number is not above the session's high-water mark.
+    func testEvictedRequestCannotBeReexecuted() throws {
+        var limits = LeaseLimits.standard
+        limits.maxIdempotencyEntriesPerSession = 2
+        limits.maxLeasesPerSession = 8
+        let (s, session) = try prepared(options: .init(limits: limits))
+        _ = try s.enrollFixture((0..<6).map { FixtureDeviceSpec(id: "synthetic-x\($0)", name: "X\($0)", pool: "p") }, now: now)
+        _ = try idemAcquire(s, session, ctx("r1", 1))
+        _ = try idemAcquire(s, session, ctx("r2", 2))
+        _ = try idemAcquire(s, session, ctx("r3", 3))
+        XCTAssertNil(try s.idempotentResponse(sessionId: session, requestId: "r1"), "evicted")
+        XCTAssertEqual(code { _ = try self.idemAcquire(s, session, self.ctx("r1", 1)) }, .requestSequenceStale)
+        XCTAssertEqual(code { _ = try self.idemAcquire(s, session, self.ctx("r9", 3)) }, .requestSequenceStale)
+        XCTAssertEqual(code { _ = try self.idemAcquire(s, session, self.ctx("r0", 0)) }, .invalidParams)
+        XCTAssertEqual(try s.leases(state: .active, limit: 20).count, 3)
+        XCTAssertEqual(try s.session(session)?.lastRequestSequence, 3)
+        _ = try idemAcquire(s, session, ctx("r4", 10))
+        XCTAssertEqual(try s.session(session)?.lastRequestSequence, 10)
     }
 
     // MARK: - Idempotency, audit

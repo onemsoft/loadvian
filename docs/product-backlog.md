@@ -2,24 +2,26 @@
 
 Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All items are proposals.
 
+Milestones (D-075, see roadmap): M0 = phases 00–00-A, M1 = 01–03, M2 = 04–05, M3 = 06 (Alpha), M4 = 07–08 (Beta), M5 = 09–10 (v1.0), M6 = 11. Low-risk debt is deferred here instead of opening extra remediation phases (D-074).
+
 ## Epics
 
-| ID | Epic | Phase | Priority |
-|---|---|---|---|
-| E1 | Simulator & runtime discovery | 01 (read-only foundation done in Phase 01) | P0 |
-| E2 | Resource sampling & attribution | 02 | P0 |
-| E2b | Host-wide Resource Intelligence | 02 | P0 |
-| E12 | Recovery, degraded mode, quarantine | 04 | P0 |
-| E3 | Optimization provider (SimSlim) | 02 | P1 |
-| E4 | Storage analysis & safe cleanup | 03 | P1 |
-| E5 | Daemon, state store, protocol | 04 | P0 |
-| E6 | Leasing, pools, reset policies | 04 | P0 |
-| E7 | Policy engine & build coordinator | 05 | P0 |
-| E8 | Dashboard app | 06 | P1 |
-| E9 | MCP & agent integration | 07 (min. in 05) | P0 |
-| E10 | Menu bar & notifications | 08 | P2 |
-| E11 | Hardening, benchmarks, release | 09–10 | P0 |
-| E13 | Localization EN/TR (D-045) | 06–08, 10 | P1 |
+| ID | Epic | Phase | Milestone | Priority |
+|---|---|---|---|---|
+| E1 | Simulator & runtime discovery | 01 (read-only foundation done in Phase 01) | M1 | P0 |
+| E2 | Resource sampling & attribution | 02 | M1 | P0 |
+| E2b | Host-wide Resource Intelligence | 02 | M1 | P0 |
+| E12 | Recovery, degraded mode, quarantine | 04 | M2 | P0 |
+| E3 | Optimization provider (SimSlim) | 02 | M1 | P1 |
+| E4 | Storage analysis & safe cleanup | 03 | M1 (executor: after Q-016, milestone open) | P1 |
+| E5 | Daemon, state store, protocol | 04 | M2 | P0 |
+| E6 | Leasing, pools, reset policies | 04 | M2 | P0 |
+| E7 | Policy engine & build coordinator | 05 | M2 | P0 |
+| E8 | Dashboard app | 06 | M3 | P1 |
+| E9 | MCP & agent integration | 07 (min. in 05) | M4 (min. M2) | P0 |
+| E10 | Menu bar & notifications | 08 | M4 | P2 |
+| E11 | Hardening, benchmarks, release | 09–10 | M5 | P0 |
+| E13 | Localization EN/TR (D-045) | 06–08, 10 | M3–M5 | P1 |
 
 ## Stories
 
@@ -39,8 +41,8 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 | S-302 | E3 | `dev-light` profile applies SimSlim to disposable devices and runs `doctor --requires` | Lease handed out only if doctor OK | P1 |
 | S-401 | E4 | Storage report with logical/allocated/private sizes per category | Unreadable ≠ 0. **Phase 03: implemented (`srm storage summary/scan/devices/runtimes`); real-host detailed sizes pending a normal-pressure window (Q-026)** | P1 |
 | S-402 | E4 | Cleanup plan with five measurement fields; execution only via trusted approval surface; Trash never reported as reclaimed | Safety suite green; disabled until approval surface exists. **Phase 03: dry-run plans only (`srm storage plan`, `executable: false`); execution not implemented (Q-016)** | P1 |
-| S-501 | E5 | Single-writer daemon with SQLite WAL and one Unix socket transport (protocol v1) | Two daemons cannot run. **Phase 04: implemented (foreground `srmd`, `flock`, second instance exits 75), fixture- and multi-process-verified** | P0 |
-| S-502 | E5 | Protocol limits: frame size, timeouts, rate limits, session binding, replay-safe ids | Fuzz tests pass. **Phase 04: limits implemented and tested (64 KiB/1 MiB, timeouts, 20 req/s, sessions, `requestId` idempotency); fuzzing deferred to Phase 09** | P0 |
+| S-501 | E5 | Single-writer daemon with SQLite WAL and one Unix socket transport (protocol v2 since Phase 04-A) | Two daemons cannot run. **Phase 04: implemented (foreground `srmd`, `flock`, second instance exits 75), fixture- and multi-process-verified** | P0 |
+| S-502 | E5 | Protocol limits: frame size, timeouts, rate limits, session binding, replay-safe ids | Fuzz tests pass. **Phase 04: limits implemented and tested (64 KiB/1 MiB, timeouts, 20 req/s, sessions, `requestId` idempotency); fuzzing deferred to Phase 09. Phase 04-A: protocol v2, aggregate limits (global, per process, expensive reads), per-session sequence (D-061, D-064, D-069)** | P0 |
 | S-1201 | E12 | Degraded mode on integrity failure: preserve files, observe-only, admission suspended | No automatic discard of state. **Phase 04: recovery mode implemented (mutations refused, state preserved)** | P0 |
 | S-1202 | E12 | Explicit recovery procedure with ownership-journal reconciliation | Uncertain devices stay quarantined. **Phase 04: `srmd recover --acknowledge` implemented; ownership journal for real devices deferred** | P0 |
 | S-601 | E6 | Acquire/renew/release fenced leases with TTL | Zero double grants in stress test. **Phase 04: implemented for synthetic devices; concurrent in-process, two-connection and multi-process races verified (light load only, host at WARN)** | P0 |
@@ -72,3 +74,13 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 | S-1307 | E13 | Language setting System Default / English / Turkish; switching changes no business-logic behaviour | Phase 06 | P1 |
 | S-1308 | E13 | A new language can be added through catalogs only | No change to domain targets; fallback tests green | P2 |
 | S-1305 | E13 | Locale-aware number, date and byte formatting in human output | Tests for `en` and `tr` (decimal separator, dates) | P1 |
+
+## Deferred debt (Phase 04-A, D-074)
+
+| ID | Item | Origin | Milestone |
+|---|---|---|---|
+| S-1401 | Implement retention/pruning for ended sessions, leases and queue rows after the strategy in state-store §7 is approved | F-12, Q-032 | M5 |
+| S-1402 | Comprehensive benchmarks, stress tests and protocol fuzzing of `srmd` (concurrency, restart, WAL growth under load) | 04-A brief, M5 scope | M5 |
+| S-1403 | Release-mode overhead measurement of `srmd` at normal memory pressure (Phase 04 figures 4.26 MB / 0.19 % are short-window observations; 04-A did not measure because the host stayed at WARN) | 04-A §13 | M5 |
+| S-1404 | Bound-client-only lease mutation for MCP and app (Q-030) | F-07 | M4 |
+| S-1405 | Verify UDID → workload attribution on a booted device (S-01) before enabling a production workload probe | F-10, S-210 | M2/M3 |

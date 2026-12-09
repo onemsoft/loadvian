@@ -2,7 +2,7 @@
 /// (no build slots, no admission or scheduling tables). Timestamps are wall-clock milliseconds
 /// since 1970 and are informational; monotonic deadlines are never persisted.
 enum StoreSchema {
-    static let currentVersion: Int64 = 1
+    static let currentVersion: Int64 = 2
     static let applicationTag = "simulator-resource-manager.authority"
 
     /// Applied inside one transaction on a fresh database.
@@ -198,6 +198,26 @@ enum StoreSchema {
           reason TEXT,
           detail TEXT
         )
+        """,
+    ]
+
+    /// v1 → v2 (Phase 04-A), applied in one transaction:
+    /// - `leases.authority_instance_id`: the daemon lifecycle that issued the lease, part of the
+    ///   fencing contract (F-06). Pre-v2 rows get '' and can never validate against a live instance.
+    /// - `sessions.last_request_seq`: per-session mutation high-water mark (F-15).
+    /// - the lease identity trigger also protects the new column.
+    static let v2: [String] = [
+        "ALTER TABLE leases ADD COLUMN authority_instance_id TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE sessions ADD COLUMN last_request_seq INTEGER NOT NULL DEFAULT 0 CHECK (last_request_seq >= 0)",
+        "DROP TRIGGER leases_identity_immutable",
+        """
+        CREATE TRIGGER leases_identity_immutable
+        BEFORE UPDATE OF device_id, session_id, fence, epoch, authority_instance_id ON leases
+        BEGIN SELECT RAISE(ABORT, 'lease_identity_immutable'); END
+        """,
+        """
+        CREATE TRIGGER sessions_request_seq_never_decreases BEFORE UPDATE OF last_request_seq ON sessions
+        WHEN NEW.last_request_seq < OLD.last_request_seq BEGIN SELECT RAISE(ABORT, 'request_seq_regression'); END
         """,
     ]
 

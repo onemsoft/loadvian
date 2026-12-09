@@ -33,7 +33,7 @@ Status: Phase 00-A revision (review findings R-004, R-009 and the host-wide scop
  ┌──────────────── Clients (all use the same transport) ───────────────┐
  │ SwiftUI app + menu bar        `srm` CLI        `srm mcp` (stdio)     │
  └───────────────┬──────────────────┬──────────────────┬───────────────┘
-                 └──── Unix domain socket, versioned protocol v1 ──────┘
+                 └──── Unix domain socket, versioned protocol v2 ──────┘
                                      ▼
  ┌──────────────────── srmd (per-user LaunchAgent, single writer) ──────┐
  │ API: framing, size/rate/time limits, peer attribution, sessions      │
@@ -228,7 +228,7 @@ Planned for later phases (not created yet): `PolicyKit`, `SchedulerKit`,
   tables, fence validation, invariant checker. No I/O.
 - `StateStore` (depends on `LeaseKit`, system SQLite3): the only code that writes the authority
   database; every write one `BEGIN IMMEDIATE` transaction; DB-level invariants (`state-store.md`).
-- `IPCKit` (depends on `LeaseKit`): protocol v1, framing, Unix socket, peer credentials, runtime
+- `IPCKit` (depends on `LeaseKit`): protocol v2 (Phase 04-A, D-061), framing, Unix socket, peer credentials, runtime
   paths, instance lock, rate limiter, client. Used by `srmd`, `srm` and tests.
 - `SRMDaemon` (depends on all of the above plus the read-only collectors): `LeaseAuthority`,
   `RequestRouter`, `DaemonServer`, `SnapshotCache`. `srmd` is a thin executable around it.

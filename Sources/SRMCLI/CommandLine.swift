@@ -112,9 +112,11 @@ public enum SRMCommandLine {
           leases list          Leases, newest first (--state active|ended, --device <id>, --limit <n>)
           leases inspect <id>  One lease with its device, session and audit events
           leases acquire       Test namespace only: --project <p> (--pool <p> | --device <id>)
-                               [--ttl <s>] [--wait [--wait-seconds <s>]]
-          leases renew <id>    Test namespace only: --fence <token> [--ttl <s>]; needs SRM_SESSION_ID/TOKEN
-          leases release <id>  Test namespace only: --fence <token>; needs SRM_SESSION_ID/TOKEN
+                               --session-file <path> [--ttl <s>] [--wait [--wait-seconds <s>]]
+                               (creates a private 0600 credential file; the token is never printed)
+          leases renew <id>    Test namespace only: --fence <token> --session-file <path> [--ttl <s>]
+          leases release <id>  Test namespace only: --fence <token> --session-file <path>
+          leases validate <id> --fence <token> --session-file <path>; exit 0 only while authorized
           --socket <path>      Daemon socket (default: per-user temporary directory)
 
         OPTIONS:

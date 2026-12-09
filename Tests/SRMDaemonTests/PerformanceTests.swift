@@ -166,20 +166,21 @@ final class PerformanceTests: XCTestCase {
 
         // Lease latency over IPC: 64 devices, acquire + release each once.
         let lc = try IPCClient(socketPath: dirs.socket)
-        _ = try ok(lc.call(.sessionOpen, SessionOpenParams(label: "perf", bindToConnection: true), as: SessionOpenResult.self))
+        _ = try ok(lc.call(.sessionOpen, SessionOpenParams(label: "perf", bindToConnection: true, expectedNamespaceKind: .test), as: SessionOpenResult.self))
         var acquire: [UInt64] = []
         var release: [UInt64] = []
         for i in 0..<64 {
             usleep(pace)
             var t = Self.nowNanos()
-            let g = try ok(lc.call(.leaseAcquire, AcquireParams(requestId: "a\(i)", deviceId: "synthetic-\(i)", project: "perf"),
+            let g = try ok(lc.call(.leaseAcquire, AcquireParams(requestId: "a\(i)", sequence: Int64(2 * i + 1), deviceId: "synthetic-\(i)",
+                                                                project: "perf"),
                                    as: LeaseGrantResult.self))
             acquire.append(Self.nowNanos() - t)
             let lease = try XCTUnwrap(g.lease)
             let fence = try XCTUnwrap(g.fence)
             usleep(pace)
             t = Self.nowNanos()
-            _ = try ok(lc.call(.leaseRelease, LeaseFenceParams(requestId: "r\(i)", leaseId: lease.id, fence: fence),
+            _ = try ok(lc.call(.leaseRelease, LeaseFenceParams(requestId: "r\(i)", sequence: Int64(2 * i + 2), leaseId: lease.id, fence: fence),
                                as: LeaseResult.self))
             release.append(Self.nowNanos() - t)
         }
@@ -204,12 +205,14 @@ final class PerformanceTests: XCTestCase {
         // 4 unbound sessions × 8 leases (the per-session limit is 8).
         for sessionIndex in 0..<4 {
             let c = try IPCClient(socketPath: dirs.socket)
-            _ = try ok(c.call(.sessionOpen, SessionOpenParams(label: "perf\(sessionIndex)", bindToConnection: false),
+            _ = try ok(c.call(.sessionOpen, SessionOpenParams(label: "perf\(sessionIndex)", bindToConnection: false,
+                                                                expectedNamespaceKind: .test),
                               as: SessionOpenResult.self))
             for j in 0..<8 {
                 let i = sessionIndex * 8 + j
                 usleep(pace)
-                _ = try ok(c.call(.leaseAcquire, AcquireParams(requestId: "a\(i)", deviceId: "synthetic-\(i)", project: "perf"),
+                _ = try ok(c.call(.leaseAcquire, AcquireParams(requestId: "a\(i)", sequence: Int64(j + 1), deviceId: "synthetic-\(i)",
+                                                               project: "perf"),
                                   as: LeaseGrantResult.self))
             }
             c.close()

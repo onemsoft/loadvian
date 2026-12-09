@@ -1,7 +1,7 @@
 import Foundation
 import LeaseKit
 
-// Parameter and result types of protocol version 1. Shared by the daemon and every client.
+// Parameter and result types of protocol version 2 (Phase 04-A). Shared by the daemon and every client.
 
 public struct HelloResult: Codable, Sendable, Hashable {
     public var protocolVersion: Int
@@ -43,9 +43,16 @@ public struct ConnectionStatistics: Codable, Sendable, Hashable {
     public var malformedRequests: Int
     public var timeouts: Int
     public var rateLimited: Int
+    /// Phase 04-A aggregate bounds (F-09).
+    public var rejectedPeerConnections: Int
+    public var rejectedReconnectRate: Int
+    public var globalRateLimited: Int
+    public var serverBusy: Int
 
     public init(active: Int = 0, maximum: Int = 0, accepted: Int = 0, rejectedLimit: Int = 0, rejectedPeer: Int = 0,
-                oversizedFrames: Int = 0, malformedRequests: Int = 0, timeouts: Int = 0, rateLimited: Int = 0) {
+                oversizedFrames: Int = 0, malformedRequests: Int = 0, timeouts: Int = 0, rateLimited: Int = 0,
+                rejectedPeerConnections: Int = 0, rejectedReconnectRate: Int = 0, globalRateLimited: Int = 0,
+                serverBusy: Int = 0) {
         self.active = active
         self.maximum = maximum
         self.accepted = accepted
@@ -55,6 +62,10 @@ public struct ConnectionStatistics: Codable, Sendable, Hashable {
         self.malformedRequests = malformedRequests
         self.timeouts = timeouts
         self.rateLimited = rateLimited
+        self.rejectedPeerConnections = rejectedPeerConnections
+        self.rejectedReconnectRate = rejectedReconnectRate
+        self.globalRateLimited = globalRateLimited
+        self.serverBusy = serverBusy
     }
 }
 
@@ -95,6 +106,30 @@ public struct ClockStatus: Codable, Sendable, Hashable {
     }
 }
 
+/// Deadline and reconciliation health (Phase 04-A). Failures are counted and retried, never dropped.
+public struct AuthorityHealth: Codable, Sendable, Hashable {
+    public var shuttingDown: Bool
+    /// Deadlines whose state transition failed and is waiting for a bounded-backoff retry.
+    public var pendingDeadlineRetries: Int
+    public var deadlineTransitionFailures: Int
+    public var lastDeadlineFailure: LeaseReasonCode?
+    public var probeBatchInFlight: Bool
+    public var probeBatchAgeMilliseconds: Int64?
+    public var staleObservationsRejected: Int
+
+    public init(shuttingDown: Bool = false, pendingDeadlineRetries: Int = 0, deadlineTransitionFailures: Int = 0,
+                lastDeadlineFailure: LeaseReasonCode? = nil, probeBatchInFlight: Bool = false,
+                probeBatchAgeMilliseconds: Int64? = nil, staleObservationsRejected: Int = 0) {
+        self.shuttingDown = shuttingDown
+        self.pendingDeadlineRetries = pendingDeadlineRetries
+        self.deadlineTransitionFailures = deadlineTransitionFailures
+        self.lastDeadlineFailure = lastDeadlineFailure
+        self.probeBatchInFlight = probeBatchInFlight
+        self.probeBatchAgeMilliseconds = probeBatchAgeMilliseconds
+        self.staleObservationsRejected = staleObservationsRejected
+    }
+}
+
 public struct DaemonStatusResult: Codable, Sendable, Hashable {
     public var daemonVersion: String
     public var protocolVersion: Int
@@ -115,12 +150,14 @@ public struct DaemonStatusResult: Codable, Sendable, Hashable {
     public var clock: ClockStatus
     public var limits: IPCLimits
     public var timing: LeaseTiming
+    public var health: AuthorityHealth
 
     public init(daemonVersion: String, protocolVersion: Int, instanceId: String, startedAt: Date, uptimeSeconds: Double,
                 namespaceKind: AuthorityNamespaceKind?, namespaceId: String?, epoch: Int64?, mode: AuthorityMode,
                 recoveryReason: LeaseReasonCode?, recoveryDetail: String?, restart: RestartSummary?,
                 store: StoreStatistics?, connections: ConnectionStatistics, activeSessions: Int,
-                process: DaemonProcessMetrics, clock: ClockStatus, limits: IPCLimits, timing: LeaseTiming) {
+                process: DaemonProcessMetrics, clock: ClockStatus, limits: IPCLimits, timing: LeaseTiming,
+                health: AuthorityHealth = AuthorityHealth()) {
         self.daemonVersion = daemonVersion
         self.protocolVersion = protocolVersion
         self.instanceId = instanceId
@@ -140,6 +177,7 @@ public struct DaemonStatusResult: Codable, Sendable, Hashable {
         self.clock = clock
         self.limits = limits
         self.timing = timing
+        self.health = health
     }
 }
 
@@ -149,11 +187,15 @@ public struct SessionOpenParams: Codable, Sendable, Hashable {
     public var clientKind: String?
     /// End the session (and its leases) when this connection closes.
     public var bindToConnection: Bool
+    /// The namespace the client intends to use; a mismatch fails closed (`namespace_mismatch`, F-05).
+    public var expectedNamespaceKind: AuthorityNamespaceKind
 
-    public init(label: String? = nil, clientKind: String? = nil, bindToConnection: Bool) {
+    public init(label: String? = nil, clientKind: String? = nil, bindToConnection: Bool,
+                expectedNamespaceKind: AuthorityNamespaceKind) {
         self.label = label
         self.clientKind = clientKind
         self.bindToConnection = bindToConnection
+        self.expectedNamespaceKind = expectedNamespaceKind
     }
 }
 
@@ -174,10 +216,12 @@ public struct SessionOpenResult: Codable, Sendable, Hashable {
 public struct SessionResumeParams: Codable, Sendable, Hashable {
     public var sessionId: String
     public var token: String
+    public var expectedNamespaceKind: AuthorityNamespaceKind
 
-    public init(sessionId: String, token: String) {
+    public init(sessionId: String, token: String, expectedNamespaceKind: AuthorityNamespaceKind) {
         self.sessionId = sessionId
         self.token = token
+        self.expectedNamespaceKind = expectedNamespaceKind
     }
 }
 
@@ -310,6 +354,9 @@ public struct LeaseInspectResult: Codable, Sendable, Hashable {
 public struct AcquireParams: Codable, Sendable, Hashable {
     /// Client-chosen idempotency key, unique per session (`[A-Za-z0-9._:-]{1,64}`).
     public var requestId: String
+    /// Per-session mutation sequence number (F-15): strictly greater than every earlier mutation of
+    /// the session. A retry reuses the same `requestId` and `sequence`.
+    public var sequence: Int64
     public var pool: String?
     public var deviceId: String?
     public var project: String
@@ -317,9 +364,10 @@ public struct AcquireParams: Codable, Sendable, Hashable {
     public var wait: Bool?
     public var waitMilliseconds: Int64?
 
-    public init(requestId: String, pool: String? = nil, deviceId: String? = nil, project: String,
+    public init(requestId: String, sequence: Int64, pool: String? = nil, deviceId: String? = nil, project: String,
                 ttlMilliseconds: Int64? = nil, wait: Bool? = nil, waitMilliseconds: Int64? = nil) {
         self.requestId = requestId
+        self.sequence = sequence
         self.pool = pool
         self.deviceId = deviceId
         self.project = project
@@ -334,31 +382,57 @@ public enum AcquireStatus: String, Codable, Sendable {
     case queued
 }
 
+/// Present authority of a lease, evaluated at the moment of the response (F-01, F-04). A replayed
+/// historical success never implies present authority: read `phase` and `authorized`.
+public struct LeaseAuthorityView: Codable, Sendable, Hashable {
+    public var phase: LeasePhase
+    /// True only in the active phase (new managed work may be authorized).
+    public var authorized: Bool
+    public var ttlRemainingMilliseconds: Int64?
+    public var graceRemainingMilliseconds: Int64?
+
+    public init(phase: LeasePhase, ttlRemainingMilliseconds: Int64? = nil, graceRemainingMilliseconds: Int64? = nil) {
+        self.phase = phase
+        authorized = phase.authorizesNewWork
+        self.ttlRemainingMilliseconds = ttlRemainingMilliseconds
+        self.graceRemainingMilliseconds = graceRemainingMilliseconds
+    }
+}
+
 public struct LeaseGrantResult: Codable, Sendable, Hashable {
+    /// Original outcome of the request (also when replayed).
     public var status: AcquireStatus
+    /// Current lease record (replay: re-read, not the historical copy).
     public var lease: LeaseRecord?
+    /// Only returned while the lease is active or in grace; never for an ended or expired lease.
     public var fence: FencingToken?
     public var queue: QueueRecord?
     /// True when this response was replayed from the idempotency record.
     public var replayed: Bool
+    /// Present authority (nil for a queued request without a lease).
+    public var current: LeaseAuthorityView?
 
-    public init(status: AcquireStatus, lease: LeaseRecord?, fence: FencingToken?, queue: QueueRecord?, replayed: Bool) {
+    public init(status: AcquireStatus, lease: LeaseRecord?, fence: FencingToken?, queue: QueueRecord?, replayed: Bool,
+                current: LeaseAuthorityView? = nil) {
         self.status = status
         self.lease = lease
         self.fence = fence
         self.queue = queue
         self.replayed = replayed
+        self.current = current
     }
 }
 
 public struct LeaseFenceParams: Codable, Sendable, Hashable {
     public var requestId: String
+    public var sequence: Int64
     public var leaseId: String
     public var fence: FencingToken
     public var ttlMilliseconds: Int64?
 
-    public init(requestId: String, leaseId: String, fence: FencingToken, ttlMilliseconds: Int64? = nil) {
+    public init(requestId: String, sequence: Int64, leaseId: String, fence: FencingToken, ttlMilliseconds: Int64? = nil) {
         self.requestId = requestId
+        self.sequence = sequence
         self.leaseId = leaseId
         self.fence = fence
         self.ttlMilliseconds = ttlMilliseconds
@@ -367,13 +441,37 @@ public struct LeaseFenceParams: Codable, Sendable, Hashable {
 
 public struct LeaseResult: Codable, Sendable, Hashable {
     public var lease: LeaseRecord
+    /// Only returned while the lease is active or in grace.
     public var fence: FencingToken?
     public var replayed: Bool
+    public var current: LeaseAuthorityView
 
-    public init(lease: LeaseRecord, fence: FencingToken?, replayed: Bool) {
+    public init(lease: LeaseRecord, fence: FencingToken?, replayed: Bool, current: LeaseAuthorityView) {
         self.lease = lease
         self.fence = fence
         self.replayed = replayed
+        self.current = current
+    }
+}
+
+/// `lease.validate`: the operation-boundary authorization check for managed work (F-01).
+public struct LeaseValidateParams: Codable, Sendable, Hashable {
+    public var leaseId: String
+    public var fence: FencingToken
+
+    public init(leaseId: String, fence: FencingToken) {
+        self.leaseId = leaseId
+        self.fence = fence
+    }
+}
+
+public struct LeaseValidateResult: Codable, Sendable, Hashable {
+    public var lease: LeaseRecord
+    public var current: LeaseAuthorityView
+
+    public init(lease: LeaseRecord, current: LeaseAuthorityView) {
+        self.lease = lease
+        self.current = current
     }
 }
 

@@ -64,13 +64,17 @@ final class FramingTests: XCTestCase {
     }
 
     func testProtocolMethodSurface() {
-        XCTAssertEqual(IPCMethod.allCases.count, 17)
+        XCTAssertEqual(IPCMethod.allCases.count, 18)
         XCTAssertTrue(IPCMethod.allCases.allSatisfy { !$0.rawValue.contains("exec") && !$0.rawValue.contains("delete") })
         XCTAssertEqual(Set(IPCMethod.allCases.filter(\.isLeaseMutation)),
                        [.leaseAcquire, .leaseRenew, .leaseRelease, .queueCancel, .poolResolveQuarantine])
-        XCTAssertTrue(IPCProtocol.supports(1))
-        XCTAssertFalse(IPCProtocol.supports(2))
+        // Protocol v2 (Phase 04-A): v1 clients are refused, never half-served.
+        XCTAssertTrue(IPCProtocol.supports(2))
+        XCTAssertFalse(IPCProtocol.supports(1))
+        XCTAssertFalse(IPCProtocol.supports(3))
         XCTAssertFalse(IPCProtocol.supports(0))
+        XCTAssertFalse(IPCMethod.leaseValidate.isLeaseMutation)
+        XCTAssertTrue(IPCMethod.leaseValidate.requiresSession)
     }
 }
 
@@ -215,6 +219,74 @@ final class RuntimePathTests: XCTestCase {
         XCTAssertEqual(FileManager.default.contents(atPath: path), Data("keep".utf8))
         // Missing path is fine.
         try StaleSocket.clear(path: t.path + "/none.sock")
+    }
+
+    /// F-11: shutdown cleanup removes only the exact node it created; a replaced node is kept.
+    func testStaleSocketExpectedIdentity() throws {
+        let t = ShortTempDir()
+        let path = t.path + "/srmd.sock"
+        let first = try UnixSocket.listen(path: path)
+        let identity = try XCTUnwrap(StaleSocket.identity(path: path))
+        close(first)
+        XCTAssertEqual(unlink(path), 0)
+        // A different socket node now sits at the same path (another daemon / another test).
+        let second = try UnixSocket.listen(path: path)
+        defer { close(second) }
+        XCTAssertNotEqual(StaleSocket.identity(path: path), identity)
+        XCTAssertThrowsError(try StaleSocket.clear(path: path, expected: identity)) { e in
+            XCTAssertEqual(e as? StaleSocketError, .unexpectedNode)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+        // The matching identity is removed even though the listener is still open (own node at shutdown).
+        try StaleSocket.clear(path: path, expected: StaleSocket.identity(path: path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    }
+
+    /// F-11: a socket in a directory that is group/other accessible is never removed.
+    func testStaleSocketRefusesSharedDirectory() throws {
+        let t = ShortTempDir()
+        let path = t.path + "/srmd.sock"
+        close(try UnixSocket.listen(path: path))
+        XCTAssertEqual(chmod(t.path, 0o755), 0)
+        XCTAssertThrowsError(try StaleSocket.clear(path: path)) { e in
+            XCTAssertEqual(e as? StaleSocketError, .unexpectedNode)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+    }
+
+    func testSocketNodeIsPrivate() throws {
+        let t = ShortTempDir()
+        let path = t.path + "/srmd.sock"
+        let fd = try UnixSocket.listen(path: path)
+        defer { close(fd) }
+        var st = stat()
+        XCTAssertEqual(lstat(path, &st), 0)
+        XCTAssertEqual(st.st_mode & 0o077, 0)
+    }
+
+    /// F-11: the instance lock must be our private single-link regular file.
+    func testInstanceLockRejectsUnsafeLockFiles() throws {
+        let t = ShortTempDir()
+        let wide = t.path + "/wide.lock"
+        XCTAssertTrue(FileManager.default.createFile(atPath: wide, contents: Data(), attributes: [.posixPermissions: 0o644]))
+        XCTAssertThrowsError(try InstanceLock.acquire(path: wide)) { e in
+            XCTAssertEqual(e as? InstanceLockError, .unsafeLockFile)
+        }
+        let linked = t.path + "/linked.lock"
+        XCTAssertTrue(FileManager.default.createFile(atPath: linked, contents: Data(), attributes: [.posixPermissions: 0o600]))
+        XCTAssertEqual(link(linked, t.path + "/second-name"), 0)
+        XCTAssertThrowsError(try InstanceLock.acquire(path: linked)) { e in
+            XCTAssertEqual(e as? InstanceLockError, .unsafeLockFile)
+        }
+        let target = t.path + "/target.lock"
+        XCTAssertTrue(FileManager.default.createFile(atPath: target, contents: Data(), attributes: [.posixPermissions: 0o600]))
+        XCTAssertEqual(symlink(target, t.path + "/sym.lock"), 0)
+        XCTAssertThrowsError(try InstanceLock.acquire(path: t.path + "/sym.lock"))
+    }
+
+    func testPeerProcessKey() {
+        XCTAssertEqual(PeerCredentials(uid: 501, gid: 20, pid: 42, pidStartMicroseconds: 7).processKey, "p42@7")
+        XCTAssertEqual(PeerCredentials(uid: 501, gid: 20, pid: nil, pidStartMicroseconds: nil).processKey, "u501")
     }
 
     func testSocketPathLimitAndNoDaemon() {

@@ -45,21 +45,59 @@ public enum AcquireOutcome: Sendable, Hashable {
     case queued(QueueRecord)
 }
 
-/// Test-only fault injection: the next N write transactions fail with a simulated I/O error
-/// right before COMMIT (the transaction is rolled back).
+/// Idempotency context of one mutation (F-03, F-15). The store records the response in the same
+/// transaction as the mutation and advances the session's request sequence high-water mark.
+public struct IdempotencyContext: Sendable, Hashable {
+    public var requestId: String
+    public var method: String
+    public var paramsDigest: String
+    public var sequence: Int64
+
+    public init(requestId: String, method: String, paramsDigest: String, sequence: Int64) {
+        self.requestId = requestId
+        self.method = method
+        self.paramsDigest = paramsDigest
+        self.sequence = sequence
+    }
+}
+
+/// Test-only fault injection. Write faults fail the next N write transactions right before COMMIT
+/// (the transaction is rolled back); point faults fail at a named step inside a transaction.
 public final class StoreFaults: @unchecked Sendable {
+    public enum Kind: Sendable { case io, busy }
+
     private let lock = NSLock()
-    private var failWrites = 0
+    private var failWrites: [(Kind, String?)] = []
+    private var points: [String: [Kind]] = [:]
 
     public init() {}
 
-    public func failNextWrites(_ n: Int) { lock.withLock { failWrites = n } }
+    /// The next `n` write transactions fail with an I/O error (persistence failure).
+    public func failNextWrites(_ n: Int) { lock.withLock { failWrites = Array(repeating: (.io, nil), count: n) } }
 
-    func consumeWriteFailure() -> Bool {
+    /// The next `n` write transactions whose operation name equals `operation` (or any write when
+    /// nil) fail with `SQLITE_BUSY` (transient).
+    public func failNextWritesBusy(_ n: Int, operation: String? = nil) {
+        lock.withLock { failWrites = Array(repeating: (.busy, operation), count: n) }
+    }
+
+    /// Fails once at the named step (for example `idempotency.record`).
+    public func fail(at point: String, kind: Kind = .io) { lock.withLock { points[point, default: []].append(kind) } }
+
+    func consumeWriteFailure(operation: String = "") -> Kind? {
         lock.withLock {
-            guard failWrites > 0 else { return false }
-            failWrites -= 1
-            return true
+            guard let first = failWrites.first, first.1 == nil || first.1 == operation else { return nil }
+            failWrites.removeFirst()
+            return first.0
+        }
+    }
+
+    func consumePoint(_ point: String) -> Kind? {
+        lock.withLock {
+            guard var list = points[point], !list.isEmpty else { return nil }
+            let k = list.removeFirst()
+            points[point] = list
+            return k
         }
     }
 }

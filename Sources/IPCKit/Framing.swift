@@ -109,6 +109,15 @@ public enum FrameIO {
         return body.map { Data($0) }
     }
 
+    /// One non-blocking write attempt (rejection paths, F-09): never waits; returns false if the
+    /// whole frame could not be written at once.
+    public static func writeOnce(_ fd: Int32, _ data: Data) -> Bool {
+        let flags = fcntl(fd, F_GETFL)
+        if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
+        let n = data.withUnsafeBytes { raw in Darwin.write(fd, raw.baseAddress!, data.count) }
+        return n == data.count
+    }
+
     /// Writes all bytes before the timeout; never raises SIGPIPE (SO_NOSIGPIPE is set on every socket).
     public static func writeAll(_ fd: Int32, _ data: Data, timeoutMilliseconds: Int) -> Result<Void, FrameError> {
         let deadline = monotonicMilliseconds() + UInt64(max(timeoutMilliseconds, 1))

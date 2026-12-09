@@ -76,7 +76,7 @@ public final class StateStore: @unchecked Sendable {
                 conn.close()
                 return .unavailable(.unsupportedSchema, detail: "unversioned database with \(tables.count) tables")
             }
-            if version == StoreSchema.currentVersion {
+            if version >= 1 {
                 if tables != StoreSchema.v1Tables {
                     conn.close()
                     return .unavailable(.unsupportedSchema, detail: "table set mismatch")
@@ -97,11 +97,15 @@ public final class StateStore: @unchecked Sendable {
                 conn.close()
                 return .unavailable(.storeUnavailable, detail: "journal_mode=\(mode ?? "nil")")
             }
-            try conn.execute("PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;",
-                             operation: "pragmas")
-            if version == 0 {
+            // journal_size_limit truncates the WAL after checkpoints; it is not a hard bound on an
+            // active WAL (F-12).
+            try conn.execute("""
+                PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;
+                PRAGMA journal_size_limit = 8388608;
+                """, operation: "pragmas")
+            if version < StoreSchema.currentVersion {
                 do {
-                    try migrateToV1(conn, namespaceKind: namespaceKind, now: now, faults: options.faults)
+                    try migrate(conn, from: version, namespaceKind: namespaceKind, now: now, faults: options.faults)
                 } catch {
                     conn.close()
                     return .unavailable(.migrationFailed, detail: describe(error))
@@ -141,22 +145,31 @@ public final class StateStore: @unchecked Sendable {
         }
     }
 
-    private static func migrateToV1(_ conn: SQLiteConnection, namespaceKind: AuthorityNamespaceKind, now: Date,
-                                    faults: StoreFaults?) throws {
+    /// Creates (from 0) or upgrades the schema to the current version in one transaction. A failure
+    /// rolls everything back; the file keeps its previous version.
+    private static func migrate(_ conn: SQLiteConnection, from version: Int64, namespaceKind: AuthorityNamespaceKind,
+                                now: Date, faults: StoreFaults?) throws {
         try conn.execute("BEGIN IMMEDIATE", operation: "migrate.begin")
         do {
-            for statement in StoreSchema.v1 { try conn.execute(statement, operation: "migrate.ddl") }
             let ms = now.milliseconds
-            try conn.run("INSERT INTO schema_meta (key, value) VALUES ('application', ?), ('schema_version', ?), ('created_at_ms', ?)",
-                         [.text(StoreSchema.applicationTag), .text(String(StoreSchema.currentVersion)), .text(String(ms))],
-                         operation: "migrate.meta")
-            try conn.run("""
-                INSERT INTO authority (id, namespace_id, namespace_kind, epoch, recovery_reason, recovery_since_ms, updated_at_ms)
-                VALUES (1, ?, ?, 1, NULL, NULL, ?)
-                """, [.text(LeaseIdentifiers.generate(prefix: "ns_")), .text(namespaceKind.rawValue), .int(ms)],
-                         operation: "migrate.authority")
+            if version == 0 {
+                for statement in StoreSchema.v1 { try conn.execute(statement, operation: "migrate.ddl") }
+                try conn.run("INSERT INTO schema_meta (key, value) VALUES ('application', ?), ('schema_version', ?), ('created_at_ms', ?)",
+                             [.text(StoreSchema.applicationTag), .text("1"), .text(String(ms))],
+                             operation: "migrate.meta")
+                try conn.run("""
+                    INSERT INTO authority (id, namespace_id, namespace_kind, epoch, recovery_reason, recovery_since_ms, updated_at_ms)
+                    VALUES (1, ?, ?, 1, NULL, NULL, ?)
+                    """, [.text(LeaseIdentifiers.generate(prefix: "ns_")), .text(namespaceKind.rawValue), .int(ms)],
+                             operation: "migrate.authority")
+            }
+            if version < 2 {
+                for statement in StoreSchema.v2 { try conn.execute(statement, operation: "migrate.v2") }
+            }
+            try conn.run("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'",
+                         [.text(String(StoreSchema.currentVersion))], operation: "migrate.meta_version")
             try conn.execute("PRAGMA user_version = \(StoreSchema.currentVersion)", operation: "migrate.version")
-            if faults?.consumeWriteFailure() == true {
+            if faults?.consumeWriteFailure() != nil {
                 throw SQLiteError(kind: .ioError, code: 10, extendedCode: 10, operation: "migrate", message: "injected failure")
             }
             try conn.execute("COMMIT", operation: "migrate.commit")
@@ -187,9 +200,13 @@ public final class StateStore: @unchecked Sendable {
         try connection.execute("BEGIN IMMEDIATE", operation: operation + ".begin")
         do {
             let result = try body()
-            if options.faults?.consumeWriteFailure() == true {
+            switch options.faults?.consumeWriteFailure(operation: operation) {
+            case .io?:
                 throw SQLiteError(kind: .ioError, code: 10, extendedCode: 10, operation: operation,
                                   message: "injected write failure")
+            case .busy?:
+                throw SQLiteError(kind: .busy, code: 5, extendedCode: 5, operation: operation, message: "injected busy")
+            case nil: break
             }
             try connection.execute("COMMIT", operation: operation + ".commit")
             return result
@@ -197,6 +214,56 @@ public final class StateStore: @unchecked Sendable {
             try? connection.execute("ROLLBACK", operation: operation + ".rollback")
             throw error
         }
+    }
+
+    /// One transaction: sequence high-water check (F-15), the mutation, then the idempotency record
+    /// with the encoded response (F-03). Any failure rolls back all three.
+    private func idempotentWrite<T>(_ operation: String, sessionId: String, _ ctx: IdempotencyContext?,
+                                    encode: (T) throws -> String, now: Date, _ body: () throws -> T) throws -> T {
+        try write(operation) {
+            if let ctx { try advanceSequenceLocked(sessionId: sessionId, ctx) }
+            let result = try body()
+            if let ctx {
+                try recordIdempotencyLocked(sessionId: sessionId, ctx, response: try encode(result), now: now)
+            }
+            return result
+        }
+    }
+
+    private func advanceSequenceLocked(sessionId: String, _ ctx: IdempotencyContext) throws {
+        guard ctx.sequence >= 1 else { throw LeaseFailure(.invalidParams, ["field": "sequence"]) }
+        let session = try requireActiveSessionLocked(sessionId)
+        if try count("SELECT COUNT(*) FROM idempotency WHERE session_id = ? AND request_id = ?",
+                     [.text(sessionId), .text(ctx.requestId)]) > 0 {
+            throw LeaseFailure(.idempotencyConflict, ["request_id": ctx.requestId])
+        }
+        let n = try connection.run("""
+            UPDATE sessions SET last_request_seq = ? WHERE id = ? AND state = 'active' AND last_request_seq < ?
+            """, [.int(ctx.sequence), .text(sessionId), .int(ctx.sequence)], operation: "session.sequence")
+        guard n == 1 else {
+            throw LeaseFailure(.requestSequenceStale, ["last": String(session.lastRequestSequence)])
+        }
+    }
+
+    private func recordIdempotencyLocked(sessionId: String, _ ctx: IdempotencyContext, response: String,
+                                         now: Date) throws {
+        switch options.faults?.consumePoint("idempotency.record") {
+        case .io?: throw SQLiteError(kind: .ioError, code: 10, extendedCode: 10, operation: "idempotency.record",
+                                     message: "injected failure")
+        case .busy?: throw SQLiteError(kind: .busy, code: 5, extendedCode: 5, operation: "idempotency.record",
+                                       message: "injected busy")
+        case nil: break
+        }
+        try connection.run("""
+            INSERT INTO idempotency (session_id, request_id, method, params_digest, response, created_at_ms)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """, [.text(sessionId), .text(ctx.requestId), .text(ctx.method), .text(ctx.paramsDigest), .text(response),
+                  .int(now.milliseconds)], operation: "idempotency.put")
+        try connection.run("""
+            DELETE FROM idempotency WHERE session_id = ? AND id NOT IN
+              (SELECT id FROM idempotency WHERE session_id = ? ORDER BY id DESC LIMIT ?)
+            """, [.text(sessionId), .text(sessionId), .int(Int64(options.limits.maxIdempotencyEntriesPerSession))],
+                           operation: "idempotency.prune")
     }
 
     private func audit(_ kind: String, subject: String?, reason: LeaseReasonCode?, detail: String?, now: Date) throws {
@@ -224,11 +291,11 @@ public final class StateStore: @unchecked Sendable {
         """
     private static let leaseSelect = """
         SELECT id, device_id, session_id, project, epoch, fence, state, end_reason, created_at_ms, expires_at_ms,
-               renewed_at_ms, ended_at_ms, ttl_ms, renew_count, queue_request_id FROM leases
+               renewed_at_ms, ended_at_ms, ttl_ms, renew_count, queue_request_id, authority_instance_id FROM leases
         """
     private static let sessionSelect = """
         SELECT id, client_id, instance_id, token_hash, label, client_kind, bound, state, end_reason, created_at_ms,
-               last_seen_at_ms, ended_at_ms, idle_timeout_ms, peer_pid FROM sessions
+               last_seen_at_ms, ended_at_ms, idle_timeout_ms, peer_pid, last_request_seq FROM sessions
         """
     private static let queueSelect = """
         SELECT seq, id, session_id, pool, project, ttl_ms, state, lease_id, enqueued_at_ms, wait_deadline_ms,
@@ -251,7 +318,7 @@ public final class StateStore: @unchecked Sendable {
                            createdAt: Date(milliseconds: r.int(8)), expiresAt: Date(milliseconds: r.int(9)),
                            renewedAt: r.optionalInt(10).map(Date.init(milliseconds:)),
                            endedAt: r.optionalInt(11).map(Date.init(milliseconds:)), ttlMilliseconds: r.int(12),
-                           renewCount: r.int(13), queueRequestId: r.optionalText(14))
+                           renewCount: r.int(13), queueRequestId: r.optionalText(14), authorityInstanceId: r.text(15))
     }
 
     private static func mapSession(_ r: SQLRow) throws -> (SessionRecord, String) {
@@ -263,7 +330,8 @@ public final class StateStore: @unchecked Sendable {
                                    endReason: r.optionalText(8).map(LeaseReasonCode.init(stored:)),
                                    createdAt: Date(milliseconds: r.int(9)), lastSeenAt: Date(milliseconds: r.int(10)),
                                    endedAt: r.optionalInt(11).map(Date.init(milliseconds:)),
-                                   idleTimeoutMilliseconds: r.int(12), peerPID: r.optionalInt(13).map { Int32(clamping: $0) })
+                                   idleTimeoutMilliseconds: r.int(12), peerPID: r.optionalInt(13).map { Int32(clamping: $0) },
+                                   lastRequestSequence: r.int(14))
         return (record, r.text(3))
     }
 
@@ -621,6 +689,10 @@ public final class StateStore: @unchecked Sendable {
         }
     }
 
+    /// Tests only: a second connection of the same daemon instance (multi-connection race tests).
+    /// Never registers or ends anything.
+    func adoptInstanceForTesting(_ id: String) { lock.withLock { instanceId = id } }
+
     public func markInstanceStopped(id: String, clean: Bool, now: Date) throws {
         try lock.withLock {
             try write("instance.stop") {
@@ -793,6 +865,7 @@ public final class StateStore: @unchecked Sendable {
 
     private func grantLocked(device: ManagedDevice, sessionId: String, project: String, ttlMilliseconds: Int64,
                              authority: AuthorityRecord, queueRequestId: String?, now: Date) throws -> (LeaseRecord, FencingToken) {
+        guard let instanceId, !instanceId.isEmpty else { throw LeaseFailure(.staleAuthorityInstance) }
         let ms = now.milliseconds
         let fence = device.fenceGeneration + 1
         let f = try connection.run("UPDATE managed_devices SET fence_generation = ? WHERE id = ? AND fence_generation = ?",
@@ -806,16 +879,17 @@ public final class StateStore: @unchecked Sendable {
         let leaseId = LeaseIdentifiers.generate(prefix: LeaseIdentifiers.leasePrefix)
         try connection.run("""
             INSERT INTO leases (id, device_id, session_id, project, epoch, fence, state, end_reason, created_at_ms,
-              expires_at_ms, renewed_at_ms, ended_at_ms, ttl_ms, renew_count, queue_request_id)
-            VALUES (?, ?, ?, ?, ?, ?, 'active', NULL, ?, ?, NULL, NULL, ?, 0, ?)
+              expires_at_ms, renewed_at_ms, ended_at_ms, ttl_ms, renew_count, queue_request_id, authority_instance_id)
+            VALUES (?, ?, ?, ?, ?, ?, 'active', NULL, ?, ?, NULL, NULL, ?, 0, ?, ?)
             """, [.text(leaseId), .text(device.id), .text(sessionId), .text(project), .int(authority.epoch), .int(fence),
-                  .int(ms), .int(ms + ttlMilliseconds), .int(ttlMilliseconds), .optional(queueRequestId)],
+                  .int(ms), .int(ms + ttlMilliseconds), .int(ttlMilliseconds), .optional(queueRequestId),
+                  .text(instanceId)],
                            operation: "grant.insert")
         try audit("lease.granted", subject: leaseId, reason: .leaseGranted,
                   detail: "device=\(device.id) fence=\(fence) epoch=\(authority.epoch) session=\(sessionId)", now: now)
         guard let lease = try leaseLocked(leaseId) else { throw LeaseFailure(.internalError) }
-        return (lease, FencingToken(namespaceId: authority.namespaceId, epoch: authority.epoch, deviceId: device.id,
-                                    generation: fence))
+        return (lease, FencingToken(namespaceId: authority.namespaceId, authorityInstanceId: instanceId,
+                                    epoch: authority.epoch, deviceId: device.id, generation: fence))
     }
 
     private func firstAvailableLocked(pool: String) throws -> ManagedDevice? {
@@ -831,9 +905,13 @@ public final class StateStore: @unchecked Sendable {
         return session
     }
 
-    public func acquire(_ request: AcquireRequest, now: Date) throws -> AcquireOutcome {
+    /// Grants or enqueues. With `idempotency`, the sequence check, the mutation and the recorded
+    /// response (`encode`) commit in one transaction (F-03): a failed record leaves no mutation.
+    public func acquire(_ request: AcquireRequest, idempotency: IdempotencyContext? = nil,
+                        encode: (AcquireOutcome) throws -> String = { _ in "" }, now: Date) throws -> AcquireOutcome {
         try lock.withLock {
-            try write("lease.acquire") { () -> AcquireOutcome in
+            try idempotentWrite("lease.acquire", sessionId: request.sessionId, idempotency, encode: encode,
+                                now: now) { () -> AcquireOutcome in
                 let authority = try requireWritableAuthority(test: true)
                 _ = try requireActiveSessionLocked(request.sessionId)
                 let held = try count("SELECT COUNT(*) FROM leases WHERE session_id = ? AND state = 'active'",
@@ -951,10 +1029,12 @@ public final class StateStore: @unchecked Sendable {
     }
 
     public func endQueueRequest(_ id: String, sessionId: String?, state: QueueRequestState, reason: LeaseReasonCode,
+                                idempotency: IdempotencyContext? = nil, encode: (QueueRecord) throws -> String = { _ in "" },
                                 now: Date) throws -> QueueRecord {
         precondition(state == .cancelled || state == .expired)
         return try lock.withLock {
-            try write("queue.end") {
+            try idempotentWrite("queue.end", sessionId: sessionId ?? "", sessionId == nil ? nil : idempotency,
+                                encode: encode, now: now) {
                 guard let q = try queueLocked(id) else { throw LeaseFailure(.queueNotFound) }
                 if let sessionId, q.sessionId != sessionId { throw LeaseFailure(.queueNotFound) }
                 guard q.state == .waiting else { throw LeaseFailure(.queueNotWaiting, ["state": q.state.rawValue]) }
@@ -977,17 +1057,38 @@ public final class StateStore: @unchecked Sendable {
             throw LeaseFailure(.invariantViolation, ["device_id": lease.deviceId])
         }
         if let failure = FenceValidation.validate(lease: lease, device: device, authority: authority,
-                                                  sessionId: sessionId, presented: token) {
+                                                  currentInstanceId: instanceId ?? "", sessionId: sessionId,
+                                                  presented: token) {
             throw failure
         }
         _ = try requireActiveSessionLocked(sessionId)
         return (lease, authority)
     }
 
+    /// Read-only fence, lease and session validation (`lease.validate`). Returns the lease.
+    public func validateLease(sessionId: String, leaseId: String, token: FencingToken) throws -> LeaseRecord {
+        try lock.withLock {
+            let authority = try authorityLocked()
+            if authority.recoveryReason != nil { throw LeaseFailure(.recoveryMode) }
+            guard let lease = try leaseLocked(leaseId) else { throw LeaseFailure(.leaseNotFound) }
+            guard let device = try deviceLocked(lease.deviceId) else {
+                throw LeaseFailure(.invariantViolation, ["device_id": lease.deviceId])
+            }
+            if let failure = FenceValidation.validate(lease: lease, device: device, authority: authority,
+                                                      currentInstanceId: instanceId ?? "", sessionId: sessionId,
+                                                      presented: token) {
+                throw failure
+            }
+            _ = try requireActiveSessionLocked(sessionId)
+            return lease
+        }
+    }
+
     public func renew(sessionId: String, leaseId: String, token: FencingToken, ttlMilliseconds: Int64,
+                      idempotency: IdempotencyContext? = nil, encode: (LeaseRecord) throws -> String = { _ in "" },
                       now: Date) throws -> LeaseRecord {
         try lock.withLock {
-            try write("lease.renew") {
+            try idempotentWrite("lease.renew", sessionId: sessionId, idempotency, encode: encode, now: now) {
                 let (lease, _) = try validatedLeaseLocked(sessionId: sessionId, leaseId: leaseId, token: token)
                 let ms = now.milliseconds
                 let n = try connection.run("""
@@ -1003,9 +1104,10 @@ public final class StateStore: @unchecked Sendable {
         }
     }
 
-    public func release(sessionId: String, leaseId: String, token: FencingToken, now: Date) throws -> LeaseRecord {
+    public func release(sessionId: String, leaseId: String, token: FencingToken, idempotency: IdempotencyContext? = nil,
+                        encode: (LeaseRecord) throws -> String = { _ in "" }, now: Date) throws -> LeaseRecord {
         try lock.withLock {
-            try write("lease.release") {
+            try idempotentWrite("lease.release", sessionId: sessionId, idempotency, encode: encode, now: now) {
                 let (lease, _) = try validatedLeaseLocked(sessionId: sessionId, leaseId: leaseId, token: token)
                 try endLeaseLocked(lease, reason: .leaseReleased, now: now)
                 guard let updated = try leaseLocked(lease.id) else { throw LeaseFailure(.internalError) }

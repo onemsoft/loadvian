@@ -82,9 +82,10 @@ final class MultiProcessTests: XCTestCase {
         try launchDaemon(fixture: writeFixture(Fixtures.pool(1)))
         let collected = LockedBox<[Int32]>([])
         let socket = dirs.socket
-        DispatchQueue.concurrentPerform(iterations: 8) { _ in
+        let root = dirs.root
+        DispatchQueue.concurrentPerform(iterations: 8) { i in
             let r = try? Self.runSRM(["leases", "acquire", "--device", "synthetic-0", "--project", "mp", "--json",
-                                      "--socket", socket])
+                                      "--socket", socket, "--session-file", root + "/session-\(i).json"])
             collected.mutate { $0.append(r?.0 ?? -1) }
         }
         let statuses = collected.current
@@ -95,24 +96,49 @@ final class MultiProcessTests: XCTestCase {
         XCTAssertEqual(active.leases.count, 1)
     }
 
+    /// F-07: the CLI keeps the session token in a private credential file; it never prints it and
+    /// never takes it from argv or the environment.
     func testCLIAcquireRenewReleaseAcrossProcesses() throws {
         try launchDaemon(fixture: writeFixture(Fixtures.pool(2, workload: .idle)))
-        let (code, out) = try runSRM(["leases", "acquire", "--pool", "p", "--project", "cli", "--json", "--socket", dirs.socket])
+        let file = dirs.root + "/cli-session.json"
+        let (code, out) = try runSRM(["leases", "acquire", "--pool", "p", "--project", "cli", "--json", "--socket", dirs.socket,
+                                      "--session-file", file])
         XCTAssertEqual(code, 0, out)
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any])
         let data = try XCTUnwrap(obj["data"] as? [String: Any])
-        let session = try XCTUnwrap(data["sessionId"] as? String)
-        let token = try XCTUnwrap(data["sessionToken"] as? String)
+        XCTAssertNotNil(data["sessionId"] as? String)
+        XCTAssertNil(data["sessionToken"], "no token in JSON output")
         let fence = try XCTUnwrap(data["fenceToken"] as? String)
         let leaseId = try XCTUnwrap(((data["result"] as? [String: Any])?["lease"] as? [String: Any])?["id"] as? String)
-        let env = ["SRM_SESSION_ID": session, "SRM_SESSION_TOKEN": token]
-        XCTAssertEqual(try runSRM(["leases", "renew", leaseId, "--fence", fence, "--socket", dirs.socket], env: env).0, 0)
+        // The credential file is private and the token appears in no output.
+        var st = stat()
+        XCTAssertEqual(lstat(file, &st), 0)
+        XCTAssertEqual(st.st_mode & 0o777, 0o600)
+        let creds = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: file)))
+                                  as? [String: Any])
+        let token = try XCTUnwrap(creds["token"] as? String)
+        XCTAssertFalse(out.contains(token))
+        let sf = ["--session-file", file, "--socket", dirs.socket]
+        let renew = try runSRM(["leases", "renew", leaseId, "--fence", fence] + sf)
+        XCTAssertEqual(renew.0, 0)
+        XCTAssertFalse(renew.1.contains(token))
+        XCTAssertEqual(try runSRM(["leases", "validate", leaseId, "--fence", fence] + sf).0, 0)
         // A forged fence (older generation) is refused.
-        let parts = fence.split(separator: ":").map(String.init)
-        let forged = parts.dropLast().joined(separator: ":") + ":0"
-        XCTAssertEqual(try runSRM(["leases", "release", leaseId, "--fence", forged, "--socket", dirs.socket], env: env).0, 2)
-        XCTAssertEqual(try runSRM(["leases", "release", leaseId, "--fence", fence, "--socket", dirs.socket], env: env).0, 0)
-        XCTAssertEqual(try runSRM(["leases", "release", leaseId, "--fence", fence, "--socket", dirs.socket], env: env).0, 2)
+        var parts = fence.split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
+        parts[3] = "0"
+        XCTAssertEqual(try runSRM(["leases", "release", leaseId, "--fence", parts.joined(separator: ":")] + sf).0, 2)
+        XCTAssertEqual(try runSRM(["leases", "release", leaseId, "--fence", fence] + sf).0, 0)
+        XCTAssertEqual(try runSRM(["leases", "release", leaseId, "--fence", fence] + sf).0, 2)
+        XCTAssertEqual(try runSRM(["leases", "validate", leaseId, "--fence", fence] + sf).0, 2)
+        // Environment variables are ignored, and a token never comes from argv.
+        XCTAssertEqual(try runSRM(["leases", "renew", leaseId, "--fence", fence, "--socket", dirs.socket],
+                                  env: ["SRM_SESSION_ID": "x", "SRM_SESSION_TOKEN": token]).0, 64)
+        // A world-readable or symlinked credential file is refused.
+        XCTAssertEqual(chmod(file, 0o644), 0)
+        XCTAssertEqual(try runSRM(["leases", "renew", leaseId, "--fence", fence] + sf).0, 64)
+        XCTAssertEqual(symlink(file, dirs.root + "/link.json"), 0)
+        XCTAssertEqual(try runSRM(["leases", "renew", leaseId, "--fence", fence, "--session-file", dirs.root + "/link.json",
+                                   "--socket", dirs.socket]).0, 64)
         XCTAssertEqual(try runSRM(["daemon", "status", "--socket", dirs.socket]).0, 0)
         XCTAssertEqual(try runSRM(["pool", "list", "--json", "--socket", dirs.socket]).0, 0)
         XCTAssertEqual(try runSRM(["leases", "inspect", leaseId, "--socket", dirs.socket]).0, 0)
@@ -123,8 +149,9 @@ final class MultiProcessTests: XCTestCase {
         let fixture = try writeFixture(Fixtures.pool(1))
         let d = try launchDaemon(fixture: fixture)
         let c = try IPCClient(socketPath: dirs.socket)
-        _ = try ok(c.call(.sessionOpen, SessionOpenParams(bindToConnection: false), as: SessionOpenResult.self))
-        let g = try ok(c.call(.leaseAcquire, AcquireParams(requestId: "a", pool: "p", project: "p"), as: LeaseGrantResult.self))
+        _ = try ok(c.call(.sessionOpen, SessionOpenParams(bindToConnection: false, expectedNamespaceKind: .test),
+                          as: SessionOpenResult.self))
+        let g = try ok(c.call(.leaseAcquire, AcquireParams(requestId: "a", sequence: 1, pool: "p", project: "p"), as: LeaseGrantResult.self))
         c.close()
         kill(d.processIdentifier, SIGKILL) // our own child only
         d.waitUntilExit()
@@ -144,8 +171,9 @@ final class MultiProcessTests: XCTestCase {
             return p.devices.first?.effectiveAvailability == .quarantined
         })
         // The old fence cannot be used by a new session.
-        _ = try ok(c2.call(.sessionOpen, SessionOpenParams(bindToConnection: true), as: SessionOpenResult.self))
-        XCTAssertEqual(errorCode(try c2.call(.leaseRelease, LeaseFenceParams(requestId: "x", leaseId: g.lease!.id,
+        _ = try ok(c2.call(.sessionOpen, SessionOpenParams(bindToConnection: true, expectedNamespaceKind: .test),
+                           as: SessionOpenResult.self))
+        XCTAssertEqual(errorCode(try c2.call(.leaseRelease, LeaseFenceParams(requestId: "x", sequence: 1, leaseId: g.lease!.id,
                                                                               fence: g.fence!), as: LeaseResult.self)),
                        .leaseSessionMismatch)
     }
@@ -161,6 +189,22 @@ final class MultiProcessTests: XCTestCase {
         XCTAssertEqual(p.terminationStatus, 75)
         XCTAssertTrue(first.isRunning)
         XCTAssertNoThrow(try ok(IPCClient(socketPath: dirs.socket).call(.daemonHello, EmptyParams(), as: HelloResult.self)))
+    }
+
+    /// F-05: a test daemon needs explicit isolated directories; it never defaults to production paths.
+    func testTestNamespaceRequiresExplicitDirectories() throws {
+        for args in [["run", "--test-namespace", "--no-observation"],
+                     ["run", "--test-namespace", "--state-dir", dirs.state, "--no-observation"]] {
+            let p = Process()
+            p.executableURL = Self.productsDirectory.appendingPathComponent("srmd")
+            p.arguments = args
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+            p.waitUntilExit()
+            XCTAssertEqual(p.terminationStatus, 64, "\(args)")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dirs.state))
     }
 
     func testSIGTERMIsGracefulAndRecoverCommandIsSafe() throws {

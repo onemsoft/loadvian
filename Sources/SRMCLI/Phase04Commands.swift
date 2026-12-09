@@ -22,6 +22,7 @@ enum Phase04CLI {
         var wait = false
         var waitSeconds: Double?
         var fence: String?
+        var sessionFile: String?
     }
 
     static func usage(_ m: String) -> DiagnosticError { DiagnosticError(code: .usage, message: m) }
@@ -39,7 +40,7 @@ enum Phase04CLI {
             switch a {
             case "--json": p.json = true
             case "--wait": p.wait = true
-            case "--socket", "--state", "--pool", "--device", "--project", "--fence":
+            case "--socket", "--state", "--pool", "--device", "--project", "--fence", "--session-file":
                 guard let v = value(a) else { return .failure(usage("\(a) needs a value")) }
                 switch a {
                 case "--socket":
@@ -49,6 +50,9 @@ enum Phase04CLI {
                 case "--pool": p.pool = v
                 case "--device": p.device = v
                 case "--project": p.project = v
+                case "--session-file":
+                    guard v.hasPrefix("/") else { return .failure(usage("--session-file must be an absolute path")) }
+                    p.sessionFile = v
                 default: p.fence = v
                 }
             case "--limit", "--ttl", "--wait-seconds":
@@ -106,6 +110,8 @@ enum Phase04CLI {
             return acquire(p, name, socket, deps)
         case let w where w.count == 3 && w[0] == "leases" && (w[1] == "renew" || w[1] == "release"):
             return renewOrRelease(p, name, socket, deps, leaseId: w[2], release: w[1] == "release")
+        case let w where w.count == 3 && w[0] == "leases" && w[1] == "validate":
+            return validate(p, name, socket, deps, leaseId: w[2])
         default:
             let shown = DiagnosticSanitizer(maxCharacters: 80).sanitize(p.words.joined(separator: " "))
             return CLIOutput(exitCode: .usage, stderr: Render.errorLine(usage("unknown command '\(shown)'"))
@@ -202,39 +208,57 @@ enum Phase04CLI {
     struct AcquireOutput: Codable {
         var result: LeaseGrantResult
         var sessionId: String
-        /// Present only when this invocation opened a new session. Treat it as a secret.
-        var sessionToken: String?
-        /// Compact fencing token for `leases renew/release --fence`.
+        /// Where the session credentials are kept (0600 file). The token itself is never printed (F-07).
+        var sessionFile: String
+        /// Compact fencing token for `leases renew/release/validate --fence`. Not a secret on its own:
+        /// it is only accepted together with the owning session.
         var fenceToken: String?
     }
 
-    static func fenceString(_ t: FencingToken) -> String { "\(t.namespaceId):\(t.epoch):\(t.deviceId):\(t.generation)" }
-
-    static func parseFence(_ s: String) -> FencingToken? {
-        let parts = s.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 4, let epoch = Int64(parts[1]), let gen = Int64(parts[parts.count - 1]) else { return nil }
-        let device = parts[2..<(parts.count - 1)].joined(separator: ":")
-        guard !device.isEmpty, LeaseIdentifiers.isSafeToken(parts[0]) else { return nil }
-        return FencingToken(namespaceId: parts[0], epoch: epoch, deviceId: device, generation: gen)
+    /// `namespace:instance:epoch:generation:device` (the device id may itself contain ':').
+    static func fenceString(_ t: FencingToken) -> String {
+        "\(t.namespaceId):\(t.authorityInstanceId):\(t.epoch):\(t.generation):\(t.deviceId)"
     }
 
-    /// Attaches a session: resumes `SRM_SESSION_ID` + `SRM_SESSION_TOKEN` from the environment, or
-    /// (acquire only) opens a new unbound session.
-    static func attachSession(_ client: IPCClient, _ deps: CLIDependencies, allowOpen: Bool)
-        throws(IPCClientError) -> Result<(String, String?), DiagnosticError> {
-        let env = deps.environment()
-        if let sid = env["SRM_SESSION_ID"], let token = env["SRM_SESSION_TOKEN"] {
-            switch try client.call(.sessionResume, SessionResumeParams(sessionId: sid, token: token), as: SessionResult.self) {
-            case .success(let s): return .success((s.session.id, nil))
+    static func parseFence(_ s: String) -> FencingToken? {
+        let parts = s.split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 5, let epoch = Int64(parts[2]), let gen = Int64(parts[3]), !parts[4].isEmpty,
+              LeaseIdentifiers.isSafeToken(parts[0]), LeaseIdentifiers.isSafeToken(parts[1]),
+              LeaseIdentifiers.isSafeToken(parts[4]) else { return nil }
+        return FencingToken(namespaceId: parts[0], authorityInstanceId: parts[1], epoch: epoch, deviceId: parts[4],
+                            generation: gen)
+    }
+
+    /// Attaches a detached CLI session kept in a private credential file (F-07, Q-030): resumes it if
+    /// the file exists, otherwise (acquire only) opens a new unbound session and writes the file
+    /// (0600, created exclusively, never through a symlink). Returns the session id and the next
+    /// mutation sequence number. Same-user processes can still read the file: cooperative only.
+    static func attachSession(_ client: IPCClient, file: String, allowOpen: Bool)
+        throws(IPCClientError) -> Result<(String, Int64), DiagnosticError> {
+        switch SessionCredentialFile.read(path: file) {
+        case .success(let creds):
+            switch try client.call(.sessionResume, SessionResumeParams(sessionId: creds.sessionId, token: creds.token,
+                                                                       expectedNamespaceKind: .test),
+                                   as: SessionResult.self) {
+            case .success(let s): return .success((s.session.id, s.session.lastRequestSequence + 1))
             case .failure(let e): return .failure(diagnostic(e))
             }
+        case .failure(.missing) where allowOpen:
+            break
+        case .failure(let e):
+            return .failure(usage(e.message))
         }
-        guard allowOpen else {
-            return .failure(usage("set SRM_SESSION_ID and SRM_SESSION_TOKEN (printed by 'leases acquire')"))
-        }
-        switch try client.call(.sessionOpen, SessionOpenParams(label: "srm-cli", clientKind: "cli", bindToConnection: false),
+        switch try client.call(.sessionOpen, SessionOpenParams(label: "srm-cli", clientKind: "cli", bindToConnection: false,
+                                                               expectedNamespaceKind: .test),
                                as: SessionOpenResult.self) {
-        case .success(let r): return .success((r.session.id, r.token))
+        case .success(let r):
+            if case .failure(let e) = SessionCredentialFile.create(
+                path: file, SessionCredentialFile.Contents(sessionId: r.session.id, token: r.token)) {
+                // Do not leave an unreachable session holding authority.
+                _ = try client.call(.sessionClose, EmptyParams(), as: SessionResult.self)
+                return .failure(usage(e.message))
+            }
+            return .success((r.session.id, 1))
         case .failure(let e): return .failure(diagnostic(e))
         }
     }
@@ -246,6 +270,9 @@ enum Phase04CLI {
         guard (p.pool == nil) != (p.device == nil) else {
             return failure(p, name, deps, usage("give exactly one of --pool or --device"), .usage)
         }
+        guard let file = p.sessionFile else {
+            return failure(p, name, deps, usage("--session-file <absolute path> is required"), .usage)
+        }
         let client: IPCClient
         switch connect(socket) {
         case .success(let c): client = c
@@ -253,17 +280,17 @@ enum Phase04CLI {
         }
         defer { client.close() }
         do {
-            let session: (String, String?)
-            switch try attachSession(client, deps, allowOpen: true) {
+            let session: (String, Int64)
+            switch try attachSession(client, file: file, allowOpen: true) {
             case .success(let s): session = s
-            case .failure(let e): return failure(p, name, deps, e, .refused)
+            case .failure(let e): return failure(p, name, deps, e, e.code == .usage ? .usage : .refused)
             }
-            let params = AcquireParams(requestId: requestId(), pool: p.pool, deviceId: p.device, project: project,
-                                       ttlMilliseconds: p.ttlSeconds.map { Int64($0 * 1_000) }, wait: p.wait ? true : nil,
-                                       waitMilliseconds: p.waitSeconds.map { Int64($0 * 1_000) })
+            let params = AcquireParams(requestId: requestId(), sequence: session.1, pool: p.pool, deviceId: p.device,
+                                       project: project, ttlMilliseconds: p.ttlSeconds.map { Int64($0 * 1_000) },
+                                       wait: p.wait ? true : nil, waitMilliseconds: p.waitSeconds.map { Int64($0 * 1_000) })
             switch try client.call(.leaseAcquire, params, as: LeaseGrantResult.self) {
             case .success(let r):
-                let out = AcquireOutput(result: r, sessionId: session.0, sessionToken: session.1,
+                let out = AcquireOutput(result: r, sessionId: session.0, sessionFile: file,
                                         fenceToken: r.fence.map(fenceString))
                 return success(p, name, deps, out, Text.acquire)
             case .failure(let e):
@@ -280,6 +307,9 @@ enum Phase04CLI {
         guard let raw = p.fence, let fence = parseFence(raw) else {
             return failure(p, name, deps, usage("--fence <token> is required (printed by 'leases acquire')"), .usage)
         }
+        guard let file = p.sessionFile else {
+            return failure(p, name, deps, usage("--session-file <absolute path> is required"), .usage)
+        }
         let client: IPCClient
         switch connect(socket) {
         case .success(let c): client = c
@@ -287,14 +317,48 @@ enum Phase04CLI {
         }
         defer { client.close() }
         do {
-            switch try attachSession(client, deps, allowOpen: false) {
-            case .success: break
+            let sequence: Int64
+            switch try attachSession(client, file: file, allowOpen: false) {
+            case .success(let s): sequence = s.1
             case .failure(let e): return failure(p, name, deps, e, e.code == .usage ? .usage : .refused)
             }
-            let params = LeaseFenceParams(requestId: requestId(), leaseId: leaseId, fence: fence,
+            let params = LeaseFenceParams(requestId: requestId(), sequence: sequence, leaseId: leaseId, fence: fence,
                                           ttlMilliseconds: p.ttlSeconds.map { Int64($0 * 1_000) })
             switch try client.call(release ? .leaseRelease : .leaseRenew, params, as: LeaseResult.self) {
             case .success(let r): return success(p, name, deps, r, Text.lease)
+            case .failure(let e): return failure(p, name, deps, diagnostic(e), exitCode(for: e))
+            }
+        } catch {
+            let d = transport(error)
+            return failure(p, name, deps, d, exitCode(for: d))
+        }
+    }
+
+    static func validate(_ p: Parsed, _ name: String, _ socket: String, _ deps: CLIDependencies,
+                         leaseId: String) -> CLIOutput {
+        guard let raw = p.fence, let fence = parseFence(raw) else {
+            return failure(p, name, deps, usage("--fence <token> is required (printed by 'leases acquire')"), .usage)
+        }
+        guard let file = p.sessionFile else {
+            return failure(p, name, deps, usage("--session-file <absolute path> is required"), .usage)
+        }
+        let client: IPCClient
+        switch connect(socket) {
+        case .success(let c): client = c
+        case .failure(let e): return failure(p, name, deps, e, exitCode(for: e))
+        }
+        defer { client.close() }
+        do {
+            switch try attachSession(client, file: file, allowOpen: false) {
+            case .success: break
+            case .failure(let e): return failure(p, name, deps, e, e.code == .usage ? .usage : .refused)
+            }
+            switch try client.call(.leaseValidate, LeaseValidateParams(leaseId: leaseId, fence: fence),
+                                   as: LeaseValidateResult.self) {
+            case .success(let r):
+                let out = success(p, name, deps, r, Text.validate)
+                // Exit 0 only when new managed work is authorized now (active phase).
+                return r.current.authorized ? out : CLIOutput(exitCode: .refused, stdout: out.stdout, stderr: out.stderr)
             case .failure(let e): return failure(p, name, deps, diagnostic(e), exitCode(for: e))
             }
         } catch {
@@ -383,11 +447,16 @@ enum Phase04CLI {
             case .queued:
                 if let q = o.result.queue { out += "Queued \(q.id) in pool \(q.pool)\n" }
             }
-            out += "session: \(o.sessionId)\n"
-            if let t = o.sessionToken { out += "session token (secret; export as SRM_SESSION_TOKEN): \(t)\n" }
+            out += "session: \(o.sessionId) (credentials in \(o.sessionFile))\n"
             return out
         }
 
-        static func lease(_ r: LeaseResult) -> String { leaseLine(r.lease) }
+        static func lease(_ r: LeaseResult) -> String {
+            leaseLine(r.lease) + "  phase: \(r.current.phase.rawValue)\(r.replayed ? " (replayed)" : "")\n"
+        }
+
+        static func validate(_ r: LeaseValidateResult) -> String {
+            leaseLine(r.lease) + "  phase: \(r.current.phase.rawValue), authorized: \(r.current.authorized)\n"
+        }
     }
 }

@@ -68,3 +68,10 @@ leased ──end──▶ reconciling ──idle──▶ available
                     │  ▲ busy (retry every 5 s)
                     └──┴─ unknown (at once) / busy past bound ──▶ quarantined ──explicit resolution (test only)──▶ available
 ```
+
+## 8. Phase 04-A additions
+
+- **Deadline failures (F-02).** A failed expiry/session/queue transition keeps its deadline, is counted (`daemon.status.health`) and retried with bounded backoff; boundary checks keep refusing the affected authority meanwhile. A persistence failure still enters recovery mode.
+- **Restore (F-06).** Restoring an older database copy repeats `(namespace, epoch, device, generation)`, but every daemon start has a new random authority instance id and registration ends earlier sessions and leases, so no token from before the restore validates. Fixture-verified on isolated SQLite files.
+- **Migration.** v1 → v2 runs in one transaction on open; a failure leaves the v1 file untouched and the daemon starts in recovery (`migration_failed`).
+- **Shutdown (F-08).** An undrained stop is recorded as unclean (`previousShutdownClean = false` on the next start); the store is closed by the authority, never under a running request.

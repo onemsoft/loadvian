@@ -15,12 +15,15 @@ public struct LeaseTiming: Sendable, Hashable, Codable {
     public var reconcileBoundMilliseconds: Int64
     /// Minimum spacing between two workload checks of the same device.
     public var reconcileIntervalMilliseconds: Int64
+    /// Absolute upper bound on a session's life, whatever its activity (bounds token lifetime, F-07).
+    public var maxSessionLifetimeMilliseconds: Int64
 
     public init(defaultTTLMilliseconds: Int64 = 30 * 60_000, minimumTTLMilliseconds: Int64 = 1_000,
                 maximumTTLMilliseconds: Int64 = 8 * 3_600_000, graceMilliseconds: Int64 = 120_000,
                 sessionIdleTimeoutMilliseconds: Int64 = 15 * 60_000,
                 defaultQueueWaitMilliseconds: Int64 = 5 * 60_000, maximumQueueWaitMilliseconds: Int64 = 3_600_000,
-                reconcileBoundMilliseconds: Int64 = 10 * 60_000, reconcileIntervalMilliseconds: Int64 = 5_000) {
+                reconcileBoundMilliseconds: Int64 = 10 * 60_000, reconcileIntervalMilliseconds: Int64 = 5_000,
+                maxSessionLifetimeMilliseconds: Int64 = 12 * 3_600_000) {
         self.defaultTTLMilliseconds = defaultTTLMilliseconds
         self.minimumTTLMilliseconds = minimumTTLMilliseconds
         self.maximumTTLMilliseconds = maximumTTLMilliseconds
@@ -30,6 +33,16 @@ public struct LeaseTiming: Sendable, Hashable, Codable {
         self.maximumQueueWaitMilliseconds = maximumQueueWaitMilliseconds
         self.reconcileBoundMilliseconds = reconcileBoundMilliseconds
         self.reconcileIntervalMilliseconds = reconcileIntervalMilliseconds
+        self.maxSessionLifetimeMilliseconds = maxSessionLifetimeMilliseconds
+    }
+
+    /// Lease phase at monotonic time `now` for a lease whose TTL deadline is `deadline` (F-01).
+    /// A missing deadline for an active lease is treated as expired (fail closed).
+    public func phase(now: UInt64, deadline: UInt64?) -> LeasePhase {
+        guard let deadline else { return .expired }
+        if now < deadline { return .active }
+        let grace = UInt64(max(graceMilliseconds, 0)) &* 1_000_000
+        return now < deadline &+ grace ? .grace : .expired
     }
 
     public static let standard = LeaseTiming()
@@ -52,6 +65,26 @@ public struct LeaseTiming: Sendable, Hashable, Codable {
         }
         return .success(wait)
     }
+}
+
+/// Lease authority phase (Phase 04-A, F-01). Evaluated at every operation boundary against the
+/// monotonic clock; periodic ticks only clean up, they never decide validity.
+public enum LeasePhase: String, Codable, Sendable {
+    /// Before the TTL deadline: managed authorization may be validated; renewal permitted.
+    case active
+    /// TTL elapsed, grace not yet: the device stays exclusively reserved; renewal and explicit
+    /// surrender are permitted for the owning session; no new workload authorization.
+    case grace
+    /// TTL + grace elapsed: renewal fails, the fence authorizes nothing, the lease is ended and the
+    /// device goes to reconciliation (never directly to available).
+    case expired
+    /// The lease is no longer active (released, expired, session ended, restart, recovery).
+    case ended
+
+    /// Only the active phase authorizes new managed operations.
+    public var authorizesNewWork: Bool { self == .active }
+    /// Renewal and surrender are allowed in the active and grace phases.
+    public var allowsRenewal: Bool { self == .active || self == .grace }
 }
 
 /// Bounds that keep state and queues finite.
@@ -115,10 +148,18 @@ public enum LeaseTransitions {
 /// Fence validation for renew/release. Pure, so the same rule is unit-tested and applied inside
 /// the store transaction.
 public enum FenceValidation {
+    /// `currentInstanceId` is the authority instance of the running daemon. Lease identity and
+    /// session identity are always checked as well: a token alone never authorizes anything.
     public static func validate(lease: LeaseRecord, device: ManagedDevice, authority: AuthorityRecord,
-                                sessionId: String, presented: FencingToken) -> LeaseFailure? {
-        guard presented.namespaceId == authority.namespaceId, presented.epoch == authority.epoch,
-              presented.epoch == lease.epoch else {
+                                currentInstanceId: String, sessionId: String, presented: FencingToken) -> LeaseFailure? {
+        guard presented.namespaceId == authority.namespaceId else {
+            return LeaseFailure(.staleEpoch, ["lease_id": lease.id])
+        }
+        guard !currentInstanceId.isEmpty, presented.authorityInstanceId == currentInstanceId,
+              lease.authorityInstanceId == currentInstanceId else {
+            return LeaseFailure(.staleAuthorityInstance, ["lease_id": lease.id])
+        }
+        guard presented.epoch == authority.epoch, presented.epoch == lease.epoch else {
             return LeaseFailure(.staleEpoch, ["lease_id": lease.id])
         }
         guard presented.deviceId == lease.deviceId else {

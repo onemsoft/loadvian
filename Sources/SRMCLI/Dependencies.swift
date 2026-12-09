@@ -29,7 +29,8 @@ public struct CLIDependencies: Sendable {
     public var storage: StorageEnvironment?
     /// Phase 04: default `srmd` socket path (overridden by `--socket`).
     public var socketPath: @Sendable () -> String
-    /// Phase 04: environment lookup for `SRM_SESSION_ID` / `SRM_SESSION_TOKEN` only.
+    /// Environment lookup. Since Phase 04-A no session credential is read from the environment
+    /// (F-07: session tokens live in a private credential file); kept empty by the live build.
     public var environment: @Sendable () -> [String: String]
 
     public init(inventory: @escaping @Sendable () async throws(DiagnosticError) -> SimulatorInventory,
@@ -79,11 +80,7 @@ public struct CLIDependencies: Sendable {
             write: { line in FileHandle.standardOutput.write(Data(line.utf8)) },
             storage: .live(runner: runner),
             socketPath: { SRMPaths.defaultSocketPath() },
-            environment: {
-                let env = ProcessInfo.processInfo.environment
-                return ["SRM_SESSION_ID": env["SRM_SESSION_ID"], "SRM_SESSION_TOKEN": env["SRM_SESSION_TOKEN"]]
-                    .compactMapValues { $0 }
-            }
+            environment: { [:] }
         )
     }
 }

@@ -13,6 +13,15 @@ final class AuthorityTests: XCTestCase {
     var probe: FixtureWorkloadProbe!
     var faults: StoreFaults!
     var timing = LeaseTiming.standard
+    var maxSessionsPerPeer = 32
+    /// Per-session mutation sequence numbers (protocol v2, F-15).
+    var sequences: [String: Int64] = [:]
+
+    func next(_ session: String) -> Int64 {
+        let n = (sequences[session] ?? 0) + 1
+        sequences[session] = n
+        return n
+    }
 
     override func setUp() {
         dirs = DaemonDirs()
@@ -21,11 +30,14 @@ final class AuthorityTests: XCTestCase {
         faults = StoreFaults()
         timing = LeaseTiming.standard
         timing.reconcileIntervalMilliseconds = 0
+        maxSessionsPerPeer = 32
+        sequences = [:]
     }
 
     override func tearDown() { dirs = nil }
 
-    func makeAuthority(kind: AuthorityNamespaceKind = .test, devices: Int = 2) throws -> LeaseAuthority {
+    func makeAuthority(kind: AuthorityNamespaceKind = .test, devices: Int = 2,
+                       probeExecution: LeaseAuthority.ProbeExecution = .inline) throws -> LeaseAuthority {
         try FileManager.default.createDirectory(atPath: dirs.state, withIntermediateDirectories: true)
         guard case .ready(let store) = StateStore.open(path: dirs.database, namespaceKind: kind, now: clock.now().wallClock,
                                                        options: .init(faults: faults)) else {
@@ -35,13 +47,15 @@ final class AuthorityTests: XCTestCase {
         let restart = try store.registerInstance(id: "ins_test", pid: getpid(), bootSession: nil, now: clock.now().wallClock)
         if kind == .test { _ = try store.enrollFixture(Fixtures.pool(devices).specs, now: clock.now().wallClock) }
         return LeaseAuthority(store: store, recovery: nil, clock: clock, timing: timing, namespaceKind: kind, probe: probe,
-                              instanceId: "ins_test", restart: restart)
+                              instanceId: "ins_test", restart: restart, probeExecution: probeExecution,
+                              maxSessionsPerPeer: maxSessionsPerPeer)
     }
 
     let peer = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(), pidStartMicroseconds: nil)
 
     func session(_ a: LeaseAuthority, bound: Bool = false) throws -> SessionOpenResult {
-        try a.openSession(SessionOpenParams(label: "test", clientKind: "test", bindToConnection: bound), peer: peer)
+        try a.openSession(SessionOpenParams(label: "test", clientKind: "test", bindToConnection: bound,
+                                            expectedNamespaceKind: a.namespaceKind), peer: peer)
     }
 
     func code(_ body: () throws -> Void) -> LeaseReasonCode? {
@@ -56,10 +70,23 @@ final class AuthorityTests: XCTestCase {
     }
 
     func acquire(_ a: LeaseAuthority, _ s: String, device: String? = nil, pool: String? = "p", ttl: Int64 = 60_000,
-                 wait: Bool? = nil, request: String = UUID().uuidString) throws -> LeaseGrantResult {
-        try a.acquire(sessionId: s, AcquireParams(requestId: request, pool: device == nil ? pool : nil, deviceId: device,
+                 wait: Bool? = nil, request: String = UUID().uuidString, seq: Int64? = nil) throws -> LeaseGrantResult {
+        if let seq { sequences[s] = max(sequences[s] ?? 0, seq) }
+        return try a.acquire(sessionId: s, AcquireParams(requestId: request, sequence: seq ?? next(s),
+                                                  pool: device == nil ? pool : nil, deviceId: device,
                                                   project: "proj", ttlMilliseconds: ttl, wait: wait,
                                                   waitMilliseconds: wait == true ? 30_000 : nil))
+    }
+
+    func fence(_ s: String, _ g: LeaseGrantResult, request: String = UUID().uuidString, seq: Int64? = nil,
+               ttl: Int64? = nil, token: FencingToken? = nil) -> LeaseFenceParams {
+        if let seq { sequences[s] = max(sequences[s] ?? 0, seq) }
+        return LeaseFenceParams(requestId: request, sequence: seq ?? next(s), leaseId: g.lease!.id, fence: token ?? g.fence!,
+                         ttlMilliseconds: ttl)
+    }
+
+    func validate(_ a: LeaseAuthority, _ s: String, _ g: LeaseGrantResult) throws -> LeaseValidateResult {
+        try a.validate(sessionId: s, LeaseValidateParams(leaseId: g.lease!.id, fence: g.fence!))
     }
 
     func availability(_ a: LeaseAuthority, _ id: String) throws -> DeviceAvailability? { try a.store?.device(id)?.availability }
@@ -116,8 +143,8 @@ final class AuthorityTests: XCTestCase {
         let g1 = try acquire(a, s, device: "synthetic-1")
         probe.set("synthetic-0", .unknown)
         probe.set("synthetic-1", .busy)
-        _ = try a.release(sessionId: s, LeaseFenceParams(requestId: "r0", leaseId: g0.lease!.id, fence: g0.fence!))
-        _ = try a.release(sessionId: s, LeaseFenceParams(requestId: "r1", leaseId: g1.lease!.id, fence: g1.fence!))
+        _ = try a.release(sessionId: s, fence(s, g0))
+        _ = try a.release(sessionId: s, fence(s, g1))
         a.tick()
         XCTAssertEqual(try availability(a, "synthetic-0"), .quarantined)
         XCTAssertEqual(try a.store?.device("synthetic-0")?.availabilityReason, .workloadUnknown)
@@ -136,37 +163,62 @@ final class AuthorityTests: XCTestCase {
         XCTAssertEqual(try availability(a, "synthetic-0"), .quarantined)
     }
 
+    /// A failed quarantine transition is never swallowed: the device stays `reconciling` (never granted),
+    /// the failure is visible in health, and the reconcile bound fires again on the next tick.
+    func testFailedQuarantineTransitionIsRetriedAndStaysFailClosed() throws {
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let g = try acquire(a, s, device: "synthetic-1")
+        probe.set("synthetic-1", .busy)
+        _ = try a.release(sessionId: s, fence(s, g))
+        a.tick()
+        XCTAssertEqual(try availability(a, "synthetic-1"), .reconciling)
+        clock.advance(seconds: 601)
+        faults.failNextWritesBusy(1, operation: "availability.transition")
+        a.tick()
+        XCTAssertEqual(try availability(a, "synthetic-1"), .reconciling, "the busy transition rolled back")
+        XCTAssertEqual(a.health.lastDeadlineFailure, .storeBusy)
+        XCTAssertNil(a.recovery, "busy is transient")
+        a.tick() // no clock advance: the bound must still be known and fire again
+        XCTAssertEqual(try availability(a, "synthetic-1"), .quarantined)
+        XCTAssertEqual(try a.store?.device("synthetic-1")?.availabilityReason, .reconcileTimeout)
+    }
+
     func testRenewKeepsLeaseAliveAndStaleFenceIsRejected() throws {
         let a = try makeAuthority()
         let s = try session(a).session.id
         let g = try acquire(a, s, device: "synthetic-0", ttl: 30_000)
         clock.advance(seconds: 25)
-        _ = try a.renew(sessionId: s, LeaseFenceParams(requestId: "renew-1", leaseId: g.lease!.id, fence: g.fence!,
-                                                       ttlMilliseconds: 30_000))
+        _ = try a.renew(sessionId: s, fence(s, g, ttl: 30_000))
         clock.advance(seconds: 25 + 120)
         a.tick()
         XCTAssertEqual(try a.store?.lease(g.lease!.id)?.state, .active)
         var stale = g.fence!
         stale.generation -= 1
-        XCTAssertEqual(code { _ = try a.release(sessionId: s, LeaseFenceParams(requestId: "x", leaseId: g.lease!.id,
-                                                                                fence: stale)) }, .staleFence)
+        XCTAssertEqual(code { _ = try a.release(sessionId: s, self.fence(s, g, token: stale)) }, .staleFence)
     }
 
     func testIdempotentReplayAndConflict() throws {
         let a = try makeAuthority()
         let s = try session(a).session.id
-        let first = try acquire(a, s, request: "req-1")
-        let replay = try acquire(a, s, request: "req-1")
+        let first = try acquire(a, s, request: "req-1", seq: 1)
+        let replay = try acquire(a, s, request: "req-1", seq: 1)
         XCTAssertTrue(replay.replayed)
         XCTAssertEqual(replay.lease?.id, first.lease?.id)
         XCTAssertEqual(try a.store?.leases(state: .active, limit: 10).count, 1)
-        XCTAssertEqual(code { _ = try self.acquire(a, s, device: "synthetic-1", request: "req-1") }, .idempotencyConflict)
-        let r1 = try a.release(sessionId: s, LeaseFenceParams(requestId: "rel-1", leaseId: first.lease!.id, fence: first.fence!))
-        let r2 = try a.release(sessionId: s, LeaseFenceParams(requestId: "rel-1", leaseId: first.lease!.id, fence: first.fence!))
+        XCTAssertNotNil(replay.fence, "active lease of the same session: the fence is still usable")
+        XCTAssertEqual(replay.current?.phase, .active)
+        XCTAssertEqual(code { _ = try self.acquire(a, s, device: "synthetic-1", request: "req-1", seq: 1) },
+                       .idempotencyConflict)
+        sequences[s] = 1
+        let r1 = try a.release(sessionId: s, fence(s, first, request: "rel-1", seq: 2))
+        let r2 = try a.release(sessionId: s, fence(s, first, request: "rel-1", seq: 2))
         XCTAssertFalse(r1.replayed)
         XCTAssertTrue(r2.replayed)
-        XCTAssertEqual(code { _ = try a.release(sessionId: s, LeaseFenceParams(requestId: "rel-2", leaseId: first.lease!.id,
-                                                                                fence: first.fence!)) }, .leaseNotActive)
+        XCTAssertNil(r2.fence)
+        XCTAssertEqual(r2.current.phase, .ended)
+        XCTAssertEqual(code { _ = try a.release(sessionId: s, self.fence(s, first, request: "rel-2", seq: 3)) },
+                       .leaseNotActive)
     }
 
     func testSessionIdleExpiryEndsLeasesAndReconnectCannotRestoreAuthority() throws {
@@ -178,7 +230,7 @@ final class AuthorityTests: XCTestCase {
         a.tick()
         XCTAssertFalse(a.isSessionActive(s))
         XCTAssertEqual(try a.store?.lease(g.lease!.id)?.endReason, .sessionExpired)
-        XCTAssertEqual(code { _ = try a.resumeSession(SessionResumeParams(sessionId: s, token: opened.token)) },
+        XCTAssertEqual(code { _ = try a.resumeSession(SessionResumeParams(sessionId: s, token: opened.token, expectedNamespaceKind: .test)) },
                        .sessionNotActive)
         XCTAssertEqual(code { _ = try self.acquire(a, s) }, .sessionNotActive)
     }
@@ -186,14 +238,14 @@ final class AuthorityTests: XCTestCase {
     func testResumeRequiresTokenAndRefusesBoundSessions() throws {
         let a = try makeAuthority()
         let opened = try session(a)
-        XCTAssertEqual(code { _ = try a.resumeSession(SessionResumeParams(sessionId: opened.session.id, token: "wrong")) },
+        XCTAssertEqual(code { _ = try a.resumeSession(SessionResumeParams(sessionId: opened.session.id, token: "wrong", expectedNamespaceKind: .test)) },
                        .sessionTokenMismatch)
-        XCTAssertEqual(try a.resumeSession(SessionResumeParams(sessionId: opened.session.id, token: opened.token)).id,
+        XCTAssertEqual(try a.resumeSession(SessionResumeParams(sessionId: opened.session.id, token: opened.token, expectedNamespaceKind: .test)).id,
                        opened.session.id)
         let bound = try session(a, bound: true)
-        XCTAssertEqual(code { _ = try a.resumeSession(SessionResumeParams(sessionId: bound.session.id, token: bound.token)) },
+        XCTAssertEqual(code { _ = try a.resumeSession(SessionResumeParams(sessionId: bound.session.id, token: bound.token, expectedNamespaceKind: .test)) },
                        .invalidParams)
-        XCTAssertEqual(code { _ = try a.resumeSession(SessionResumeParams(sessionId: "bogus", token: "x")) },
+        XCTAssertEqual(code { _ = try a.resumeSession(SessionResumeParams(sessionId: "bogus", token: "x", expectedNamespaceKind: .test)) },
                        .invalidIdentifier)
     }
 
@@ -222,7 +274,7 @@ final class AuthorityTests: XCTestCase {
         let q3 = try acquire(a, s3, wait: true)
         XCTAssertEqual(try a.queueStatus(sessionId: s3, queueId: q3.queue!.id).position, 2)
         probe.set("synthetic-0", .idle)
-        _ = try a.release(sessionId: s1, LeaseFenceParams(requestId: "rel", leaseId: g.lease!.id, fence: g.fence!))
+        _ = try a.release(sessionId: s1, fence(s1, g))
         a.tick()
         let st2 = try a.queueStatus(sessionId: s2, queueId: q2.queue!.id)
         XCTAssertEqual(st2.queue.state, .granted)
@@ -263,15 +315,332 @@ final class AuthorityTests: XCTestCase {
     func testParameterValidation() throws {
         let a = try makeAuthority()
         let s = try session(a).session.id
-        XCTAssertEqual(code { _ = try a.acquire(sessionId: s, AcquireParams(requestId: "x y", pool: "p", project: "p")) },
+        XCTAssertEqual(code { _ = try a.acquire(sessionId: s, AcquireParams(requestId: "x y", sequence: 1, pool: "p", project: "p")) },
                        .invalidIdentifier)
-        XCTAssertEqual(code { _ = try a.acquire(sessionId: s, AcquireParams(requestId: "a", pool: "p", deviceId: "synthetic-0",
+        XCTAssertEqual(code { _ = try a.acquire(sessionId: s, AcquireParams(requestId: "a", sequence: 1, pool: "p", deviceId: "synthetic-0",
                                                                             project: "p")) }, .invalidParams)
-        XCTAssertEqual(code { _ = try a.acquire(sessionId: s, AcquireParams(requestId: "a", pool: "p", project: "p",
+        XCTAssertEqual(code { _ = try a.acquire(sessionId: s, AcquireParams(requestId: "a", sequence: 1, pool: "p", project: "p",
                                                                             ttlMilliseconds: 9 * 3_600_000)) }, .ttlOutOfRange)
-        XCTAssertEqual(code { _ = try a.acquire(sessionId: s, AcquireParams(requestId: "a", deviceId: "synthetic-0",
+        XCTAssertEqual(code { _ = try a.acquire(sessionId: s, AcquireParams(requestId: "a", sequence: 1, deviceId: "synthetic-0",
                                                                             project: "p", wait: true)) }, .invalidParams)
-        XCTAssertEqual(code { _ = try a.openSession(SessionOpenParams(label: "bad label", bindToConnection: false),
+        XCTAssertEqual(code { _ = try a.openSession(SessionOpenParams(label: "bad label", bindToConnection: false, expectedNamespaceKind: .test),
                                                     peer: self.peer) }, .invalidIdentifier)
+    }
+
+    // MARK: - Phase 04-A (F-01, F-02, F-04, F-05, F-08, F-10, F-15)
+
+    /// F-01: validity is decided at the operation boundary from the monotonic clock; no tick runs.
+    func testLeasePhasesAreEnforcedAtTheBoundaryWithoutTick() throws {
+        timing.graceMilliseconds = 5_000
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let g = try acquire(a, s, device: "synthetic-0", ttl: 10_000)
+        clock.advance(nanoseconds: 10_000_000_000 - 1)
+        XCTAssertEqual(try validate(a, s, g).current.phase, .active)
+        XCTAssertTrue(try validate(a, s, g).current.authorized)
+        clock.advance(nanoseconds: 1) // exactly at the TTL deadline
+        let atDeadline = try validate(a, s, g)
+        XCTAssertEqual(atDeadline.current.phase, .grace)
+        XCTAssertFalse(atDeadline.current.authorized, "grace never authorizes new work")
+        XCTAssertEqual(try a.store?.device("synthetic-0")?.availability, .leased, "grace keeps the reservation")
+        // Renewal by the owning session is allowed in grace and restores the active phase.
+        let renewed = try a.renew(sessionId: s, fence(s, g, ttl: 10_000))
+        XCTAssertEqual(renewed.current.phase, .active)
+        XCTAssertTrue(try validate(a, s, g).current.authorized)
+        // TTL + grace elapses: renewal fails and the lease ends at that boundary (no tick).
+        clock.advance(nanoseconds: 15_000_000_000)
+        XCTAssertEqual(code { _ = try a.renew(sessionId: s, self.fence(s, g, ttl: 10_000)) }, .leaseExpired)
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.endReason, .leaseExpired)
+        XCTAssertEqual(try availability(a, "synthetic-0"), .reconciling, "never available directly")
+        XCTAssertEqual(code { _ = try self.validate(a, s, g) }, .leaseNotActive)
+    }
+
+    func testExactGraceBoundaryAndSurrenderInGrace() throws {
+        timing.graceMilliseconds = 5_000
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let g0 = try acquire(a, s, device: "synthetic-0", ttl: 10_000)
+        let g1 = try acquire(a, s, device: "synthetic-1", ttl: 10_000)
+        clock.advance(nanoseconds: 15_000_000_000 - 1) // last nanosecond of grace
+        let surrendered = try a.release(sessionId: s, fence(s, g0))
+        XCTAssertEqual(surrendered.lease.endReason, .leaseReleased)
+        XCTAssertNil(surrendered.fence)
+        XCTAssertEqual(surrendered.current.phase, .ended)
+        clock.advance(nanoseconds: 1) // TTL + grace reached exactly
+        XCTAssertEqual(code { _ = try self.validate(a, s, g1) }, .leaseExpired)
+        XCTAssertEqual(try a.store?.lease(g1.lease!.id)?.endReason, .leaseExpired)
+    }
+
+    /// F-01: a lease without a deadline fails closed and is ended.
+    func testMissingDeadlineFailsClosed() throws {
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let g = try acquire(a, s, device: "synthetic-0")
+        a.forgetDeadlineForTesting(leaseId: g.lease!.id)
+        XCTAssertEqual(code { _ = try self.validate(a, s, g) }, .leaseDeadlineMissing)
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.state, .ended)
+        let g2 = try acquire(a, s, device: "synthetic-1")
+        a.forgetDeadlineForTesting(leaseId: g2.lease!.id)
+        XCTAssertEqual(code { _ = try a.renew(sessionId: s, self.fence(s, g2)) }, .leaseDeadlineMissing)
+        XCTAssertEqual(try a.store?.lease(g2.lease!.id)?.state, .ended)
+    }
+
+    /// F-01: session idle timeout and absolute lifetime are checked at the boundary.
+    func testSessionIdleAndLifetimeAreCheckedAtTheBoundary() throws {
+        timing.maxSessionLifetimeMilliseconds = 20 * 60_000
+        let a = try makeAuthority()
+        let idle = try session(a).session.id
+        let g = try acquire(a, idle, device: "synthetic-0", ttl: 8 * 3_600_000)
+        clock.advance(seconds: 15 * 60)
+        XCTAssertEqual(code { _ = try self.validate(a, idle, g) }, .sessionNotActive)
+        XCTAssertEqual(try a.store?.session(idle)?.state, .expired)
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.endReason, .sessionExpired)
+        // Activity keeps a session alive, but never past its absolute lifetime.
+        let busy = try session(a).session.id
+        for _ in 0..<3 {
+            clock.advance(seconds: 6 * 60)
+            _ = try a.heartbeat(sessionId: busy)
+        }
+        clock.advance(seconds: 2 * 60) // 20 minutes since open
+        XCTAssertEqual(code { _ = try a.heartbeat(sessionId: busy) }, .sessionLifetimeExceeded)
+        XCTAssertFalse(a.isSessionActive(busy))
+        XCTAssertEqual(try a.store?.session(busy)?.endReason, .sessionLifetimeExceeded)
+    }
+
+    /// F-02: a failed expiry transition keeps its deadline, is retried with backoff and never lets
+    /// the lease authorize anything meanwhile.
+    func testFailedExpiryIsRetriedAndStaysFailClosed() throws {
+        timing.graceMilliseconds = 0
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let g = try acquire(a, s, device: "synthetic-0", ttl: 10_000)
+        clock.advance(seconds: 10)
+        faults.failNextWritesBusy(1, operation: "lease.end")
+        a.tick()
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.state, .active, "the busy transition rolled back")
+        XCTAssertEqual(a.pendingDeadlineCounts.leases, 1, "deadline kept for the retry")
+        XCTAssertEqual(a.health.pendingDeadlineRetries, 1)
+        XCTAssertEqual(a.health.lastDeadlineFailure, .storeBusy)
+        XCTAssertNil(a.recovery, "busy is transient, not a persistence failure")
+        a.tick() // retry not due yet (250 ms backoff)
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.state, .active)
+        clock.advance(nanoseconds: 300_000_000)
+        a.tick()
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.endReason, .leaseExpired)
+        XCTAssertEqual(a.pendingDeadlineCounts.leases, 0)
+        XCTAssertEqual(a.health.pendingDeadlineRetries, 0)
+    }
+
+    func testFailedExpiryAtTheBoundaryStillRefuses() throws {
+        timing.graceMilliseconds = 0
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let g = try acquire(a, s, device: "synthetic-0", ttl: 10_000)
+        clock.advance(seconds: 10)
+        faults.failNextWritesBusy(1, operation: "lease.end")
+        XCTAssertEqual(code { _ = try a.renew(sessionId: s, self.fence(s, g)) }, .leaseExpired)
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.state, .active)
+        XCTAssertEqual(code { _ = try self.validate(a, s, g) }, .leaseExpired, "still refused while the end is pending")
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.endReason, .leaseExpired)
+    }
+
+    /// F-04: a replay reports the original outcome but never returns usable authority for an
+    /// ended or expired lease.
+    func testReplayNeverReturnsAuthorityForEndedOrExpiredLeases() throws {
+        timing.graceMilliseconds = 5_000
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let released = try acquire(a, s, device: "synthetic-0", request: "acq-0", seq: 1)
+        let expiring = try acquire(a, s, device: "synthetic-1", ttl: 10_000, request: "acq-1", seq: 2)
+        sequences[s] = 2
+        _ = try a.release(sessionId: s, fence(s, released))
+        let r0 = try acquire(a, s, device: "synthetic-0", request: "acq-0", seq: 1)
+        XCTAssertTrue(r0.replayed)
+        XCTAssertEqual(r0.status, .granted, "original outcome")
+        XCTAssertNil(r0.fence)
+        XCTAssertEqual(r0.lease?.state, .ended)
+        XCTAssertEqual(r0.current?.phase, .ended)
+        XCTAssertEqual(r0.current?.authorized, false)
+        clock.advance(seconds: 11) // grace
+        let inGrace = try acquire(a, s, device: "synthetic-1", ttl: 10_000, request: "acq-1", seq: 2)
+        XCTAssertEqual(inGrace.current?.phase, .grace)
+        XCTAssertEqual(inGrace.current?.authorized, false)
+        XCTAssertNotNil(inGrace.fence, "renewal/surrender still possible in grace")
+        clock.advance(seconds: 5) // expired
+        a.tick()
+        let r1 = try acquire(a, s, device: "synthetic-1", ttl: 10_000, request: "acq-1", seq: 2)
+        XCTAssertNil(r1.fence)
+        XCTAssertEqual(r1.current?.phase, .ended)
+        XCTAssertEqual(r1.lease?.endReason, .leaseExpired)
+        XCTAssertEqual(r1.lease?.id, expiring.lease?.id)
+        // Conflicting parameters under the same request id are refused.
+        XCTAssertEqual(code { _ = try self.acquire(a, s, device: "synthetic-0", ttl: 10_000, request: "acq-1", seq: 2) },
+                       .idempotencyConflict)
+    }
+
+    func testReplayAfterSessionEndIsRefused() throws {
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        _ = try acquire(a, s, request: "acq", seq: 1)
+        _ = try a.closeSession(sessionId: s)
+        XCTAssertEqual(code { _ = try self.acquire(a, s, request: "acq", seq: 1) }, .sessionNotActive)
+    }
+
+    /// F-15: evicted request ids cannot be re-executed (sequence high-water mark).
+    func testEvictedRequestIsRefusedBySequence() throws {
+        let a = try makeAuthority(devices: 1)
+        let s = try session(a).session.id
+        let g = try acquire(a, s, request: "acq", seq: 1)
+        for i in 0..<70 { _ = try a.renew(sessionId: s, fence(s, g, request: "renew-\(i)")) }
+        XCTAssertNil(try a.store?.idempotentResponse(sessionId: s, requestId: "acq"), "evicted after 64 records")
+        _ = try a.release(sessionId: s, fence(s, g))
+        XCTAssertEqual(code { _ = try self.acquire(a, s, request: "acq", seq: 1) }, .requestSequenceStale)
+        probe.set("synthetic-0", .idle)
+        a.tick()
+        XCTAssertEqual(try availability(a, "synthetic-0"), .available)
+        XCTAssertEqual(code { _ = try self.acquire(a, s, request: "acq", seq: 1) }, .requestSequenceStale)
+        XCTAssertEqual(try a.store?.leases(state: .active, limit: 10).count, 0, "no extra device was granted")
+    }
+
+    /// F-01/F-03: concurrent renewals at the TTL boundary never break the single-holder invariant.
+    func testConcurrentRenewalsAtTheBoundary() throws {
+        timing.graceMilliseconds = 5_000
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let g = try acquire(a, s, device: "synthetic-0", ttl: 10_000)
+        clock.advance(seconds: 10) // exactly at the deadline: grace
+        let base = next(s)
+        let ok = LockedBox(0)
+        let refused = LockedBox<[LeaseReasonCode]>([])
+        let params = (0..<8).map { i in
+            LeaseFenceParams(requestId: "c\(i)", sequence: base + Int64(i), leaseId: g.lease!.id, fence: g.fence!,
+                             ttlMilliseconds: 10_000)
+        }
+        DispatchQueue.concurrentPerform(iterations: 8) { i in
+            do {
+                _ = try a.renew(sessionId: s, params[i])
+                ok.mutate { $0 += 1 }
+            } catch let f as LeaseFailure {
+                refused.mutate { $0.append(f.code) }
+            } catch {
+                refused.mutate { $0.append(.internalError) }
+            }
+        }
+        XCTAssertGreaterThanOrEqual(ok.current, 1)
+        XCTAssertEqual(ok.current + refused.current.count, 8)
+        XCTAssertTrue(Set(refused.current).isSubset(of: [.requestSequenceStale]), "\(refused.current)")
+        XCTAssertEqual(try a.store?.lease(g.lease!.id)?.renewCount, Int64(ok.current))
+        XCTAssertEqual(try a.store?.leases(state: .active, limit: 10).count, 1)
+        XCTAssertEqual(try a.store?.invariantViolations(), [])
+    }
+
+    /// F-05: the handshake states the expected namespace; a mismatch fails closed.
+    func testNamespaceMismatchFailsClosed() throws {
+        let a = try makeAuthority()
+        XCTAssertEqual(code {
+            _ = try a.openSession(SessionOpenParams(bindToConnection: false, expectedNamespaceKind: .default), peer: self.peer)
+        }, .namespaceMismatch)
+        let opened = try session(a)
+        XCTAssertEqual(code {
+            _ = try a.resumeSession(SessionResumeParams(sessionId: opened.session.id, token: opened.token,
+                                                        expectedNamespaceKind: .default))
+        }, .namespaceMismatch)
+    }
+
+    /// F-09: sessions per client process are bounded.
+    func testSessionsPerPeerAreBounded() throws {
+        maxSessionsPerPeer = 2
+        let a = try makeAuthority()
+        let first = try session(a).session.id
+        _ = try session(a)
+        XCTAssertEqual(code { _ = try self.session(a) }, .peerSessionLimit)
+        _ = try a.closeSession(sessionId: first)
+        XCTAssertNoThrow(try session(a))
+    }
+
+    /// F-08: after close nothing reaches the store; mutations are refused, ticks are no-ops.
+    func testClosedAuthorityNeverTouchesTheStore() throws {
+        let a = try makeAuthority()
+        let s = try session(a).session.id
+        let g = try acquire(a, s)
+        a.beginShutdown()
+        XCTAssertEqual(code { _ = try self.acquire(a, s) }, .shuttingDown)
+        XCTAssertEqual(code { _ = try self.session(a) }, .shuttingDown)
+        a.close(recordStop: true)
+        XCTAssertEqual(code { _ = try a.read { try $0.authority() } }, .storeUnavailable)
+        XCTAssertEqual(code { _ = try self.validate(a, s, g) }, .storeUnavailable)
+        a.tick()
+        a.connectionClosed(sessionId: s)
+        a.close(recordStop: true) // idempotent
+        XCTAssertTrue(a.health.shuttingDown)
+    }
+
+    /// F-10: probes run outside the authority lock, never overlap, and a result for an episode that
+    /// changed meanwhile is discarded (unknown/late never becomes available).
+    func testSlowProbeRunsOutsideTheLockAndStaleResultsAreRejected() throws {
+        timing.reconcileBoundMilliseconds = 60_000
+        let slow = BlockingProbe()
+        let queue = DispatchQueue(label: "test.probes")
+        let a = try LeaseAuthorityFactory.make(self, probe: slow, queue: queue)
+        let s = try session(a).session.id
+        let g0 = try acquire(a, s, device: "synthetic-0")
+        _ = try a.release(sessionId: s, fence(s, g0))
+        a.tick() // dispatches one probe batch, which blocks
+        XCTAssertTrue(slow.waitStarted(timeout: 5))
+        XCTAssertTrue(a.health.probeBatchInFlight)
+        // The authority lock is free: other work proceeds while the probe blocks.
+        let g1 = try acquire(a, s, device: "synthetic-1")
+        _ = try a.renew(sessionId: s, fence(s, g1))
+        a.tick() // no overlapping batch
+        XCTAssertEqual(slow.calls, 1)
+        // The reconcile bound passes while the probe hangs: quarantine without an observation.
+        clock.advance(seconds: 61)
+        a.tick()
+        XCTAssertEqual(try availability(a, "synthetic-0"), .quarantined)
+        // The late "idle" result belongs to an earlier episode and is rejected.
+        slow.finish(.idle)
+        XCTAssertTrue(waitUntil { !a.health.probeBatchInFlight })
+        XCTAssertEqual(a.health.staleObservationsRejected, 1)
+        XCTAssertEqual(try availability(a, "synthetic-0"), .quarantined)
+    }
+}
+
+/// Probe that blocks until the test releases it (F-10). Counts calls.
+final class BlockingProbe: WorkloadProbe, @unchecked Sendable {
+    private let lock = NSLock()
+    private let started = DispatchSemaphore(value: 0)
+    private let release = DispatchSemaphore(value: 0)
+    private var result = WorkloadObservation.unknown
+    private var count = 0
+
+    var calls: Int { lock.withLock { count } }
+
+    func observe(deviceId: String) -> WorkloadObservation {
+        lock.withLock { count += 1 }
+        started.signal()
+        release.wait()
+        return lock.withLock { result }
+    }
+
+    func waitStarted(timeout: TimeInterval) -> Bool { started.wait(timeout: .now() + timeout) == .success }
+
+    func finish(_ value: WorkloadObservation) {
+        lock.withLock { result = value }
+        release.signal()
+    }
+}
+
+enum LeaseAuthorityFactory {
+    /// Authority on the test's store with a custom probe running on `queue`.
+    static func make(_ t: AuthorityTests, probe: any WorkloadProbe, queue: DispatchQueue) throws -> LeaseAuthority {
+        try FileManager.default.createDirectory(atPath: t.dirs.state, withIntermediateDirectories: true)
+        guard case .ready(let store) = StateStore.open(path: t.dirs.database, namespaceKind: .test,
+                                                       now: t.clock.now().wallClock) else {
+            throw LeaseFailure(.internalError)
+        }
+        let restart = try store.registerInstance(id: "ins_test", pid: getpid(), bootSession: nil, now: t.clock.now().wallClock)
+        _ = try store.enrollFixture(Fixtures.pool(2).specs, now: t.clock.now().wallClock)
+        return LeaseAuthority(store: store, recovery: nil, clock: t.clock, timing: t.timing, namespaceKind: .test,
+                              probe: probe, instanceId: "ins_test", restart: restart, probeExecution: .queue(queue))
     }
 }

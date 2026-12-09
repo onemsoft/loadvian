@@ -13,7 +13,7 @@ import StorageKit
 // root, never listens on TCP, never restarts itself, never touches a real simulator.
 
 let usage = """
-srmd \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (Phase 04, foreground only)
+srmd \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (Phase 04-A, foreground only)
 
 USAGE:
   srmd run [--state-dir <dir>] [--runtime-dir <dir>] [--test-namespace [--fixture <file>]]
@@ -23,7 +23,8 @@ USAGE:
 RUN OPTIONS:
   --state-dir <dir>       Authority store directory (0700; created if missing)
   --runtime-dir <dir>     Socket directory (0700; created if missing; socket path < 104 bytes)
-  --test-namespace        Isolated test namespace: synthetic fixture devices, lease mutations enabled
+  --test-namespace        Isolated test namespace: synthetic fixture devices, lease mutations enabled.
+                          Requires explicit --state-dir and --runtime-dir outside production locations.
   --fixture <file>        Synthetic pool fixture (test namespace only; ids must start with 'synthetic-')
   --no-observation        Disable read-only resource/volume/simulator snapshots
   --tick-ms <n>           Housekeeping interval (10-5000, default 250)
@@ -76,6 +77,8 @@ args.removeFirst()
 var stateDir = SRMPaths.defaultStateDirectory()
 var runtimeDir = SRMPaths.defaultRuntimeDirectory()
 var testNamespace = false
+var stateDirGiven = false
+var runtimeDirGiven = false
 var fixturePath: String?
 var acknowledge = false
 var observation = true
@@ -95,8 +98,8 @@ var i = 0
 }
 while i < args.count {
     switch args[i] {
-    case "--state-dir": stateDir = value("--state-dir")
-    case "--runtime-dir": runtimeDir = value("--runtime-dir")
+    case "--state-dir": stateDir = value("--state-dir"); stateDirGiven = true
+    case "--runtime-dir": runtimeDir = value("--runtime-dir"); runtimeDirGiven = true
     case "--test-namespace": testNamespace = true
     case "--fixture": fixturePath = value("--fixture")
     case "--acknowledge": acknowledge = true
@@ -122,6 +125,18 @@ for p in [stateDir, runtimeDir] where !p.hasPrefix("/") { fail("directories must
 if timingOverridden && !testNamespace { fail("timing overrides require --test-namespace", 64) }
 if fixturePath != nil && !testNamespace { fail("--fixture requires --test-namespace", 64) }
 let namespace: AuthorityNamespaceKind = testNamespace ? .test : .default
+if testNamespace {
+    // F-05: a test namespace never defaults to production locations.
+    guard stateDirGiven, command == "recover" || runtimeDirGiven else {
+        fail("--test-namespace requires explicit --state-dir and --runtime-dir outside the production locations", 64)
+    }
+    do throws(NamespaceIsolation.Rejection) {
+        try NamespaceIsolation.validateTest(stateDirectory: stateDir, runtimeDirectory: runtimeDirGiven ? runtimeDir : nil,
+                                            production: .system)
+    } catch {
+        fail("\(error.description)", 64)
+    }
+}
 
 switch command {
 case "version", "--version":

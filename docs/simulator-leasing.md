@@ -178,3 +178,11 @@ Checked at startup, every 60 s and after recovery acknowledgement (`InvariantChe
 | I10 | lease identity (device, session, fence, epoch) is immutable | trigger |
 | I11 | no device in the default namespace is managed; real devices are `unmanaged` | namespace rules, fixture `synthetic-` prefix |
 | I12 | no persisted timestamp is used as a deadline | design (monotonic in-memory deadlines) |
+
+### 9.6 Phase 04-A changes (lease timing, fencing, idempotency)
+
+- Lease phases `active → grace → expired` (+ `ended`) are evaluated at every request from the monotonic clock (ipc-protocol §6a). Grace keeps the device reserved and allows renewal or surrender by the owning session only; it never authorizes new work and never terminates existing work. Expired leases are ended at the boundary and go to `reconciling`; they never become `available` automatically. A missing deadline fails closed.
+- Fencing token v2: `{namespace, authorityInstanceId, epoch, deviceId, generation}`; validity additionally requires the lease and session identity (F-06).
+- Mutations carry a per-session `sequence`; idempotency records commit with the mutation (F-03, F-15); replays report present authority (F-04).
+- `lease.validate` is the operation-boundary check a managed workload calls before starting new work; `srm leases validate` exits 0 only while `authorized`.
+- Still cooperative (§6): fencing protects calls that go through the daemon.

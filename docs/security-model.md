@@ -101,14 +101,14 @@ Other users are kept out (socket `0600` in a `0700` directory, peer euid check).
 |---|---|---|---|---|
 | T1 | Other local user connects | `0600` socket, `0700` dir, `getpeereid` == euid | fixture (peer policy rejection) | – |
 | T2 | Attacker pre-creates socket/state dir or symlink | `SecureDirectory` refuses non-directory, symlink, foreign owner, group/other bits; never re-permissions; SQLite `NOFOLLOW` | fixture | same-user can still create a valid dir first (DoS only) |
-| T3 | Stale-socket removal deletes something else | only under lock, only `S_ISSOCK`, owned by euid, connect refused | fixture | TOCTOU between check and unlink within our own `0700` dir |
+| T3 | Stale-socket removal deletes something else | only under lock; directory fd checked (own, `0700`), `fstatat`/`unlinkat`, `S_ISSOCK` + euid, connect refused, device/inode re-checked right before removal; shutdown removes only the recorded node; socket created under `umask 077` (04-A, F-11) | fixture | a same-user process can still race between the last check and `unlinkat`; repeated stat checks do not remove every race |
 | T4 | Second daemon / split brain | `flock`; second instance exits 75 and never signals the first | multi-process | – |
-| T5 | Oversized / slow / malformed frames | 64 KiB request, 1 MiB response, frame 5 s, idle 30 s, write 5 s, 32 connections, 20 req/s burst 50 | fixture | slowloris up to 32 × 30 s |
-| T6 | Method injection / arbitrary execution | fixed 17-method enum; no shell, no exec, no file paths in params; identifiers `[A-Za-z0-9._:-]{1,64}` | fixture | – |
-| T7 | Stale holder acts after expiry or re-grant | fence `{namespace, epoch, device, generation}` + session match; DB uniqueness and monotonic triggers | fixture + multi-process (forged fence refused) | only for calls through the daemon (cooperative, §6 of leasing) |
+| T5 | Oversized / slow / malformed / flooding clients | 64 KiB request, 1 MiB response, frame 5 s, idle 30 s, write 5 s, 32 connections, 20 req/s burst 50 per connection; 04-A (F-09): 200 req/s global, 8 connections and 32 sessions per client process (pid + start time), 10 reconnects/s per process, 4 concurrent expensive reads (`server_busy`), non-blocking rejections | fixture | a same-user attacker with many processes is bounded, not excluded |
+| T6 | Method injection / arbitrary execution | fixed 18-method enum (v2); no shell, no exec, no file paths in params; identifiers `[A-Za-z0-9._:-]{1,64}` | fixture | – |
+| T7 | Stale holder acts after expiry, re-grant, restart or DB restore | fence `{namespace, authority instance, epoch, device, generation}` + lease and session match; lease phase checked at every request (grace never authorizes new work); DB uniqueness and monotonic triggers (04-A, F-01/F-06) | fixture + multi-process (forged fence refused) | only for calls through the daemon (cooperative, §6 of leasing) |
 | T8 | Reconnect/resume restores ended authority | ended sessions/leases are terminal (triggers); resume only for active unbound sessions; restart ends all authority | fixture | – |
-| T9 | Token theft | token returned once, only SHA-256 stored, constant-time compare | fixture | a same-user process that reads the CLI's environment can reuse an unbound session |
-| T10 | Replay of a mutating request | per-session `requestId` + params digest; conflicting replay refused | fixture | – |
+| T9 | Token theft | token returned once, only SHA-256 stored, constant-time compare; 04-A (F-07): never printed, never in argv/environment/logs, CLI keeps it in a private 0600 credential file (exclusive create, no symlinks, owner/mode checks), session lifetime ≤ 12 h | fixture + multi-process | a same-user process can read the credential file: **not** hostile same-user isolation |
+| T10 | Replay of a mutating request | per-session `requestId` + params digest, recorded in the mutation's transaction; per-session sequence high-water mark refuses evicted requests; replay never returns usable authority for an ended/expired lease (04-A, F-03/F-04/F-15) | fixture | – |
 | T11 | Direct DB tampering | triggers (I9, I10, fence/epoch monotonic, append-only evidence), invariant checker → recovery mode | fixture (bypass rejections) | determined same-user writer can drop triggers: detected at next check, not prevented |
 | T12 | Corrupt / foreign / newer store | open probes, recovery mode, never deleted or rewritten | fixture | manual recovery for unreadable stores |
 | T13 | Persistence failure mid-transaction | single `BEGIN IMMEDIATE` per operation, rollback, recovery on `FULL`/`IOERR` | fixture (fault injection) | – |
@@ -123,7 +123,15 @@ No authorization of destructive operations exists; TTY confirmation is not an ap
 
 ### 7.5 Questions for the security reviewer
 
-1. Is per-connection (not per-session) rate limiting sufficient, given 32 connections?
+1. ~~Is per-connection rate limiting sufficient?~~ Addressed in 04-A (aggregate limits, T5).
 2. Should unbound CLI sessions be allowed at all, given T9, or should acquire/renew/release require a long-lived bound client (future MCP/app)?
 3. Should the daemon refuse to start when the store directory is on a network or removable volume?
 4. Is storing peer pid in `clients` acceptable under the privacy rules, or should it be in memory only?
+
+### 7.6 Phase 04-A boundaries (F-07, F-11, F-14)
+
+- **Observation APIs (F-14).** `daemon.status`, `sessions.list`, `pool.list`, `leases.list`, `leases.inspect`, `resources.snapshot` and `daemon.hello` need no session and are open to every accepted same-user peer. They expose lease and session metadata (ids, states, devices, peer pid in sessions) but never tokens or token hashes. This is intentional: same-user peers are one trust domain (§2), and a permission system would not change that. Reviewed in 04-A; no new permission system.
+- **Credentials (F-07).** Tokens are bearer secrets inside the same-user trust domain. The credential file reduces accidental exposure (terminal scrollback, CI logs, `ps`, environment dumps); it does not stop a hostile same-user process. Q-030 is constrained accordingly (open-questions).
+- **Filesystem (F-11).** The `0700` runtime directory is the boundary; descriptor-relative checks and identity re-checks narrow but do not close races against a same-user process. The instance lock must be an own, private, single-link regular file.
+- **Restore (F-06).** The authority instance id makes a token from an earlier daemon lifetime (or from before a database restore) invalid. It does not protect against arbitrary same-user modification of the database or the executable.
+- **Lock hierarchy.** `DaemonServer.stateLock` and `RequestRouter.expensiveLock` are leaf locks; `LeaseAuthority.lock` → `StateStore.lock`; `SnapshotCache.lock` is independent and never held while a collector runs; probes run without the authority lock (F-10).

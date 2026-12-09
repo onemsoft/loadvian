@@ -1,4 +1,4 @@
-# Developer CLI (`srm`, Phase 01–04)
+# Developer CLI (`srm`, Phase 01–04-A)
 
 `srm` is a temporary name (Q-001) for a **read-only development harness**. It is built with
 `swift build` and run from `.build/`; it is not installed globally and never starts a daemon (Phase 04 commands talk to a foreground `srmd` you started yourself).
@@ -26,7 +26,8 @@
 | `srm pool list [--socket p] [--json]` | `srmd` | Phase 04. Managed (synthetic) devices with effective availability; real devices as `unmanaged` observations |
 | `srm sessions list [--state s] [--limit n] [--socket p] [--json]` | `srmd` | Phase 04. Never shows token hashes |
 | `srm leases list [--state s] [--limit n] [--socket p] [--json]`, `srm leases inspect <lease-id>` | `srmd` | Phase 04. Lease, fence, audit trail |
-| `srm leases acquire (--pool p \| --device id) --project x [--ttl s] [--wait] [--wait-seconds s]`, `srm leases renew <lease-id> --fence f [--ttl s]`, `srm leases release <lease-id> --fence f` | `srmd` (**test namespace only**) | Phase 04. Session via `SRM_SESSION_ID`/`SRM_SESSION_TOKEN` (printed by the first acquire); fence `ns:epoch:device:generation`. Exit 2 refused, 75 retryable, 69 not test namespace / recovery |
+| `srm leases acquire (--pool p \| --device id) --project x --session-file f [--ttl s] [--wait] [--wait-seconds s]`, `srm leases renew <lease-id> --fence f --session-file f [--ttl s]`, `srm leases release <lease-id> --fence f --session-file f` | `srmd` (**test namespace only**) | Phase 04/04-A. The session credential lives in a private file (`--session-file`, created 0600 with exclusive create and no-follow on the first acquire; refused if not an own regular 0600 file, or if the parent is group/other-writable). The token is never printed and never read from argv or environment (D-067). Fence `ns:instance:epoch:generation:device` (protocol v2). Exit 2 refused, 75 retryable, 69 not test namespace / recovery, 64 invalid or unsafe credential file |
+| `srm leases validate <lease-id> --fence f --session-file f` | `srmd` | Phase 04-A. Exit 0 only while the lease is ACTIVE and the fence belongs to the running authority instance; 2 otherwise (grace, expired, ended, stale fence) |
 
 Options are bounded numbers only (`--interval` 0.5–3600, `--count` 1–10000, `--duration` 1–86400, `--limit` 1–100, `--max-duration` 1–600, `--max-entries` 1000–5000000) or validated category identifiers (`--category`, see `storage-intelligence.md`), and are rejected on commands where they mean nothing. No provider or storage mutation command exists (`storage apply/delete/purge/force-clean` are deliberately absent). No command accepts a path, a command or a device identifier from the user; nothing typed on the
 command line can become a subprocess argument.

@@ -118,16 +118,24 @@ public struct ManagedDevice: Codable, Sendable, Hashable {
     }
 }
 
-/// The fencing token handed to a lease holder. Valid only while the lease is active, the authority
-/// namespace and epoch are unchanged, and no newer generation was issued for the device.
+/// The fencing token handed to a lease holder (protocol v2). Valid only while the lease is in its
+/// active phase (or grace, for renewal and surrender only), the authority namespace, the authority
+/// instance and the epoch are unchanged, and no newer generation was issued for the device.
+///
+/// `authorityInstanceId` is a cryptographically random identifier of the daemon lifecycle that
+/// issued the lease (F-06). A restart, or a restored older database, never reuses it, so a token
+/// can never validate against a later authority even if `(namespace, epoch, device, generation)`
+/// repeats after a database restore.
 public struct FencingToken: Codable, Sendable, Hashable {
     public var namespaceId: String
+    public var authorityInstanceId: String
     public var epoch: Int64
     public var deviceId: String
     public var generation: Int64
 
-    public init(namespaceId: String, epoch: Int64, deviceId: String, generation: Int64) {
+    public init(namespaceId: String, authorityInstanceId: String, epoch: Int64, deviceId: String, generation: Int64) {
         self.namespaceId = namespaceId
+        self.authorityInstanceId = authorityInstanceId
         self.epoch = epoch
         self.deviceId = deviceId
         self.generation = generation
@@ -152,10 +160,13 @@ public struct LeaseRecord: Codable, Sendable, Hashable {
     public var ttlMilliseconds: Int64
     public var renewCount: Int64
     public var queueRequestId: String?
+    /// Daemon lifecycle that issued the lease (part of the fencing contract, F-06).
+    public var authorityInstanceId: String
 
     public init(id: String, deviceId: String, sessionId: String, project: String, epoch: Int64, fence: Int64,
                 state: LeaseState, endReason: LeaseReasonCode?, createdAt: Date, expiresAt: Date, renewedAt: Date?,
-                endedAt: Date?, ttlMilliseconds: Int64, renewCount: Int64, queueRequestId: String? = nil) {
+                endedAt: Date?, ttlMilliseconds: Int64, renewCount: Int64, queueRequestId: String? = nil,
+                authorityInstanceId: String = "") {
         self.id = id
         self.deviceId = deviceId
         self.sessionId = sessionId
@@ -171,6 +182,7 @@ public struct LeaseRecord: Codable, Sendable, Hashable {
         self.ttlMilliseconds = ttlMilliseconds
         self.renewCount = renewCount
         self.queueRequestId = queueRequestId
+        self.authorityInstanceId = authorityInstanceId
     }
 }
 
@@ -190,10 +202,13 @@ public struct SessionRecord: Codable, Sendable, Hashable {
     public var endedAt: Date?
     public var idleTimeoutMilliseconds: Int64
     public var peerPID: Int32?
+    /// Highest mutation sequence number accepted for this session (F-15 replay protection).
+    public var lastRequestSequence: Int64
 
     public init(id: String, clientId: String, instanceId: String, label: String?, clientKind: String,
                 boundToConnection: Bool, state: SessionState, endReason: LeaseReasonCode?, createdAt: Date,
-                lastSeenAt: Date, endedAt: Date?, idleTimeoutMilliseconds: Int64, peerPID: Int32?) {
+                lastSeenAt: Date, endedAt: Date?, idleTimeoutMilliseconds: Int64, peerPID: Int32?,
+                lastRequestSequence: Int64 = 0) {
         self.id = id
         self.clientId = clientId
         self.instanceId = instanceId
@@ -207,6 +222,7 @@ public struct SessionRecord: Codable, Sendable, Hashable {
         self.endedAt = endedAt
         self.idleTimeoutMilliseconds = idleTimeoutMilliseconds
         self.peerPID = peerPID
+        self.lastRequestSequence = lastRequestSequence
     }
 }
 

@@ -17,14 +17,15 @@ Status: Phase 04, **implemented, fixture-verified** (`StateStoreTests`). Module 
 
 | Finding | Result | Mutations |
 |---|---|---|
-| Empty file / new | create v1 in one transaction, new random namespace id, epoch 1 | normal |
-| `user_version = 1`, tag ok, `quick_check = ok` | ready (namespace kind must match the daemon's: else **refused**, exit 69) | normal |
-| `user_version > 1` | `unsupported_schema` → recovery | refused |
+| Empty file / new | create v1 + v2 in one transaction, new random namespace id, epoch 1 | normal |
+| `user_version = 1`, tag ok, `quick_check = ok` | migrate v1 → v2 in one transaction (§3a), then as below | normal |
+| `user_version = 2`, tag ok, `quick_check = ok` | ready (namespace kind must match the daemon's: else **refused**, exit 69) | normal |
+| `user_version > 2` | `unsupported_schema` → recovery | refused |
 | foreign tables / wrong tag | `unsupported_schema` → recovery (file is not touched) | refused |
 | `SQLITE_NOTADB`, `SQLITE_CORRUPT`, `quick_check ≠ ok` | `store_corrupt` / `integrity_check_failed` → recovery | refused |
 | cannot open (permissions, I/O) | unavailable; daemon serves `daemon.status` only | refused |
 
-Migration failure rolls back completely (fixture-verified: `user_version` stays 0, no partial tables). There is no down-migration and no automatic repair; a store is **never deleted or recreated** by the tool.
+Migration failure rolls back completely (fixture-verified: a new file stays at `user_version` 0 with no tables; a v1 file stays v1 without the new columns). There is no down-migration and no automatic repair; a store is **never deleted or recreated** by the tool.
 
 ## 3. Schema v1
 
@@ -44,21 +45,36 @@ Migration failure rolls back completely (fixture-verified: `user_version` stays 
 | `idempotency` | (session, request id) → method, params digest, response | bounded 64 per session |
 | `audit_events` | append, pruned to the newest 10,000 | – |
 
+## 3a. Schema v2 (Phase 04-A)
+
+- `leases.authority_instance_id TEXT NOT NULL DEFAULT ''`: daemon lifecycle that issued the lease; part of the fencing contract (F-06). Pre-v2 rows get `''`, which never validates. Covered by the recreated `leases_identity_immutable` trigger.
+- `sessions.last_request_seq INTEGER NOT NULL DEFAULT 0`: per-session mutation high-water mark (F-15); trigger `sessions_request_seq_never_decreases`.
+- `PRAGMA journal_size_limit = 8 MiB`: truncates the WAL after checkpoints. It is **not** a hard bound on an active WAL (a long reader can keep it growing).
+
 Timestamps are wall-clock milliseconds and **informational**. Expiry is driven by in-memory monotonic deadlines; after a restart all authority ends anyway (D-051), so no persisted timestamp is ever used as a deadline (D-052).
 
 ## 4. Transactions
 
 | Operation | Writes (one transaction) |
 |---|---|
-| acquire (grant) | check session active, limits, device grantable, queue empty → `fence_generation += 1`, insert lease (epoch, fence), availability `leased`, audit, idempotency |
-| renew | lease active + session match + fence/epoch match → new expiry, `renew_count += 1`, audit |
+| acquire (grant) | sequence above high-water mark → check session active, limits, device grantable, queue empty → `fence_generation += 1`, insert lease (epoch, fence, instance), availability `leased`, audit → idempotency record with the encoded response (all one transaction, F-03) |
+| renew / release (v2) | sequence, then namespace + instance + epoch + device + generation + session + lease state → change, audit, idempotency record (one transaction) |
 | release / expire / holder lost | lease `ended(reason)`, availability `reconciling`, audit |
 | reconcile | `reconciling → available` (probe `idle`) or `→ quarantined` (bound reached / unknown), audit |
 | restart | old sessions `authority_lost`, leases `authority_lost_restart`, devices `reconciling`, waiting queue cancelled |
 | recovery acknowledge | see `recovery-model.md` §4 |
 
-Fault injection (`StoreFaults.failNextWrites`) proves rollback: a failed grant leaves fence, lease and availability unchanged.
+Fault injection (`StoreFaults`: I/O or busy before COMMIT, optionally per operation; point faults such as `idempotency.record`) proves rollback: a failed grant leaves fence, lease, availability, sequence and idempotency record unchanged.
 
 ## 5. Size
 
 Measured sizes are in `phases/phase-04-report.md` §13. Growth is bounded by: sessions (256 active; ended rows retained), idempotency (64/session, deleted when a session ends), audit (10,000). Pruning ended sessions/leases is deferred (backlog).
+
+## 7. Retention strategy (F-12, Phase 04-A — documented, not implemented)
+
+Status: **strategy only**. No destructive pruning exists or will be added without an approved retention policy (Q-032).
+
+- Bounded today: active sessions (256), idempotency (64 per session, removed when a session ends), audit events (newest 10,000), waiting queue (64 per pool), WAL size after checkpoints (`journal_size_limit`, soft).
+- Growing today: ended sessions, ended leases, ended queue requests, daemon instance rows. Estimated growth is a few hundred bytes per row; at test-namespace volumes this is negligible.
+- Proposed policy (for approval, M5 hardening): keep ended rows for N days (proposal 30) **and** at least the last M per device (proposal 100) so fence continuity checks keep evidence; never prune ownership evidence, the authority row, or anything referenced by an active row; prune in small transactions outside grants; record each pruning run in the audit log; offer an export before the first prune.
+- Implementation boundary: until approved, the daemon only reports row counts in `daemon.status`; `srmd recover` never deletes rows other than as documented in recovery-model §4.

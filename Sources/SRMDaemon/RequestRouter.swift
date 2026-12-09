@@ -24,6 +24,11 @@ public final class RequestRouter: @unchecked Sendable {
     let snapshots: SnapshotCache
     let limits: IPCLimits
     let status: @Sendable () -> DaemonStatusResult
+    private let expensiveLock = NSLock()
+    private var expensiveInFlight = 0
+    private var expensiveRejected = 0
+
+    public var serverBusyCount: Int { expensiveLock.withLock { expensiveRejected } }
 
     public init(authority: LeaseAuthority, snapshots: SnapshotCache, limits: IPCLimits,
                 status: @escaping @Sendable () -> DaemonStatusResult) {
@@ -52,7 +57,7 @@ public final class RequestRouter: @unchecked Sendable {
     public func errorPayload(_ id: String?, _ error: IPCErrorBody) -> Data {
         let response = IPCResponse<EmptyParams>(id: id, error: error)
         return (try? SRMJSON.encoder(pretty: false).encode(response))
-            ?? Data(#"{"v":1,"ok":false,"error":{"code":"internal_error","args":{},"retryable":false}}"#.utf8)
+            ?? Data(#"{"v":2,"ok":false,"error":{"code":"internal_error","args":{},"retryable":false}}"#.utf8)
     }
 
     private func ok<R: Encodable>(_ id: String, _ result: R) -> Outcome {
@@ -71,22 +76,22 @@ public final class RequestRouter: @unchecked Sendable {
         }
     }
 
-    private func store() throws -> StateStore {
-        guard let s = authority.store else { throw LeaseFailure(.storeUnavailable) }
-        return s
-    }
+    /// Store reads always go through the authority, which refuses a closed store (F-08).
+    private func read<T>(_ body: (StateStore) throws -> T) throws -> T { try authority.read(body) }
 
-    /// Read helper: SQLite failures become structured errors.
-    private func read<T>(_ body: () throws -> T) throws -> T {
-        do {
-            return try body()
-        } catch let f as LeaseFailure {
-            throw f
-        } catch let e as SQLiteError {
-            throw LeaseFailure(e.kind == .busy ? .storeBusy : .internalError)
-        } catch {
-            throw LeaseFailure(.internalError)
+    /// Daemon-wide bound on concurrent expensive reads (F-09). Never waits: excess gets `server_busy`.
+    private func withExpensiveSlot<T>(_ body: () throws -> T) throws -> T {
+        let admitted = expensiveLock.withLock { () -> Bool in
+            guard expensiveInFlight < max(limits.maxConcurrentExpensiveReads, 1) else {
+                expensiveRejected += 1
+                return false
+            }
+            expensiveInFlight += 1
+            return true
         }
+        guard admitted else { throw LeaseFailure(.serverBusy) }
+        defer { expensiveLock.withLock { expensiveInFlight -= 1 } }
+        return try body()
     }
 
     private func clampedLimit(_ requested: Int?) -> Int {
@@ -123,6 +128,12 @@ public final class RequestRouter: @unchecked Sendable {
         }
         if let sid = context.sessionId { authority.noteActivity(sessionId: sid) }
         do {
+            if method.isExpensiveRead {
+                var ctx = context
+                let out = try withExpensiveSlot { try dispatch(method, id: id, data: data, context: &ctx) }
+                context = ctx
+                return out
+            }
             return try dispatch(method, id: id, data: data, context: &context)
         } catch let f as LeaseFailure {
             return fail(id, IPCErrorBody(f))
@@ -167,8 +178,8 @@ public final class RequestRouter: @unchecked Sendable {
                 guard let s = SessionState(rawValue: raw) else { throw LeaseFailure(.invalidParams, ["field": "state"]) }
                 state = s
             }
-            let s = try store()
-            return ok(id, SessionsListResult(sessions: try read { try s.sessions(state: state, limit: clampedLimit(p.limit)) }))
+            let limit = clampedLimit(p.limit)
+            return ok(id, SessionsListResult(sessions: try read { try $0.sessions(state: state, limit: limit) }))
         case .poolList:
             let (pools, devices) = try authority.poolDevices()
             let mode: AuthorityMode = authority.recovery == nil ? .normal : .recovery
@@ -187,9 +198,9 @@ public final class RequestRouter: @unchecked Sendable {
             if let d = p.deviceId, !LeaseIdentifiers.isSafeToken(d) {
                 throw LeaseFailure(.invalidIdentifier, ["field": "device_id"])
             }
-            let s = try store()
+            let limit = clampedLimit(p.limit)
             let leases = try read {
-                try s.leases(state: state, sessionId: p.sessionId, deviceId: p.deviceId, limit: clampedLimit(p.limit))
+                try $0.leases(state: state, sessionId: p.sessionId, deviceId: p.deviceId, limit: limit)
             }
             return ok(id, LeasesListResult(leases: leases))
         case .leasesInspect:
@@ -197,12 +208,14 @@ public final class RequestRouter: @unchecked Sendable {
             guard LeaseIdentifiers.isServerIdentifier(p.leaseId, prefix: LeaseIdentifiers.leasePrefix) else {
                 throw LeaseFailure(.invalidIdentifier, ["field": "lease_id"])
             }
-            let s = try store()
-            guard let lease = try read({ try s.lease(p.leaseId) }) else { throw LeaseFailure(.leaseNotFound) }
-            let device = try read { try s.device(lease.deviceId) }
-            let session = try read { try s.session(lease.sessionId) }
-            let events = try read { try s.auditEvents(subject: lease.id, limit: 50) }
-            return ok(id, LeaseInspectResult(lease: lease, device: device, session: session, events: events))
+            let result = try read { s -> LeaseInspectResult? in
+                guard let lease = try s.lease(p.leaseId) else { return nil }
+                return LeaseInspectResult(lease: lease, device: try s.device(lease.deviceId),
+                                          session: try s.session(lease.sessionId),
+                                          events: try s.auditEvents(subject: lease.id, limit: 50))
+            }
+            guard let result else { throw LeaseFailure(.leaseNotFound) }
+            return ok(id, result)
         case .leaseAcquire:
             let p = try params(AcquireParams.self, data)
             return ok(id, try authority.acquire(sessionId: context.sessionId ?? "", p))
@@ -212,6 +225,9 @@ public final class RequestRouter: @unchecked Sendable {
         case .leaseRelease:
             let p = try params(LeaseFenceParams.self, data)
             return ok(id, try authority.release(sessionId: context.sessionId ?? "", p))
+        case .leaseValidate:
+            let p = try params(LeaseValidateParams.self, data)
+            return ok(id, try authority.validate(sessionId: context.sessionId ?? "", p))
         case .queueStatus:
             let p = try params(QueueParams.self, data)
             return ok(id, try authority.queueStatus(sessionId: context.sessionId ?? "", queueId: p.queueId))

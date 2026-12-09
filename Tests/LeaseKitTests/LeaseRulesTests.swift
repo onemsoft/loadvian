@@ -14,7 +14,8 @@ final class LeaseRulesTests: XCTestCase {
                state: LeaseState = .active) -> LeaseRecord {
         LeaseRecord(id: id, deviceId: device, sessionId: session, project: "proj", epoch: epoch, fence: fence, state: state,
                     endReason: state == .ended ? .leaseReleased : nil, createdAt: t0, expiresAt: t0, renewedAt: nil,
-                    endedAt: state == .ended ? t0 : nil, ttlMilliseconds: 1_000, renewCount: 0)
+                    endedAt: state == .ended ? t0 : nil, ttlMilliseconds: 1_000, renewCount: 0,
+                    authorityInstanceId: "ins_a")
     }
 
     func session(_ id: String, _ state: SessionState = .active) -> SessionRecord {
@@ -80,29 +81,66 @@ final class LeaseRulesTests: XCTestCase {
     func testFenceValidation() {
         let d = device("synthetic-a", .leased, fence: 3)
         let l = lease("lea", device: "synthetic-a", fence: 3)
-        let good = FencingToken(namespaceId: "ns_a", epoch: 1, deviceId: "synthetic-a", generation: 3)
-        XCTAssertNil(FenceValidation.validate(lease: l, device: d, authority: authority, sessionId: "s1", presented: good))
+        let good = FencingToken(namespaceId: "ns_a", authorityInstanceId: "ins_a", epoch: 1, deviceId: "synthetic-a",
+                                generation: 3)
+        XCTAssertNil(FenceValidation.validate(lease: l, device: d, authority: authority, currentInstanceId: "ins_a", sessionId: "s1", presented: good))
         var stale = good
         stale.generation = 2
-        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, sessionId: "s1",
+        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, currentInstanceId: "ins_a", sessionId: "s1",
                                                 presented: stale)?.code, .staleFence)
         var otherNamespace = good
         otherNamespace.namespaceId = "ns_b"
-        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, sessionId: "s1",
+        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, currentInstanceId: "ins_a", sessionId: "s1",
                                                 presented: otherNamespace)?.code, .staleEpoch)
         var otherEpoch = good
         otherEpoch.epoch = 2
-        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, sessionId: "s1",
+        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, currentInstanceId: "ins_a", sessionId: "s1",
                                                 presented: otherEpoch)?.code, .staleEpoch)
-        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, sessionId: "s2",
+        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, currentInstanceId: "ins_a", sessionId: "s2",
                                                 presented: good)?.code, .leaseSessionMismatch)
         // A newer generation was issued for the device: the old lease's token is stale even if it matches the lease.
         let regranted = device("synthetic-a", .leased, fence: 4)
-        XCTAssertEqual(FenceValidation.validate(lease: l, device: regranted, authority: authority, sessionId: "s1",
+        XCTAssertEqual(FenceValidation.validate(lease: l, device: regranted, authority: authority, currentInstanceId: "ins_a", sessionId: "s1",
                                                 presented: good)?.code, .staleFence)
         let ended = lease("lea", device: "synthetic-a", fence: 3, state: .ended)
-        XCTAssertEqual(FenceValidation.validate(lease: ended, device: d, authority: authority, sessionId: "s1",
+        XCTAssertEqual(FenceValidation.validate(lease: ended, device: d, authority: authority, currentInstanceId: "ins_a", sessionId: "s1",
                                                 presented: good)?.code, .leaseNotActive)
+    }
+
+    func testFenceFromAnotherAuthorityInstanceIsRejected() {
+        // F-06: (namespace, epoch, device, generation) can repeat after a database restore; the
+        // authority instance id never does.
+        let d = device("synthetic-a", .leased, fence: 3)
+        let l = lease("lea", device: "synthetic-a", fence: 3)
+        let token = FencingToken(namespaceId: "ns_a", authorityInstanceId: "ins_a", epoch: 1, deviceId: "synthetic-a",
+                                 generation: 3)
+        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, currentInstanceId: "ins_b",
+                                                sessionId: "s1", presented: token)?.code, .staleAuthorityInstance)
+        var forged = token
+        forged.authorityInstanceId = "ins_b"
+        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, currentInstanceId: "ins_b",
+                                                sessionId: "s1", presented: forged)?.code, .staleAuthorityInstance)
+        XCTAssertEqual(FenceValidation.validate(lease: l, device: d, authority: authority, currentInstanceId: "",
+                                                sessionId: "s1", presented: token)?.code, .staleAuthorityInstance)
+    }
+
+    // MARK: Lease phases (F-01)
+
+    func testLeasePhaseBoundariesAreExact() {
+        let t = LeaseTiming(graceMilliseconds: 1_000)
+        let deadline: UInt64 = 10_000_000_000
+        XCTAssertEqual(t.phase(now: deadline - 1, deadline: deadline), .active)
+        XCTAssertEqual(t.phase(now: deadline, deadline: deadline), .grace)
+        XCTAssertEqual(t.phase(now: deadline + 999_999_999, deadline: deadline), .grace)
+        XCTAssertEqual(t.phase(now: deadline + 1_000_000_000, deadline: deadline), .expired)
+        XCTAssertEqual(t.phase(now: 0, deadline: nil), .expired, "missing deadline fails closed")
+        XCTAssertTrue(LeasePhase.active.authorizesNewWork)
+        XCTAssertFalse(LeasePhase.grace.authorizesNewWork)
+        XCTAssertTrue(LeasePhase.grace.allowsRenewal)
+        XCTAssertFalse(LeasePhase.expired.allowsRenewal)
+        XCTAssertFalse(LeasePhase.ended.allowsRenewal)
+        let noGrace = LeaseTiming(graceMilliseconds: 0)
+        XCTAssertEqual(noGrace.phase(now: deadline, deadline: deadline), .expired)
     }
 
     // MARK: Identifiers

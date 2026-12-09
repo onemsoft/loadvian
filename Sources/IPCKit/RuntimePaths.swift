@@ -52,6 +52,8 @@ public enum InstanceLockError: Error, Sendable, Hashable {
     case alreadyRunning(holderPID: Int32?)
     case openFailed(errno: Int32)
     case lockFailed(errno: Int32)
+    /// The lock path is not a private, single-link regular file owned by this user.
+    case unsafeLockFile
 }
 
 /// Single-instance guard: an exclusive, non-blocking `flock` on `<state>/srmd.lock`. The kernel
@@ -69,6 +71,14 @@ public final class InstanceLock: @unchecked Sendable {
     public static func acquire(path: String) throws -> InstanceLock {
         let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard fd >= 0 else { throw InstanceLockError.openFailed(errno: errno) }
+        // F-11: the lock must be our own private regular file with a single link (no hard-link
+        // substitution, no foreign or shared file). It is never re-permissioned or replaced.
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_uid == geteuid(), st.st_mode & 0o077 == 0,
+              st.st_nlink == 1 else {
+            close(fd)
+            throw InstanceLockError.unsafeLockFile
+        }
         if flock(fd, LOCK_EX | LOCK_NB) != 0 {
             let e = errno
             let holder = readPID(fd)
@@ -116,22 +126,66 @@ public enum StaleSocketError: Error, Sendable, Hashable {
     case removeFailed(errno: Int32)
 }
 
+/// Device and inode of a socket node, recorded at creation so that cleanup removes only that node.
+public struct NodeIdentity: Sendable, Hashable {
+    public var device: UInt64
+    public var inode: UInt64
+
+    init(_ st: stat) {
+        device = UInt64(bitPattern: Int64(st.st_dev))
+        inode = UInt64(st.st_ino)
+    }
+}
+
 public enum StaleSocket {
     /// Removes a leftover socket node from a previous daemon. Called only while holding the
     /// instance lock, only inside the validated private runtime directory, only for a socket node
     /// owned by this user that refuses connections. Any other file is left alone.
-    public static func clear(path: String) throws {
+    ///
+    /// F-11: the parent directory is opened once (`O_DIRECTORY|O_NOFOLLOW`) and validated; the node
+    /// is examined and removed relative to that descriptor (`fstatat`/`unlinkat`), and its device and
+    /// inode are re-checked immediately before removal. If `expected` is given (shutdown cleanup),
+    /// only that exact node is removed. A same-user process can still race between the last check
+    /// and `unlinkat`; the private 0700 directory is the actual boundary (same user = same trust).
+    public static func clear(path: String, expected: NodeIdentity? = nil) throws {
+        let dir = (path as NSString).deletingLastPathComponent
+        let name = (path as NSString).lastPathComponent
+        guard !dir.isEmpty, !name.isEmpty, name != ".", name != ".." else { throw StaleSocketError.unexpectedNode }
+        let dfd = open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard dfd >= 0 else {
+            if errno == ENOENT { return }
+            throw StaleSocketError.unexpectedNode
+        }
+        defer { close(dfd) }
+        var dst = stat()
+        guard fstat(dfd, &dst) == 0, dst.st_uid == geteuid(), dst.st_mode & 0o077 == 0 else {
+            throw StaleSocketError.unexpectedNode
+        }
         var st = stat()
-        guard lstat(path, &st) == 0 else {
+        guard fstatat(dfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
             if errno == ENOENT { return }
             throw StaleSocketError.unexpectedNode
         }
         guard st.st_mode & S_IFMT == S_IFSOCK, st.st_uid == geteuid() else { throw StaleSocketError.unexpectedNode }
-        if let fd = try? UnixSocket.connect(path: path) {
+        let identity = NodeIdentity(st)
+        if let expected, expected != identity { throw StaleSocketError.unexpectedNode }
+        if expected == nil, let fd = try? UnixSocket.connect(path: path) {
             close(fd)
             throw StaleSocketError.inUse
         }
-        guard unlink(path) == 0 else { throw StaleSocketError.removeFailed(errno: errno) }
+        var again = stat()
+        guard fstatat(dfd, name, &again, AT_SYMLINK_NOFOLLOW) == 0, NodeIdentity(again) == identity,
+              again.st_mode & S_IFMT == S_IFSOCK, again.st_uid == geteuid() else {
+            throw StaleSocketError.unexpectedNode
+        }
+        guard unlinkat(dfd, name, 0) == 0 else { throw StaleSocketError.removeFailed(errno: errno) }
+    }
+
+    /// Identity of an existing socket node (no symlink following).
+    public static func identity(path: String) -> NodeIdentity? {
+        var st = stat()
+        guard lstat(path, &st) == 0, st.st_mode & S_IFMT == S_IFSOCK else { return nil }
+        return NodeIdentity(st)
     }
 }
 

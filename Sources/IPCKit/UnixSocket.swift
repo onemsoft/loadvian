@@ -38,6 +38,15 @@ public struct PeerCredentials: Sendable, Hashable, Codable {
     }
 }
 
+extension PeerCredentials {
+    /// Process identity used for per-client resource limits (F-09): pid + start time, or the uid
+    /// when the pid is unknown. Attribution only; it is never an authentication boundary.
+    public var processKey: String {
+        if let pid, let start = pidStartMicroseconds { return "p\(pid)@\(start)" }
+        return "u\(uid)"
+    }
+}
+
 /// Thin POSIX wrappers for AF_UNIX stream sockets on Darwin. No TCP, no network.
 public enum UnixSocket {
     /// Usable bytes in `sockaddr_un.sun_path` including the terminating NUL (104 on Darwin).
@@ -62,15 +71,23 @@ public enum UnixSocket {
         _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
     }
 
-    /// Creates, binds and listens. The socket node is chmod'ed to 0600; the enclosing directory
-    /// (0700, owner-checked) is the primary access control.
+    /// Serialises the process-wide umask change around `bind` (F-11).
+    private static let bindLock = NSLock()
+
+    /// Creates, binds and listens. The node is created under umask 077 (never visible with wider
+    /// permissions) and chmod'ed to 0600; the enclosing directory (0700, owner-checked) is the
+    /// primary access control.
     public static func listen(path: String, backlog: Int32 = 64) throws -> Int32 {
         var addr = try address(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw SocketError(.system, "socket", errno: errno) }
         configure(fd)
-        let bound = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        let bound = bindLock.withLock { () -> Int32 in
+            let previous = umask(0o077)
+            defer { umask(previous) }
+            return withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+            }
         }
         guard bound == 0 else {
             let e = errno

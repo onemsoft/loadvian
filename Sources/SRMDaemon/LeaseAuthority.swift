@@ -8,34 +8,70 @@ import StateStore
 /// The single in-process authority over sessions, leases, queue and reconciliation.
 ///
 /// - Every state change goes through `StateStore` transactions (the database enforces I1 and fencing).
-/// - Deadlines (lease expiry, session idle, queue wait, reconcile bound) are monotonic and in memory
-///   only; persisted wall-clock values are informational. A restart therefore ends all authority.
+/// - Deadlines (lease TTL/grace, session idle and lifetime, queue wait, reconcile bound) are monotonic
+///   and in memory only; persisted wall-clock values are informational. A restart ends all authority.
+/// - Phase 04-A (F-01): validity is decided at every operation boundary from the monotonic clock.
+///   `tick()` only cleans up: it ends what has expired and retries failed transitions with bounded
+///   backoff (F-02). A missing deadline for active authority fails closed.
+/// - Phase 04-A (F-10): workload probes run outside the authority lock; results are applied only if
+///   the device is still in the same reconciliation episode.
 /// - In recovery mode nothing is granted, renewed or released; reads continue.
+///
+/// Lock order: `LeaseAuthority.lock` → `StateStore.lock`. Nothing else is taken under it.
 public final class LeaseAuthority: @unchecked Sendable {
     public struct Recovery: Sendable, Hashable {
         public var reason: LeaseReasonCode
         public var detail: String
     }
 
+    /// How reconciliation probe batches run. Never under the authority lock.
+    public enum ProbeExecution: Sendable {
+        /// In the calling thread (`tick()`), after the lock is released. Deterministic tests.
+        case inline
+        /// On a dedicated serial queue; `tick()` never waits for it (daemon).
+        case queue(DispatchQueue)
+    }
+
+    struct ProbeJob: Sendable {
+        var deviceId: String
+        var pool: String
+        var since: Date
+        var fence: Int64
+    }
+
     private let lock = NSLock()
+    /// Direct store access is for tests and diagnostics only; daemon code goes through `read`.
     public let store: StateStore?
     private let clock: any SRMClock
     public let timing: LeaseTiming
     public let namespaceKind: AuthorityNamespaceKind
     private let probe: any WorkloadProbe
+    private let probeExecution: ProbeExecution
     public let instanceId: String
     public let startedAt: MeasurementTimestamp
     public let restart: RestartSummary?
+    public let maxSessionsPerPeer: Int
+    private let log: @Sendable (String) -> Void
 
     private var recoveryState: Recovery?
+    private var shuttingDown = false
+    private var closed = false
     private var leaseDeadlines: [String: UInt64] = [:]
     private var queueDeadlines: [String: UInt64] = [:]
     private var sessionActivity: [String: UInt64] = [:]
+    private var sessionCreated: [String: UInt64] = [:]
     private var sessionIdleTimeout: [String: Int64] = [:]
     private var sessionPersistedAt: [String: UInt64] = [:]
+    private var sessionPeer: [String: String] = [:]
     private var boundSessions: Set<String> = []
     private var reconcileStarted: [String: UInt64] = [:]
     private var reconcileLastCheck: [String: UInt64] = [:]
+    private var probeBatchStarted: UInt64?
+    private var staleObservations = 0
+    /// Failed deadline transitions: key → (attempts, next retry at monotonic ns).
+    private var retries: [String: (attempts: Int, at: UInt64)] = [:]
+    private var deadlineFailures = 0
+    private var lastDeadlineFailure: LeaseReasonCode?
     private var lastTick: MeasurementTimestamp
     private var wallAdjustments = 0
     private var sleepIntervals = 0
@@ -44,18 +80,25 @@ public final class LeaseAuthority: @unchecked Sendable {
     static let touchIntervalNanoseconds: UInt64 = 5_000_000_000
     /// Wall-clock drift against the monotonic clock that counts as an adjustment.
     static let wallJumpToleranceNanoseconds: Int64 = 2_000_000_000
+    /// Bounded backoff for failed deadline transitions: 250 ms doubling up to 30 s.
+    static let retryBaseNanoseconds: UInt64 = 250_000_000
+    static let retryMaxNanoseconds: UInt64 = 30_000_000_000
 
     public init(store: StateStore?, recovery: Recovery?, clock: any SRMClock, timing: LeaseTiming,
                 namespaceKind: AuthorityNamespaceKind, probe: any WorkloadProbe, instanceId: String,
-                restart: RestartSummary?) {
+                restart: RestartSummary?, probeExecution: ProbeExecution = .inline, maxSessionsPerPeer: Int = 32,
+                log: @escaping @Sendable (String) -> Void = { _ in }) {
         self.store = store
         self.recoveryState = store == nil ? (recovery ?? Recovery(reason: .storeUnavailable, detail: "no store")) : recovery
         self.clock = clock
         self.timing = timing
         self.namespaceKind = namespaceKind
         self.probe = probe
+        self.probeExecution = probeExecution
         self.instanceId = instanceId
         self.restart = restart
+        self.maxSessionsPerPeer = max(maxSessionsPerPeer, 1)
+        self.log = log
         let now = clock.now()
         startedAt = now
         lastTick = now
@@ -71,17 +114,57 @@ public final class LeaseAuthority: @unchecked Sendable {
         }
     }
 
+    public var health: AuthorityHealth {
+        let mono = clock.now().monotonicNanoseconds
+        return lock.withLock {
+            AuthorityHealth(shuttingDown: shuttingDown, pendingDeadlineRetries: retries.count,
+                            deadlineTransitionFailures: deadlineFailures, lastDeadlineFailure: lastDeadlineFailure,
+                            probeBatchInFlight: probeBatchStarted != nil,
+                            probeBatchAgeMilliseconds: probeBatchStarted.map { Int64((mono &- $0) / 1_000_000) },
+                            staleObservationsRejected: staleObservations)
+        }
+    }
+
     public var activeSessionCount: Int { lock.withLock { sessionActivity.count } }
+
+    // MARK: - Lifecycle (F-08)
+
+    /// Shutdown has begun: new mutations and new sessions are refused with `shutting_down`.
+    public func beginShutdown() { lock.withLock { shuttingDown = true } }
+
+    /// Stops all store access and closes the store. Later calls get `store_unavailable`; no caller can
+    /// reach a closed store through the authority. Records the instance stop first (clean or not).
+    public func close(recordStop clean: Bool) {
+        lock.withLock {
+            guard !closed else { return }
+            shuttingDown = true
+            closed = true
+            if let store {
+                if recoveryState == nil {
+                    try? store.markInstanceStopped(id: instanceId, clean: clean, now: clock.now().wallClock)
+                }
+                store.close()
+            }
+        }
+    }
 
     // MARK: - Error handling
 
     private func requireStore() throws -> StateStore {
-        guard let store else { throw LeaseFailure(.storeUnavailable) }
+        guard !closed, let store else { throw LeaseFailure(.storeUnavailable) }
         return store
     }
 
     private func requireNormalMode() throws {
         if let r = recoveryState { throw LeaseFailure(.recoveryMode, ["reason": r.reason.rawValue]) }
+    }
+
+    /// Mutations need normal mode, an open store and no shutdown in progress.
+    private func requireMutable() throws -> StateStore {
+        if shuttingDown { throw LeaseFailure(.shuttingDown) }
+        try requireNormalMode()
+        guard namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
+        return try requireStore()
     }
 
     /// Runs a store operation and classifies failures. Persistence failures and violated invariants
@@ -111,14 +194,51 @@ public final class LeaseAuthority: @unchecked Sendable {
     private func enterRecoveryLocked(_ reason: LeaseReasonCode, detail: String) {
         guard recoveryState == nil else { return }
         recoveryState = Recovery(reason: reason, detail: detail)
-        _ = store?.enterRecovery(reason, detail: detail, now: clock.now().wallClock)
+        if !closed { _ = store?.enterRecovery(reason, detail: detail, now: clock.now().wallClock) }
+        // Recovery revokes all authority at every boundary (requireNormalMode), so the deadlines are
+        // no longer needed to fail closed.
         leaseDeadlines.removeAll()
         queueDeadlines.removeAll()
+        retries.removeAll()
+        log("authority entered recovery reason=\(reason.rawValue)")
     }
 
     /// Enters recovery from outside (for example a failed periodic invariant check).
     public func enterRecovery(_ reason: LeaseReasonCode, detail: String) {
         lock.withLock { enterRecoveryLocked(reason, detail: detail) }
+    }
+
+    /// Read-only store access for the router and status (F-08): never reaches a closed store.
+    public func read<T>(_ body: (StateStore) throws -> T) throws -> T {
+        try lock.withLock {
+            let store = try requireStore()
+            do {
+                return try body(store)
+            } catch let f as LeaseFailure {
+                throw f
+            } catch let e as SQLiteError {
+                throw LeaseFailure(e.kind == .busy ? .storeBusy : .internalError)
+            } catch {
+                throw LeaseFailure(.internalError)
+            }
+        }
+    }
+
+    // MARK: - Deadline failure bookkeeping (F-02)
+
+    private func retryDue(_ key: String, _ mono: UInt64) -> Bool {
+        guard let r = retries[key] else { return true }
+        return mono >= r.at
+    }
+
+    private func noteDeadlineFailureLocked(_ key: String, _ error: any Error, _ mono: UInt64) {
+        let code = (error as? LeaseFailure)?.code ?? .internalError
+        let attempts = (retries[key]?.attempts ?? 0) + 1
+        let delay = min(Self.retryBaseNanoseconds &<< UInt64(min(attempts - 1, 16)), Self.retryMaxNanoseconds)
+        retries[key] = (attempts, mono &+ delay)
+        deadlineFailures += 1
+        lastDeadlineFailure = code
+        log("deadline transition failed key=\(key) code=\(code.rawValue) attempt=\(attempts)")
     }
 
     // MARK: - Tokens
@@ -159,8 +279,16 @@ public final class LeaseAuthority: @unchecked Sendable {
         if let kind = params.clientKind, !LeaseIdentifiers.isSafeToken(kind, maxLength: 32) {
             throw LeaseFailure(.invalidIdentifier, ["field": "client_kind"])
         }
+        guard params.expectedNamespaceKind == namespaceKind else {
+            throw LeaseFailure(.namespaceMismatch, ["actual": namespaceKind.rawValue])
+        }
         return try lock.withLock {
+            if shuttingDown { throw LeaseFailure(.shuttingDown) }
             let store = try requireStore()
+            let key = peer.processKey
+            guard sessionPeer.values.filter({ $0 == key }).count < maxSessionsPerPeer else {
+                throw LeaseFailure(.peerSessionLimit, ["max": String(maxSessionsPerPeer)])
+            }
             let token = Self.newToken()
             let idle = timing.sessionIdleTimeoutMilliseconds
             let session = try guarded {
@@ -172,8 +300,10 @@ public final class LeaseAuthority: @unchecked Sendable {
             }
             let mono = clock.now().monotonicNanoseconds
             sessionActivity[session.id] = mono
+            sessionCreated[session.id] = mono
             sessionPersistedAt[session.id] = mono
             sessionIdleTimeout[session.id] = idle
+            sessionPeer[session.id] = key
             if params.bindToConnection { boundSessions.insert(session.id) }
             return SessionOpenResult(session: session, token: token, heartbeatIntervalMilliseconds: max(idle / 3, 1_000))
         }
@@ -184,6 +314,9 @@ public final class LeaseAuthority: @unchecked Sendable {
     public func resumeSession(_ params: SessionResumeParams) throws -> SessionRecord {
         guard LeaseIdentifiers.isServerIdentifier(params.sessionId, prefix: LeaseIdentifiers.sessionPrefix) else {
             throw LeaseFailure(.invalidIdentifier, ["field": "session_id"])
+        }
+        guard params.expectedNamespaceKind == namespaceKind else {
+            throw LeaseFailure(.namespaceMismatch, ["actual": namespaceKind.rawValue])
         }
         return try lock.withLock {
             let store = try requireStore()
@@ -196,8 +329,45 @@ public final class LeaseAuthority: @unchecked Sendable {
                 throw LeaseFailure(.sessionNotActive, ["state": session.state.rawValue])
             }
             guard !session.boundToConnection else { throw LeaseFailure(.invalidParams, ["reason": "bound_session"]) }
+            try requireLiveSessionLocked(session.id, clock.now().monotonicNanoseconds)
             try touchLocked(session.id, force: true)
-            return session
+            return try guarded { try store.session(session.id) } ?? session
+        }
+    }
+
+    /// Operation-boundary session check (F-01): idle timeout and absolute lifetime are evaluated now,
+    /// not when the next tick runs. An expired session is ended here; if ending fails the session
+    /// still fails closed and the transition is retried by `tick()`.
+    private func requireLiveSessionLocked(_ sessionId: String, _ mono: UInt64) throws {
+        guard let last = sessionActivity[sessionId] else { throw LeaseFailure(.sessionNotActive) }
+        let idle = UInt64(max(sessionIdleTimeout[sessionId] ?? timing.sessionIdleTimeoutMilliseconds, 1)) &* 1_000_000
+        if mono >= last &+ idle {
+            expireSessionLocked(sessionId, reason: .sessionExpired, mono)
+            throw LeaseFailure(.sessionNotActive, ["reason": LeaseReasonCode.sessionExpired.rawValue])
+        }
+        let lifetime = UInt64(max(timing.maxSessionLifetimeMilliseconds, 1)) &* 1_000_000
+        if let created = sessionCreated[sessionId], mono >= created &+ lifetime {
+            expireSessionLocked(sessionId, reason: .sessionLifetimeExceeded, mono)
+            throw LeaseFailure(.sessionLifetimeExceeded)
+        }
+    }
+
+    private func sessionDue(_ sessionId: String, _ mono: UInt64) -> LeaseReasonCode? {
+        guard let last = sessionActivity[sessionId] else { return nil }
+        let idle = UInt64(max(sessionIdleTimeout[sessionId] ?? timing.sessionIdleTimeoutMilliseconds, 1)) &* 1_000_000
+        if mono >= last &+ idle { return .sessionExpired }
+        let lifetime = UInt64(max(timing.maxSessionLifetimeMilliseconds, 1)) &* 1_000_000
+        if let created = sessionCreated[sessionId], mono >= created &+ lifetime { return .sessionLifetimeExceeded }
+        return nil
+    }
+
+    private func expireSessionLocked(_ sessionId: String, reason: LeaseReasonCode, _ mono: UInt64) {
+        let key = "session:" + sessionId
+        do {
+            try endSessionLocked(sessionId, state: .expired, reason: reason)
+            retries[key] = nil
+        } catch {
+            noteDeadlineFailureLocked(key, error, mono)
         }
     }
 
@@ -205,16 +375,18 @@ public final class LeaseAuthority: @unchecked Sendable {
         let mono = clock.now().monotonicNanoseconds
         sessionActivity[sessionId] = mono
         let last = sessionPersistedAt[sessionId] ?? 0
-        if force || mono &- last >= Self.touchIntervalNanoseconds, let store {
+        if force || mono &- last >= Self.touchIntervalNanoseconds, let store, !closed {
             try guarded { try store.touchSession(sessionId, now: clock.now().wallClock) }
             sessionPersistedAt[sessionId] = mono
         }
     }
 
-    /// Any authenticated request counts as activity.
+    /// Any authenticated request counts as activity, but only for a session that is still live:
+    /// activity never revives an expired session.
     public func noteActivity(sessionId: String) {
         lock.withLock {
-            guard sessionActivity[sessionId] != nil else { return }
+            guard sessionActivity[sessionId] != nil, sessionDue(sessionId, clock.now().monotonicNanoseconds) == nil
+            else { return }
             try? touchLocked(sessionId, force: false)
         }
     }
@@ -222,7 +394,7 @@ public final class LeaseAuthority: @unchecked Sendable {
     public func heartbeat(sessionId: String) throws -> SessionRecord {
         try lock.withLock {
             let store = try requireStore()
-            guard sessionActivity[sessionId] != nil else { throw LeaseFailure(.sessionNotActive) }
+            try requireLiveSessionLocked(sessionId, clock.now().monotonicNanoseconds)
             try touchLocked(sessionId, force: true)
             guard let s = try guarded({ try store.session(sessionId) }) else { throw LeaseFailure(.sessionNotFound) }
             return s
@@ -239,35 +411,98 @@ public final class LeaseAuthority: @unchecked Sendable {
     }
 
     /// Connection closed: a bound session ends as `holder_lost` (its leases end and their devices go
-    /// to reconciliation). An unbound session stays until its idle timeout.
+    /// to reconciliation). An unbound session stays until its idle timeout or lifetime.
     public func connectionClosed(sessionId: String) {
         lock.withLock {
-            guard boundSessions.contains(sessionId) else { return }
-            try? endSessionLocked(sessionId, state: .holderLost, reason: .holderLost)
+            guard boundSessions.contains(sessionId), !closed else { return }
+            do {
+                try endSessionLocked(sessionId, state: .holderLost, reason: .holderLost)
+            } catch {
+                // Fail closed: mark it due now so tick retries; boundary checks refuse it meanwhile.
+                sessionActivity[sessionId] = 0
+                sessionIdleTimeout[sessionId] = 1
+                noteDeadlineFailureLocked("session:" + sessionId, error, clock.now().monotonicNanoseconds)
+            }
         }
     }
 
-    public func isSessionActive(_ sessionId: String) -> Bool { lock.withLock { sessionActivity[sessionId] != nil } }
+    public func isSessionActive(_ sessionId: String) -> Bool {
+        lock.withLock {
+            sessionActivity[sessionId] != nil && sessionDue(sessionId, clock.now().monotonicNanoseconds) == nil
+        }
+    }
 
+    /// Ends a session in the store first; in-memory state is dropped only after the commit (F-02).
     private func endSessionLocked(_ sessionId: String, state: SessionState, reason: LeaseReasonCode) throws {
         let store = try requireStore()
-        let leases = (try? store.leases(state: .active, sessionId: sessionId, limit: 64)) ?? []
+        let leases = try guarded { try store.leases(state: .active, sessionId: sessionId, limit: 64) }
         if recoveryState == nil {
             let result = try guarded { try store.endSession(sessionId, state: state, reason: reason, now: clock.now().wallClock) }
             for pool in result.affectedPools { grantQueuedLocked(pool: pool) }
         }
-        for l in leases { leaseDeadlines[l.id] = nil }
+        for l in leases {
+            leaseDeadlines[l.id] = nil
+            retries["lease:" + l.id] = nil
+        }
         sessionActivity[sessionId] = nil
+        sessionCreated[sessionId] = nil
         sessionPersistedAt[sessionId] = nil
         sessionIdleTimeout[sessionId] = nil
+        sessionPeer[sessionId] = nil
         boundSessions.remove(sessionId)
     }
 
-    // MARK: - Idempotency
+    // MARK: - Lease phase (F-01)
 
-    private func replay<R: Codable>(_ sessionId: String, _ requestId: String, _ method: IPCMethod, digest: String,
-                                    as _: R.Type) throws -> R? {
-        guard let store else { return nil }
+    /// A deadline of 0 marks active authority whose deadline was missing: expired (fail closed).
+    private func leasePhase(_ deadline: UInt64?, _ mono: UInt64) -> LeasePhase {
+        guard let deadline, deadline > 0 else { return .expired }
+        return timing.phase(now: mono, deadline: deadline)
+    }
+
+    private func viewLocked(_ lease: LeaseRecord, _ mono: UInt64) -> LeaseAuthorityView {
+        guard lease.state == .active else { return LeaseAuthorityView(phase: .ended) }
+        let deadline = leaseDeadlines[lease.id]
+        let phase = leasePhase(deadline, mono)
+        guard let deadline, deadline > 0 else { return LeaseAuthorityView(phase: phase) }
+        let grace = UInt64(max(timing.graceMilliseconds, 0)) &* 1_000_000
+        let ttlLeft = mono < deadline ? Int64((deadline - mono) / 1_000_000) : 0
+        let graceEnd = deadline &+ grace
+        let graceLeft = mono < graceEnd ? Int64((graceEnd - mono) / 1_000_000) : 0
+        return LeaseAuthorityView(phase: phase, ttlRemainingMilliseconds: ttlLeft,
+                                  graceRemainingMilliseconds: phase == .active ? Int64(grace / 1_000_000) : graceLeft)
+    }
+
+    /// Ends an expired lease now. On failure the deadline stays and the transition is retried (F-02).
+    @discardableResult
+    private func expireLeaseLocked(_ leaseId: String, _ mono: UInt64) -> String? {
+        let key = "lease:" + leaseId
+        guard let store = try? requireStore() else { return nil }
+        do {
+            let ended = try guarded { try store.endLease(leaseId, reason: .leaseExpired, now: clock.now().wallClock) }
+            leaseDeadlines[leaseId] = nil
+            retries[key] = nil
+            guard let ended else { return nil }
+            return try? store.device(ended.deviceId)?.pool
+        } catch {
+            if recoveryState == nil { noteDeadlineFailureLocked(key, error, mono) }
+            return nil
+        }
+    }
+
+    /// Fails closed for an active lease that is expired or has no deadline: ends it (best effort,
+    /// retried by tick on failure) and throws the matching code.
+    private func refuseExpiredLocked(_ lease: LeaseRecord, _ mono: UInt64) throws -> Never {
+        let missing = leaseDeadlines[lease.id] == nil
+        if missing { leaseDeadlines[lease.id] = 0 } // keep a record so tick retries the transition
+        if let pool = expireLeaseLocked(lease.id, mono) { grantQueuedLocked(pool: pool) }
+        throw LeaseFailure(missing ? .leaseDeadlineMissing : .leaseExpired, ["lease_id": lease.id])
+    }
+
+    // MARK: - Idempotency (F-03, F-04, F-15)
+
+    private func replayEntry<R: Codable>(_ store: StateStore, _ sessionId: String, _ requestId: String,
+                                         _ method: IPCMethod, digest: String, as _: R.Type) throws -> R? {
         guard let entry = try guarded({ try store.idempotentResponse(sessionId: sessionId, requestId: requestId) }) else {
             return nil
         }
@@ -280,12 +515,9 @@ public final class LeaseAuthority: @unchecked Sendable {
         return value
     }
 
-    private func remember<R: Codable>(_ sessionId: String, _ requestId: String, _ method: IPCMethod, digest: String,
-                                      _ value: R) {
-        guard let store, let data = try? SRMJSON.encoder(pretty: false).encode(value) else { return }
-        try? store.recordIdempotentResponse(sessionId: sessionId, requestId: requestId, method: method.rawValue,
-                                            paramsDigest: digest, response: String(decoding: data, as: UTF8.self),
-                                            now: clock.now().wallClock)
+    static func encodeResponse<R: Encodable>(_ value: R) throws -> String {
+        let data = try SRMJSON.encoder(pretty: false).encode(value)
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func paramsDigest<P: Encodable>(_ params: P) -> String {
@@ -293,17 +525,28 @@ public final class LeaseAuthority: @unchecked Sendable {
         return digest(String(decoding: data, as: UTF8.self))
     }
 
-    private func validateCommon(requestId: String, project: String? = nil) throws {
+    private func validateCommon(requestId: String, sequence: Int64, project: String? = nil) throws {
         guard LeaseIdentifiers.isSafeToken(requestId) else { throw LeaseFailure(.invalidIdentifier, ["field": "request_id"]) }
+        guard sequence >= 1 else { throw LeaseFailure(.invalidParams, ["field": "sequence"]) }
         if let project, !LeaseIdentifiers.isSafeToken(project) {
             throw LeaseFailure(.invalidIdentifier, ["field": "project"])
         }
     }
 
+    /// Current lease plus present authority for a replayed response. The historical fence is
+    /// returned only while the lease can still be renewed by this session (F-04).
+    private func presentLocked(_ store: StateStore, leaseId: String, fence: FencingToken?, sessionId: String,
+                               _ mono: UInt64) -> (LeaseRecord?, FencingToken?, LeaseAuthorityView?) {
+        guard let lease = try? store.lease(leaseId) else { return (nil, nil, LeaseAuthorityView(phase: .ended)) }
+        let view = viewLocked(lease, mono)
+        let usable = lease.sessionId == sessionId && view.phase.allowsRenewal
+        return (lease, usable ? fence : nil, view)
+    }
+
     // MARK: - Leases
 
     public func acquire(sessionId: String, _ params: AcquireParams) throws -> LeaseGrantResult {
-        try validateCommon(requestId: params.requestId, project: params.project)
+        try validateCommon(requestId: params.requestId, sequence: params.sequence, project: params.project)
         if let pool = params.pool, !LeaseIdentifiers.isSafeToken(pool) { throw LeaseFailure(.invalidIdentifier, ["field": "pool"]) }
         if let d = params.deviceId, !LeaseIdentifiers.isSafeToken(d) { throw LeaseFailure(.invalidIdentifier, ["field": "device_id"]) }
         guard (params.pool == nil) != (params.deviceId == nil) else {
@@ -316,80 +559,142 @@ public final class LeaseAuthority: @unchecked Sendable {
         let wait = try timing.resolveQueueWait(params.waitMilliseconds).get()
         let digest = Self.paramsDigest(params)
         return try lock.withLock {
-            try requireNormalMode()
-            guard namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
-            let store = try requireStore()
-            guard sessionActivity[sessionId] != nil else { throw LeaseFailure(.sessionNotActive) }
-            if var replayed = try replay(sessionId, params.requestId, .leaseAcquire, digest: digest, as: LeaseGrantResult.self) {
+            let store = try requireMutable()
+            let mono = clock.now().monotonicNanoseconds
+            try requireLiveSessionLocked(sessionId, mono)
+            if var replayed = try replayEntry(store, sessionId, params.requestId, .leaseAcquire, digest: digest,
+                                              as: LeaseGrantResult.self) {
                 replayed.replayed = true
+                if let leaseId = replayed.lease?.id {
+                    let (lease, fence, view) = presentLocked(store, leaseId: leaseId, fence: replayed.fence,
+                                                             sessionId: sessionId, mono)
+                    replayed.lease = lease ?? replayed.lease
+                    replayed.fence = fence
+                    replayed.current = view
+                }
+                if let q = replayed.queue, let current = try? store.queueRequest(q.id) { replayed.queue = current }
                 return replayed
             }
+            let ctx = IdempotencyContext(requestId: params.requestId, method: IPCMethod.leaseAcquire.rawValue,
+                                         paramsDigest: digest, sequence: params.sequence)
+            let fresh = LeaseAuthorityView(phase: .active, ttlRemainingMilliseconds: ttl,
+                                           graceRemainingMilliseconds: max(timing.graceMilliseconds, 0))
             let outcome = try guarded {
                 try store.acquire(AcquireRequest(sessionId: sessionId, deviceId: params.deviceId, pool: params.pool,
                                                  project: params.project, ttlMilliseconds: ttl, wait: params.wait ?? false,
-                                                 waitMilliseconds: wait), now: clock.now().wallClock)
+                                                 waitMilliseconds: wait),
+                                  idempotency: ctx, encode: { try Self.encodeResponse(Self.grantResult($0, fresh)) },
+                                  now: clock.now().wallClock)
             }
-            let mono = clock.now().monotonicNanoseconds
-            let result: LeaseGrantResult
             switch outcome {
-            case .granted(let lease, let token):
+            case .granted(let lease, _):
                 leaseDeadlines[lease.id] = mono &+ UInt64(ttl) &* 1_000_000
-                result = LeaseGrantResult(status: .granted, lease: lease, fence: token, queue: nil, replayed: false)
             case .queued(let q):
                 if queueDeadlines[q.id] == nil { queueDeadlines[q.id] = mono &+ UInt64(wait) &* 1_000_000 }
-                result = LeaseGrantResult(status: .queued, lease: nil, fence: nil, queue: q, replayed: false)
             }
             try touchLocked(sessionId, force: false)
-            remember(sessionId, params.requestId, .leaseAcquire, digest: digest, result)
-            return result
+            return Self.grantResult(outcome, fresh)
+        }
+    }
+
+    static func grantResult(_ outcome: AcquireOutcome, _ fresh: LeaseAuthorityView) -> LeaseGrantResult {
+        switch outcome {
+        case .granted(let lease, let token):
+            LeaseGrantResult(status: .granted, lease: lease, fence: token, queue: nil, replayed: false, current: fresh)
+        case .queued(let q):
+            LeaseGrantResult(status: .queued, lease: nil, fence: nil, queue: q, replayed: false, current: nil)
         }
     }
 
     public func renew(sessionId: String, _ params: LeaseFenceParams) throws -> LeaseResult {
-        try validateCommon(requestId: params.requestId)
+        try validateCommon(requestId: params.requestId, sequence: params.sequence)
         let ttl = try timing.resolveTTL(params.ttlMilliseconds).get()
+        return try leaseMutation(sessionId: sessionId, params, method: .leaseRenew) { store, lease, ctx, mono in
+            let fresh = LeaseAuthorityView(phase: .active, ttlRemainingMilliseconds: ttl,
+                                           graceRemainingMilliseconds: max(self.timing.graceMilliseconds, 0))
+            let renewed = try self.guarded {
+                try store.renew(sessionId: sessionId, leaseId: lease.id, token: params.fence, ttlMilliseconds: ttl,
+                                idempotency: ctx,
+                                encode: { try Self.encodeResponse(LeaseResult(lease: $0, fence: params.fence, replayed: false,
+                                                                          current: fresh)) },
+                                now: self.clock.now().wallClock)
+            }
+            self.leaseDeadlines[renewed.id] = mono &+ UInt64(ttl) &* 1_000_000
+            self.retries["lease:" + renewed.id] = nil
+            return LeaseResult(lease: renewed, fence: params.fence, replayed: false, current: fresh)
+        }
+    }
+
+    /// Explicit surrender. Allowed in the active and grace phases; non-authorizing.
+    public func release(sessionId: String, _ params: LeaseFenceParams) throws -> LeaseResult {
+        try validateCommon(requestId: params.requestId, sequence: params.sequence)
+        return try leaseMutation(sessionId: sessionId, params, method: .leaseRelease) { store, lease, ctx, _ in
+            let ended = LeaseAuthorityView(phase: .ended)
+            let released = try self.guarded {
+                try store.release(sessionId: sessionId, leaseId: lease.id, token: params.fence, idempotency: ctx,
+                                  encode: { try Self.encodeResponse(LeaseResult(lease: $0, fence: nil, replayed: false,
+                                                                            current: ended)) },
+                                  now: self.clock.now().wallClock)
+            }
+            self.leaseDeadlines[released.id] = nil
+            self.retries["lease:" + released.id] = nil
+            if let pool = try? store.device(released.deviceId)?.pool { self.grantQueuedLocked(pool: pool) }
+            return LeaseResult(lease: released, fence: nil, replayed: false, current: ended)
+        }
+    }
+
+    /// Shared boundary for renew/release: session live → replay → lease phase → mutation.
+    private func leaseMutation(sessionId: String, _ params: LeaseFenceParams, method: IPCMethod,
+                               _ apply: (StateStore, LeaseRecord, IdempotencyContext, UInt64) throws -> LeaseResult)
+        throws -> LeaseResult {
+        guard LeaseIdentifiers.isServerIdentifier(params.leaseId, prefix: LeaseIdentifiers.leasePrefix) else {
+            throw LeaseFailure(.invalidIdentifier, ["field": "lease_id"])
+        }
         let digest = Self.paramsDigest(params)
         return try lock.withLock {
-            try requireNormalMode()
-            guard namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
-            let store = try requireStore()
-            guard sessionActivity[sessionId] != nil else { throw LeaseFailure(.sessionNotActive) }
-            if var replayed = try replay(sessionId, params.requestId, .leaseRenew, digest: digest, as: LeaseResult.self) {
+            let store = try requireMutable()
+            let mono = clock.now().monotonicNanoseconds
+            try requireLiveSessionLocked(sessionId, mono)
+            if var replayed = try replayEntry(store, sessionId, params.requestId, method, digest: digest,
+                                              as: LeaseResult.self) {
+                let (lease, fence, view) = presentLocked(store, leaseId: replayed.lease.id, fence: replayed.fence,
+                                                         sessionId: sessionId, mono)
                 replayed.replayed = true
+                replayed.lease = lease ?? replayed.lease
+                replayed.fence = fence
+                replayed.current = view ?? LeaseAuthorityView(phase: .ended)
                 return replayed
             }
-            let lease = try guarded {
-                try store.renew(sessionId: sessionId, leaseId: params.leaseId, token: params.fence, ttlMilliseconds: ttl,
-                                now: clock.now().wallClock)
+            guard let lease = try guarded({ try store.lease(params.leaseId) }) else { throw LeaseFailure(.leaseNotFound) }
+            guard lease.sessionId == sessionId else { throw LeaseFailure(.leaseSessionMismatch, ["lease_id": lease.id]) }
+            if lease.state == .active, !viewLocked(lease, mono).phase.allowsRenewal {
+                try refuseExpiredLocked(lease, mono)
             }
-            leaseDeadlines[lease.id] = clock.now().monotonicNanoseconds &+ UInt64(ttl) &* 1_000_000
+            let ctx = IdempotencyContext(requestId: params.requestId, method: method.rawValue, paramsDigest: digest,
+                                         sequence: params.sequence)
+            let result = try apply(store, lease, ctx, mono)
             try touchLocked(sessionId, force: false)
-            let result = LeaseResult(lease: lease, fence: params.fence, replayed: false)
-            remember(sessionId, params.requestId, .leaseRenew, digest: digest, result)
             return result
         }
     }
 
-    public func release(sessionId: String, _ params: LeaseFenceParams) throws -> LeaseResult {
-        try validateCommon(requestId: params.requestId)
-        let digest = Self.paramsDigest(params)
+    /// Operation-boundary authorization check for managed work (F-01). Fence, lease and session
+    /// identity are verified; only the active phase authorizes. An expired lease is ended here.
+    public func validate(sessionId: String, _ params: LeaseValidateParams) throws -> LeaseValidateResult {
+        guard LeaseIdentifiers.isServerIdentifier(params.leaseId, prefix: LeaseIdentifiers.leasePrefix) else {
+            throw LeaseFailure(.invalidIdentifier, ["field": "lease_id"])
+        }
         return try lock.withLock {
             try requireNormalMode()
-            guard namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
             let store = try requireStore()
-            guard sessionActivity[sessionId] != nil else { throw LeaseFailure(.sessionNotActive) }
-            if var replayed = try replay(sessionId, params.requestId, .leaseRelease, digest: digest, as: LeaseResult.self) {
-                replayed.replayed = true
-                return replayed
-            }
+            let mono = clock.now().monotonicNanoseconds
+            try requireLiveSessionLocked(sessionId, mono)
             let lease = try guarded {
-                try store.release(sessionId: sessionId, leaseId: params.leaseId, token: params.fence, now: clock.now().wallClock)
+                try store.validateLease(sessionId: sessionId, leaseId: params.leaseId, token: params.fence)
             }
-            leaseDeadlines[lease.id] = nil
-            try touchLocked(sessionId, force: false)
-            let result = LeaseResult(lease: lease, fence: nil, replayed: false)
-            remember(sessionId, params.requestId, .leaseRelease, digest: digest, result)
-            return result
+            let view = viewLocked(lease, mono)
+            if view.phase == .expired { try refuseExpiredLocked(lease, mono) }
+            return LeaseValidateResult(lease: lease, current: view)
         }
     }
 
@@ -399,15 +704,25 @@ public final class LeaseAuthority: @unchecked Sendable {
         }
         return try lock.withLock {
             let store = try requireStore()
-            guard let q = try guarded({ try store.queueRequest(queueId) }), q.sessionId == sessionId else {
+            let mono = clock.now().monotonicNanoseconds
+            try requireLiveSessionLocked(sessionId, mono)
+            if let deadline = queueDeadlines[queueId], mono >= deadline { expireQueueLocked(queueId, mono) }
+            guard var q = try guarded({ try store.queueRequest(queueId) }), q.sessionId == sessionId else {
                 throw LeaseFailure(.queueNotFound)
+            }
+            if q.state == .waiting, queueDeadlines[queueId] == nil, recoveryState == nil {
+                // No deadline for a waiting request: fail closed (expire it).
+                queueDeadlines[queueId] = 0
+                expireQueueLocked(queueId, mono)
+                q = try guarded({ try store.queueRequest(queueId) }) ?? q
             }
             var lease: LeaseRecord?
             var fence: FencingToken?
             if q.state == .granted, let leaseId = q.leaseId, let l = try guarded({ try store.lease(leaseId) }) {
                 lease = l
-                if l.state == .active, let auth = try? store.authority() {
-                    fence = FencingToken(namespaceId: auth.namespaceId, epoch: l.epoch, deviceId: l.deviceId, generation: l.fence)
+                if viewLocked(l, mono).phase.allowsRenewal, let auth = try? store.authority() {
+                    fence = FencingToken(namespaceId: auth.namespaceId, authorityInstanceId: l.authorityInstanceId,
+                                         epoch: l.epoch, deviceId: l.deviceId, generation: l.fence)
                 }
             }
             var position: Int?
@@ -425,24 +740,40 @@ public final class LeaseAuthority: @unchecked Sendable {
             throw LeaseFailure(.invalidIdentifier, ["field": "queue_id"])
         }
         return try lock.withLock {
-            try requireNormalMode()
-            let store = try requireStore()
+            let store = try requireMutable()
+            try requireLiveSessionLocked(sessionId, clock.now().monotonicNanoseconds)
             let q = try guarded {
                 try store.endQueueRequest(queueId, sessionId: sessionId, state: .cancelled, reason: .queueCancelled,
                                           now: clock.now().wallClock)
             }
             queueDeadlines[queueId] = nil
+            retries["queue:" + queueId] = nil
             return QueueResult(queue: q, lease: nil, fence: nil, position: nil)
+        }
+    }
+
+    private func expireQueueLocked(_ queueId: String, _ mono: UInt64) {
+        let key = "queue:" + queueId
+        guard let store = try? requireStore() else { return }
+        do {
+            _ = try guarded { try store.endQueueRequest(queueId, sessionId: nil, state: .expired, reason: .queueWaitExpired,
+                                                        now: clock.now().wallClock) }
+            queueDeadlines[queueId] = nil
+            retries[key] = nil
+        } catch let f as LeaseFailure where f.code == .queueNotWaiting || f.code == .queueNotFound {
+            queueDeadlines[queueId] = nil // already granted, cancelled or expired: nothing left to do
+            retries[key] = nil
+        } catch {
+            if recoveryState == nil { noteDeadlineFailureLocked(key, error, mono) }
         }
     }
 
     public func resolveQuarantine(deviceId: String) throws -> ManagedDevice {
         guard LeaseIdentifiers.isSafeToken(deviceId) else { throw LeaseFailure(.invalidIdentifier, ["field": "device_id"]) }
         return try lock.withLock {
-            try requireNormalMode()
-            guard namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
-            let store = try requireStore()
+            let store = try requireMutable()
             let device = try guarded { try store.resolveQuarantineForTest(deviceId: deviceId, now: clock.now().wallClock) }
+            clearReconcile(device.id)
             grantQueuedLocked(pool: device.pool)
             return device
         }
@@ -451,9 +782,9 @@ public final class LeaseAuthority: @unchecked Sendable {
     // MARK: - Reads
 
     public func poolDevices() throws -> ([PoolRecord], [PoolDeviceView]) {
-        let store = try requireStore()
-        let recovery = self.recovery
-        return try lock.withLock {
+        try lock.withLock {
+            let store = try requireStore()
+            let recovery = recoveryState
             let pools = try guarded { try store.pools() }
             let devices = try guarded { try store.devices() }
             let active = try guarded { try store.leases(state: .active, limit: store.options.limits.maxListLimit) }
@@ -469,50 +800,98 @@ public final class LeaseAuthority: @unchecked Sendable {
 
     // MARK: - Periodic work
 
-    /// Expiry, idle sessions, queue waits, reconciliation and queued grants. Called by the daemon's
-    /// tick thread; deterministic in tests with a `ManualClock`.
+    /// Cleanup only (validity is decided at operation boundaries): ends expired leases, sessions and
+    /// queue waits (retrying failed transitions with bounded backoff), runs one bounded batch of
+    /// workload probes outside the lock, and grants queued requests. Deterministic with `ManualClock`.
     public func tick() {
-        lock.withLock {
+        let jobs: [ProbeJob] = lock.withLock {
             let now = clock.now()
             detectClockAnomaliesLocked(now)
-            guard recoveryState == nil, let store else { return }
+            guard recoveryState == nil, !closed, store != nil else { return [] }
             let mono = now.monotonicNanoseconds
-            let wall = now.wallClock
             var pools: Set<String> = []
-            // 1. Lease expiry (TTL + grace).
-            let grace = UInt64(max(timing.graceMilliseconds, 0)) &* 1_000_000
-            for (leaseId, deadline) in leaseDeadlines.sorted(by: { $0.key < $1.key }) where mono >= deadline &+ grace {
-                leaseDeadlines[leaseId] = nil
-                if let ended = try? guarded({ try store.endLease(leaseId, reason: .leaseExpired, now: wall) }),
-                   let device = try? store.device(ended.deviceId) {
-                    pools.insert(device.pool)
-                }
-                if recoveryState != nil { return }
+            // 1. Lease expiry (TTL + grace), including deadlines kept after a failed transition.
+            for (leaseId, deadline) in leaseDeadlines.sorted(by: { $0.key < $1.key })
+            where leasePhase(deadline, mono) == .expired && retryDue("lease:" + leaseId, mono) {
+                if let pool = expireLeaseLocked(leaseId, mono) { pools.insert(pool) }
+                if recoveryState != nil { return [] }
             }
-            // 2. Idle sessions.
-            for (sessionId, last) in sessionActivity.sorted(by: { $0.key < $1.key }) {
-                let idle = UInt64(max(sessionIdleTimeout[sessionId] ?? timing.sessionIdleTimeoutMilliseconds, 1)) &* 1_000_000
-                if mono >= last &+ idle {
-                    try? endSessionLocked(sessionId, state: .expired, reason: .sessionExpired)
-                    if recoveryState != nil { return }
-                }
+            // 2. Idle and over-lifetime sessions.
+            for sessionId in sessionActivity.keys.sorted() {
+                guard let reason = sessionDue(sessionId, mono), retryDue("session:" + sessionId, mono) else { continue }
+                expireSessionLocked(sessionId, reason: reason, mono)
+                if recoveryState != nil { return [] }
             }
             // 3. Queue wait expiry.
-            for (queueId, deadline) in queueDeadlines.sorted(by: { $0.key < $1.key }) where mono >= deadline {
-                queueDeadlines[queueId] = nil
-                _ = try? guarded { try store.endQueueRequest(queueId, sessionId: nil, state: .expired, reason: .queueWaitExpired,
-                                                             now: wall) }
+            for (queueId, deadline) in queueDeadlines.sorted(by: { $0.key < $1.key })
+            where mono >= deadline && retryDue("queue:" + queueId, mono) {
+                expireQueueLocked(queueId, mono)
+                if recoveryState != nil { return [] }
             }
-            // 4. Reconciliation: reconciling → available only on a confirmed idle observation.
-            let reconciling = (try? guarded { try store.devices(in: .reconciling) }) ?? []
-            let interval = UInt64(max(timing.reconcileIntervalMilliseconds, 0)) &* 1_000_000
-            let bound = UInt64(max(timing.reconcileBoundMilliseconds, 0)) &* 1_000_000
-            for device in reconciling {
-                let started = reconcileStarted[device.id] ?? mono
-                reconcileStarted[device.id] = started
-                if let last = reconcileLastCheck[device.id], mono &- last < interval { continue }
-                reconcileLastCheck[device.id] = mono
-                let observation = probe.observe(deviceId: device.id)
+            // 4. FIFO grants for pools that may have capacity now.
+            if let all = try? store?.pools() {
+                for p in all where p.waitingCount > 0 && p.availableCount > 0 { pools.insert(p.name) }
+            }
+            for pool in pools.sorted() { grantQueuedLocked(pool: pool) }
+            // 5. Reconciliation: collect one probe batch (none while a batch is still running).
+            return collectProbeJobsLocked(mono)
+        }
+        guard !jobs.isEmpty else { return }
+        switch probeExecution {
+        case .inline:
+            runProbes(jobs)
+        case .queue(let q):
+            q.async { [self] in runProbes(jobs) }
+        }
+    }
+
+    private func collectProbeJobsLocked(_ mono: UInt64) -> [ProbeJob] {
+        guard let store else { return [] }
+        let batchInFlight = probeBatchStarted != nil
+        let reconciling = (try? guarded { try store.devices(in: .reconciling) }) ?? []
+        let interval = UInt64(max(timing.reconcileIntervalMilliseconds, 0)) &* 1_000_000
+        let bound = UInt64(max(timing.reconcileBoundMilliseconds, 0)) &* 1_000_000
+        let wall = clock.now().wallClock
+        var jobs: [ProbeJob] = []
+        for device in reconciling {
+            let started = reconcileStarted[device.id] ?? mono
+            reconcileStarted[device.id] = started
+            // The bound applies even if no observation ever completes (hung probe): quarantine.
+            if mono &- started >= bound, bound > 0 {
+                quarantineReconcilingLocked(store, device.id, .reconcileTimeout, wall)
+                continue
+            }
+            // No overlapping probes: while a batch runs, only the bound is enforced.
+            if batchInFlight { continue }
+            if let last = reconcileLastCheck[device.id], mono &- last < interval { continue }
+            reconcileLastCheck[device.id] = mono
+            jobs.append(ProbeJob(deviceId: device.id, pool: device.pool, since: device.availabilitySince,
+                                 fence: device.fenceGeneration))
+        }
+        if !jobs.isEmpty { probeBatchStarted = mono }
+        return jobs
+    }
+
+    /// Runs the probes with no lock held, then applies the results under the lock.
+    private func runProbes(_ jobs: [ProbeJob]) {
+        let observations = jobs.map { probe.observe(deviceId: $0.deviceId) }
+        applyObservations(jobs, observations)
+    }
+
+    private func applyObservations(_ jobs: [ProbeJob], _ observations: [WorkloadObservation]) {
+        lock.withLock {
+            probeBatchStarted = nil
+            guard recoveryState == nil, !closed, let store else { return }
+            let wall = clock.now().wallClock
+            let mono = clock.now().monotonicNanoseconds
+            var pools: Set<String> = []
+            for (job, observation) in zip(jobs, observations) {
+                // Apply only to the same reconciliation episode (state, since, fence unchanged).
+                guard let device = try? store.device(job.deviceId), device.availability == .reconciling,
+                      device.availabilitySince == job.since, device.fenceGeneration == job.fence else {
+                    staleObservations += 1
+                    continue
+                }
                 switch observation {
                 case .idle:
                     if (try? guarded({ try store.transition(deviceId: device.id, from: .reconciling, to: .available,
@@ -522,25 +901,35 @@ public final class LeaseAuthority: @unchecked Sendable {
                     clearReconcile(device.id)
                 case .unknown:
                     // Missing attribution is not inactivity (S-01): quarantine, never release.
-                    _ = try? guarded { try store.transition(deviceId: device.id, from: .reconciling, to: .quarantined,
-                                                            reason: .workloadUnknown, now: wall) }
-                    clearReconcile(device.id)
+                    quarantineReconcilingLocked(store, device.id, .workloadUnknown, wall)
                 case .busy:
+                    let started = reconcileStarted[device.id] ?? mono
+                    let bound = UInt64(max(timing.reconcileBoundMilliseconds, 0)) &* 1_000_000
                     if mono &- started >= bound {
-                        _ = try? guarded { try store.transition(deviceId: device.id, from: .reconciling, to: .quarantined,
-                                                                reason: .reconcileTimeout, now: wall) }
-                        clearReconcile(device.id)
+                        quarantineReconcilingLocked(store, device.id, .reconcileTimeout, wall)
                     } else {
                         try? store.recordReconcileAttempt(deviceId: device.id, observation: .busy, now: wall)
                     }
                 }
                 if recoveryState != nil { return }
             }
-            // 5. FIFO grants for pools that may have capacity now.
-            if let all = try? store.pools() {
-                for p in all where p.waitingCount > 0 && p.availableCount > 0 { pools.insert(p.name) }
-            }
             for pool in pools.sorted() { grantQueuedLocked(pool: pool) }
+        }
+    }
+
+    /// Moves a reconciling device to quarantine. A failed transition is counted and logged, never
+    /// swallowed, and the reconcile timer is kept so the bound fires again on the next tick; meanwhile the
+    /// device stays `reconciling`, which is never granted (fail closed).
+    private func quarantineReconcilingLocked(_ store: StateStore, _ deviceId: String, _ reason: LeaseReasonCode,
+                                             _ wall: Date) {
+        do {
+            _ = try guarded { try store.transition(deviceId: deviceId, from: .reconciling, to: .quarantined,
+                                                   reason: reason, now: wall) }
+            clearReconcile(deviceId)
+        } catch {
+            deadlineFailures += 1
+            lastDeadlineFailure = (error as? LeaseFailure)?.code ?? .internalError
+            log("quarantine transition failed device=\(deviceId) code=\(lastDeadlineFailure?.rawValue ?? "unknown")")
         }
     }
 
@@ -550,7 +939,17 @@ public final class LeaseAuthority: @unchecked Sendable {
     }
 
     private func grantQueuedLocked(pool: String) {
-        guard recoveryState == nil, let store else { return }
+        guard recoveryState == nil, !closed, let store else { return }
+        let mono = clock.now().monotonicNanoseconds
+        // Fail closed before granting: an overdue or deadline-less waiting request is expired first.
+        if let waiting = try? store.queueRequests(state: .waiting, limit: store.options.limits.maxListLimit) {
+            for q in waiting where q.pool == pool {
+                if let d = queueDeadlines[q.id], mono < d { continue }
+                if queueDeadlines[q.id] == nil { queueDeadlines[q.id] = 0 }
+                expireQueueLocked(q.id, mono)
+                if queueDeadlines[q.id] != nil { return } // expiry failed: do not grant past it
+            }
+        }
         for _ in 0..<64 {
             guard let granted = try? guarded({ try store.grantNextQueued(pool: pool, now: clock.now().wallClock) }) else {
                 return
@@ -566,15 +965,19 @@ public final class LeaseAuthority: @unchecked Sendable {
         let wallDelta = Int64((now.wallClock.timeIntervalSince(lastTick.wallClock) * 1e9).rounded())
         if abs(wallDelta - monoDelta) > Self.wallJumpToleranceNanoseconds {
             wallAdjustments += 1
-            try? store?.appendAudit(kind: "clock.wall_adjusted", subject: nil, reason: nil,
-                                    detail: "delta_ms=\((wallDelta - monoDelta) / 1_000_000)", now: now.wallClock)
+            if !closed {
+                try? store?.appendAudit(kind: "clock.wall_adjusted", subject: nil, reason: nil,
+                                        detail: "delta_ms=\((wallDelta - monoDelta) / 1_000_000)", now: now.wallClock)
+            }
         }
         if let u0 = lastTick.uptimeNanoseconds, let u1 = now.uptimeNanoseconds {
             let uptimeDelta = Int64(bitPattern: u1 &- u0)
             if monoDelta - uptimeDelta > Self.wallJumpToleranceNanoseconds {
                 sleepIntervals += 1
-                try? store?.appendAudit(kind: "clock.sleep_detected", subject: nil, reason: nil,
-                                        detail: "slept_ms=\((monoDelta - uptimeDelta) / 1_000_000)", now: now.wallClock)
+                if !closed {
+                    try? store?.appendAudit(kind: "clock.sleep_detected", subject: nil, reason: nil,
+                                            detail: "slept_ms=\((monoDelta - uptimeDelta) / 1_000_000)", now: now.wallClock)
+                }
             }
         }
         lastTick = now
@@ -584,4 +987,7 @@ public final class LeaseAuthority: @unchecked Sendable {
     public var pendingDeadlineCounts: (leases: Int, queue: Int, sessions: Int) {
         lock.withLock { (leaseDeadlines.count, queueDeadlines.count, sessionActivity.count) }
     }
+
+    /// Test hook: forgets a lease deadline to exercise the fail-closed path.
+    func forgetDeadlineForTesting(leaseId: String) { lock.withLock { leaseDeadlines[leaseId] = nil } }
 }

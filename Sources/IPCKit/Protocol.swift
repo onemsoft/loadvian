@@ -2,12 +2,15 @@ import Foundation
 import LeaseKit
 import SRMCore
 
-/// Versioned local IPC contract (Phase 04). One Unix domain socket, length-prefixed JSON frames:
-/// a 4-byte big-endian unsigned payload length followed by one UTF-8 JSON object.
+/// Versioned local IPC contract. One Unix domain socket, length-prefixed JSON frames: a 4-byte
+/// big-endian unsigned payload length followed by one UTF-8 JSON object.
+/// Version 2 (Phase 04-A) changes the fencing token (authority instance id), requires mutation
+/// sequence numbers and namespace expectations, and adds `lease.validate`. Version 1 is refused:
+/// no released client speaks it.
 public enum IPCProtocol {
-    public static let version = 1
-    public static let minimumSupportedVersion = 1
-    public static let maximumSupportedVersion = 1
+    public static let version = 2
+    public static let minimumSupportedVersion = 2
+    public static let maximumSupportedVersion = 2
     public static let headerBytes = 4
     /// Requests are small (identifiers and numbers); 64 KiB leaves wide headroom.
     public static let defaultMaxRequestFrameBytes = 64 * 1024
@@ -29,11 +32,29 @@ public struct IPCLimits: Sendable, Hashable, Codable {
     public var writeTimeoutMilliseconds: Int
     public var rateLimitPerSecond: Double
     public var rateLimitBurst: Double
+    /// Daemon-wide request budget across all connections (F-09).
+    public var globalRateLimitPerSecond: Double
+    public var globalRateLimitBurst: Double
+    /// Connections one client process (pid + start time; uid when unknown) may hold at once.
+    public var maxConnectionsPerPeer: Int
+    /// Connection attempts per client process (reconnect-loop protection).
+    public var peerConnectRatePerSecond: Double
+    public var peerConnectBurst: Double
+    /// Concurrent expensive reads (lists, status) daemon-wide; excess gets `server_busy`.
+    public var maxConcurrentExpensiveReads: Int
 
     public init(maxConnections: Int = 32, maxRequestFrameBytes: Int = IPCProtocol.defaultMaxRequestFrameBytes,
                 maxResponseFrameBytes: Int = IPCProtocol.defaultMaxResponseFrameBytes,
                 idleTimeoutMilliseconds: Int = 30_000, frameTimeoutMilliseconds: Int = 5_000,
-                writeTimeoutMilliseconds: Int = 5_000, rateLimitPerSecond: Double = 20, rateLimitBurst: Double = 50) {
+                writeTimeoutMilliseconds: Int = 5_000, rateLimitPerSecond: Double = 20, rateLimitBurst: Double = 50,
+                globalRateLimitPerSecond: Double = 200, globalRateLimitBurst: Double = 400, maxConnectionsPerPeer: Int = 8,
+                peerConnectRatePerSecond: Double = 10, peerConnectBurst: Double = 20, maxConcurrentExpensiveReads: Int = 4) {
+        self.globalRateLimitPerSecond = globalRateLimitPerSecond
+        self.globalRateLimitBurst = globalRateLimitBurst
+        self.maxConnectionsPerPeer = maxConnectionsPerPeer
+        self.peerConnectRatePerSecond = peerConnectRatePerSecond
+        self.peerConnectBurst = peerConnectBurst
+        self.maxConcurrentExpensiveReads = maxConcurrentExpensiveReads
         self.maxConnections = maxConnections
         self.maxRequestFrameBytes = maxRequestFrameBytes
         self.maxResponseFrameBytes = maxResponseFrameBytes
@@ -63,6 +84,7 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     case leaseAcquire = "lease.acquire"
     case leaseRenew = "lease.renew"
     case leaseRelease = "lease.release"
+    case leaseValidate = "lease.validate"
     case queueStatus = "queue.status"
     case queueCancel = "queue.cancel"
     case resourcesSnapshot = "resources.snapshot"
@@ -72,8 +94,8 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     /// Needs a session attached to the connection (`session.open` or `session.resume` first).
     public var requiresSession: Bool {
         switch self {
-        case .sessionHeartbeat, .sessionClose, .leaseAcquire, .leaseRenew, .leaseRelease, .queueStatus, .queueCancel,
-             .poolResolveQuarantine: true
+        case .sessionHeartbeat, .sessionClose, .leaseAcquire, .leaseRenew, .leaseRelease, .leaseValidate, .queueStatus,
+             .queueCancel, .poolResolveQuarantine: true
         default: false
         }
     }
@@ -82,6 +104,14 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     public var isLeaseMutation: Bool {
         switch self {
         case .leaseAcquire, .leaseRenew, .leaseRelease, .queueCancel, .poolResolveQuarantine: true
+        default: false
+        }
+    }
+
+    /// Reads that scan tables or collect statistics. Bounded by a daemon-wide concurrency limit (F-09).
+    public var isExpensiveRead: Bool {
+        switch self {
+        case .daemonStatus, .sessionsList, .poolList, .leasesList, .leasesInspect: true
         default: false
         }
     }
@@ -131,7 +161,8 @@ public struct IPCErrorBody: Codable, Sendable, Hashable, Error {
 
     public static func isRetryable(_ code: LeaseReasonCode) -> Bool {
         switch code {
-        case .storeBusy, .rateLimited, .connectionLimit, .noDeviceAvailable, .queueHasWaiters, .queueFull, .requestTimeout:
+        case .storeBusy, .rateLimited, .connectionLimit, .noDeviceAvailable, .queueHasWaiters, .queueFull, .requestTimeout,
+             .serverBusy, .peerConnectionLimit, .shuttingDown:
             true
         default: false
         }
