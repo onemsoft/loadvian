@@ -537,6 +537,41 @@ final class StateStoreTests: XCTestCase {
         c.close()
     }
 
+    /// C-002: a test-owned production store whose namespace exists only in committed, uncheckpointed
+    /// WAL frames is refused by the preflight; the database, `-wal` and `-shm` keep existence and bytes.
+    func testNamespacePreflightReadsWALAndLeavesAllFilesUntouched() throws {
+        let writer = try SQLiteConnection(path: dbPath, create: true)
+        _ = try writer.scalarText("PRAGMA journal_mode = WAL")
+        try writer.execute("PRAGMA wal_autocheckpoint = 0")
+        try writer.execute("BEGIN IMMEDIATE")
+        for statement in StoreSchema.v1 + StoreSchema.v2 { try writer.execute(statement) }
+        _ = try writer.run("INSERT INTO schema_meta (key, value) VALUES ('application', ?), ('schema_version', '2'), ('created_at_ms', '0')",
+                           [.text(StoreSchema.applicationTag)])
+        try writer.execute("PRAGMA user_version = \(StoreSchema.currentVersion)")
+        try writer.execute("COMMIT")
+        _ = try writer.query("PRAGMA wal_checkpoint(TRUNCATE)") { $0.int(0) }
+        // The production namespace is committed to the WAL only (no checkpoint; writer stays open).
+        _ = try writer.run("INSERT INTO authority (id, namespace_id, namespace_kind, epoch, recovery_reason, recovery_since_ms, "
+                           + "updated_at_ms) VALUES (1, 'ns_prod', 'default', 1, NULL, NULL, 0)")
+        let files = [dbPath, dbPath + "-wal", dbPath + "-shm"]
+        for f in files { XCTAssertTrue(FileManager.default.fileExists(atPath: f), f) }
+        XCTAssertGreaterThan(sha(dbPath + "-wal").count, 0, "committed frames are still in the WAL")
+        let before = files.map { sha($0) }
+
+        guard case .refused(let f) = StateStore.open(path: dbPath, namespaceKind: .test, now: now) else {
+            writer.close()
+            return XCTFail("expected refusal from the WAL-resident namespace")
+        }
+        XCTAssertEqual(f.code, .notTestNamespace)
+        XCTAssertEqual(f.args["stored"], AuthorityNamespaceKind.default.rawValue)
+        for (path, bytes) in zip(files, before) {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: path), path)
+            XCTAssertEqual(sha(path), bytes, "\(path) unchanged")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dbPath + "-journal"))
+        writer.close()
+    }
+
     func testFailedV1MigrationLeavesTheV1StoreUntouched() throws {
         try makeV1Store()
         let faults = StoreFaults()

@@ -53,6 +53,21 @@ public final class StateStore: @unchecked Sendable {
     public static func open(path: String, namespaceKind: AuthorityNamespaceKind, now: Date,
                             options: Options = Options()) -> OpenResult {
         let exists = FileManager.default.fileExists(atPath: path)
+        if exists {
+            // C-002: establish the stored namespace from a private snapshot before the real file is
+            // opened by SQLite at all (no connection, no WAL recovery, no -shm writes on the original).
+            switch NamespacePreflight.run(databasePath: path) {
+            case .empty:
+                break
+            case .namespace(let stored):
+                if stored != namespaceKind {
+                    return .refused(LeaseFailure(.notTestNamespace, ["stored": stored.rawValue,
+                                                                      "requested": namespaceKind.rawValue]))
+                }
+            case .failed(let reason, let detail):
+                return .unavailable(reason, detail: "namespace preflight: " + detail)
+            }
+        }
         let conn: SQLiteConnection
         do {
             conn = try SQLiteConnection(path: path, create: !exists)
@@ -1275,3 +1290,120 @@ public enum QueueGrantDecision: Sendable, Hashable {
     /// No grant may happen now (for example shutdown): grant nothing, change nothing.
     case stop
 }
+
+/// Non-mutating namespace preflight for an existing store (C-002).
+///
+/// The original files are only ever read through `O_RDONLY | O_NOFOLLOW` descriptors: the main
+/// database, its `-wal` (committed but uncheckpointed transactions) and a `-journal` are copied into a
+/// private temporary directory, and SQLite opens the copy only. The original is never handed to SQLite
+/// here, so neither the database nor its `-wal`/`-shm` sidecars can be created, recovered, checkpointed
+/// or truncated by the check. Identity (presence, device, inode, size, mtime, ctime) of every file is
+/// compared before and after the copy; any change, unreadable file or non-regular node fails closed.
+enum NamespacePreflight {
+    enum Outcome: Sendable, Hashable {
+        /// A database without any table (user_version 0): no namespace exists yet.
+        case empty
+        case namespace(AuthorityNamespaceKind)
+        case failed(LeaseReasonCode, String)
+    }
+
+    struct FileIdentity: Hashable {
+        var device: Int64
+        var inode: UInt64
+        var size: Int64
+        var mtime: Int
+        var mtimeNanoseconds: Int
+        var ctime: Int
+        var ctimeNanoseconds: Int
+    }
+
+    static let sidecarSuffixes = ["", "-wal", "-journal"]
+    static let copyBufferBytes = 1 << 16
+
+    /// nil: absent. Throws for anything that is not a regular file (symlink, directory, ...).
+    static func identity(_ path: String) throws -> FileIdentity? {
+        var st = stat()
+        if lstat(path, &st) != 0 {
+            if errno == ENOENT { return nil }
+            throw PreflightError("stat_failed")
+        }
+        guard st.st_mode & S_IFMT == S_IFREG else { throw PreflightError("not_regular_file") }
+        return FileIdentity(device: Int64(st.st_dev), inode: UInt64(st.st_ino), size: Int64(st.st_size),
+                            mtime: st.st_mtimespec.tv_sec, mtimeNanoseconds: st.st_mtimespec.tv_nsec,
+                            ctime: st.st_ctimespec.tv_sec, ctimeNanoseconds: st.st_ctimespec.tv_nsec)
+    }
+
+    struct PreflightError: Error {
+        var detail: String
+        init(_ detail: String) { self.detail = detail }
+    }
+
+    /// Copies `source` (read-only, no-follow) to a new private file `target`.
+    static func copy(_ source: String, to target: String, expected: FileIdentity) throws {
+        let input = open(source, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard input >= 0 else { throw PreflightError("open_failed") }
+        defer { close(input) }
+        var st = stat()
+        guard fstat(input, &st) == 0, st.st_mode & S_IFMT == S_IFREG, UInt64(st.st_ino) == expected.inode,
+              Int64(st.st_dev) == expected.device else { throw PreflightError("file_replaced") }
+        let output = open(target, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard output >= 0 else { throw PreflightError("snapshot_create_failed") }
+        defer { close(output) }
+        var buffer = [UInt8](repeating: 0, count: copyBufferBytes)
+        while true {
+            let n = buffer.withUnsafeMutableBytes { read(input, $0.baseAddress, copyBufferBytes) }
+            if n == 0 { break }
+            guard n > 0 else { throw PreflightError("read_failed") }
+            var written = 0
+            while written < n {
+                let w = buffer.withUnsafeBytes { write(output, $0.baseAddress! + written, n - written) }
+                guard w > 0 else { throw PreflightError("snapshot_write_failed") }
+                written += w
+            }
+        }
+    }
+
+    static func run(databasePath path: String) -> Outcome {
+        var template = Array((NSTemporaryDirectory() + "srm-preflight.XXXXXX").utf8CString)
+        guard let created = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress!) }) else {
+            return .failed(.storeUnavailable, "snapshot_directory_failed")
+        }
+        let directory = String(cString: created)
+        defer { try? FileManager.default.removeItem(atPath: directory) } // our private snapshot only
+        let snapshot = directory + "/snapshot.sqlite3"
+        do {
+            let before = try sidecarSuffixes.map { try identity(path + $0) }
+            guard before[0] != nil else { throw PreflightError("database_missing") }
+            for (suffix, id) in zip(sidecarSuffixes, before) {
+                if let id { try copy(path + suffix, to: snapshot + suffix, expected: id) }
+            }
+            let after = try sidecarSuffixes.map { try identity(path + $0) }
+            guard before == after else { throw PreflightError("store_changed_during_snapshot") }
+        } catch let e as PreflightError {
+            return .failed(.storeUnavailable, e.detail)
+        } catch {
+            return .failed(.storeUnavailable, "snapshot_failed")
+        }
+        do {
+            let conn = try SQLiteConnection(path: snapshot, create: false)
+            defer { conn.close() }
+            let version = try conn.scalarInt("PRAGMA user_version", operation: "preflight.user_version") ?? 0
+            let tables = try conn.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+                                        operation: "preflight.tables") { $0.text(0) }
+            if version == 0, tables.isEmpty { return .empty }
+            guard tables.contains("authority"),
+                  let stored = try conn.scalarText("SELECT namespace_kind FROM authority WHERE id = 1",
+                                                   operation: "preflight.namespace"),
+                  let kind = AuthorityNamespaceKind(rawValue: stored) else {
+                return .failed(.unsupportedSchema, "namespace_unavailable")
+            }
+            return .namespace(kind)
+        } catch let e as SQLiteError {
+            return .failed(e.kind == .notADatabase || e.kind == .corrupt ? .storeCorrupt : .storeUnavailable,
+                           "snapshot_unreadable")
+        } catch {
+            return .failed(.storeUnavailable, "snapshot_unreadable")
+        }
+    }
+}
+
