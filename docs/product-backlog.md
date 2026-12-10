@@ -125,7 +125,7 @@ These proposals extend existing stories and depend on separate phase approval. T
 | S-1606 | Persist chart history across launches (today 300 points in memory by design) and optional export | D-086 | M5 |
 | S-1607 | Accessibility pass (VoiceOver labels on all charts and pills, keyboard navigation of tables) and UI tests | Phase 06 | M5 |
 | S-1608 | App process footprint (~80 MB observed, short window, WARN pressure) and idle CPU measurement under benchmark conditions | §12 | M5 |
-| S-1609 | Chart x-axis: the last tick label can be clipped at narrow widths | Phase 06 verification | M5 |
+| S-1609 | Chart x-axis: the last tick label can be clipped at narrow widths | Phase 06 verification | M5 — addressed in M5-B (aligned axis labels, D-119), pending acceptance |
 
 ## M3 visual polish (D-090, non-blocking, M5)
 
@@ -160,4 +160,4 @@ Final product polish; keep the existing native SwiftUI design system.
 | S-1801 | Real-world confirmation of notification delivery and click-through navigation for every category on the bundled app (engine verified with synthetic observations; delivery depends on the user's macOS permission) | Phase 08 verification | M5 |
 | S-1802 | Signed app identity for notifications and the status item (Developer ID; ad-hoc builds may be auto-denied or reset by macOS) | D-107 | M5 (with S-1602) |
 | S-1803 | Optional launch at login (`SMAppService`, explicit opt-in) and menu bar icon refinement with the brand identity (S-1610, S-1611) | M4-C brief §7 | M5 |
-| S-1804 | **Native macOS widgets (WidgetKit):** System Health, CPU & Memory, Swap & Memory Pressure, Storage Intelligence, AI Workloads & Queue, Simulator Status; Small/Medium/Large where appropriate. Reuse shared resource snapshots (no duplicate collectors, no additional coordination authority); respect WidgetKit refresh limits and show stale data clearly; English and Turkish; low overhead; future brand identity. Evaluate in M5; if it would delay the initial public release, defer to the first post-release update. Documentation only for now | Product Owner, 2026-12-10 | M5 evaluation |
+| S-1804 | **Native macOS widgets (WidgetKit):** System Health, CPU & Memory, Swap & Memory Pressure, Storage Intelligence, AI Workloads & Queue, Simulator Status; Small/Medium/Large where appropriate. Reuse shared resource snapshots (no duplicate collectors, no additional coordination authority); respect WidgetKit refresh limits and show stale data clearly; English and Turkish; low overhead; future brand identity. Evaluated in M5-B: **deferred to v1.1** (D-120: needs an app-extension target, signing with an App Group and a shared snapshot writer) | Product Owner, 2026-12-10 | v1.1 |

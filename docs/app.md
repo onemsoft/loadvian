@@ -1,6 +1,6 @@
 # Native macOS App (Beta: Phase 06 Alpha + Phase 08 menu bar and notifications)
 
-Status: Alpha accepted (D-090). M4-C / Phase 08 (menu bar extra, local notifications, integration status) APPROVED WITH EXPLICIT LIMITATIONS; M4 Beta accepted (D-109). Decisions: D-085–D-089, D-105–D-109.
+Status: Alpha accepted (D-090). M5-B Premium Product Polish approved (D-119): Overview condition summary, brand tint and sidebar identity, corrected product copy. M4-C / Phase 08 (menu bar extra, local notifications, integration status) APPROVED WITH EXPLICIT LIMITATIONS; M4 Beta accepted (D-109). Decisions: D-085–D-089, D-105–D-109.
 
 The app is a read-only observer of the host plus a client of `loadviand`. It never mutates simulators, never deletes files and never executes builds. Production-namespace mutations stay disabled.
 
@@ -48,7 +48,7 @@ History is a 300-point in-memory ring buffer; nothing is written to disk.
 
 ## Menu bar (M4-C, D-106)
 
-- `MenuBarExtra` (window style), on by default (Settings → Menu bar). The status item shows one template SF Symbol for **normal / warning / critical / unavailable** and, optionally, RAM in use, CPU or memory pressure next to it. The level is derived from a fresh host reading only (`MenuBarStatus`, policy thresholds); a stale or missing reading is *unavailable*, never a remembered state. The daemon is optional, so its connection is shown in the panel, not in the icon.
+- `MenuBarExtra` (window style), on by default (Settings → Menu bar). The status item shows the Loadvian template glyph with a shape badge for **normal (none) / warning (triangle) / critical (filled circle with "!") / unavailable (dimmed glyph, hollow ring)** (M5-B, D-119; SF Symbols only as a fallback) and, optionally, RAM in use, CPU or memory pressure next to it. The level is derived from a fresh host reading only (`MenuBarStatus`, policy thresholds); a stale or missing reading is *unavailable*, never a remembered state. The daemon is optional, so its connection is shown in the panel, not in the icon.
 - The panel shows memory pressure, RAM, CPU (+ load), swap occupancy and in/out rates, available disk, daemon connection, resource policy, active and waiting workloads, active leases, pending approvals and quarantined simulators. Without a successful daemon poll the coordination counts are hidden (never shown as zero).
 - The panel is read-only: it only navigates (Dashboard, Workloads, Queue, Approvals/Production, Integrations, Settings) and offers Refresh and Quit. No approve, start, stop, boot or cleanup shortcut exists there.
 - Lifecycle: with the menu bar on, closing the main window keeps the app running in the menu bar and removes the Dock icon (accessory policy); opening a screen from the panel or a notification brings the window and Dock icon back. Quit is explicit (panel Quit, ⌘Q). Without the menu bar the app quits with its last window as in the Alpha. Quitting keeps the existing daemon rules: an app-started demo daemon is always stopped, an app-started standard daemon only per preference, an independently started daemon never. No LaunchAgent, no launch at login.
@@ -67,6 +67,25 @@ Read-only status page: CLI and MCP capabilities (the tool list comes from the MC
 ## Localization
 
 English (fallback) and Turkish in `Sources/SRMApp/Resources/Localizable.xcstrings`. The language follows the system by default and can be overridden in Settings without restarting. System-provided menu items follow the system language. `LocalizationCatalogTests` checks completeness, placeholder parity and reason-code coverage.
+
+### Product terminology (M5-B, D-119)
+
+User-facing copy uses product language; internal names (types, modules, IPC methods, MCP tools, JSON keys, reason codes, database fields) are unchanged. Engineering details stay available in Overview → Background service → Technical details, Settings → Advanced, CLI output and logs.
+
+| Internal concept | English UI | Turkish UI |
+|---|---|---|
+| daemon (`loadviand`) | Background service / Service connected | Arka plan hizmeti / Hizmet bağlı |
+| production namespace / activation | This Mac / Active management (page: Active Management) | Bu Mac / Aktif yönetim (sayfa: Aktif Yönetim) |
+| test namespace | Demo environment | Demo ortamı |
+| host | this Mac | bu Mac |
+| lease | device lease | cihaz tahsisi |
+| authority store | Loadvian’s state store | Loadvian durum deposu |
+| reservation (queue) | reserved slot | ayrılan yer |
+| orphaned execution | detached (still counted) | sahipsiz (hâlâ sayılıyor) |
+| fixture | sample / synthetic demo | örnek / sentetik demo |
+| dry-run evaluation | what-if check | ön deneme |
+
+Kept as developer terms: CPU, RAM, swap, swap-in/out, MCP, CLI, Xcode, Simulator, simctl, runtime, build, DerivedData, UDID. Protocol versions appear only in Settings → Advanced, Technical details and the incompatible-version detail. Service connectivity, active management and Mac condition are always shown as three separate facts.
 
 ## Known limitations
 

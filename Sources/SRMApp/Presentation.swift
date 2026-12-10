@@ -47,7 +47,8 @@ enum ConnectionPresentation {
         switch s {
         case .notRunning(let retry), .unreachable(_, let retry):
             L("conn.retry", Fmt.duration(seconds: retry))
-        case .incompatible: L("conn.incompatible.detail")
+        case .incompatible(let lo, let hi): L("conn.incompatible.detail", "\(lo)–\(hi)",
+                                               "\(ProtocolNegotiation.clientMinimum)–\(ProtocolNegotiation.clientMaximum)")
         case .connected(_, .recovery): L("conn.recovery.detail")
         default: nil
         }
@@ -142,5 +143,20 @@ enum ReasonText {
         let title = String(format: L(i.key), locale: Loc.locale, arguments: args.map { $0 as CVarArg })
         let body = String(format: L(i.key + ".body"), locale: Loc.locale, arguments: args.map { $0 as CVarArg })
         return (title, body)
+    }
+}
+
+/// Localized simctl device state; unknown states stay verbatim (M5-B).
+@MainActor
+enum DeviceStateText {
+    static func text(_ raw: String) -> String {
+        switch raw {
+        case "Booted": L("sim.state.booted")
+        case "Shutdown": L("sim.state.shutdown")
+        case "Booting": L("sim.state.booting")
+        case "Shutting Down": L("sim.state.shuttingDown")
+        case "Creating": L("sim.state.creating")
+        default: raw
+        }
     }
 }

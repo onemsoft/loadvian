@@ -13,10 +13,10 @@ struct MenuBarLabel: View {
         // A plain Image (plus an optional Text) is what the status item renders reliably; an image
         // interpolated into a Text is dropped by the status item.
         HStack(spacing: 3) {
-            // Normal state shows the Loadvian template glyph; warning, critical and unavailable keep
-            // their state symbols so the status stays readable at a glance (D-106 behavior).
-            if model.menuBarLevel == .normal, let brand = BrandImage.menuBarTemplate {
-                Image(nsImage: brand)
+            // The Loadvian glyph in every state, with a shape badge for Warning, Critical and
+            // Unavailable (M5-B, D-119); SF Symbols only if the bundled resource is missing.
+            if let glyph = BrandImage.menuBarGlyph(model.menuBarLevel) {
+                Image(nsImage: glyph)
             } else {
                 Image(systemName: MenuBarPresentation.symbol(model.menuBarLevel))
             }

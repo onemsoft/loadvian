@@ -30,7 +30,7 @@ private struct ClientsCard: View {
                     Text(c.displayName).font(DS.Font.body.weight(.semibold)).frame(width: 110, alignment: .leading)
                     StatusPill(level: c.verification == .verified ? .normal : .neutral,
                                text: L("integrations.verification.\(c.verification.rawValue)"))
-                    Text(c.evidence.map { L("integrations.evidence", $0) } ?? L("integrations.evidence.none"))
+                    Text(c.evidence == nil ? L("integrations.evidence.none") : L("integrations.evidence.real"))
                         .font(DS.Font.caption).foregroundStyle(.secondary)
                     Spacer()
                 }

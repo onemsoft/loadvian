@@ -40,13 +40,6 @@ struct SettingsView: View {
             }
             NotificationSettingsSection()
             Section(L("settings.daemon")) {
-                LabeledContent(L("settings.socket")) {
-                    Text(model.socketPath).font(DS.Font.mono).textSelection(.enabled).lineLimit(2)
-                }
-                LabeledContent(L("settings.executable")) {
-                    Text(DaemonLocator.locate()?.path ?? L("launch.notFound")).font(DS.Font.mono).textSelection(.enabled)
-                        .lineLimit(2)
-                }
                 Toggle(L("settings.stopOnQuit"), isOn: $model.preferences.stopLaunchedDaemonOnQuit)
                 Text(L("settings.stopOnQuit.note")).font(DS.Font.caption).foregroundStyle(.secondary)
                 HStack {
@@ -71,6 +64,18 @@ struct SettingsView: View {
                 Toggle(L("settings.demo.toggle"), isOn: Binding(get: { model.isDemo },
                                                                 set: { $0 ? model.enterDemo() : model.exitDemo() }))
                 Text(L("settings.demo.note", model.demoPaths.root)).font(DS.Font.caption).foregroundStyle(.secondary)
+            }
+            Section(L("settings.advanced")) {
+                LabeledContent(L("settings.protocol")) {
+                    Text("\(IPCProtocol.minimumSupportedVersion)–\(IPCProtocol.maximumSupportedVersion)").font(DS.Font.mono)
+                }
+                LabeledContent(L("settings.socket")) {
+                    Text(model.socketPath).font(DS.Font.mono).textSelection(.enabled).lineLimit(2)
+                }
+                LabeledContent(L("settings.executable")) {
+                    Text(DaemonLocator.locate()?.path ?? L("launch.notFound")).font(DS.Font.mono).textSelection(.enabled)
+                        .lineLimit(2)
+                }
             }
         }
         .formStyle(.grouped)
@@ -155,37 +160,47 @@ struct AboutView: View {
     var body: some View {
         Page(title: L("nav.about")) {
             Card {
-                HStack(spacing: DS.Space.l) {
-                    BrandSymbol(size: 64)
+                HStack(alignment: .center, spacing: DS.Space.xl) {
+                    BrandSymbol(size: 72)
                     VStack(alignment: .leading, spacing: DS.Space.xs) {
-                        Text(SRMIdentity.productName).font(DS.Font.pageTitle)
-                        Text(L("about.tagline")).font(DS.Font.body).foregroundStyle(.secondary)
-                        HStack(spacing: DS.Space.s) {
+                        HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+                            Text(SRMIdentity.productName).font(.system(size: 26, weight: .semibold))
                             StatusPill(level: .info, text: "Beta", showsSymbol: false)
-                            Text("\(L("daemon.version")) \(SRMIdentity.version) · \(L("daemon.protocol")) \(IPCProtocol.minimumSupportedVersion)–\(IPCProtocol.maximumSupportedVersion)")
-                                .font(DS.Font.caption).foregroundStyle(.secondary)
                         }
+                        Text(L("about.byline")).font(DS.Font.body.weight(.medium)).foregroundStyle(.secondary)
+                        Text(L("about.tagline")).font(DS.Font.body).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("\(L("daemon.version")) \(SRMIdentity.version)")
+                            .font(DS.Font.caption).foregroundStyle(.tertiary).textSelection(.enabled)
                     }
+                    Spacer(minLength: 0)
                 }
-                Text(L("about.name.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                Text("Onemsoft Labs").font(DS.Font.body.weight(.semibold))
             }
             Card {
                 CardHeader(L("about.safety"), symbol: "lock.shield")
-                ForEach(["about.safety.readonly", "about.safety.noMutations", "about.safety.noCleanup",
-                         "about.safety.daemon", "about.safety.local"], id: \.self) { k in
-                    Label(L(k), systemImage: "checkmark").font(DS.Font.body)
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    ForEach(["about.safety.readonly", "about.safety.production", "about.safety.noMutations",
+                             "about.safety.builds", "about.safety.noCleanup", "about.safety.daemon",
+                             "about.safety.local"], id: \.self) { k in
+                        Label {
+                            Text(L(k)).font(DS.Font.body).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(DS.Palette.normal)
+                        }
+                    }
                 }
             }
-            Card {
-                CardHeader(L("about.distribution"), symbol: "shippingbox")
-                Text(L("about.distribution.body")).font(DS.Font.body).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Card {
-                CardHeader(L("about.limitations"), symbol: "exclamationmark.bubble")
-                Text(L("about.limitations.body")).font(DS.Font.body).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: DS.Space.l) {
+                Card {
+                    CardHeader(L("about.distribution"), symbol: "shippingbox")
+                    Text(L("about.distribution.body")).font(DS.Font.body).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Card {
+                    CardHeader(L("about.limitations"), symbol: "exclamationmark.bubble")
+                    Text(L("about.limitations.body")).font(DS.Font.body).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }

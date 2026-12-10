@@ -3,8 +3,7 @@ import SRMAppCore
 import SRMCore
 import SwiftUI
 
-/// Loadvian (D-111), M4 Beta: main window, menu bar
-/// extra and local notifications over one shared model.
+/// Loadvian (D-111): main window, menu bar extra and local notifications over one shared model.
 @main
 struct SimulatorResourceManagerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -14,6 +13,7 @@ struct SimulatorResourceManagerApp: App {
         Window(SRMIdentity.productName, id: "main") {
             RootView()
                 .environment(model)
+                .tint(DS.Brand.accent)
                 .id(model.languageCode)
                 .frame(minWidth: 920, minHeight: 600)
                 .onAppear {
@@ -41,6 +41,7 @@ struct SimulatorResourceManagerApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .tint(DS.Brand.accent)
                 .id(model.languageCode)
                 .frame(width: 520)
                 .padding(DS.Space.l)
@@ -53,6 +54,7 @@ struct SimulatorResourceManagerApp: App {
                                          set: { if model.preferences.menuBarEnabled != $0 { model.preferences.menuBarEnabled = $0 } })) {
             MenuBarPanel()
                 .environment(model)
+                .tint(DS.Brand.accent)
                 .id(model.languageCode)
         } label: {
             MenuBarLabel().environment(model)
@@ -133,6 +135,7 @@ struct RootView: View {
                 Section(L("nav.section.app")) { rows(Destination.app) }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+            .safeAreaInset(edge: .top) { SidebarBrand() }
             .safeAreaInset(edge: .bottom) { SidebarFooter().padding(DS.Space.m) }
         } detail: {
             VStack(spacing: 0) {
@@ -186,6 +189,21 @@ struct DemoBanner: View {
         .padding(.vertical, DS.Space.s)
         .background(DS.Palette.demo.opacity(0.10))
         .overlay(alignment: .bottom) { Divider() }
+    }
+}
+
+/// Product identity at the top of the sidebar (M5-B): symbol and name, nothing interactive.
+struct SidebarBrand: View {
+    var body: some View {
+        HStack(spacing: DS.Space.s) {
+            BrandSymbol(size: 22)
+            Text(SRMIdentity.productName).font(.system(size: 14, weight: .semibold))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, DS.Space.l)
+        .padding(.top, DS.Space.xs)
+        .padding(.bottom, DS.Space.s)
+        .accessibilityElement(children: .combine)
     }
 }
 

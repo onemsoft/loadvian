@@ -193,6 +193,7 @@ private struct ManagedDevicesCard: View {
         Card {
             CardHeader(title: L("production.devices.unmanaged"), symbol: "iphone") {
                 if canAct {
+                    Text(L("production.devices.pool")).font(DS.Font.caption).foregroundStyle(.secondary)
                     TextField(L("production.devices.pool"), text: $pool).frame(width: 140)
                 }
             }
@@ -205,7 +206,7 @@ private struct ManagedDevicesCard: View {
                         Text(d.udid).font(DS.Font.mono).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                     Spacer()
-                    Text(d.bootState).font(DS.Font.caption).foregroundStyle(.secondary)
+                    Text(DeviceStateText.text(d.bootState)).font(DS.Font.caption).foregroundStyle(.secondary)
                     if canAct, model.production?.activation.allows(.simulators) == true {
                         Button(L("production.devices.enroll")) { action = (.enrollDevice, d.udid) }
                             .disabled(!LeaseIdentifiers.isSafeToken(pool))

@@ -112,7 +112,7 @@ private struct DevicesCard: View {
                         }
                         TableColumn(L("col.runtime")) { Text($0.runtime).lineLimit(1) }
                         TableColumn(L("col.state")) { r in
-                            Text(r.booted ? L("sim.state.booted") : r.state).foregroundStyle(r.booted ? .primary : .secondary)
+                            Text(DeviceStateText.text(r.state)).foregroundStyle(r.booted ? .primary : .secondary)
                         }.width(min: 80, ideal: 100)
                         TableColumn(L("col.availability")) { r in
                             Text(r.available ? L("sim.available") : L("sim.unavailable"))

@@ -24,13 +24,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One open-source product and codebase. GitHub releases, Homebrew and a signed, notarized DMG are planned for M5. There is no App Store edition, no billing and no licensing infrastructure."
+            "value": "Open source, one product and one codebase. Public releases through GitHub Releases with a signed, notarized DMG and Homebrew are in preparation; current builds are local and ad-hoc signed. No App Store edition, accounts or billing."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tek bir açık kaynak ürün ve kod tabanı. GitHub sürümleri, Homebrew ve imzalı, notarize edilmiş DMG M5 için planlanıyor. App Store sürümü, ödeme ya da lisans altyapısı yok."
+            "value": "Açık kaynak; tek ürün, tek kod tabanı. GitHub Releases üzerinden imzalı, notarize edilmiş DMG ve Homebrew ile genel sürümler hazırlanıyor; mevcut build’ler yerel ve ad-hoc imzalıdır. App Store sürümü, hesap ya da ödeme yok."
           }
         }
       }
@@ -58,30 +58,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production workload coordination is observation-only. Real simulator leasing and real build orchestration are not activated. Policy thresholds are uncalibrated hypotheses. Workload history is not persistent. There is no approval surface yet."
+            "value": "Policy thresholds are configurable starting points, not yet calibrated by benchmarks. Chart and workload history are kept in memory only. Storage cleanup is not available, and optimization providers are status-only. Integrations are verified with Claude Code; Codex and Cursor are not yet verified."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretimde iş yükü koordinasyonu yalnızca gözlemdir. Gerçek simülatör kiralama ve gerçek build orkestrasyonu etkin değildir. Politika eşikleri kalibre edilmemiş hipotezlerdir. İş yükü geçmişi kalıcı değildir. Henüz onay arayüzü yok."
-          }
-        }
-      }
-    },
-    "about.name.note": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Temporary product name; the permanent name is pending."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geçici ürün adı; kalıcı ad henüz belirlenmedi."
+            "value": "Politika eşikleri yapılandırılabilir başlangıç değerleridir, henüz benchmark ile kalibre edilmedi. Grafik ve iş yükü geçmişi yalnızca bellekte tutulur. Depolama temizliği yoktur; optimizasyon sağlayıcıları yalnızca durum gösterir. Entegrasyonlar Claude Code ile doğrulandı; Codex ve Cursor henüz doğrulanmadı."
           }
         }
       }
@@ -92,13 +75,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safety boundaries of this Alpha"
+            "value": "Security & Privacy"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu Alpha’nın güvenlik sınırları"
+            "value": "Güvenlik ve Gizlilik"
           }
         }
       }
@@ -109,13 +92,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon is the only coordination authority; the app is a client and never installs a LaunchAgent."
+            "value": "No root privileges or privileged helper. Loadvian’s background service runs as your user, is the single place that coordinates devices and builds, and never starts automatically at login."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tek koordinasyon yetkisi daemon’dır; uygulama bir istemcidir ve asla LaunchAgent kurmaz."
+            "value": "Root yetkisi ya da ayrıcalıklı yardımcı yok. Loadvian’ın arka plan hizmeti sizin kullanıcınızla çalışır, cihaz ve build’leri koordine eden tek yerdir ve oturum açılışında asla otomatik başlamaz."
           }
         }
       }
@@ -126,13 +109,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No network services, accounts or telemetry; everything stays on this Mac."
+            "value": "Local-first: no network services, accounts or hidden telemetry. Everything stays on this Mac."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ağ hizmeti, hesap ya da telemetri yok; her şey bu Mac’te kalır."
+            "value": "Yerel öncelikli: ağ hizmeti, hesap ya da gizli telemetri yok. Her şey bu Mac’te kalır."
           }
         }
       }
@@ -143,13 +126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Never deletes, moves or purges files."
+            "value": "Never deletes, moves or purges files. Storage shows estimates and plans only."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dosyaları asla silmez, taşımaz ya da boşaltmaz."
+            "value": "Dosyaları asla silmez, taşımaz ya da boşaltmaz. Depolama yalnızca tahmin ve plan gösterir."
           }
         }
       }
@@ -160,13 +143,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Never boots, erases, deletes or optimizes simulators."
+            "value": "Manages only simulators you enroll: they are booted or shut down for authorized device leases and are never erased, deleted or cloned. Physical devices are never managed."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatörleri asla başlatmaz, sıfırlamaz, silmez ya da optimize etmez."
+            "value": "Yalnızca kaydettiğiniz simülatörleri yönetir: yetkili cihaz tahsisleri için başlatılır ya da kapatılır, asla silinmez, sıfırlanmaz veya kopyalanmaz. Fiziksel cihazlar asla yönetilmez."
           }
         }
       }
@@ -177,13 +160,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Observes your Mac read-only; no root access, no privileged helper."
+            "value": "Observes by default: CPU, memory, swap, storage and simulators are read without changing anything."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac’inizi salt okunur gözler; root erişimi ya da ayrıcalıklı yardımcı yok."
+            "value": "Varsayılan olarak yalnızca gözler: CPU, bellek, swap, depolama ve simülatörler hiçbir şey değiştirilmeden okunur."
           }
         }
       }
@@ -194,13 +177,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local-first resource coordination for AI-assisted iOS development."
+            "value": "The resource manager for AI-powered development: local-first coordination of memory, CPU, simulators and builds on your Mac."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yapay zekâ destekli iOS geliştirme için yerel öncelikli kaynak koordinasyonu."
+            "value": "Yapay zekâ destekli geliştirme için kaynak yöneticisi: Mac’inizde bellek, CPU, simülatör ve build’lerin yerel öncelikli koordinasyonu."
           }
         }
       }
@@ -228,13 +211,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh daemon data now"
+            "value": "Refresh data now"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon verilerini şimdi yenile"
+            "value": "Verileri şimdi yenile"
           }
         }
       }
@@ -721,13 +704,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Footprint"
+            "value": "Memory"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Footprint"
+            "value": "Bellek"
           }
         }
       }
@@ -829,7 +812,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama"
+            "value": "Tahsis"
           }
         }
       }
@@ -1163,13 +1146,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connected · protocol v%@"
+            "value": "Service connected"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bağlı · protokol v%@"
+            "value": "Hizmet bağlı"
           }
         }
       }
@@ -1180,13 +1163,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connecting to the daemon…"
+            "value": "Connecting to the background service…"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon’a bağlanılıyor…"
+            "value": "Arka plan hizmetine bağlanılıyor…"
           }
         }
       }
@@ -1197,13 +1180,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon speaks protocol %1$@; this app speaks %2$@"
+            "value": "Loadvian and its background service are incompatible versions"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon %1$@ protokolünü konuşuyor; bu uygulama %2$@"
+            "value": "Loadvian ile arka plan hizmetinin sürümleri uyumsuz"
           }
         }
       }
@@ -1214,13 +1197,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Update the app or the daemon so their protocol versions overlap."
+            "value": "Service protocol %1$@, app protocol %2$@. Restart the service from this version of Loadvian."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Protokol sürümleri örtüşecek şekilde uygulamayı ya da daemon’ı güncelleyin."
+            "value": "Hizmet protokolü %1$@, uygulama protokolü %2$@. Hizmeti Loadvian’ın bu sürümünden yeniden başlatın."
           }
         }
       }
@@ -1231,13 +1214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No daemon is running"
+            "value": "Background service not running"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çalışan daemon yok"
+            "value": "Arka plan hizmeti çalışmıyor"
           }
         }
       }
@@ -1248,13 +1231,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recovery mode · protocol v%@"
+            "value": "Recovery mode"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kurtarma modu · protokol v%@"
+            "value": "Kurtarma modu"
           }
         }
       }
@@ -1265,13 +1248,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grants are stopped; observation continues. Recovery needs an explicit acknowledgement with loadviand recover."
+            "value": "No new device leases are granted; monitoring continues. Acknowledge recovery with loadviand recover."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama verilmiyor; gözlem sürüyor. Kurtarma, loadviand recover ile açık bir onay gerektirir."
+            "value": "Yeni cihaz tahsisi yapılmıyor; izleme sürüyor. Kurtarmayı loadviand recover ile onaylayın."
           }
         }
       }
@@ -1282,13 +1265,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next attempt in %@ (bounded backoff)"
+            "value": "Next attempt in %@"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sonraki deneme %@ içinde (sınırlı geri çekilme)"
+            "value": "Sonraki deneme %@ içinde"
           }
         }
       }
@@ -1299,13 +1282,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon connected"
+            "value": "Service connected"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon bağlı"
+            "value": "Hizmet bağlı"
           }
         }
       }
@@ -1333,13 +1316,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Incompatible daemon"
+            "value": "Service update needed"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uyumsuz daemon"
+            "value": "Hizmet güncellenmeli"
           }
         }
       }
@@ -1350,13 +1333,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon not running"
+            "value": "Service not running"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon çalışmıyor"
+            "value": "Hizmet çalışmıyor"
           }
         }
       }
@@ -1384,13 +1367,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon unreachable"
+            "value": "Service unreachable"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon’a ulaşılamıyor"
+            "value": "Hizmete ulaşılamıyor"
           }
         }
       }
@@ -1401,13 +1384,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon unreachable (%@)"
+            "value": "Background service unreachable (%@)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon’a ulaşılamıyor (%@)"
+            "value": "Arka plan hizmetine ulaşılamıyor (%@)"
           }
         }
       }
@@ -1469,13 +1452,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon memory (footprint)"
+            "value": "Service memory"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon belleği (footprint)"
+            "value": "Hizmet belleği"
           }
         }
       }
@@ -1486,13 +1469,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Started by this app"
+            "value": "Started by Loadvian"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu uygulama başlattı"
+            "value": "Loadvian başlattı"
           }
         }
       }
@@ -1503,13 +1486,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon connection and lifecycle"
+            "value": "Background service connection and controls"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon bağlantısı ve yaşam döngüsü"
+            "value": "Arka plan hizmeti bağlantısı ve denetimleri"
           }
         }
       }
@@ -1520,13 +1503,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Namespace"
+            "value": "Environment"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Namespace"
+            "value": "Ortam"
           }
         }
       }
@@ -1537,13 +1520,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production (read-only coordination)"
+            "value": "This Mac"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim (salt okunur koordinasyon)"
+            "value": "Bu Mac"
           }
         }
       }
@@ -1554,13 +1537,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test (synthetic devices)"
+            "value": "Demo (synthetic devices)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test (sentetik cihazlar)"
+            "value": "Demo (sentetik cihazlar)"
           }
         }
       }
@@ -1571,13 +1554,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host observation works without the daemon. Start it to see the managed pool, sessions, policy and workloads. It runs in the foreground as your user, is never installed as a LaunchAgent, and a second daemon is refused by its instance lock."
+            "value": "Monitoring this Mac works without the background service. Start it to see managed simulators, sessions, policy and workloads. It runs as your user, is never set to start at login, and only one instance can run at a time."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host gözlemi daemon olmadan da çalışır. Yönetilen havuzu, oturumları, politikayı ve iş yüklerini görmek için başlatın. Kendi kullanıcınızla ön planda çalışır, hiçbir zaman LaunchAgent olarak kurulmaz ve ikinci bir daemon örnek kilidi tarafından reddedilir."
+            "value": "Bu Mac’in izlenmesi arka plan hizmeti olmadan da çalışır. Yönetilen simülatörleri, oturumları, politikayı ve iş yüklerini görmek için hizmeti başlatın. Sizin kullanıcınızla çalışır, oturum açılışında asla otomatik başlamaz ve aynı anda yalnızca bir tane çalışabilir."
           }
         }
       }
@@ -1622,13 +1605,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start Daemon"
+            "value": "Start Service"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon’ı Başlat"
+            "value": "Hizmeti Başlat"
           }
         }
       }
@@ -1639,13 +1622,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop Daemon Started by This App"
+            "value": "Stop Service Started by Loadvian"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu Uygulamanın Başlattığı Daemon’ı Durdur"
+            "value": "Loadvian’ın Başlattığı Hizmeti Durdur"
           }
         }
       }
@@ -1690,13 +1673,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synthetic devices and signals from an isolated test namespace; nothing here describes your Mac’s coordination state."
+            "value": "Synthetic devices and signals from an isolated demo environment; nothing here describes your Mac."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalıtılmış bir test namespace’inden sentetik cihazlar ve sinyaller; buradaki hiçbir şey Mac’inizin koordinasyon durumunu anlatmaz."
+            "value": "Yalıtılmış bir demo ortamından gelen sentetik cihazlar ve sinyaller; buradaki hiçbir şey Mac’inizi anlatmaz."
           }
         }
       }
@@ -1724,13 +1707,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simulated host"
+            "value": "Simulated Mac"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simüle edilen host"
+            "value": "Simüle edilen Mac"
           }
         }
       }
@@ -1758,13 +1741,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The demo daemon runs in an isolated test namespace with three synthetic devices. The scenario submits fixture workloads that the daemon admits, queues and releases with its real policy; nothing is executed."
+            "value": "The demo runs an isolated background service with three synthetic devices. The scenario submits sample workloads that are admitted, queued and released with the real policy; nothing is executed."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demo daemon, üç sentetik cihazla yalıtılmış bir test namespace’inde çalışır. Senaryo, daemon’ın gerçek politikasıyla kabul ettiği, kuyruğa aldığı ve bıraktığı fikstür iş yükleri gönderir; hiçbir şey çalıştırılmaz."
+            "value": "Demo, üç sentetik cihazla yalıtılmış bir arka plan hizmeti çalıştırır. Senaryo, gerçek politikayla kabul edilen, kuyruğa alınan ve bırakılan örnek iş yükleri gönderir; hiçbir şey çalıştırılmaz."
           }
         }
       }
@@ -1883,7 +1866,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralı"
+            "value": "Tahsisli"
           }
         }
       }
@@ -1911,13 +1894,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconciling"
+            "value": "Checking"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uzlaştırılıyor"
+            "value": "Denetleniyor"
           }
         }
       }
@@ -1979,13 +1962,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This view shows the daemon’s coordination state. Start it explicitly; it runs in the foreground as your user."
+            "value": "This page shows coordination status from Loadvian’s background service. Start it explicitly; it runs as your user."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu görünüm daemon’ın koordinasyon durumunu gösterir. Açıkça başlatın; kendi kullanıcınızla ön planda çalışır."
+            "value": "Bu sayfa Loadvian’ın arka plan hizmetinden gelen koordinasyon durumunu gösterir. Hizmeti açıkça başlatın; sizin kullanıcınızla çalışır."
           }
         }
       }
@@ -1996,13 +1979,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon is not running"
+            "value": "The background service is not running"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon çalışmıyor"
+            "value": "Arka plan hizmeti çalışmıyor"
           }
         }
       }
@@ -2030,13 +2013,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The connected daemon does not offer policy and workload observation."
+            "value": "The running background service does not report policy and workloads. Restart it from this version of Loadvian."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bağlı daemon politika ve iş yükü gözlemi sunmuyor."
+            "value": "Çalışan arka plan hizmeti politika ve iş yükü bilgisi vermiyor. Hizmeti Loadvian’ın bu sürümünden yeniden başlatın."
           }
         }
       }
@@ -2047,13 +2030,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Protocol v3 required"
+            "value": "Background service update needed"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Protokol v3 gerekli"
+            "value": "Arka plan hizmeti güncellenmeli"
           }
         }
       }
@@ -2234,13 +2217,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coordination daemon is not running"
+            "value": "The background service is not running"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Koordinasyon daemon’ı çalışmıyor"
+            "value": "Arka plan hizmeti çalışmıyor"
           }
         }
       }
@@ -2251,13 +2234,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host observation works without it. Start the daemon to see pool, policy and workload state."
+            "value": "Monitoring this Mac works without it. Start it to see managed simulators, policy and workloads."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host gözlemi onsuz da çalışır. Havuz, politika ve iş yükü durumunu görmek için daemon’ı başlatın."
+            "value": "Bu Mac’in izlenmesi onsuz da çalışır. Yönetilen simülatörleri, politikayı ve iş yüklerini görmek için hizmeti başlatın."
           }
         }
       }
@@ -2268,13 +2251,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon is in recovery mode"
+            "value": "The background service is in recovery mode"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon kurtarma modunda"
+            "value": "Arka plan hizmeti kurtarma modunda"
           }
         }
       }
@@ -2285,13 +2268,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No new leases are granted until recovery is acknowledged explicitly."
+            "value": "No new device leases are granted until recovery is acknowledged explicitly."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kurtarma açıkça onaylanana kadar yeni kiralama verilmez."
+            "value": "Kurtarma açıkça onaylanana kadar yeni cihaz tahsisi yapılmaz."
           }
         }
       }
@@ -2472,13 +2455,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The pressure level could not be read. Unknown pressure is treated as unsafe across the product."
+            "value": "The pressure level could not be read. Loadvian treats unknown pressure as unsafe."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baskı düzeyi okunamadı. Bilinmeyen baskı üründe her yerde güvensiz kabul edilir."
+            "value": "Baskı düzeyi okunamadı. Loadvian bilinmeyen baskıyı güvensiz kabul eder."
           }
         }
       }
@@ -2693,13 +2676,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon directory could not be prepared safely."
+            "value": "The background service folder could not be prepared safely."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon dizini güvenli şekilde hazırlanamadı."
+            "value": "Arka plan hizmeti klasörü güvenli şekilde hazırlanamadı."
           }
         }
       }
@@ -2710,13 +2693,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Another daemon already holds the instance lock; it was not touched."
+            "value": "Another background service is already running; it was not touched."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Örnek kilidini zaten başka bir daemon tutuyor; ona dokunulmadı."
+            "value": "Başka bir arka plan hizmeti zaten çalışıyor; ona dokunulmadı."
           }
         }
       }
@@ -2727,13 +2710,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon rejected its configuration."
+            "value": "The background service rejected its configuration."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon yapılandırmasını reddetti."
+            "value": "Arka plan hizmeti yapılandırmasını reddetti."
           }
         }
       }
@@ -2744,13 +2727,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon exited with code %@."
+            "value": "The background service exited with code %@."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon %@ koduyla çıktı."
+            "value": "Arka plan hizmeti %@ koduyla çıktı."
           }
         }
       }
@@ -2761,13 +2744,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon ended by signal %@."
+            "value": "The background service ended by signal %@."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon %@ sinyaliyle sonlandı."
+            "value": "Arka plan hizmeti %@ sinyaliyle sonlandı."
           }
         }
       }
@@ -2778,13 +2761,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon stopped."
+            "value": "The background service stopped."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon durdu."
+            "value": "Arka plan hizmeti durdu."
           }
         }
       }
@@ -2795,13 +2778,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon could not open its state directory or store."
+            "value": "The background service could not open its data."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon durum dizinini ya da deposunu açamadı."
+            "value": "Arka plan hizmeti verilerini açamadı."
           }
         }
       }
@@ -2829,13 +2812,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon could not be started."
+            "value": "The background service could not be started."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon başlatılamadı."
+            "value": "Arka plan hizmeti başlatılamadı."
           }
         }
       }
@@ -2846,13 +2829,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon did not stop within 3 seconds; it was left running and not killed."
+            "value": "The background service did not stop within 3 seconds; it was left running and not killed."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon 3 saniye içinde durmadı; çalışır bırakıldı, zorla sonlandırılmadı."
+            "value": "Arka plan hizmeti 3 saniye içinde durmadı; çalışır bırakıldı, zorla sonlandırılmadı."
           }
         }
       }
@@ -2863,13 +2846,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Authority lost: the daemon restarted"
+            "value": "Lease ended: the background service restarted"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yetki kayboldu: daemon yeniden başladı"
+            "value": "Tahsis sona erdi: arka plan hizmeti yeniden başladı"
           }
         }
       }
@@ -2914,13 +2897,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Device is not managed (real devices stay unmanaged)"
+            "value": "Device is not managed (enroll it on the Active Management page)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cihaz yönetilmiyor (gerçek cihazlar yönetilmez)"
+            "value": "Cihaz yönetilmiyor (Aktif Yönetim sayfasında kaydedin)"
           }
         }
       }
@@ -2931,13 +2914,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fencing continuity lost"
+            "value": "The lease could not be verified after a restart"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fencing sürekliliği kayboldu"
+            "value": "Tahsis yeniden başlatmadan sonra doğrulanamadı"
           }
         }
       }
@@ -2948,13 +2931,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enrolled from a synthetic test fixture"
+            "value": "Enrolled as a synthetic demo device"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sentetik test fikstüründen kaydedildi"
+            "value": "Sentetik demo cihazı olarak kaydedildi"
           }
         }
       }
@@ -2965,13 +2948,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Request frame exceeds the size limit"
+            "value": "Request is too large"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İstek çerçevesi boyut sınırını aşıyor"
+            "value": "İstek çok büyük"
           }
         }
       }
@@ -2982,13 +2965,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Holder lost (bound connection closed)"
+            "value": "Lease holder disconnected"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sahip kayboldu (bağlı bağlantı kapandı)"
+            "value": "Tahsis sahibinin bağlantısı kesildi"
           }
         }
       }
@@ -3016,13 +2999,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Authority store failed its integrity check"
+            "value": "Loadvian’s state store failed its integrity check"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yetki deposu bütünlük denetiminden geçemedi"
+            "value": "Loadvian durum deposu bütünlük denetiminden geçemedi"
           }
         }
       }
@@ -3084,13 +3067,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A safety invariant was violated"
+            "value": "A safety check failed"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bir güvenlik değişmezi ihlal edildi"
+            "value": "Bir güvenlik denetimi başarısız oldu"
           }
         }
       }
@@ -3101,13 +3084,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lease has no authority deadline; refused (fail closed)"
+            "value": "Lease has no expiry; refused for safety"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralamanın yetki son tarihi yok; reddedildi (güvenli kapanış)"
+            "value": "Tahsisin bitiş zamanı yok; güvenlik için reddedildi"
           }
         }
       }
@@ -3118,13 +3101,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lease expired (TTL and grace elapsed)"
+            "value": "Lease expired (duration and grace period elapsed)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama süresi doldu (TTL ve ek süre geçti)"
+            "value": "Tahsis süresi doldu (süre ve ek süre geçti)"
           }
         }
       }
@@ -3141,7 +3124,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama verildi"
+            "value": "Tahsis verildi"
           }
         }
       }
@@ -3158,7 +3141,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu oturum en fazla kiralama sayısına ulaştı"
+            "value": "Bu oturum en fazla tahsis sayısına ulaştı"
           }
         }
       }
@@ -3175,7 +3158,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama etkin değil"
+            "value": "Tahsis etkin değil"
           }
         }
       }
@@ -3192,7 +3175,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama bulunamadı"
+            "value": "Tahsis bulunamadı"
           }
         }
       }
@@ -3209,7 +3192,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama sahibi tarafından bırakıldı"
+            "value": "Tahsis sahibi tarafından bırakıldı"
           }
         }
       }
@@ -3226,7 +3209,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama başka bir oturuma ait"
+            "value": "Tahsis başka bir oturuma ait"
           }
         }
       }
@@ -3254,13 +3237,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This method requires a newer protocol version"
+            "value": "This action needs a newer background service; update Loadvian"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu yöntem daha yeni bir protokol sürümü gerektiriyor"
+            "value": "Bu işlem daha yeni bir arka plan hizmeti gerektiriyor; Loadvian’ı güncelleyin"
           }
         }
       }
@@ -3271,13 +3254,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Authority store migration failed (rolled back)"
+            "value": "Updating Loadvian’s state store failed (rolled back)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yetki deposu geçişi başarısız oldu (geri alındı)"
+            "value": "Loadvian durum deposu güncellenemedi (geri alındı)"
           }
         }
       }
@@ -3288,13 +3271,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon serves a different authority namespace"
+            "value": "The background service runs a different environment (demo or real)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon farklı bir yetki namespace’i sunuyor"
+            "value": "Arka plan hizmeti farklı bir ortamda çalışıyor (demo ya da gerçek)"
           }
         }
       }
@@ -3305,13 +3288,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No device available in the pool; retry or wait in the queue"
+            "value": "No managed device is available; retry or wait in the queue"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Havuzda kullanılabilir cihaz yok; yeniden deneyin ya da kuyrukta bekleyin"
+            "value": "Kullanılabilir yönetilen cihaz yok; yeniden deneyin ya da kuyrukta bekleyin"
           }
         }
       }
@@ -3322,13 +3305,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lease mutations are only available in an isolated test namespace"
+            "value": "Lease changes are only available in the demo environment"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama değişiklikleri yalnızca yalıtılmış bir test namespace içinde kullanılabilir"
+            "value": "Tahsis değişiklikleri yalnızca demo ortamında kullanılabilir"
           }
         }
       }
@@ -3373,13 +3356,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ownership evidence missing for a managed device"
+            "value": "Loadvian could not confirm that it manages this device"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yönetilen bir cihaz için sahiplik kanıtı eksik"
+            "value": "Loadvian bu cihazı yönettiğini doğrulayamadı"
           }
         }
       }
@@ -3407,13 +3390,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connection rejected (peer check failed)"
+            "value": "Connection rejected (client check failed)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bağlantı reddedildi (eş denetimi başarısız)"
+            "value": "Bağlantı reddedildi (istemci denetimi başarısız)"
           }
         }
       }
@@ -3441,13 +3424,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not persist state"
+            "value": "Could not save state"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Durum kalıcı olarak kaydedilemedi"
+            "value": "Durum kaydedilemedi"
           }
         }
       }
@@ -3458,13 +3441,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pool not found"
+            "value": "Device pool not found"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Havuz bulunamadı"
+            "value": "Cihaz havuzu bulunamadı"
           }
         }
       }
@@ -3475,13 +3458,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quarantine resolved explicitly (test namespace)"
+            "value": "Quarantine resolved explicitly (demo environment)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Karantina açıkça çözüldü (test namespace)"
+            "value": "Karantina açıkça kaldırıldı (demo ortamı)"
           }
         }
       }
@@ -3543,13 +3526,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Earlier requests are waiting in this pool (FIFO)"
+            "value": "Earlier requests are waiting for this pool (first come, first served)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu havuzda önceki istekler bekliyor (FIFO)"
+            "value": "Bu havuz için önceki istekler bekliyor (ilk gelen önce)"
           }
         }
       }
@@ -3628,13 +3611,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconciliation confirmed the device idle"
+            "value": "Status check confirmed the device is idle"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uzlaştırma cihazın boşta olduğunu doğruladı"
+            "value": "Durum denetimi cihazın boşta olduğunu doğruladı"
           }
         }
       }
@@ -3645,13 +3628,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconciliation did not finish within its bound"
+            "value": "The device status check did not finish in time"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uzlaştırma sınırı içinde tamamlanmadı"
+            "value": "Cihaz durum denetimi zamanında tamamlanmadı"
           }
         }
       }
@@ -3662,13 +3645,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recovery acknowledged; epoch raised"
+            "value": "Recovery acknowledged; earlier leases are no longer valid"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kurtarma onaylandı; epoch yükseltildi"
+            "value": "Kurtarma onaylandı; önceki tahsisler artık geçerli değil"
           }
         }
       }
@@ -3679,13 +3662,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon is in recovery mode; grants are stopped"
+            "value": "The background service is in recovery mode; no new leases are granted"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon kurtarma modunda; kiralama verilmiyor"
+            "value": "Arka plan hizmeti kurtarma modunda; yeni tahsis yapılmıyor"
           }
         }
       }
@@ -3696,13 +3679,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Request sequence number is not newer than the session's last request"
+            "value": "Request arrived out of order"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İstek sıra numarası oturumun son isteğinden yeni değil"
+            "value": "İstek sıra dışı geldi"
           }
         }
       }
@@ -3747,13 +3730,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revoked by an explicit recovery acknowledgement"
+            "value": "Revoked when recovery was acknowledged"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Açık bir kurtarma onayıyla iptal edildi"
+            "value": "Kurtarma onaylandığında iptal edildi"
           }
         }
       }
@@ -3764,13 +3747,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon is busy; retry later"
+            "value": "The background service is busy; retry later"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon meşgul; daha sonra yeniden deneyin"
+            "value": "Arka plan hizmeti meşgul; daha sonra yeniden deneyin"
           }
         }
       }
@@ -3917,13 +3900,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon is shutting down"
+            "value": "The background service is shutting down"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon kapanıyor"
+            "value": "Arka plan hizmeti kapanıyor"
           }
         }
       }
@@ -3934,13 +3917,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Snapshot collector did not finish; reported unavailable"
+            "value": "Status collection did not finish; reported unavailable"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anlık görüntü toplayıcı bitmedi; kullanılamaz olarak bildirildi"
+            "value": "Durum toplama tamamlanmadı; kullanılamaz olarak bildirildi"
           }
         }
       }
@@ -3951,13 +3934,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Snapshot is stale"
+            "value": "Status data is out of date"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anlık görüntü eskimiş"
+            "value": "Durum verisi güncel değil"
           }
         }
       }
@@ -3968,13 +3951,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Snapshot unavailable"
+            "value": "Status data is unavailable"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anlık görüntü kullanılamıyor"
+            "value": "Durum verisi kullanılamıyor"
           }
         }
       }
@@ -3985,13 +3968,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fence was issued by another daemon instance"
+            "value": "Lease was issued before the background service restarted"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fence başka bir daemon örneği tarafından verildi"
+            "value": "Tahsis, arka plan hizmeti yeniden başlamadan önce verildi"
           }
         }
       }
@@ -4002,13 +3985,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fencing token from another authority epoch or namespace"
+            "value": "Lease belongs to an earlier service run or another environment"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fencing belirteci başka bir yetki epoch’una veya namespace’e ait"
+            "value": "Tahsis önceki bir hizmet çalışmasına ya da başka bir ortama ait"
           }
         }
       }
@@ -4019,13 +4002,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stale fencing token"
+            "value": "Lease token is out of date"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eskimiş fencing belirteci"
+            "value": "Tahsis belirteci güncel değil"
           }
         }
       }
@@ -4036,13 +4019,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Authority store busy; retry"
+            "value": "Loadvian’s state store is busy; retry"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yetki deposu meşgul; yeniden deneyin"
+            "value": "Loadvian durum deposu meşgul; yeniden deneyin"
           }
         }
       }
@@ -4053,13 +4036,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Authority store is corrupt or not a database"
+            "value": "Loadvian’s state store is damaged or unreadable"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yetki deposu bozuk ya da bir veritabanı değil"
+            "value": "Loadvian durum deposu bozuk ya da okunamıyor"
           }
         }
       }
@@ -4070,13 +4053,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Authority store unavailable"
+            "value": "Loadvian’s state store is unavailable"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yetki deposu kullanılamıyor"
+            "value": "Loadvian durum deposu kullanılamıyor"
           }
         }
       }
@@ -4138,13 +4121,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unsupported protocol version"
+            "value": "The app and the background service are incompatible versions"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desteklenmeyen protokol sürümü"
+            "value": "Uygulama ile arka plan hizmetinin sürümleri uyumsuz"
           }
         }
       }
@@ -4155,13 +4138,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Authority store has an unsupported schema"
+            "value": "Loadvian’s state store has an unsupported format"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yetki deposu desteklenmeyen bir şemaya sahip"
+            "value": "Loadvian durum deposu desteklenmeyen bir biçimde"
           }
         }
       }
@@ -4172,13 +4155,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simulator workload attribution is unverified (S-01)"
+            "value": "Simulator workload attribution is not yet verified"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör iş yükü ilişkilendirmesi doğrulanmadı (S-01)"
+            "value": "Simülatör iş yükü ilişkilendirmesi henüz doğrulanmadı"
           }
         }
       }
@@ -4274,13 +4257,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Workload could not be attributed; device quarantined"
+            "value": "Work on the device could not be identified; device quarantined"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İş yükü ilişkilendirilemedi; cihaz karantinaya alındı"
+            "value": "Cihazdaki iş tanımlanamadı; cihaz karantinaya alındı"
           }
         }
       }
@@ -4869,13 +4852,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coordination daemon"
+            "value": "Background service"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Koordinasyon daemon’ı"
+            "value": "Arka plan hizmeti"
           }
         }
       }
@@ -4920,13 +4903,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live host metrics"
+            "value": "Live metrics"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canlı host ölçümleri"
+            "value": "Canlı ölçümler"
           }
         }
       }
@@ -4971,13 +4954,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live host conditions, coordination status and explanations."
+            "value": "Conditions on this Mac, coordination status and recommendations."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canlı host koşulları, koordinasyon durumu ve açıklamalar."
+            "value": "Bu Mac’in durumu, koordinasyon durumu ve öneriler."
           }
         }
       }
@@ -5056,13 +5039,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Thresholds are configurable starting points until benchmarks B5/B6 calibrate them (M5)."
+            "value": "Thresholds are configurable starting points; they are not yet calibrated by benchmarks."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eşikler, B5/B6 benchmark’ları onları kalibre edene kadar (M5) yapılandırılabilir başlangıç noktalarıdır."
+            "value": "Eşikler yapılandırılabilir başlangıç değerleridir; henüz benchmark ile kalibre edilmedi."
           }
         }
       }
@@ -5073,13 +5056,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dry-run evaluation"
+            "value": "What-if check"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deneme değerlendirmesi"
+            "value": "Ön deneme"
           }
         }
       }
@@ -5124,13 +5107,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask the daemon how it would decide a hypothetical request right now. No workload, reservation or queue entry is created."
+            "value": "See how Loadvian would decide a hypothetical request right now. Nothing is created or queued."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon’a varsayımsal bir isteği şu anda nasıl karara bağlayacağını sorun. İş yükü, rezervasyon ya da kuyruk kaydı oluşturulmaz."
+            "value": "Loadvian’ın varsayımsal bir isteğe şu anda nasıl karar vereceğini görün. Hiçbir şey oluşturulmaz ya da kuyruğa alınmaz."
           }
         }
       }
@@ -5158,13 +5141,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon’s admission policy, its inputs, and a dry-run evaluator."
+            "value": "How Loadvian decides when builds and simulator work may start, the signals it uses, and a what-if check."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon’ın kabul politikası, girdileri ve deneme değerlendiricisi."
+            "value": "Loadvian’ın build ve simülatör işlerinin ne zaman başlayacağına nasıl karar verdiği, kullandığı sinyaller ve bir ön deneme."
           }
         }
       }
@@ -5345,13 +5328,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Engine"
+            "value": "Policy engine"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Motor"
+            "value": "Politika motoru"
           }
         }
       }
@@ -5430,13 +5413,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Workload mutations"
+            "value": "Workload changes from the app"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İş yükü değişiklikleri"
+            "value": "Uygulamadan iş yükü değişikliği"
           }
         }
       }
@@ -5447,13 +5430,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disabled (production namespace)"
+            "value": "Off (demo only)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Devre dışı (üretim namespace’i)"
+            "value": "Kapalı (yalnızca demo)"
           }
         }
       }
@@ -5464,13 +5447,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test namespace only"
+            "value": "Demo environment only"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca test namespace’i"
+            "value": "Yalnızca demo ortamında"
           }
         }
       }
@@ -5481,13 +5464,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start the daemon to see this."
+            "value": "Start the background service to see this."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bunu görmek için daemon’ı başlatın."
+            "value": "Bunu görmek için arka plan hizmetini başlatın."
           }
         }
       }
@@ -5600,13 +5583,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Admitted but not started in time; reservation released"
+            "value": "Admitted but not started in time; its slot was released"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kabul edildi ama zamanında başlatılmadı; rezervasyon bırakıldı"
+            "value": "Kabul edildi ama zamanında başlamadı; ayrılan yer bırakıldı"
           }
         }
       }
@@ -5668,13 +5651,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host CPU is saturated"
+            "value": "CPU is saturated on this Mac"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host CPU doygun"
+            "value": "Bu Mac’te CPU doygun"
           }
         }
       }
@@ -5719,13 +5702,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Admitted on the already leased device"
+            "value": "Admitted on the device it already holds"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zaten kiralanmış cihazda kabul edildi"
+            "value": "Zaten tahsisli olan cihazda kabul edildi"
           }
         }
       }
@@ -5787,13 +5770,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon is in recovery mode; nothing new is admitted"
+            "value": "The background service is in recovery mode; nothing new starts"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon kurtarma modunda; yeni bir şey kabul edilmiyor"
+            "value": "Arka plan hizmeti kurtarma modunda; yeni bir şey başlamıyor"
           }
         }
       }
@@ -5804,13 +5787,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon is shutting down; nothing new is admitted"
+            "value": "The background service is shutting down; nothing new starts"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon kapanıyor; yeni bir şey kabul edilmiyor"
+            "value": "Arka plan hizmeti kapanıyor; yeni bir şey başlamıyor"
           }
         }
       }
@@ -5872,13 +5855,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The device lease or fence is not valid"
+            "value": "The device lease is not valid"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cihaz kiralaması ya da fence geçerli değil"
+            "value": "Cihaz tahsisi geçerli değil"
           }
         }
       }
@@ -5895,7 +5878,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cihaz kiralaması sona erdi"
+            "value": "Cihaz tahsisi sona erdi"
           }
         }
       }
@@ -5906,13 +5889,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The device lease is in grace and authorizes no new work"
+            "value": "The device lease is in its grace period and allows no new work"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cihaz kiralaması ek sürede; yeni işe yetki vermez"
+            "value": "Cihaz tahsisi ek sürede; yeni işe izin vermiyor"
           }
         }
       }
@@ -5929,7 +5912,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör işi, bu oturumun tuttuğu etkin bir cihaz kiralaması gerektirir"
+            "value": "Simülatör işi, bu oturumun tuttuğu etkin bir cihaz tahsisi gerektirir"
           }
         }
       }
@@ -5991,13 +5974,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host signals are too old; waiting fails safe"
+            "value": "Readings from this Mac are too old; waiting to stay safe"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host sinyalleri çok eski; güvenli tarafta beklenir"
+            "value": "Bu Mac’ten gelen ölçümler çok eski; güvenlik için bekleniyor"
           }
         }
       }
@@ -6008,13 +5991,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host signals are unavailable; waiting fails safe"
+            "value": "Readings from this Mac are unavailable; waiting to stay safe"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host sinyalleri kullanılamıyor; güvenli tarafta beklenir"
+            "value": "Bu Mac’ten ölçüm alınamıyor; güvenlik için bekleniyor"
           }
         }
       }
@@ -6076,13 +6059,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Earlier requests are waiting (FIFO)"
+            "value": "Earlier requests are waiting (first come, first served)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önceki istekler bekliyor (FIFO)"
+            "value": "Önceki istekler bekliyor (ilk gelen önce)"
           }
         }
       }
@@ -6110,13 +6093,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run deadline exceeded; reservation released (the work itself was not touched)"
+            "value": "Run deadline exceeded; its slot was released (the work itself was not touched)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çalışma son tarihi aşıldı; rezervasyon bırakıldı (işin kendisine dokunulmadı)"
+            "value": "Çalışma süresi aşıldı; ayrılan yer bırakıldı (işin kendisine dokunulmadı)"
           }
         }
       }
@@ -6178,13 +6161,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The daemon just started; resource history is not known yet"
+            "value": "The background service just started; recent resource history is not known yet"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon yeni başladı; kaynak geçmişi henüz bilinmiyor"
+            "value": "Arka plan hizmeti yeni başladı; yakın kaynak geçmişi henüz bilinmiyor"
           }
         }
       }
@@ -6399,13 +6382,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This daemon does not offer policy observation (protocol v3 needed)."
+            "value": "Update the background service to see policy status."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu daemon politika gözlemi sunmuyor (protokol v3 gerekir)."
+            "value": "Politika durumunu görmek için arka plan hizmetini güncelleyin."
           }
         }
       }
@@ -6739,13 +6722,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Limits are configurable hypotheses, not calibrated values (S-1506)."
+            "value": "Limits are configurable starting points, not yet calibrated by benchmarks."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sınırlar yapılandırılabilir hipotezlerdir, kalibre edilmiş değerler değildir (S-1506)."
+            "value": "Sınırlar yapılandırılabilir başlangıç değerleridir, henüz benchmark ile kalibre edilmedi."
           }
         }
       }
@@ -6824,13 +6807,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reservations"
+            "value": "Reserved slots"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rezervasyonlar"
+            "value": "Ayrılan yerler"
           }
         }
       }
@@ -6841,13 +6824,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No admitted or running workloads hold a reservation."
+            "value": "No running or starting workload holds a slot."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rezervasyon tutan kabul edilmiş ya da çalışan iş yükü yok."
+            "value": "Yer tutan çalışan ya da başlayan iş yükü yok."
           }
         }
       }
@@ -6858,13 +6841,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting requests in FIFO order, their reasons, and current reservations."
+            "value": "Waiting requests in arrival order, why they wait, and reserved slots."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "FIFO sırasıyla bekleyen istekler, nedenleri ve mevcut rezervasyonlar."
+            "value": "Geliş sırasına göre bekleyen istekler, bekleme nedenleri ve ayrılan yerler."
           }
         }
       }
@@ -6926,13 +6909,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memory is the sum of phys_footprint of readable members. Each process belongs to one group; shared CoreSimulator services are never split between devices. Scanned only while this page is visible."
+            "value": "Memory is the physical footprint of each readable process. Each process counts once; shared Simulator services are never split between devices. Scanned only while this page is open."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bellek, okunabilen üyelerin phys_footprint toplamıdır. Her süreç tek bir gruba aittir; paylaşılan CoreSimulator hizmetleri cihazlara bölünmez. Yalnızca bu sayfa görünürken taranır."
+            "value": "Bellek, okunabilen her sürecin fiziksel bellek kullanımıdır. Her süreç bir kez sayılır; paylaşılan Simulator hizmetleri cihazlar arasında bölünmez. Yalnızca bu sayfa açıkken taranır."
           }
         }
       }
@@ -7079,13 +7062,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kernel level from kern.memorystatus_vm_pressure_level. Unknown samples are gaps, not zero."
+            "value": "The kernel’s memory pressure level. Gaps mean no reading, not zero."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seviye kern.memorystatus_vm_pressure_level değerinden okunur. Bilinmeyen örnekler sıfır değil boşluktur."
+            "value": "Çekirdeğin bellek baskısı düzeyi. Boşluklar sıfır değil, ölçüm olmadığı anlamına gelir."
           }
         }
       }
@@ -7096,13 +7079,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memory, CPU, swap and per-application attribution with the product’s measurement semantics."
+            "value": "Memory, CPU, swap and the apps that use them."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ürünün ölçüm anlamlarıyla bellek, CPU, swap ve uygulama bazında ilişkilendirme."
+            "value": "Bellek, CPU, swap ve bunları kullanan uygulamalar."
           }
         }
       }
@@ -7181,13 +7164,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Authority lost"
+            "value": "Ended by a service restart"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yetki kayboldu"
+            "value": "Hizmet yeniden başladığı için bitti"
           }
         }
       }
@@ -7232,13 +7215,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Holder lost"
+            "value": "Client disconnected"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sahip kayboldu"
+            "value": "İstemci bağlantısı kesildi"
           }
         }
       }
@@ -7266,13 +7249,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No client has opened a session with this daemon."
+            "value": "No agent or tool has opened a session."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu daemon ile hiçbir istemci oturum açmadı."
+            "value": "Hiçbir ajan ya da araç oturum açmadı."
           }
         }
       }
@@ -7283,13 +7266,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leases"
+            "value": "Device leases"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralamalar"
+            "value": "Cihaz tahsisleri"
           }
         }
       }
@@ -7300,13 +7283,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No leases"
+            "value": "No device leases"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama yok"
+            "value": "Cihaz tahsisi yok"
           }
         }
       }
@@ -7317,13 +7300,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Device leases appear here while clients hold them."
+            "value": "Device leases appear here while agents hold them."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cihaz kiralamaları istemciler tuttuğu sürece burada görünür."
+            "value": "Cihaz tahsisleri ajanlar tuttuğu sürece burada görünür."
           }
         }
       }
@@ -7334,13 +7317,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Session tokens are never shown. Leases exist only for managed devices; real devices are not leased in this release."
+            "value": "Session tokens are never shown. Only managed simulators can be leased; physical devices never are."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oturum belirteçleri asla gösterilmez. Kiralamalar yalnızca yönetilen cihazlar için vardır; bu sürümde gerçek cihazlar kiralanmaz."
+            "value": "Oturum belirteçleri asla gösterilmez. Yalnızca yönetilen simülatörler tahsis edilebilir; fiziksel cihazlar asla edilmez."
           }
         }
       }
@@ -7351,13 +7334,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Client sessions and device leases known to the daemon."
+            "value": "Agent and tool sessions, and the device leases they hold."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon’ın bildiği istemci oturumları ve cihaz kiralamaları."
+            "value": "Ajan ve araç oturumları ile tuttukları cihaz tahsisleri."
           }
         }
       }
@@ -7453,13 +7436,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon"
+            "value": "Background Service"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon"
+            "value": "Arka Plan Hizmeti"
           }
         }
       }
@@ -7470,13 +7453,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connected to a daemon this app did not start; the app will not stop it."
+            "value": "Connected to a background service Loadvian did not start; Loadvian will not stop it."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu uygulamanın başlatmadığı bir daemon’a bağlı; uygulama onu durdurmaz."
+            "value": "Loadvian’ın başlatmadığı bir arka plan hizmetine bağlı; Loadvian onu durdurmaz."
           }
         }
       }
@@ -7504,13 +7487,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Runs a separate test-namespace daemon in %@. Production data is never mixed with demo data."
+            "value": "Runs a separate demo service in %@. Real data is never mixed with demo data."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ içinde ayrı bir test namespace daemon’ı çalıştırır. Üretim verileri demo verileriyle asla karışmaz."
+            "value": "%@ içinde ayrı bir demo hizmeti çalıştırır. Gerçek veriler demo verileriyle asla karışmaz."
           }
         }
       }
@@ -7538,13 +7521,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "loadviand executable"
+            "value": "Service executable"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "loadviand yürütülebilir dosyası"
+            "value": "Hizmet dosyası"
           }
         }
       }
@@ -7640,13 +7623,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show Daemon Log"
+            "value": "Show Service Log"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon Günlüğünü Göster"
+            "value": "Hizmet Günlüğünü Göster"
           }
         }
       }
@@ -7657,13 +7640,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Socket"
+            "value": "Service socket"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soket"
+            "value": "Hizmet soketi"
           }
         }
       }
@@ -7674,13 +7657,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop the daemon this app started when quitting"
+            "value": "Stop the service Loadvian started when quitting"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çıkarken bu uygulamanın başlattığı daemon’ı durdur"
+            "value": "Çıkarken Loadvian’ın başlattığı hizmeti durdur"
           }
         }
       }
@@ -7691,13 +7674,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A daemon started outside the app is never stopped by the app."
+            "value": "A service started outside Loadvian is never stopped by the app."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uygulama dışında başlatılan bir daemon uygulama tarafından asla durdurulmaz."
+            "value": "Loadvian dışında başlatılan bir hizmet uygulama tarafından asla durdurulmaz."
           }
         }
       }
@@ -7793,13 +7776,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read with xcrun simctl list -j (never boots or changes a device). Management comes from the daemon; a matching name never makes a device managed."
+            "value": "Read with simctl, which never boots or changes a device. A simulator is managed only after you enroll it; a matching name is not enough."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "xcrun simctl list -j ile okunur (hiçbir cihazı başlatmaz ya da değiştirmez). Yönetim bilgisi daemon’dan gelir; isim eşleşmesi bir cihazı yönetilen yapmaz."
+            "value": "simctl ile okunur; hiçbir cihaz başlatılmaz ya da değiştirilmez. Bir simülatör yalnızca siz kaydettiğinizde yönetilir; adının eşleşmesi yetmez."
           }
         }
       }
@@ -7850,7 +7833,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralı"
+            "value": "Tahsisli"
           }
         }
       }
@@ -7861,13 +7844,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Booting, shutting down, erasing, deleting or optimizing simulators is disabled. Real devices are observed only and stay unmanaged."
+            "value": "This page never boots, erases, deletes or optimizes simulators. After you enroll a simulator and turn on active management, Loadvian boots or shuts it down only for authorized device leases. Physical devices are observed only."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatörleri başlatma, kapatma, silme, sıfırlama ya da optimize etme devre dışıdır. Gerçek cihazlar yalnızca gözlenir ve yönetilmeden kalır."
+            "value": "Bu sayfa simülatörleri asla başlatmaz, sıfırlamaz, silmez ya da optimize etmez. Bir simülatörü kaydedip aktif yönetimi açtığınızda Loadvian onu yalnızca yetkili cihaz tahsisleri için başlatır ya da kapatır. Fiziksel cihazlar yalnızca gözlenir."
           }
         }
       }
@@ -7878,13 +7861,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simulator actions are not available in the Alpha"
+            "value": "Simulator actions are controlled"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör eylemleri Alpha’da kullanılamaz"
+            "value": "Simülatör eylemleri denetimlidir"
           }
         }
       }
@@ -7946,13 +7929,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The production pool manages no device until real device management is authorized (S-01)."
+            "value": "No simulator is managed. Enroll one on the Active Management page so Loadvian can lease it."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gerçek cihaz yönetimi yetkilendirilene kadar (S-01) üretim havuzu hiçbir cihazı yönetmez."
+            "value": "Hiçbir simülatör yönetilmiyor. Loadvian’ın tahsis edebilmesi için Aktif Yönetim sayfasında bir simülatör kaydedin."
           }
         }
       }
@@ -8167,13 +8150,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read-only inventory from simctl, with the daemon’s management state."
+            "value": "Simulators and runtimes on this Mac, and which ones Loadvian manages."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "simctl’den salt okunur envanter ve daemon’ın yönetim durumu."
+            "value": "Bu Mac’teki simülatörler, runtime’lar ve Loadvian’ın yönettikleri."
           }
         }
       }
@@ -8201,13 +8184,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All real simulators stay unmanaged in this release; managed, leased and quarantined counts come from the daemon’s pool."
+            "value": "Simulators stay unmanaged until you enroll them on the Active Management page; managed, leased and quarantined counts come from the background service."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu sürümde tüm gerçek simülatörler yönetilmeden kalır; yönetilen, kiralı ve karantinadaki sayıları daemon’ın havuzundan gelir."
+            "value": "Simülatörler Aktif Yönetim sayfasında kaydedilene kadar yönetilmez; yönetilen, tahsisli ve karantinadaki sayılar arka plan hizmetinden gelir."
           }
         }
       }
@@ -8881,13 +8864,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pressure is normal. The app still shows the lightweight summary; detailed scans are not run from the Alpha."
+            "value": "Pressure is normal. The app shows the lightweight summary; detailed scans are not run from the app."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baskı normal. Uygulama yine de hafif özeti gösterir; Alpha’dan ayrıntılı tarama yapılmaz."
+            "value": "Baskı normal. Uygulama hafif özeti gösterir; uygulamadan ayrıntılı tarama yapılmaz."
           }
         }
       }
@@ -9000,13 +8983,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cleanup is not available in the Alpha"
+            "value": "Cleanup is not available"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temizleme Alpha’da kullanılamaz"
+            "value": "Temizleme kullanılamaz"
           }
         }
       }
@@ -9323,13 +9306,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demo namespace (synthetic)"
+            "value": "Demo environment"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Demo namespace (sentetik)"
+            "value": "Demo ortamı"
           }
         }
       }
@@ -9340,13 +9323,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standard daemon"
+            "value": "Background service"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standart daemon"
+            "value": "Arka plan hizmeti"
           }
         }
       }
@@ -9748,13 +9731,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clients register work with the daemon before running it. None is registered right now."
+            "value": "Agents register work with Loadvian before running it. Nothing is registered right now."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İstemciler işi çalıştırmadan önce daemon’a kaydeder. Şu anda kayıtlı iş yok."
+            "value": "Ajanlar işleri çalıştırmadan önce Loadvian’a kaydeder. Şu anda kayıtlı iş yok."
           }
         }
       }
@@ -9765,13 +9748,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination is not activated (disabled by default). Activate it on the Production page; agents cannot activate it."
+            "value": "Active management is off (the default). Turn it on from the Active Management page; agents cannot turn it on."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu etkin değil (varsayılan olarak kapalı). Üretim sayfasından etkinleştirin; ajanlar etkinleştiremez."
+            "value": "Aktif yönetim kapalı (varsayılan). Aktif Yönetim sayfasından açın; ajanlar açamaz."
           }
         }
       }
@@ -9816,13 +9799,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Workloads coordinated by the daemon: admission decisions, states and reasons."
+            "value": "Builds and tests Loadvian coordinates: decisions, states and reasons."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon’ın koordine ettiği iş yükleri: kabul kararları, durumlar ve nedenler."
+            "value": "Loadvian’ın koordine ettiği build ve testler: kararlar, durumlar ve nedenler."
           }
         }
       }
@@ -9850,13 +9833,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Workload coordination is observation-only in the production namespace."
+            "value": "Builds are coordinated only after you turn on active management; until then agents can only observe."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İş yükü koordinasyonu üretim namespace’inde yalnızca gözlemdir."
+            "value": "Build’ler yalnızca aktif yönetimi açtıktan sonra koordine edilir; o zamana kadar ajanlar yalnızca gözleyebilir."
           }
         }
       }
@@ -9884,13 +9867,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production"
+            "value": "Active Management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim"
+            "value": "Aktif Yönetim"
           }
         }
       }
@@ -9901,13 +9884,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activation, approvals, managed simulators and Loadvian builds"
+            "value": "Turn on active management, review approvals, enroll simulators and follow Loadvian builds."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktivasyon, onaylar, yönetilen simülatörler ve Loadvian build'leri"
+            "value": "Aktif yönetimi açın, onayları inceleyin, simülatör kaydedin ve Loadvian build’lerini izleyin."
           }
         }
       }
@@ -9918,13 +9901,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Protocol v4 required"
+            "value": "Background service update needed"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Protokol v4 gerekli"
+            "value": "Arka plan hizmeti güncellenmeli"
           }
         }
       }
@@ -9935,13 +9918,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The connected daemon does not offer production activation and approvals. Restart it from this build."
+            "value": "The running background service does not support active management and approvals. Restart it from this version of Loadvian."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bağlı daemon üretim aktivasyonu ve onay sunmuyor. Bu sürümden yeniden başlatın."
+            "value": "Çalışan arka plan hizmeti aktif yönetimi ve onayları desteklemiyor. Hizmeti Loadvian’ın bu sürümünden yeniden başlatın."
           }
         }
       }
@@ -9952,13 +9935,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination"
+            "value": "Active management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu"
+            "value": "Aktif yönetim"
           }
         }
       }
@@ -9969,13 +9952,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination active"
+            "value": "Active management is on"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu etkin"
+            "value": "Aktif yönetim açık"
           }
         }
       }
@@ -9986,13 +9969,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not activated"
+            "value": "Off"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etkin değil"
+            "value": "Kapalı"
           }
         }
       }
@@ -10009,7 +9992,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian kayıtlı simülatörleri kiralayabilir ve yetkilendirdiğiniz build'leri koordine edebilir. Simülatörleri hiçbir zaman silmez, sıfırlamaz veya klonlamaz ve başka işleri durdurmaz."
+            "value": "Loadvian kayıtlı simülatörleri tahsis edebilir ve yetki verdiğiniz build’leri koordine edebilir. Simülatörleri asla silmez, sıfırlamaz ya da kopyalamaz ve başka işleri asla durdurmaz."
           }
         }
       }
@@ -10020,13 +10003,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination is disabled by default. Until you activate it, agents and tools can only observe."
+            "value": "Active management is off by default. Until you turn it on, agents and tools can only observe."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu varsayılan olarak kapalıdır. Siz etkinleştirene kadar ajanlar ve araçlar yalnızca gözlem yapabilir."
+            "value": "Aktif yönetim varsayılan olarak kapalıdır. Siz açana kadar ajanlar ve araçlar yalnızca gözlem yapabilir."
           }
         }
       }
@@ -10037,13 +10020,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test namespace"
+            "value": "Demo environment"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Test namespace"
+            "value": "Demo ortamı"
           }
         }
       }
@@ -10054,13 +10037,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This daemon runs an isolated test namespace with synthetic devices; coordination is always available here and never touches real simulators."
+            "value": "The background service is running an isolated demo with synthetic devices; coordination is always available here and never touches real simulators."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu daemon sentetik cihazlarla yalıtılmış bir test namespace'i çalıştırıyor; koordinasyon burada her zaman açıktır ve gerçek simülatörlere dokunmaz."
+            "value": "Arka plan hizmeti sentetik cihazlarla yalıtılmış bir demo çalıştırıyor; koordinasyon burada her zaman kullanılabilir ve gerçek simülatörlere asla dokunmaz."
           }
         }
       }
@@ -10111,7 +10094,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Build'ler"
+            "value": "Build’ler"
           }
         }
       }
@@ -10145,7 +10128,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian build'leri"
+            "value": "Loadvian build’leri"
           }
         }
       }
@@ -10156,13 +10139,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ running, %2$@ orphaned (still accounted)"
+            "value": "%1$@ running, %2$@ detached (still counted)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ çalışıyor, %2$@ sahipsiz (hesaba katılmaya devam ediyor)"
+            "value": "%1$@ çalışıyor, %2$@ sahipsiz (hâlâ sayılıyor)"
           }
         }
       }
@@ -10224,13 +10207,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activate"
+            "value": "Turn On Active Management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etkinleştir"
+            "value": "Aktif Yönetimi Aç"
           }
         }
       }
@@ -10241,13 +10224,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deactivate"
+            "value": "Turn Off Active Management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Devre dışı bırak"
+            "value": "Aktif Yönetimi Kapat"
           }
         }
       }
@@ -10258,13 +10241,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activate production coordination?"
+            "value": "Turn on active management?"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu etkinleştirilsin mi?"
+            "value": "Aktif yönetim açılsın mı?"
           }
         }
       }
@@ -10281,7 +10264,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajanlar bundan sonra kaydettiğiniz simülatörler için kiralama ve yetkilendirdiğiniz projeler için build isteyebilir. Her simülatör, proje ve güç işlemi yine ayrı onay gerektirir."
+            "value": "Ajanlar bundan sonra kaydettiğiniz simülatörler için tahsis, yetki verdiğiniz projeler için build isteyebilir. Her simülatör, proje ve açma/kapatma işlemi yine ayrı onay gerektirir."
           }
         }
       }
@@ -10292,13 +10275,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New leases and builds are refused and every open approval is revoked. Running builds are not stopped; they stay accounted until they exit."
+            "value": "New leases and builds are refused and every open approval is revoked. Running builds are not stopped; they stay counted until they exit."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yeni kiralama ve build'ler reddedilir, açık tüm onaylar iptal edilir. Çalışan build'ler durdurulmaz; bitene kadar hesaba katılır."
+            "value": "Yeni tahsis ve build istekleri reddedilir, açık tüm onaylar iptal edilir. Çalışan build’ler durdurulmaz; bitene kadar sayılmaya devam eder."
           }
         }
       }
@@ -10428,13 +10411,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The decision could not be sent to the daemon"
+            "value": "The decision could not be sent to the background service"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Karar daemon'a iletilemedi"
+            "value": "Karar arka plan hizmetine iletilemedi"
           }
         }
       }
@@ -10547,13 +10530,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activate production"
+            "value": "Turn on active management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretimi etkinleştir"
+            "value": "Aktif yönetimi aç"
           }
         }
       }
@@ -10564,13 +10547,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deactivate production"
+            "value": "Turn off active management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretimi devre dışı bırak"
+            "value": "Aktif yönetimi kapat"
           }
         }
       }
@@ -10672,7 +10655,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Proje build'lerini yetkilendir"
+            "value": "Proje build’lerini yetkilendir"
           }
         }
       }
@@ -10689,7 +10672,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu build'i şimdi kabul et"
+            "value": "Bu build’i şimdi kabul et"
           }
         }
       }
@@ -10870,13 +10853,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Observed only. Enrolling puts one simulator under Loadvian leasing; it is never erased, deleted or cloned."
+            "value": "Observed only. Enrolling puts one simulator under Loadvian’s device leasing; it is never erased, deleted or cloned."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca gözlenir. Kayıt, tek bir simülatörü Loadvian kiralamasına alır; hiçbir zaman silinmez, sıfırlanmaz veya klonlanmaz."
+            "value": "Yalnızca gözlenir. Kayıt, tek bir simülatörü Loadvian’ın cihaz tahsisine açar; hiçbir zaman silinmez, sıfırlanmaz ya da kopyalanmaz."
           }
         }
       }
@@ -10961,7 +10944,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kaydedilsin mi? Loadvian onu ajanlara kiralayabilir; başlatma ve kapatma için ayrı onay gerekir."
+            "value": "%@ kaydedilsin mi? Loadvian onu ajanlara tahsis edebilir; başlatma ve kapatma için ayrı onay gerekir."
           }
         }
       }
@@ -10995,7 +10978,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ karantinadan çıkarılsın mı? Loadvian yeniden kiralamadan önce yine güncel boşta kanıtı ister."
+            "value": "%@ karantinadan çıkarılsın mı? Loadvian yeniden tahsis etmeden önce yine cihazın boşta olduğunu doğrular."
           }
         }
       }
@@ -11046,7 +11029,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian build'leri"
+            "value": "Loadvian build’leri"
           }
         }
       }
@@ -11108,13 +11091,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orphaned (still accounted)"
+            "value": "Detached (still counted)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sahipsiz (hesaba katılıyor)"
+            "value": "Sahipsiz (hâlâ sayılıyor)"
           }
         }
       }
@@ -11227,7 +11210,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orphaned because"
+            "value": "Detached because"
           }
         },
         "tr": {
@@ -11278,13 +11261,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start was authorized but no launched process was found; reservation released"
+            "value": "Start was authorized but no running process was found; its slot was released"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Başlatma yetkilendirildi ama başlatılmış süreç bulunamadı; rezervasyon bırakıldı"
+            "value": "Başlatma yetkilendirildi ama çalışan süreç bulunamadı; ayrılan yer bırakıldı"
           }
         }
       }
@@ -11312,13 +11295,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A build still running from before a daemon restart; kept accounted until it exits"
+            "value": "A build started before the background service restarted is still running; it stays counted until it exits"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon yeniden başlamadan önceki build hâlâ çalışıyor; bitene kadar hesaba katılıyor"
+            "value": "Arka plan hizmeti yeniden başlamadan önce başlayan bir build hâlâ çalışıyor; bitene kadar sayılmaya devam eder"
           }
         }
       }
@@ -11346,13 +11329,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination is not activated for this scope"
+            "value": "Active management is not turned on for this scope"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu bu kapsam için etkin değil"
+            "value": "Aktif yönetim bu kapsam için açık değil"
           }
         }
       }
@@ -11363,13 +11346,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination activated by the user"
+            "value": "Active management turned on by you"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu kullanıcı tarafından etkinleştirildi"
+            "value": "Aktif yönetim sizin tarafınızdan açıldı"
           }
         }
       }
@@ -11380,13 +11363,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination deactivated by the user"
+            "value": "Active management turned off by you"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu kullanıcı tarafından devre dışı bırakıldı"
+            "value": "Aktif yönetim sizin tarafınızdan kapatıldı"
           }
         }
       }
@@ -11624,7 +11607,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu proje, şema, yapılandırma ve eylem için Loadvian build'i yetkilendirilmedi"
+            "value": "Bu proje, şema, yapılandırma ve eylem için Loadvian build’i yetkilendirilmedi"
           }
         }
       }
@@ -12100,7 +12083,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etkin simülatör kiralamaları"
+            "value": "Etkin simülatör tahsisleri"
           }
         }
       }
@@ -12145,13 +12128,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination is active."
+            "value": "Active management is on."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu etkin."
+            "value": "Aktif yönetim açık."
           }
         }
       }
@@ -12162,13 +12145,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production coordination is off."
+            "value": "Active management is off."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim koordinasyonu kapalı."
+            "value": "Aktif yönetim kapalı."
           }
         }
       }
@@ -12179,13 +12162,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No daemon data. Coordination counts appear when the daemon is connected."
+            "value": "Background service not connected. Coordination counts appear once it is."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon verisi yok. Koordinasyon sayıları daemon bağlandığında görünür."
+            "value": "Arka plan hizmeti bağlı değil. Koordinasyon sayıları bağlandığında görünür."
           }
         }
       }
@@ -12933,7 +12916,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ yeniden kiralanabilmesi için incelemenizi bekliyor."
+            "value": "%@ yeniden tahsis edilebilmesi için incelemenizi bekliyor."
           }
         }
       }
@@ -13012,13 +12995,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon connection lost"
+            "value": "Background service disconnected"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon bağlantısı kesildi"
+            "value": "Arka plan hizmetiyle bağlantı kesildi"
           }
         }
       }
@@ -13029,13 +13012,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coordination data is unavailable until the daemon is reachable again."
+            "value": "Coordination data is unavailable until it reconnects."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon yeniden erişilebilir olana kadar koordinasyon verisi kullanılamaz."
+            "value": "Yeniden bağlanana kadar koordinasyon verisi kullanılamaz."
           }
         }
       }
@@ -13046,13 +13029,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon connection loss"
+            "value": "Service connection loss"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon bağlantı kaybı"
+            "value": "Hizmet bağlantısı kaybı"
           }
         }
       }
@@ -13063,13 +13046,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activate production"
+            "value": "Turn on active management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretimi etkinleştir"
+            "value": "Aktif yönetimi aç"
           }
         }
       }
@@ -13080,13 +13063,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deactivate production"
+            "value": "Turn off active management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretimi devre dışı bırak"
+            "value": "Aktif yönetimi kapat"
           }
         }
       }
@@ -13216,13 +13199,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CLI and MCP capabilities, sessions the daemon can see, and client compatibility. Loadvian never edits agent configuration."
+            "value": "CLI and MCP capabilities, connected agent sessions and client compatibility. Loadvian never edits agent configuration."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "CLI ve MCP yetenekleri, daemon’un gördüğü oturumlar ve istemci uyumluluğu. Loadvian ajan yapılandırmasını asla düzenlemez."
+            "value": "CLI ve MCP yetenekleri, bağlı ajan oturumları ve istemci uyumluluğu. Loadvian ajan yapılandırmasını asla değiştirmez."
           }
         }
       }
@@ -13274,23 +13257,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Henüz doğrulanmadı"
-          }
-        }
-      }
-    },
-    "integrations.evidence": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Real-client check, %@"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gerçek istemci kontrolü, %@"
           }
         }
       }
@@ -13437,13 +13403,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon not connected: no session evidence is available."
+            "value": "Background service not connected: no session information is available."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daemon bağlı değil: oturum kanıtı yok."
+            "value": "Arka plan hizmeti bağlı değil: oturum bilgisi yok."
           }
         }
       }
@@ -13454,13 +13420,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Session kinds and labels are self-reported and not authenticated, so they do not prove which agent is connected. Read-only MCP use opens no daemon session."
+            "value": "Session kinds and labels are self-reported and not authenticated, so they do not prove which agent is connected. Read-only MCP use opens no session."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oturum türleri ve etiketleri istemcinin kendi beyanıdır ve doğrulanmaz; hangi ajanın bağlı olduğunu kanıtlamaz. Salt okunur MCP kullanımı daemon oturumu açmaz."
+            "value": "Oturum türleri ve etiketleri istemcinin kendi beyanıdır ve doğrulanmaz; hangi ajanın bağlı olduğunu kanıtlamaz. Salt okunur MCP kullanımı oturum açmaz."
           }
         }
       }
@@ -13511,7 +13477,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "loadvian (durum, kaynaklar, simülatörler, depolama, daemon, iş yükleri, build)"
+            "value": "loadvian (status, resources, simulators, storage, daemon, workloads, build)"
           }
         }
       }
@@ -13590,13 +13556,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coordination tools are listed only with loadvian mcp --enable-coordination. They work against a test namespace, or a production daemon after you activated it. No tool can approve anything."
+            "value": "Coordination tools are listed only with loadvian mcp --enable-coordination. They work in the demo environment, or on this Mac after you turn on active management. No tool can approve anything."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Koordinasyon araçları yalnızca loadvian mcp --enable-coordination ile listelenir. Test namespace’inde ya da etkinleştirdiğiniz üretim daemon’unda çalışırlar. Hiçbir araç onay veremez."
+            "value": "Koordinasyon araçları yalnızca loadvian mcp --enable-coordination ile listelenir. Demo ortamında ya da aktif yönetimi açtıktan sonra bu Mac’te çalışır. Hiçbir araç onay veremez."
           }
         }
       }
@@ -13607,13 +13573,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Production activation"
+            "value": "Active management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim etkinleştirmesi"
+            "value": "Aktif yönetim"
           }
         }
       }
@@ -13624,13 +13590,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agents can coordinate real builds and simulators only after you activate production in this app. Loadvian never activates it automatically."
+            "value": "Agents can coordinate real builds and simulators only after you turn on active management in this app. Loadvian never turns it on automatically."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajanlar gerçek build ve simülatörleri ancak siz bu uygulamada üretimi etkinleştirdikten sonra koordine edebilir. Loadvian bunu asla otomatik etkinleştirmez."
+            "value": "Ajanlar gerçek build ve simülatörleri ancak siz bu uygulamada aktif yönetimi açtıktan sonra koordine edebilir. Loadvian bunu asla kendiliğinden açmaz."
           }
         }
       }
@@ -13641,13 +13607,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Production"
+            "value": "Open Active Management"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Üretim’i aç"
+            "value": "Aktif Yönetim’i Aç"
           }
         }
       }
@@ -13716,6 +13682,448 @@
           "stringUnit": {
             "state": "translated",
             "value": "Komutu kopyala"
+          }
+        }
+      }
+    },
+    "about.byline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by Onemsoft Labs"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onemsoft Labs tarafından"
+          }
+        }
+      }
+    },
+    "about.safety.production": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active management is off by default. It starts only after you turn it on in this app; agents can request approvals but never turn it on or approve anything."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktif yönetim varsayılan olarak kapalıdır. Yalnızca siz bu uygulamada açtığınızda başlar; ajanlar onay isteyebilir ama onu asla açamaz ya da bir şeyi onaylayamaz."
+          }
+        }
+      }
+    },
+    "about.safety.builds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs builds only for projects you authorized, through a controlled xcodebuild adapter with limited parallelism; it never runs arbitrary commands or stops other work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build’leri yalnızca yetki verdiğiniz projeler için, sınırlı paralellikle çalışan denetimli bir xcodebuild adaptörüyle yürütür; rastgele komut çalıştırmaz ve diğer işleri durdurmaz."
+          }
+        }
+      }
+    },
+    "overview.condition.normal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Mac has headroom"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac’inizde yeterli kaynak var"
+          }
+        }
+      }
+    },
+    "overview.condition.normal.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory pressure is normal, swap-out is low and free disk space is above the policy minimum."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bellek baskısı normal, swap-out düşük ve boş disk alanı politika alt sınırının üzerinde."
+          }
+        }
+      }
+    },
+    "overview.condition.warning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resources are constrained"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaynaklar kısıtlı"
+          }
+        }
+      }
+    },
+    "overview.condition.warning.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory pressure, swap-out activity or free disk space has crossed a warning threshold. New builds may wait."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bellek baskısı, swap-out etkinliği ya da boş disk alanı bir uyarı eşiğini aştı. Yeni build’ler bekleyebilir."
+          }
+        }
+      }
+    },
+    "overview.condition.critical": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resources are critical"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaynaklar kritik"
+          }
+        }
+      }
+    },
+    "overview.condition.critical.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory pressure or swap-out activity is critical. Avoid starting heavy work until it eases."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bellek baskısı ya da swap-out etkinliği kritik. Durum düzelene kadar ağır işler başlatmaktan kaçının."
+          }
+        }
+      }
+    },
+    "overview.condition.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condition unavailable"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durum bilinmiyor"
+          }
+        }
+      }
+    },
+    "overview.condition.unavailable.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for a fresh reading from this Mac. Values are never shown as live until they are."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac’ten güncel ölçüm bekleniyor. Değerler güncel olmadıkça canlı gösterilmez."
+          }
+        }
+      }
+    },
+    "overview.fact.daemon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background service"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arka plan hizmeti"
+          }
+        }
+      }
+    },
+    "overview.fact.production": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active management"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktif yönetim"
+          }
+        }
+      }
+    },
+    "overview.fact.production.off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off (default)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı (varsayılan)"
+          }
+        }
+      }
+    },
+    "overview.fact.simulators": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulators"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörler"
+          }
+        }
+      }
+    },
+    "overview.fact.simulators.value": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ booted of %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ açık · toplam %@"
+          }
+        }
+      }
+    },
+    "overview.fact.workloads": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workloads"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İş yükleri"
+          }
+        }
+      }
+    },
+    "overview.fact.workloads.value": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ running · %@ waiting"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ çalışıyor · %@ bekliyor"
+          }
+        }
+      }
+    },
+    "integrations.evidence.real": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified with a real client"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerçek istemciyle doğrulandı"
+          }
+        }
+      }
+    },
+    "settings.advanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelişmiş"
+          }
+        }
+      }
+    },
+    "settings.protocol": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supported protocol versions"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desteklenen protokol sürümleri"
+          }
+        }
+      }
+    },
+    "overview.technical": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technical details"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teknik ayrıntılar"
+          }
+        }
+      }
+    },
+    "sim.state.shutdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut down"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı"
+          }
+        }
+      }
+    },
+    "sim.state.booting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Booting"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlatılıyor"
+          }
+        }
+      }
+    },
+    "sim.state.shuttingDown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shutting down"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapatılıyor"
+          }
+        }
+      }
+    },
+    "sim.state.creating": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oluşturuluyor"
           }
         }
       }

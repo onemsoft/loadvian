@@ -49,7 +49,7 @@ struct TimeSeriesChart: View {
         .chartForegroundStyleScale(colors)
         .chartLegend(position: .top, alignment: .leading, spacing: DS.Space.xs)
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+            AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine().foregroundStyle(DS.Palette.stroke.opacity(0.5))
                 AxisValueLabel(format: Date.FormatStyle(date: .omitted, time: .shortened).locale(Loc.locale))
             }
@@ -104,7 +104,7 @@ struct PressureChart: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
                     AxisValueLabel(format: Date.FormatStyle(date: .omitted, time: .shortened).locale(Loc.locale))
                 }
             }

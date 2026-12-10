@@ -25,6 +25,7 @@ enum DS {
     enum Font {
         static let pageTitle = SwiftUI.Font.system(size: 22, weight: .semibold)
         static let sectionTitle = SwiftUI.Font.system(size: 13, weight: .semibold)
+        static let sectionHeadline = SwiftUI.Font.system(size: 17, weight: .semibold)
         static let metric = SwiftUI.Font.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit()
         static let metricSmall = SwiftUI.Font.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit()
         static let label = SwiftUI.Font.system(size: 11, weight: .medium)
@@ -38,7 +39,7 @@ enum DS {
         static let surfaceSunken = Color(nsColor: .underPageBackgroundColor).opacity(0.5)
         static let stroke = Color(nsColor: .separatorColor)
         static let textSecondary = Color.secondary
-        static let accent = Color.accentColor
+        static let accent = Brand.accent
         // Status
         static let normal = Color(nsColor: .systemGreen)
         static let warning = Color(nsColor: .systemOrange)
@@ -66,6 +67,13 @@ enum DS {
         static let mint = Color(red: 0x5E / 255, green: 0xEA / 255, blue: 0xD4 / 255)
         static let pearl = Color(red: 0xF8 / 255, green: 0xFA / 255, blue: 0xFC / 255)
         static let slate = Color(red: 0x94 / 255, green: 0xA3 / 255, blue: 0xB8 / 255)
+        /// Interactive tint (selection, toggles, links, prominent buttons): Teal, darkened in Light Mode
+        /// for contrast on white (teal-600) and lightened in Dark Mode (teal-400).
+        static let accent = Color(nsColor: NSColor(name: "LoadvianAccent") { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255, alpha: 1)
+                : NSColor(srgbRed: 0x0D / 255, green: 0x94 / 255, blue: 0x88 / 255, alpha: 1)
+        })
     }
 }
 
@@ -77,14 +85,60 @@ enum BrandImage {
     /// Variant with a Midnight core square for light backgrounds (the pearl core would vanish there).
     static let symbolOnLight: NSImage? = load("LoadvianSymbolOnLight")
 
-    /// Monochrome template for the status item; AppKit tints it for light, dark and highlighted states.
-    static let menuBarTemplate: NSImage? = {
-        guard let image = load("LoadvianMenuBarTemplate") else { return nil }
-        image.size = NSSize(width: 16, height: 16)
+    /// Status item glyph per level (M5-B): the brand template plus a knocked-out state badge at the
+    /// bottom right. Normal = glyph only; Warning = triangle; Critical = filled circle with "!";
+    /// Unavailable = dimmed glyph with a hollow ring. Built once per level; template-tinted by AppKit.
+    static func menuBarGlyph(_ level: MenuBarLevel) -> NSImage? {
+        if let cached = menuBarGlyphs[level] { return cached }
+        guard let base = load("LoadvianMenuBarTemplate") else { return nil }
+        let image = NSImage(size: NSSize(width: level == .normal ? 16 : 18, height: 16), flipped: false) { _ in
+            drawMenuBarGlyph(base: base, level: level)
+            return true
+        }
         image.isTemplate = true
-        image.accessibilityDescription = SRMIdentity.productName
+        menuBarGlyphs[level] = image
         return image
-    }()
+    }
+
+    private static var menuBarGlyphs: [MenuBarLevel: NSImage] = [:]
+
+    private nonisolated static func drawMenuBarGlyph(base: NSImage, level: MenuBarLevel) {
+        guard let g = NSGraphicsContext.current?.cgContext else { return }
+        base.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16), from: .zero, operation: .sourceOver,
+                  fraction: level == .unavailable ? 0.4 : 1)
+        guard level != .normal else { return }
+        let c = CGPoint(x: 13.5, y: 4)
+        g.setBlendMode(.clear)
+        g.fillEllipse(in: CGRect(x: c.x - 4.6, y: c.y - 4.6, width: 9.2, height: 9.2))
+        g.setBlendMode(.normal)
+        g.setFillColor(NSColor.black.cgColor)
+        g.setStrokeColor(NSColor.black.cgColor)
+        switch level {
+        case .warning:
+            g.beginPath()
+            g.move(to: CGPoint(x: c.x, y: c.y + 3.9))
+            g.addLine(to: CGPoint(x: c.x + 3.9, y: c.y - 3.1))
+            g.addLine(to: CGPoint(x: c.x - 3.9, y: c.y - 3.1))
+            g.closePath()
+            g.setLineJoin(.round)
+            g.setLineWidth(0.8)
+            g.drawPath(using: .fillStroke)
+            g.setBlendMode(.clear)
+            g.fill(CGRect(x: c.x - 0.6, y: c.y - 0.6, width: 1.2, height: 2.6))
+            g.fill(CGRect(x: c.x - 0.6, y: c.y - 2.3, width: 1.2, height: 1.1))
+        case .critical:
+            g.fillEllipse(in: CGRect(x: c.x - 3.7, y: c.y - 3.7, width: 7.4, height: 7.4))
+            g.setBlendMode(.clear)
+            g.fill(CGRect(x: c.x - 0.65, y: c.y - 0.4, width: 1.3, height: 2.9))
+            g.fill(CGRect(x: c.x - 0.65, y: c.y - 2.5, width: 1.3, height: 1.2))
+        case .unavailable:
+            g.setLineWidth(1.3)
+            g.strokeEllipse(in: CGRect(x: c.x - 3.1, y: c.y - 3.1, width: 6.2, height: 6.2))
+        case .normal:
+            break
+        }
+        g.setBlendMode(.normal)
+    }
 
     private static func load(_ name: String) -> NSImage? {
         Bundle.module.url(forResource: name, withExtension: "svg").flatMap(NSImage.init(contentsOf:))
