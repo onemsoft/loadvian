@@ -111,7 +111,7 @@ public enum SRMCommandLine {
           sessions list        Sessions (labels are descriptive, not authenticated)
           leases list          Leases, newest first (--state active|ended, --device <id>, --limit <n>)
           leases inspect <id>  One lease with its device, session and audit events
-          leases acquire       Test namespace only: --project <p> (--pool <p> | --device <id>)
+          leases acquire       Test namespace only (or --production when the user activated simulators): --project <p> (--pool <p> | --device <id>)
                                --session-file <path> [--ttl <s>] [--wait [--wait-seconds <s>]]
                                (creates a private 0600 credential file; the token is never printed)
           leases renew <id>    Test namespace only: --fence <token> --session-file <path> [--ttl <s>]
@@ -144,8 +144,8 @@ public enum SRMCommandLine {
           managed enroll <UDID> --pool <name>
                                Put one existing simulator under SRM management (never adopted automatically)
           managed unenroll|resolve <UDID>
-          managed boot|shutdown <UDID>
-                               One-time power operation of an enrolled, unleased simulator
+          managed boot|shutdown <UDID> [--lease-id <id> --fence <token> --session-file <path>]
+                               One-time power operation of an enrolled simulator (unleased, or by its lease holder)
           managed authorize-project --project <.xcodeproj>|--workspace <.xcworkspace> --scheme <s>
                                --configuration <c> [--action build|test] [--hours <h, max 24>]
           build run            Controlled xcodebuild: --project|--workspace <path> --scheme <s>

@@ -112,6 +112,11 @@ to the admitted client (`srm build run` or the MCP `run_build` tool).
    workload id) and stay accounted until they exit; builds of other state directories are ignored.
 9. The client's own timeout sends SIGTERM only to **its own child** (30 s grace); if it is still
    running, the client exits with a temporary failure and does **not** complete the workload.
+9a. **Leased destination** (D-104): `srm leases acquire|renew|release --production` (default namespace;
+    the daemon still requires the `simulators` scope) and `srm managed boot|shutdown <UDID> --lease-id
+    --fence --session-file` (the power operation runs in the lease holder's session; the typed code is
+    still required). Processes of the device itself (`launchd_sim` tree, by real executable path) are not
+    host references.
 10. **`srm build run` exit status** (D-103): structured output keeps `buildExitStatus` (xcodebuild),
     `completion` (`acknowledged` | `pending` | `failed`) and `attach` separately. Exit 0 only when the
     build succeeded **and** SRM acknowledged; 3 build failed (acknowledged); 75 completion pending

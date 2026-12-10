@@ -38,10 +38,15 @@ public struct ObservedProcess: Sendable, Hashable {
 
     /// A process of the simulated device itself (its `launchd_sim` tree from the runtime root, or an
     /// app installed in the device's data container). These are the device, not host-side work.
+    /// The real executable path is checked as well as `argv[0]`: the device's `launchd_sim` runs with
+    /// `argv[0] == "launchd_sim"` (M4-B simulator pilot), so `argv[0]` alone counted the device itself
+    /// as a host reference and refused every shutdown.
     public func isInDevice(udid: String) -> Bool {
-        guard let exe = arguments.first else { return false }
-        if exe.contains("/RuntimeRoot/") { return true }
-        return exe.uppercased().contains("/CORESIMULATOR/DEVICES/" + udid.uppercased() + "/")
+        let device = "/CORESIMULATOR/DEVICES/" + udid.uppercased() + "/"
+        return [executablePath, arguments.first].contains { exe in
+            guard let exe else { return false }
+            return exe.contains("/RuntimeRoot/") || exe.uppercased().contains(device)
+        }
     }
 }
 

@@ -563,6 +563,20 @@ final class ProductionRulesTests: XCTestCase {
         XCTAssertEqual(parsed?.executablePath, "/usr/bin/xcrun")
     }
 
+    func testDeviceOwnLaunchdSimIsNotAHostReference() {
+        let udid = "10137D42-E435-4FE1-AA97-5BF5ED7775C5"
+        // Observed in the simulator pilot: argv[0] is the bare name, the executable is in RuntimeRoot.
+        let launchd = ObservedProcess(pid: 10, startMicroseconds: 1, arguments: [
+            "launchd_sim", "/Users/u/Library/Developer/CoreSimulator/Devices/\(udid)/data/var/run/launchd_bootstrap.plist"],
+            executablePath: "/Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/"
+                + "Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/sbin/launchd_sim", parentPid: 1)
+        let host = ObservedProcess(pid: 11, startMicroseconds: 1, arguments: ["xcrun", "simctl", "launch", udid, "x"],
+                                   executablePath: "/usr/bin/xcrun", parentPid: 1)
+        XCTAssertTrue(launchd.isInDevice(udid: udid))
+        XCTAssertFalse(host.isInDevice(udid: udid))
+        XCTAssertEqual(DeviceEvidenceRules.hostReferences(udid: udid, processes: [launchd, host], excludingPID: nil), 1)
+    }
+
     func testExecutionIdentityRules() {
         let dd = "/s/derived-data/bid-1"
         func p(_ exe: String?, _ args: [String], pid: Int32 = 1, parent: Int32? = nil) -> ObservedProcess {

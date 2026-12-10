@@ -158,4 +158,12 @@ public enum BuildRunStatus {
     public static func isPending(_ code: LeaseReasonCode) -> Bool {
         code == .executionStillRunning
     }
+
+    /// A completion refused with `workload_state_conflict` may only mean the daemon already ended the
+    /// workload itself after observing the process (and any related processes) gone, e.g. at the end
+    /// of the descendant grace (M4-B simulator pilot). That is an acknowledgement, not a failure; any
+    /// other end state stays a coordination failure.
+    public static func endedByObservation(_ w: WorkloadRecord) -> Bool {
+        w.state == .ended && w.endReason == .processExited
+    }
 }

@@ -23,6 +23,11 @@ enum Phase04CLI {
         var waitSeconds: Double?
         var fence: String?
         var sessionFile: String?
+        /// M4-B: lease commands against the default namespace (`--production`); the daemon still refuses
+        /// unless the user activated the simulators scope. Without it the CLI expects a test namespace.
+        var production = false
+
+        var expectedNamespace: AuthorityNamespaceKind { production ? .default : .test }
     }
 
     static func usage(_ m: String) -> DiagnosticError { DiagnosticError(code: .usage, message: m) }
@@ -40,6 +45,7 @@ enum Phase04CLI {
             switch a {
             case "--json": p.json = true
             case "--wait": p.wait = true
+            case "--production": p.production = true
             case "--socket", "--state", "--pool", "--device", "--project", "--fence", "--session-file":
                 guard let v = value(a) else { return .failure(usage("\(a) needs a value")) }
                 switch a {
@@ -282,7 +288,7 @@ enum Phase04CLI {
         defer { client.close() }
         do {
             let session: (String, Int64)
-            switch try attachSession(client, file: file, allowOpen: true) {
+            switch try attachSession(client, file: file, allowOpen: true, expected: p.expectedNamespace) {
             case .success(let s): session = s
             case .failure(let e): return failure(p, name, deps, e, e.code == .usage ? .usage : .refused)
             }
@@ -319,7 +325,7 @@ enum Phase04CLI {
         defer { client.close() }
         do {
             let sequence: Int64
-            switch try attachSession(client, file: file, allowOpen: false) {
+            switch try attachSession(client, file: file, allowOpen: false, expected: p.expectedNamespace) {
             case .success(let s): sequence = s.1
             case .failure(let e): return failure(p, name, deps, e, e.code == .usage ? .usage : .refused)
             }
@@ -350,7 +356,7 @@ enum Phase04CLI {
         }
         defer { client.close() }
         do {
-            switch try attachSession(client, file: file, allowOpen: false) {
+            switch try attachSession(client, file: file, allowOpen: false, expected: p.expectedNamespace) {
             case .success: break
             case .failure(let e): return failure(p, name, deps, e, e.code == .usage ? .usage : .refused)
             }

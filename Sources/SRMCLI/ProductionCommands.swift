@@ -303,13 +303,27 @@ enum ProductionCLI {
             case .success(let r): approval = r.approval
             case .failure(let e): return fail(e)
             }
-            let open = SessionOpenParams(label: "srm-managed-power", clientKind: "cli", bindToConnection: true,
-                                         expectedNamespaceKind: p.testNamespace ? .test : .default)
-            if case .failure(let e) = try client.call(.sessionOpen, open, as: SessionOpenResult.self) { return fail(e) }
+            // With --lease-id/--fence/--session-file the power operation runs in the session that holds the
+            // device's lease (the device is leased, so only its holder may power it); otherwise in a
+            // connection-bound session of this trusted command (unleased devices only).
+            if p.leaseId != nil || p.fence != nil {
+                guard let file = p.sessionFile, p.leaseId != nil, let f = p.fence, Phase04CLI.parseFence(f) != nil else {
+                    return Phase04CLI.failure(p4, name, deps, usage("--lease-id, a valid --fence and --session-file go together"), .usage)
+                }
+                if case .failure(let e) = try Phase04CLI.attachSession(client, file: file, allowOpen: false,
+                                                                      expected: p.testNamespace ? .test : .default) {
+                    return Phase04CLI.failure(p4, name, deps, e, e.code == .usage ? .usage : .refused)
+                }
+            } else {
+                let open = SessionOpenParams(label: "srm-managed-power", clientKind: "cli", bindToConnection: true,
+                                             expectedNamespaceKind: p.testNamespace ? .test : .default)
+                if case .failure(let e) = try client.call(.sessionOpen, open, as: SessionOpenResult.self) { return fail(e) }
+            }
             var out = PowerOutput(approval: approval)
             switch try client.call(.devicePower, DevicePowerParams(requestId: Phase04CLI.requestId(), deviceId: udid,
                                                                    action: action, phase: .authorize,
-                                                                   approvalId: approval.id),
+                                                                   approvalId: approval.id, leaseId: p.leaseId,
+                                                                   fence: p.fence.flatMap(Phase04CLI.parseFence)),
                                    as: DevicePowerResult.self) {
             case .success(let r): out.authorization = r
             case .failure(let e): return fail(e)
@@ -544,6 +558,13 @@ enum ProductionCLI {
                             try? await deps.sleeper.sleep(nanoseconds: 2_000_000_000)
                             continue
                         }
+                    } else if e.code == .workloadStateConflict,
+                              case .success(let r)? = try? client.call(
+                                  .workloadInspect, WorkloadInspectParams(workloadId: workload.id), as: WorkloadResult.self),
+                              BuildRunStatus.endedByObservation(r.workload) {
+                        out.workload = r.workload
+                        completion = .acknowledged
+                        out.completionError = nil
                     } else {
                         completion = .failed
                     }

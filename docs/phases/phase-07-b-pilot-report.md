@@ -94,3 +94,28 @@ Kalan sınırlamalar:
 - Gerçek bir build ile yeniden doğrulanmadı; Chessaro pilotu ayrı onay gerektirir.
 - Booted cihaz atfı kapalı (S-01).
 
+## Final kontrollü simülatör pilotu (2026-12-10, 11:27–11:48 UTC)
+
+Kapsam: Chessaro (Debug, build), iPhone 17 Pro iOS 26.5, UDID `10137D42-E435-4FE1-AA97-5BF5ED7775C5`. Cihaz şu özelliklerle doğrulandı: tek eşleşme, kullanıcıya ait, ilk durumu Shutdown. iOS 27.2 kullanılmadı. Tüm onay kodlarını Onur kendi Terminal'inde girdi.
+
+| Adım | Sonuç |
+|---|---|
+| Ön kontrol | Başka bir oturumun build'i bitene kadar beklendi. Booted simülatör yoktu, boş disk alanı 111 GiB'dı. |
+| Aktivasyon | `simulators,workloads` açıldı. Proje yetkisi 2 saat, yalnızca build. |
+| Enroll | İlk deneme `device_not_observed` ile reddedildi (envanter bayattı). Envanter tazelendikten sonra ikinci deneme başarılı. |
+| Lease | `lea_8bc88b0a…`, fence 1, 30 dk. |
+| Boot | İlk deneme `device_not_observed` ile reddedildi (aynı neden). İkinci deneme başarılı (11:31:05). |
+| Admission | Bellek baskısı warning seviyesindeydi; SRM yaklaşık 6 dk WAIT verdi, sonra ALLOW. Eşikler değiştirilmedi. |
+| Build | BUILD SUCCEEDED, xcodebuild exit 0, 7,8 s, yönetilen DerivedData kullanıldı. |
+| Attach | `registered`. pid 64627, executable xcodebuild, üst süreç `srm`. Aynı anda çalışan ilgisiz xcodebuild ve ibtoold süreçleri bu build'e atfedilmedi. |
+| Helper | Build'in kendi `ibtoold` süreci 30 s tutuldu, sonra `detachedHelperCount=1` olarak raporlandı. Sinyal gönderilmedi; süreç kendiliğinden çıktı. |
+| CLI çıkışı | **4**. Daemon, bekleme süresinin sonunda workload'u `process_exited` ile kendisi kapattı; CLI'nin yeniden denemesi `workload_state_conflict` aldı. Yanlış alarmdı, düzeltildi (D-104). |
+| Shutdown | İki deneme `device_busy` ile reddedildi. Neden: cihazın kendi `launchd_sim` süreci (`argv[0]` = `launchd_sim`) ve UDID içeren ajan döngüsü host referansı sayıldı. Düzeltme yapıldı, test eklendi, lease bırakıldı, srmd yeniden başlatıldı. Kullanıcı yolundan kapatma başarılı (11:46:19). |
+| Release ve uzlaştırma | Lease `lease_released`. Cihaz Shutdown iken `available / reconcile_idle_confirmed` oldu; S-01 aşılmadı. |
+| Temizlik | Unenroll yapıldı, aktivasyon `enabled=0`. srmd durduruldu (`drained=true`). xcodebuild, ibtoold ve booted simülatör kalmadı. Cihaz Shutdown durumunda, verisine dokunulmadı. |
+
+Kalan sınırlamalar ve engeller:
+- Envanter boşta bayatlıyor; enroll ve power ilk denemede `device_not_observed` verebiliyor. Güvenli ama kullanışsız; talep anında yenileme gerekiyor.
+- `SRM_DEVICE_ID` işaretini devralan bir helper, çıkana kadar shutdown'u engelliyor. Muhafazakâr davranış, engelleyici değil.
+- Engelleyici bir sorun kalmadı. M4-B final kabul kapısındayız; M4-C başlatılmadı.
+

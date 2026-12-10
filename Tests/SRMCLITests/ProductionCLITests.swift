@@ -1,5 +1,6 @@
 import Foundation
 import IPCKit
+import PolicyKit
 import SRMCore
 @testable import SRMCLI
 import XCTest
@@ -52,5 +53,15 @@ final class ProductionCLITests: XCTestCase {
         XCTAssertEqual(BuildRunStatus.exitCode(outcome: o("still_running", nil), completion: .pending), .tempFailure)
         XCTAssertTrue(BuildRunStatus.isPending(.executionStillRunning))
         XCTAssertFalse(BuildRunStatus.isPending(.sessionNotFound))
+        // Simulator pilot: the daemon ended the workload at the end of the descendant grace before the
+        // client's completion retry arrived; that is an acknowledgement, other end states are not.
+        func w(_ state: WorkloadState, _ reason: PolicyReasonCode?) -> WorkloadRecord {
+            WorkloadRecord(id: "wkl_1", sessionId: "ses_1", requestId: "r", category: .build, projectId: "p",
+                           buildIdentity: nil, leaseId: nil, deviceId: nil, label: nil, state: state, endReason: reason,
+                           lastEvaluation: PolicyEvaluation(decision: .allow, reasons: []), createdAt: Date())
+        }
+        XCTAssertTrue(BuildRunStatus.endedByObservation(w(.ended, .processExited)))
+        XCTAssertFalse(BuildRunStatus.endedByObservation(w(.ended, .sessionEnded)))
+        XCTAssertFalse(BuildRunStatus.endedByObservation(w(.running, nil)))
     }
 }
