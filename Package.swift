@@ -1,6 +1,7 @@
 // swift-tools-version: 6.0
 // Simulator Resource Manager (working name). Phase 01 read-only foundation, Phase 02 resource intelligence,
-// Phase 03 storage intelligence (read-only), Phase 04 foreground daemon and exclusive leasing foundation.
+// Phase 03 storage intelligence (read-only), Phase 04 foreground daemon and exclusive leasing foundation,
+// Phase 05 resource policy engine and build/workload coordinator.
 // No third-party dependencies by design (no installs without approval).
 import PackageDescription
 
@@ -21,6 +22,7 @@ let package = Package(
         .library(name: "LeaseKit", targets: ["LeaseKit"]),
         .library(name: "StateStore", targets: ["StateStore"]),
         .library(name: "IPCKit", targets: ["IPCKit"]),
+        .library(name: "PolicyKit", targets: ["PolicyKit"]),
         .library(name: "SRMDaemon", targets: ["SRMDaemon"]),
     ],
     targets: [
@@ -35,16 +37,18 @@ let package = Package(
         .target(name: "LeaseKit"),
         // Phase 04: native SQLite (Darwin SQLite3 module, no package dependency).
         .target(name: "StateStore", dependencies: ["LeaseKit"]),
+        // Phase 05: pure, deterministic admission policy (no I/O, no clock).
+        .target(name: "PolicyKit"),
         // Phase 04: Unix socket transport, framing and protocol types.
-        .target(name: "IPCKit", dependencies: ["SRMCore", "LeaseKit"]),
-        .target(name: "SRMDaemon", dependencies: ["SRMCore", "LeaseKit", "StateStore", "IPCKit"]),
+        .target(name: "IPCKit", dependencies: ["SRMCore", "LeaseKit", "PolicyKit"]),
+        .target(name: "SRMDaemon", dependencies: ["SRMCore", "LeaseKit", "StateStore", "IPCKit", "PolicyKit"]),
         .target(name: "SRMCLI",
                 dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit",
-                               "IPCKit", "LeaseKit"]),
+                               "IPCKit", "LeaseKit", "PolicyKit"]),
         .executableTarget(name: "srm", dependencies: ["SRMCLI"]),
         .executableTarget(name: "srmd",
                           dependencies: ["SRMDaemon", "SRMCore", "LeaseKit", "StateStore", "IPCKit", "SimulatorKit",
-                                         "ResourceKit", "StorageKit"]),
+                                         "ResourceKit", "StorageKit", "PolicyKit"]),
         .testTarget(name: "SRMCoreTests", dependencies: ["SRMCore"]),
         .testTarget(
             name: "SimulatorKitTests",
@@ -56,14 +60,15 @@ let package = Package(
         .testTarget(name: "ProviderKitTests", dependencies: ["ProviderKit", "SRMCore"]),
         .testTarget(name: "StorageKitTests", dependencies: ["StorageKit", "SRMCore"]),
         .testTarget(name: "LeaseKitTests", dependencies: ["LeaseKit"]),
+        .testTarget(name: "PolicyKitTests", dependencies: ["PolicyKit"]),
         .testTarget(name: "StateStoreTests", dependencies: ["StateStore", "LeaseKit"]),
         .testTarget(name: "IPCKitTests", dependencies: ["IPCKit", "LeaseKit", "SRMCore"]),
         // Multi-process tests spawn the built `srmd` and `srm` executables (test-owned subprocesses only).
         .testTarget(name: "SRMDaemonTests",
-                    dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "srmd", "srm"]),
+                    dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "PolicyKit", "srmd", "srm"]),
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
-                                   "StorageKit", "IPCKit", "LeaseKit"]),
+                                   "StorageKit", "IPCKit", "LeaseKit", "PolicyKit"]),
     ],
     swiftLanguageModes: [.v6]
 )

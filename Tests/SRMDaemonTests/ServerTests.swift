@@ -56,7 +56,7 @@ final class ServerTests: XCTestCase {
         try start()
         let c = try client()
         let hello = try ok(c.call(.daemonHello, EmptyParams(), as: HelloResult.self))
-        XCTAssertEqual(hello.protocolVersion, 2)
+        XCTAssertEqual(hello.protocolVersion, 3)
         XCTAssertEqual(hello.namespaceKind, .test)
         let status = try ok(c.call(.daemonStatus, EmptyParams(), as: DaemonStatusResult.self))
         XCTAssertEqual(status.mode, .normal)

@@ -1,6 +1,7 @@
 import Foundation
 import IPCKit
 import LeaseKit
+import PolicyKit
 import SRMCore
 import StateStore
 
@@ -23,6 +24,7 @@ public final class RequestRouter: @unchecked Sendable {
     let authority: LeaseAuthority
     let snapshots: SnapshotCache
     let limits: IPCLimits
+    let coordinator: WorkloadCoordinator?
     let status: @Sendable () -> DaemonStatusResult
     private let expensiveLock = NSLock()
     private var expensiveInFlight = 0
@@ -31,10 +33,11 @@ public final class RequestRouter: @unchecked Sendable {
     public var serverBusyCount: Int { expensiveLock.withLock { expensiveRejected } }
 
     public init(authority: LeaseAuthority, snapshots: SnapshotCache, limits: IPCLimits,
-                status: @escaping @Sendable () -> DaemonStatusResult) {
+                coordinator: WorkloadCoordinator? = nil, status: @escaping @Sendable () -> DaemonStatusResult) {
         self.authority = authority
         self.snapshots = snapshots
         self.limits = limits
+        self.coordinator = coordinator
         self.status = status
     }
 
@@ -116,6 +119,9 @@ public final class RequestRouter: @unchecked Sendable {
         guard let method = IPCMethod(rawValue: header.method) else {
             return fail(id, IPCErrorBody(code: .unknownMethod))
         }
+        guard header.v >= method.minimumVersion else {
+            return fail(id, IPCErrorBody(code: .methodRequiresNewerProtocol, args: ["min_version": String(method.minimumVersion)]))
+        }
         if method.requiresSession {
             guard let sid = context.sessionId else { return fail(id, IPCErrorBody(code: .sessionRequired)) }
             guard authority.isSessionActive(sid) else {
@@ -123,7 +129,7 @@ public final class RequestRouter: @unchecked Sendable {
                 return fail(id, IPCErrorBody(code: .sessionNotActive))
             }
         }
-        if method.isLeaseMutation, authority.namespaceKind != .test {
+        if method.isLeaseMutation || method.isWorkloadMutation, authority.namespaceKind != .test {
             return fail(id, IPCErrorBody(code: .notTestNamespace))
         }
         if let sid = context.sessionId { authority.noteActivity(sessionId: sid) }
@@ -240,6 +246,38 @@ public final class RequestRouter: @unchecked Sendable {
         case .poolResolveQuarantine:
             let p = try params(DeviceParams.self, data)
             return ok(id, DeviceResult(device: try authority.resolveQuarantine(deviceId: p.deviceId)))
+        case .policyStatus:
+            return ok(id, try requireCoordinator().status())
+        case .policyEvaluate:
+            return ok(id, try requireCoordinator().evaluate(try params(PolicyEvaluateParams.self, data)))
+        case .workloadsList:
+            let p = try params(WorkloadsListParams.self, data)
+            var state: WorkloadState?
+            if let raw = p.state {
+                guard let s = WorkloadState(rawValue: raw) else { throw LeaseFailure(.invalidParams, ["field": "state"]) }
+                state = s
+            }
+            return ok(id, try requireCoordinator().list(state: state, limit: clampedLimit(p.limit)))
+        case .workloadInspect:
+            let p = try params(WorkloadInspectParams.self, data)
+            return ok(id, WorkloadResult(workload: try requireCoordinator().inspect(p.workloadId), replayed: false))
+        case .workloadSubmit:
+            let p = try params(WorkloadSubmitParams.self, data)
+            return ok(id, try requireCoordinator().submit(sessionId: context.sessionId ?? "", p))
+        case .workloadStart:
+            let p = try params(WorkloadMutationParams.self, data)
+            return ok(id, try requireCoordinator().start(sessionId: context.sessionId ?? "", p))
+        case .workloadComplete:
+            let p = try params(WorkloadMutationParams.self, data)
+            return ok(id, try requireCoordinator().complete(sessionId: context.sessionId ?? "", p))
+        case .workloadCancel:
+            let p = try params(WorkloadMutationParams.self, data)
+            return ok(id, try requireCoordinator().cancel(sessionId: context.sessionId ?? "", p))
         }
+    }
+
+    private func requireCoordinator() throws -> WorkloadCoordinator {
+        guard let coordinator else { throw LeaseFailure(.internalError, ["component": "coordinator"]) }
+        return coordinator
     }
 }

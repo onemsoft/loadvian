@@ -1,6 +1,6 @@
 # Daemon Architecture (`srmd`)
 
-Status: Phase 04. Labels: **implemented** (code exists), **fixture-verified** (unit/integration tests with synthetic data), **live-verified** (exercised on the reference Mac), **deferred** (later phase).
+Status: Phase 04; Phase 05 added the workload coordinator (§8). Labels: **implemented** (code exists), **fixture-verified** (unit/integration tests with synthetic data), **live-verified** (exercised on the reference Mac), **deferred** (later phase).
 
 ## 1. Role
 
@@ -66,4 +66,8 @@ A name or UDID match never makes a real device managed (D-053). Real devices sta
 
 ## 7. Not in Phase 04 (deferred)
 
-LaunchAgent, auto-start, socket activation, XPC, TCP, MCP server, app/menu bar, build scheduling, admission engine, simulator create/boot/clone/shutdown/erase/delete, SimSlim optimize/restore, storage cleanup, process termination.
+LaunchAgent, auto-start, socket activation, XPC, TCP, MCP server, app/menu bar, simulator create/boot/clone/shutdown/erase/delete, SimSlim optimize/restore, storage cleanup, process termination.
+
+## 8. Workload coordinator (Phase 05)
+
+`WorkloadCoordinator` lives in `srmd` next to `LeaseAuthority` (lock order coordinator → authority). It owns admission, reservations and the FIFO workload queue in memory (D-080); the 1 s tick loop also drives its deadlines and queue re-evaluation. Admission signals come from `SnapshotCache.hostSignals` (pressure, swap-out and CPU rates, home-volume capacity), refreshed in the background at most every 5 s. `--policy-fixture <absolute file>` (test namespace only) replaces the host sampler with a JSON fixture that is re-read on every refresh. The daemon never runs, signals or terminates workload processes (D-081). See `build-coordinator.md`.

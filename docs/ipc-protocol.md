@@ -2,6 +2,8 @@
 
 Version 2 (Phase 04-A, D-061) replaced v1; v1 clients are refused with `unsupported_protocol_version`. Changes: fencing token carries `authorityInstanceId`; mutations carry a per-session `sequence`; `session.open`/`session.resume` carry `expectedNamespaceKind`; responses carry present authority (`current`); new `lease.validate`; aggregate limits (§2).
 
+Version 3 (Phase 05, D-079) is additive: the daemon accepts v2 and v3; the workload and policy methods (§8) require v3 (`method_requires_newer_protocol` otherwise).
+
 Status: Phase 04, **implemented, fixture-verified** (`IPCKitTests`, `ServerTests`, `MultiProcessTests`). Replaces the Phase 00-A hypothesis values in `security-model.md` §2.1 (D-054).
 
 ## 1. Transport
@@ -44,7 +46,7 @@ Response: `{"v":2,"id":"<echo>","ok":true,"result":{...}}` or `{"v":2,"id":"<ech
 
 - Errors carry a `LeaseReasonCode` (snake_case, English identifiers), string `args`, and `retryable`. **No free text** — clients render text themselves (`LeaseReasonText` in the CLI), consistent with D-045/D-047.
 - Unknown JSON members in `params` are ignored; missing required members → `invalid_params`.
-- `v` outside 2…2 → `unsupported_protocol_version`. Unknown method → `unknown_method`. Unparseable JSON → `malformed_request` (counted in `daemon.status`; the connection stays open because framing is still synchronised).
+- `v` outside 2…3 → `unsupported_protocol_version`. Unknown method → `unknown_method`. Unparseable JSON → `malformed_request` (counted in `daemon.status`; the connection stays open because framing is still synchronised).
 - Identifiers from clients must match `[A-Za-z0-9._:-]{1,64}` (`invalid_identifier`). Server ids are a prefix plus 32 hex chars (`ses_`, `lea_`, `que_`, `cli_`, `ins_`).
 
 ## 4. Methods (fixed set; no generic execute)
@@ -102,3 +104,17 @@ Additive fields may be added within v2; removing or retyping a field, changing s
 ## 7. CLI mapping
 
 `srm daemon status`, `srm pool list`, `srm sessions list`, `srm leases list`, `srm leases inspect <id>`; test namespace only: `srm leases acquire|renew|release|validate --session-file <path>` (private 0600 credential file; the token is never printed and never read from argv or the environment). Fence on the command line: `namespace:instance:epoch:generation:device`. Exit codes: 0 ok, 2 refused by policy, 64 invalid input, 69 recovery mode / not test namespace / unavailable, 75 retryable.
+
+## 8. Protocol v3 additions (Phase 05)
+
+| Method | Session | Mutation (test namespace only) | Purpose |
+|---|---|---|---|
+| `policy.status` | – | – | engine health, cached observation with freshness, load, limits, queue length |
+| `policy.evaluate` | – | – | dry run of a workload request; reserves nothing |
+| `workloads.list` / `workload.inspect` | – | – | workloads with state, queue position and `lastEvaluation` |
+| `workload.submit` | ✓ | ✓ | atomic evaluate + reserve, or queue (`wait` with `maxWaitSeconds`), or reject |
+| `workload.start` | ✓ | ✓ | admitted → running; re-validates lease/fence/deadline |
+| `workload.complete` | ✓ | ✓ | reports outcome; releases the reservation; allowed while draining |
+| `workload.cancel` | ✓ | ✓ | owner only; releases the reservation; allowed while draining |
+
+Submit/start/complete/cancel carry `requestId` (per-session idempotency, 64 records). New error codes: `method_requires_newer_protocol`, `workload_not_found`, `workload_session_mismatch`, `workload_state_conflict`, `workload_queue_full` (retryable). No method carries a command, path or argument vector: execution is client-side (D-081). State is in memory (D-080). Details: `build-coordinator.md`.

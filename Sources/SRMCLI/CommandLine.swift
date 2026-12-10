@@ -83,7 +83,7 @@ public enum SRMCommandLine {
     public static var helpText: String {
         let n = SRMIdentity.cliName
         return """
-        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 04)
+        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 05)
 
         USAGE:
           \(n) <command> [--json]
@@ -118,6 +118,20 @@ public enum SRMCommandLine {
           leases release <id>  Test namespace only: --fence <token> --session-file <path>
           leases validate <id> --fence <token> --session-file <path>; exit 0 only while authorized
           --socket <path>      Daemon socket (default: per-user temporary directory)
+
+        POLICY AND WORKLOAD COMMANDS (Phase 05, protocol v3):
+          policy status        Policy health, admission signals, reservations, queue, limits (hypotheses)
+          policy evaluate      Dry run: --category <c> --project <p> [--build-identity <id>]; reserves nothing
+                               (categories: build, test, simulator_dependent, simulator_independent)
+          workloads list       Workloads, newest first (--state <s>, --limit <n>)
+          workloads inspect <id>
+                               One workload with its latest decision and reasons
+          workloads submit     Test namespace only: --category <c> --project <p> --session-file <path>
+                               [--build-identity <id>] [--lease-id <id> --fence <token>] [--wait-seconds <s>]
+          workloads start|cancel <id> --session-file <path>
+          workloads complete <id> --outcome succeeded|failed --session-file <path>
+          workloads run        Test namespace only: submit, wait, start, run a harmless fixture command
+                               (--fixture succeed|fail|sleep) in this process, then complete
 
         OPTIONS:
           --json               Print JSON on stdout (watch: one JSON document per line)
@@ -281,6 +295,10 @@ public enum SRMCommandLine {
         if let first = arguments.first(where: { !$0.hasPrefix("-") }), Phase04CLI.groups.contains(first),
            !arguments.contains("-h"), !arguments.contains("--help") {
             return Phase04CLI.run(arguments, dependencies)
+        }
+        if let first = arguments.first(where: { !$0.hasPrefix("-") }), Phase05CLI.groups.contains(first),
+           !arguments.contains("-h"), !arguments.contains("--help") {
+            return await Phase05CLI.run(arguments, dependencies)
         }
         let invocation: Invocation
         switch parse(arguments) {

@@ -6,11 +6,12 @@ import SRMCore
 /// big-endian unsigned payload length followed by one UTF-8 JSON object.
 /// Version 2 (Phase 04-A) changes the fencing token (authority instance id), requires mutation
 /// sequence numbers and namespace expectations, and adds `lease.validate`. Version 1 is refused:
-/// no released client speaks it.
+/// no released client speaks it. Version 3 (Phase 05, D-078) is additive: it adds the policy and
+/// workload methods, which require `v: 3`; every v2 method keeps its v2 semantics for v2 and v3.
 public enum IPCProtocol {
-    public static let version = 2
+    public static let version = 3
     public static let minimumSupportedVersion = 2
-    public static let maximumSupportedVersion = 2
+    public static let maximumSupportedVersion = 3
     public static let headerBytes = 4
     /// Requests are small (identifiers and numbers); 64 KiB leaves wide headroom.
     public static let defaultMaxRequestFrameBytes = 64 * 1024
@@ -68,8 +69,9 @@ public struct IPCLimits: Sendable, Hashable, Codable {
     public static let standard = IPCLimits()
 }
 
-/// Every method of protocol version 1. There is no generic "execute" or "invoke" method and no
-/// method that runs an external command, touches a real simulator or deletes anything.
+/// Every method of the protocol. There is no generic "execute" or "invoke" method and no method
+/// that runs an external command, touches a real simulator or deletes anything. Workload methods
+/// coordinate admission only: execution stays with the client (no command crosses the socket).
 public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     case daemonHello = "daemon.hello"
     case daemonStatus = "daemon.status"
@@ -90,12 +92,38 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     case resourcesSnapshot = "resources.snapshot"
     /// Test namespace only: explicit per-device quarantine resolution for synthetic devices.
     case poolResolveQuarantine = "pool.resolve_quarantine"
+    // Protocol v3 (Phase 05): resource policy and workload coordination.
+    case policyStatus = "policy.status"
+    case policyEvaluate = "policy.evaluate"
+    case workloadsList = "workloads.list"
+    case workloadInspect = "workload.inspect"
+    case workloadSubmit = "workload.submit"
+    case workloadStart = "workload.start"
+    case workloadComplete = "workload.complete"
+    case workloadCancel = "workload.cancel"
+
+    /// Lowest request version that may call this method.
+    public var minimumVersion: Int {
+        switch self {
+        case .policyStatus, .policyEvaluate, .workloadsList, .workloadInspect, .workloadSubmit, .workloadStart,
+             .workloadComplete, .workloadCancel: 3
+        default: 2
+        }
+    }
+
+    /// Changes coordinator state. Accepted only by a test-namespace daemon in Phase 05.
+    public var isWorkloadMutation: Bool {
+        switch self {
+        case .workloadSubmit, .workloadStart, .workloadComplete, .workloadCancel: true
+        default: false
+        }
+    }
 
     /// Needs a session attached to the connection (`session.open` or `session.resume` first).
     public var requiresSession: Bool {
         switch self {
         case .sessionHeartbeat, .sessionClose, .leaseAcquire, .leaseRenew, .leaseRelease, .leaseValidate, .queueStatus,
-             .queueCancel, .poolResolveQuarantine: true
+             .queueCancel, .poolResolveQuarantine, .workloadSubmit, .workloadStart, .workloadComplete, .workloadCancel: true
         default: false
         }
     }
@@ -111,7 +139,7 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     /// Reads that scan tables or collect statistics. Bounded by a daemon-wide concurrency limit (F-09).
     public var isExpensiveRead: Bool {
         switch self {
-        case .daemonStatus, .sessionsList, .poolList, .leasesList, .leasesInspect: true
+        case .daemonStatus, .sessionsList, .poolList, .leasesList, .leasesInspect, .workloadsList, .policyStatus: true
         default: false
         }
     }
@@ -162,7 +190,7 @@ public struct IPCErrorBody: Codable, Sendable, Hashable, Error {
     public static func isRetryable(_ code: LeaseReasonCode) -> Bool {
         switch code {
         case .storeBusy, .rateLimited, .connectionLimit, .noDeviceAvailable, .queueHasWaiters, .queueFull, .requestTimeout,
-             .serverBusy, .peerConnectionLimit, .shuttingDown:
+             .serverBusy, .peerConnectionLimit, .shuttingDown, .workloadQueueFull:
             true
         default: false
         }

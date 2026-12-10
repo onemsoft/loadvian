@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import IPCKit
 import LeaseKit
+import PolicyKit
 import ResourceKit
 import SimulatorKit
 import SRMCore
@@ -9,11 +10,55 @@ import SRMDaemon
 import StateStore
 import StorageKit
 
-// srmd: foreground per-user coordination daemon (Phase 04). Never installs itself, never runs as
-// root, never listens on TCP, never restarts itself, never touches a real simulator.
+// srmd: foreground per-user coordination daemon (Phase 04, Phase 05 admission). Never installs itself,
+// never runs as root, never listens on TCP, never restarts itself, never touches a real simulator,
+// never runs a workload (execution stays with the client).
+
+/// Admission signals from two consecutive host samples (swap-out and CPU rates need an interval).
+/// Read-only: sysctl/Mach/IOKit and the home volume's capacity; no subprocess, no traversal.
+final class HostSignalSampler: @unchecked Sendable {
+    private let lock = NSLock()
+    private var previous: HostSample?
+    private var sequence: UInt64 = 0
+    private let collector = HostCollector()
+    private let rates = RateCalculator()
+
+    func next() -> HostSignals {
+        let (prev, seq) = lock.withLock { () -> (HostSample?, UInt64) in
+            sequence += 1
+            return (previous, sequence)
+        }
+        let sample = collector.sample(sequence: seq)
+        let r = rates.rates(previous: prev, current: sample)
+        lock.withLock { previous = sample }
+        let pressure: PressureLevel = switch sample.pressure.state {
+        case .normal: .normal
+        case .warning: .warning
+        case .critical: .critical
+        case .unknown: .unknown
+        }
+        let volume = DarwinVolumeCapacityProbe().volume(path: NSHomeDirectory(), label: "~", at: SystemClock().now())
+        let disk = volume.availableForImportantUsageBytes.isValid ? volume.availableForImportantUsageBytes.value
+            : (volume.availableBytes.isValid ? volume.availableBytes.value : nil)
+        return HostSignals(pressure: pressure,
+                           swapOutBytesPerSecond: r.swapOutBytesPerSecond.isValid ? r.swapOutBytesPerSecond.value : nil,
+                           cpuBusyPercent: r.cpuIdlePercent.isValid ? r.cpuIdlePercent.value.map { max(0, 100 - $0) } : nil,
+                           diskAvailableBytes: disk,
+                           swapUsedBytes: sample.swap.isValid ? sample.swap.value?.usedBytes : nil)
+    }
+}
+
+/// Test namespace only: admission signals read from a small JSON file at every refresh, so tests and
+/// demos can drive pressure deterministically. Malformed or oversized files yield no signals (WAIT).
+func fixtureSignals(path: String) -> HostSignals? {
+    guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+    defer { try? handle.close() }
+    guard let data = try? handle.read(upToCount: 4_097), data.count <= 4_096 else { return nil }
+    return try? JSONDecoder().decode(HostSignals.self, from: data)
+}
 
 let usage = """
-srmd \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (Phase 04-A, foreground only)
+srmd \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (Phase 05, foreground only)
 
 USAGE:
   srmd run [--state-dir <dir>] [--runtime-dir <dir>] [--test-namespace [--fixture <file>]]
@@ -26,6 +71,8 @@ RUN OPTIONS:
   --test-namespace        Isolated test namespace: synthetic fixture devices, lease mutations enabled.
                           Requires explicit --state-dir and --runtime-dir outside production locations.
   --fixture <file>        Synthetic pool fixture (test namespace only; ids must start with 'synthetic-')
+  --policy-fixture <file> Test namespace only: admission signals (PolicyKit HostSignals JSON, re-read at
+                          every refresh) instead of the real host's signals
   --no-observation        Disable read-only resource/volume/simulator snapshots
   --tick-ms <n>           Housekeeping interval (10-5000, default 250)
   --session-idle-ms <n>   Test namespace only: session idle timeout (1000-3600000)
@@ -80,6 +127,7 @@ var testNamespace = false
 var stateDirGiven = false
 var runtimeDirGiven = false
 var fixturePath: String?
+var policyFixturePath: String?
 var acknowledge = false
 var observation = true
 var tickMs = 250
@@ -102,6 +150,7 @@ while i < args.count {
     case "--runtime-dir": runtimeDir = value("--runtime-dir"); runtimeDirGiven = true
     case "--test-namespace": testNamespace = true
     case "--fixture": fixturePath = value("--fixture")
+    case "--policy-fixture": policyFixturePath = value("--policy-fixture")
     case "--acknowledge": acknowledge = true
     case "--no-observation": observation = false
     case "--tick-ms": tickMs = number("--tick-ms", 10...5_000)
@@ -124,6 +173,8 @@ while i < args.count {
 for p in [stateDir, runtimeDir] where !p.hasPrefix("/") { fail("directories must be absolute paths", 64) }
 if timingOverridden && !testNamespace { fail("timing overrides require --test-namespace", 64) }
 if fixturePath != nil && !testNamespace { fail("--fixture requires --test-namespace", 64) }
+if policyFixturePath != nil && !testNamespace { fail("--policy-fixture requires --test-namespace", 64) }
+if let p = policyFixturePath, !p.hasPrefix("/") { fail("--policy-fixture must be an absolute path", 64) }
 let namespace: AuthorityNamespaceKind = testNamespace ? .test : .default
 if testNamespace {
     // F-05: a test namespace never defaults to production locations.
@@ -190,6 +241,12 @@ case "run":
         let home = NSHomeDirectory()
         sources.storageVolume = {
             JSONValue.from(DarwinVolumeCapacityProbe().volume(path: home, label: "~", at: SystemClock().now()))
+        }
+        if let fixtureFile = policyFixturePath {
+            sources.hostSignals = { fixtureSignals(path: fixtureFile) }
+        } else {
+            let sampler = HostSignalSampler()
+            sources.hostSignals = { sampler.next() }
         }
         if !testNamespace {
             // Observation only: `simctl list -j` never boots, creates or changes a device.

@@ -1,6 +1,7 @@
 import Foundation
 import IPCKit
 import LeaseKit
+import PolicyKit
 import SRMCore
 
 /// Read-only observation sources. Every closure is optional; nil reports the snapshot as disabled.
@@ -9,27 +10,33 @@ public struct SnapshotSources: Sendable {
     public var resources: (@Sendable () async -> JSONValue?)?
     public var storageVolume: (@Sendable () async -> JSONValue?)?
     public var observedDevices: (@Sendable () async -> Result<[ObservedDevice], LeaseFailure>)?
+    /// Phase 05: typed admission signals (`PolicyKit.HostSignals`). nil disables admission
+    /// observation: every new workload then waits (`observation_unavailable`).
+    public var hostSignals: (@Sendable () async -> HostSignals?)?
 
     public init(resources: (@Sendable () async -> JSONValue?)? = nil,
                 storageVolume: (@Sendable () async -> JSONValue?)? = nil,
-                observedDevices: (@Sendable () async -> Result<[ObservedDevice], LeaseFailure>)? = nil) {
+                observedDevices: (@Sendable () async -> Result<[ObservedDevice], LeaseFailure>)? = nil,
+                hostSignals: (@Sendable () async -> HostSignals?)? = nil) {
         self.resources = resources
         self.storageVolume = storageVolume
         self.observedDevices = observedDevices
+        self.hostSignals = hostSignals
     }
 
     public static let none = SnapshotSources()
 }
 
-/// Bounded in-memory cache with exactly three entries. Reads never wait for a refresh: they return
+/// Bounded in-memory cache with exactly four entries. Reads never wait for a refresh: they return
 /// the last value with its age and status, and start at most one background refresh per entry
 /// (never an overlapping replacement), with failure backoff and explicit shutdown (F-13).
-/// Leasing never depends on a snapshot (no admission decisions in Phase 04).
+/// Leasing never depends on a snapshot. Phase 05 admission reads `hostSignals` without waiting.
 public final class SnapshotCache: @unchecked Sendable {
     public enum Kind: String, CaseIterable, Sendable {
         case resources
         case storageVolume = "storage_volume"
         case observedDevices = "observed_devices"
+        case hostSignals = "host_signals"
     }
 
     struct Entry {
@@ -89,6 +96,7 @@ public final class SnapshotCache: @unchecked Sendable {
         case .resources: sources.resources != nil
         case .storageVolume: sources.storageVolume != nil
         case .observedDevices: sources.observedDevices != nil
+        case .hostSignals: sources.hostSignals != nil
         }
     }
 
@@ -158,6 +166,9 @@ public final class SnapshotCache: @unchecked Sendable {
             case .storageVolume:
                 value = await sources.storageVolume?()
                 if value == nil { failure = .snapshotUnavailable }
+            case .hostSignals:
+                value = (await sources.hostSignals?()).flatMap { JSONValue.from($0) }
+                if value == nil { failure = .snapshotUnavailable }
             case .observedDevices:
                 switch await sources.observedDevices?() {
                 case .success(let list)?: devices = Array(list.prefix(maxDevices))
@@ -200,6 +211,23 @@ public final class SnapshotCache: @unchecked Sendable {
         let v = view(kind)
         return SnapshotView(status: v.status, observedAt: v.observedAt, ageSeconds: v.age, refreshInFlight: v.refreshing,
                             value: v.resources, reason: v.reason)
+    }
+
+    /// Admission view of the host signals: never waits; a missing value is `unavailable`.
+    public func policyObservation() -> PolicyObservation {
+        let v = view(.hostSignals)
+        let status: PolicyObservation.Status = switch v.status {
+        case .fresh: .fresh
+        case .stale: .stale
+        case .unavailable: .unavailable
+        case .disabled: .disabled
+        }
+        var signals: HostSignals?
+        if let value = v.resources, let data = try? SRMJSON.encoder(pretty: false).encode(value) {
+            signals = try? SRMJSON.decoder().decode(HostSignals.self, from: data)
+        }
+        return PolicyObservation(status: signals == nil && status != .disabled ? .unavailable : status, signals: signals,
+                                 ageMilliseconds: signals == nil ? nil : v.age.map { Int64($0 * 1_000) })
     }
 
     public func observedDevicesView() -> ObservedDevicesView {

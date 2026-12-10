@@ -84,3 +84,15 @@ Milestones (D-075, see roadmap): M0 = phases 00–00-A, M1 = 01–03, M2 = 04–
 | S-1403 | Release-mode overhead measurement of `srmd` at normal memory pressure (Phase 04 figures 4.26 MB / 0.19 % are short-window observations; 04-A did not measure because the host stayed at WARN) | 04-A §13 | M5 |
 | S-1404 | Connection-bound sessions for MCP clients (PO preference, D-076); decide for the app (Q-030) | F-07 | M4 |
 | S-1405 | Verify UDID → workload attribution on a booted device (S-01) before enabling a production workload probe | F-10, S-210 | M2/M3 |
+
+## Deferred debt (Phase 05, D-074)
+
+| ID | Item | Origin | Milestone |
+|---|---|---|---|
+| S-1501 | Persist terminal workload history (audit only; never restores authority after restart, D-051/D-080) | D-080 | M5 |
+| S-1502 | Priority classes and bounded aging for the FIFO queue (`resource-policy.md` §7); Phase 05 is strict FIFO by brief | Phase 05 brief §7 | M4 |
+| S-1503 | `xcodebuild` execution adapter: typed options, managed DerivedData identity (§10.1), leased `-destination`, capped test parallelism; needs Q-037 approval | D-081 | M3/M4 |
+| S-1504 | Wire SimSlim availability into `optimization_opportunity` notes (engine input exists; the daemon does not probe providers) | Phase 05 brief §11 | M3 |
+| S-1505 | Count observed unmanaged builds/XCTest clones as fixed load in `CoordinatorLoad` (today only kernel pressure reflects them) | resource-policy §9 | M3 |
+| S-1506 | Calibrate policy defaults (warm-up 30 s, hold 120 s, cooldown 45 s, swap 3.2/16 MB/s, disk floor 10 GiB, CPU 95 %) with benchmarks B5/B6 | D-082 | M5 |
+| S-1507 | Optional per-workload heartbeat; today liveness = session liveness plus admission-start (60 s) and run (4 h) deadlines | build-coordinator §3 | M4 |

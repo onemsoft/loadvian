@@ -32,6 +32,8 @@ public struct CLIDependencies: Sendable {
     /// Environment lookup. Since Phase 04-A no session credential is read from the environment
     /// (F-07: session tokens live in a private credential file); kept empty by the live build.
     public var environment: @Sendable () -> [String: String]
+    /// Phase 05: runs the fixed fixture commands of `workloads run` (argv only, bounded).
+    public var commandRunner: any CommandRunner
 
     public init(inventory: @escaping @Sendable () async throws(DiagnosticError) -> SimulatorInventory,
                 xcode: @escaping @Sendable () async -> XcodeEnvironment,
@@ -45,7 +47,9 @@ public struct CLIDependencies: Sendable {
                 write: @escaping @Sendable (String) -> Void = { _ in },
                 storage: StorageEnvironment? = nil,
                 socketPath: @escaping @Sendable () -> String = { SRMPaths.defaultSocketPath() },
-                environment: @escaping @Sendable () -> [String: String] = { [:] }) {
+                environment: @escaping @Sendable () -> [String: String] = { [:] },
+                commandRunner: any CommandRunner = ProcessCommandRunner()) {
+        self.commandRunner = commandRunner
         self.inventory = inventory
         self.xcode = xcode
         self.host = host

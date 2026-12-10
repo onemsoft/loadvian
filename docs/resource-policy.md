@@ -1,6 +1,6 @@
 # Resource Policy Engine (Design)
 
-Status: Phase 00-A revision (review findings R-003, R-007, R-014). All numeric thresholds are **unvalidated hypotheses** to be calibrated by benchmarks (`benchmark-plan.md`). None are measured results.
+Status: Phase 00-A revision (review findings R-003, R-007, R-014); Phase 05 implemented the admission subset (§12). All numeric thresholds are **unvalidated hypotheses** to be calibrated by benchmarks (`benchmark-plan.md`). None are measured results.
 
 ## 1. Separation of concerns
 
@@ -127,3 +127,14 @@ Never modified: existing Xcode projects, schemes, workspace settings, the user's
 ## 11. Testing strategy
 
 Pure-function tests over recorded snapshots (normal, warn spike, sustained critical, swap storm, disk floor, stale snapshot, unknown pressure, degraded mode); property tests (no hard gate bypassed by any request kind; nothing but `CONTINUE` admitted under critical pressure); replay of benchmark traces.
+
+## 12. Phase 05 implementation note
+
+Status: **implemented, fixture-verified** (`PolicyKitTests`, `CoordinatorTests`); live-verified only in the test namespace (dry-run on real host signals; admission with fixture signals). Real-world savings are **not verified**.
+
+- `PolicyKit.PolicyEngine` is pure and deterministic. Decisions: `allow`, `reuse` (simulator work on an active own lease), `wait`, `defer`, `deny`, `request_user_approval` (D-082). Every failing gate is reported as a `PolicyReason {code, args, blocking}`; a `deny` gate dominates, otherwise the first failing gate decides; non-blocking notes are appended.
+- Fail safe: an observation that is `stale`, `unavailable` or `disabled`, an unknown pressure level, or an unknown swap-out/CPU rate never admits heavy work (`observation_stale`, `swap_rate_unknown`, …). Free RAM and swap occupancy are never admission inputs; swap occupancy is reported only.
+- Thresholds are expressed as rates (swap-out bytes/s, CPU busy %) and capacities (disk floor bytes). Defaults are in `build-coordinator.md` §6 and are hypotheses until benchmarks B5/B6 (S-1506).
+- Hysteresis is fed only by **fresh, observed non-normal** signals; a stale or missing observation blocks admission but does not extend the hold (regression `testStaleObservationDoesNotExtendHysteresis`).
+- Pressure never terminates or signals existing work; it only delays new admissions.
+- §10 managed `xcodebuild` wrapper and §10.1 DerivedData policy are **not implemented** (Q-037, S-1503); Phase 05 runs fixture commands only.

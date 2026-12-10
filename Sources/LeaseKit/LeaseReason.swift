@@ -72,6 +72,13 @@ public enum LeaseReasonCode: String, Codable, Sendable, CaseIterable, Hashable {
     case peerSessionLimit = "peer_session_limit"
     case observationStale = "observation_stale"
     case snapshotCollectorHung = "snapshot_collector_hung"
+    // Phase 05 (protocol v3): workload coordination errors. Policy decisions themselves use
+    // `PolicyReasonCode` and are results, not errors.
+    case methodRequiresNewerProtocol = "method_requires_newer_protocol"
+    case workloadNotFound = "workload_not_found"
+    case workloadSessionMismatch = "workload_session_mismatch"
+    case workloadStateConflict = "workload_state_conflict"
+    case workloadQueueFull = "workload_queue_full"
 
     // Recovery / persistence
     case recoveryMode = "recovery_mode"

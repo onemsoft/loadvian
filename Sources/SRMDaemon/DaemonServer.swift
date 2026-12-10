@@ -193,7 +193,9 @@ public final class DaemonServer: @unchecked Sendable {
                                        restart: restart, probeExecution: .queue(probeQueue),
                                        maxSessionsPerPeer: cfg.maxSessionsPerPeer, log: log)
         let cache = SnapshotCache(sources: snapshotSources, clock: clock)
-        let router = RequestRouter(authority: authority, snapshots: cache, limits: cfg.ipcLimits,
+        let coordinator = WorkloadCoordinator(authority: authority, clock: clock, configuration: cfg.policy,
+                                              limits: cfg.coordinatorLimits, observe: { cache.policyObservation() })
+        let router = RequestRouter(authority: authority, snapshots: cache, limits: cfg.ipcLimits, coordinator: coordinator,
                                    status: { [weak self] in self?.statusResult() ?? Self.placeholderStatus() })
         do { try StaleSocket.clear(path: cfg.socketPath) } catch let e as StaleSocketError {
             store?.close()
@@ -231,7 +233,7 @@ public final class DaemonServer: @unchecked Sendable {
             + (authority.recovery.map { " reason=\($0.reason.rawValue)" } ?? ""))
         // The router is handed to the accept loop directly (safe publication, no unlocked field read).
         spawn { [self] in acceptLoop(fd, router: router) }
-        spawn { [self] in tickLoop(authority) }
+        spawn { [self] in tickLoop(authority, coordinator) }
     }
 
     private func spawn(_ body: @escaping @Sendable () -> Void) {
@@ -448,11 +450,12 @@ public final class DaemonServer: @unchecked Sendable {
         }
     }
 
-    private func tickLoop(_ authority: LeaseAuthority) {
+    private func tickLoop(_ authority: LeaseAuthority, _ coordinator: WorkloadCoordinator) {
         let interval = max(configuration.tickIntervalMilliseconds, 10)
         var sinceInvariantCheck = 0
         while !isStopping {
             authority.tick()
+            coordinator.tick()
             sinceInvariantCheck += interval
             if sinceInvariantCheck >= 60_000 {
                 sinceInvariantCheck = 0

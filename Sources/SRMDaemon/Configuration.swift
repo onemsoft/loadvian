@@ -1,6 +1,7 @@
 import Foundation
 import IPCKit
 import LeaseKit
+import PolicyKit
 import StateStore
 
 /// A test-namespace pool fixture: synthetic devices only. Real devices are never enrolled
@@ -81,12 +82,18 @@ public struct DaemonConfiguration: Sendable {
     /// Production default locations, used to keep a test namespace physically apart (F-05).
     public var productionPaths: NamespaceIsolation.ProductionPaths
     public var maxSessionsPerPeer: Int
+    /// Phase 05 admission policy and coordinator bounds (hypotheses, `docs/build-coordinator.md`).
+    public var policy: PolicyConfiguration
+    public var coordinatorLimits: CoordinatorLimits
 
     public init(stateDirectory: String, runtimeDirectory: String, namespaceKind: AuthorityNamespaceKind,
                 fixture: PoolFixture? = nil, ipcLimits: IPCLimits = .standard, leaseLimits: LeaseLimits = .standard,
                 timing: LeaseTiming = .standard, tickIntervalMilliseconds: Int = 250, shutdownGraceMilliseconds: Int = 2_000,
                 storeFaults: StoreFaults? = nil,
-                productionPaths: NamespaceIsolation.ProductionPaths = .system, maxSessionsPerPeer: Int = 32) {
+                productionPaths: NamespaceIsolation.ProductionPaths = .system, maxSessionsPerPeer: Int = 32,
+                policy: PolicyConfiguration = .standard, coordinatorLimits: CoordinatorLimits = .standard) {
+        self.policy = policy
+        self.coordinatorLimits = coordinatorLimits
         self.stateDirectory = stateDirectory
         self.runtimeDirectory = runtimeDirectory
         self.namespaceKind = namespaceKind

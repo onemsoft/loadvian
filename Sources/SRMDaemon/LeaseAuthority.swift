@@ -134,6 +134,9 @@ public final class LeaseAuthority: @unchecked Sendable {
     /// session end, reconciliation or tick; idle probe results are not applied).
     public func beginShutdown() { lock.withLock { shuttingDown = true } }
 
+    /// Phase 05: the workload coordinator grants nothing once shutdown has begun.
+    public var isShuttingDown: Bool { lock.withLock { shuttingDown || closed } }
+
     /// Stops all store access and closes the store. Later calls get `store_unavailable`; no caller can
     /// reach a closed store through the authority. Records the instance stop first (clean or not).
     public func close(recordStop clean: Bool) {
