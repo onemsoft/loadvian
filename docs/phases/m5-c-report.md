@@ -116,3 +116,48 @@ Backlog'a alınanlar: S-1904 (uygulamanın ayrıca notarize edilmesi), S-1905 (l
 - Değişiklikler commit edilmedi, M5-C commit'i PO kabulünü bekliyor.
 - Push yapılmadı.
 - Değiştirilen ve eklenen dosyaların listesi bölüm 2'deki işlere karşılık geliyor.
+
+## 11. Son release kapısı (koşullu kabul sonrası)
+
+Koşullu kabul sonrası M5-C commit'i: `71e74c0`. Aşağıdaki maddeler bu commit'ten sonra yapıldı.
+
+| Madde | Sonuç | Kanıt |
+|---|---|---|
+| Genel Bakış durumu (D-125) | "Mac'inizde yeterli kaynak var" mesajı artık yalnızca basınç, swap-out hızı ve boş disk alanı ölçülmüşse ve bağlı hizmetin politikası kısıtlı değilse gösteriliyor. Diğer durumlarda iki yeni başlıktan biri gösteriliyor: "Kaynak politikası temkinli" ya da "Durum henüz tam bilinmiyor". Menü çubuğu da aynı modeli kullanıyor. Kaynak durumu, hizmet bağlantısı ve aktif yönetim ayrı tutuluyor. | `testConditionClaimsHeadroomOnlyWhenCompleteAndPolicyAllows`, `m5-c-screenshots/overview-en-condition.png` |
+| Başlangıç metinleri | Önceden "Oturum açılışında asla başlamaz" diyen üç metin, Ayarlar → Başlangıç seçeneklerine uygun hale getirildi. | `LocalizationCatalogTests` 4/4 |
+| Legacy güvenliği (D-126) | Legacy hizmet Loadvian'dan sonra başlarsa her istekte anında algılanıyor. Engellenenler: tahsis yenileme, kuyruktan tahsis verme ve kuyruktan iş kabul etme (S-1907 kapandı). Mevcut tahsisler kendi süresi dolunca bitiyor. Bırakma, kapatma ve tamamlama işlemleri çalışmaya devam ediyor. Çalışan build'ler durdurulmuyor. Durum çıktısı CLI, MCP ve uygulamada `legacyAuthority` alanını gösteriyor (S-1906 kapandı). Çift yönlü dışlama iddia edilmiyor. | `testLegacyAuthorityAppearingLaterFailsClosedForExistingLeases` ve `testLegacyAuthorityBlocksActivationAndActivatedMutations` geçti |
+| İmzalama | Kalan ön koşullar ve doğrulama adımları `docs/release-signing.md` dosyasında. | Developer ID kimliği hâlâ yok |
+| Kullanıcı doğrulaması | Bildirim, oturum açılışında başlatma ve arka plan hizmeti için adımlar `docs/release-signing.md` §4'te. | Sistem ayarlarına dokunulmadı |
+
+Hedefli testler (tam regresyon çalıştırılmadı):
+
+| Test paketi | Sonuç |
+|---|---|
+| SRMAppCore | 34/34 |
+| SRMDaemon (Production, Coordinator, CoordinatorServer, ExecutionCoordinator) | 26/26 |
+| SRMCLI | 46/46 |
+| SRMMCP | 6/6 |
+| IPCKit | 24/24 |
+
+Ölçümler yeniden yapılmadı. Değişiklikler yalnızca durum mantığını etkiliyor ve ölçümleri geçersiz kılmıyor.
+
+**Yayın için kalan ön koşullar:**
+- P-1: Apple Developer üyeliği.
+- P-2: Developer ID Application sertifikası.
+- P-3: `notarytool` anahtar zinciri profili.
+- P-4: Apple'a yükleme için açık izin.
+- Bu ön koşullar tamamlandıktan sonra imzalı, notarize edilmiş ve staple edilmiş DMG doğrulanacak.
+- Bildirim izni, oturum açılışında başlatma ve hizmet doğrulamasını kullanıcının yapması gerekiyor.
+
+### 11a. Developer ID imzası (PO sertifikası kuruldu)
+
+Notarization yapılmadan imzalı DMG üretildi ve doğrulandı. Sonuçlar:
+- Uygulama, `loadviand` ve `loadvian` Developer ID (V8UM4MK8DB) ile imzalı. Her birinde Hardened Runtime ve zaman damgası var.
+- Gatekeeper uygulamayı kabul ediyor.
+- DMG, notarize edilmediği için beklendiği gibi reddediliyor.
+- DMG'den kopyalanan uygulama açıldı ve hizmete bağlandı.
+
+Kalan adımlar:
+- P-3: `notarytool` profili.
+- P-4: Apple'a yükleme izni.
+- Ardından notarization, staple ve son Gatekeeper doğrulaması.

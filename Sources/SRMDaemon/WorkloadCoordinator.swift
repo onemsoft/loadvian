@@ -523,6 +523,9 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     /// No grants during shutdown or recovery.
     private func reevaluateQueueLocked(_ now: MeasurementTimestamp) {
         guard health == .normal else { return }
+        // M5-C: no admission without the workloads scope or beside a legacy authority; queued work keeps
+        // waiting (and expires by its own deadline) instead of reserving capacity it cannot use.
+        guard (try? authority.requireScope(.workloads)) != nil else { return }
         let nowMs = Self.ms(now.monotonicNanoseconds)
         while let head = queue.first {
             guard var w = active[head] else {

@@ -596,6 +596,9 @@ enum ProductionCLI {
             out += "  managed devices:    \(s.managedDevices)\n"
             out += "  approvals:          \(s.pendingApprovals) pending, \(s.grantedApprovals) granted\n"
             out += "  executions:         \(s.runningExecutions) running, \(s.orphanedExecutions) orphaned (kept accounted)\n"
+            if let legacy = s.legacyAuthority {
+                out += "  legacy authority:   detected (\(legacy)); activation and coordination changes are refused until it stops\n"
+            }
             out += "  booted idle attribution: \(s.bootedDeviceIdleAttribution ? "enabled" : "disabled (booted devices are never treated as idle)")\n"
             return out
         }

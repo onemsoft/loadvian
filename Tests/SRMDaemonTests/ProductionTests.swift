@@ -119,6 +119,40 @@ final class ProductionServerTests: XCTestCase {
         _ = try ok(decide(c, .deactivateProduction, target: "production"))
     }
 
+    /// M5-C release gate: a legacy authority that appears *after* activation (with a lease already held)
+    /// fails closed: renewals are refused (the lease runs out by its TTL), releasing it still works, the
+    /// status reports the legacy authority, and nothing is terminated.
+    func testLegacyAuthorityAppearingLaterFailsClosedForExistingLeases() throws {
+        let legacy = LockedBox<String?>(nil)
+        try start(trusted: Self.alwaysCLI, legacy: { legacy.current })
+        let c = try client()
+        waitForInventory(c)
+        _ = try ok(decide(c, .activateProduction, target: "production", scope: ApprovalScope(scopes: [.simulators])))
+        _ = try ok(decide(c, .enrollDevice, target: udid, scope: ApprovalScope(pool: "p")))
+        try openSession(c)
+        XCTAssertTrue(waitUntil {
+            guard case .success(let p) = try? c.call(.poolList, EmptyParams(), as: PoolListResult.self) else { return false }
+            return p.devices.first?.effectiveAvailability == .available
+        })
+        let grant = try ok(c.call(.leaseAcquire, AcquireParams(requestId: "a1", sequence: 1, pool: "p", project: "proj"),
+                                  as: LeaseGrantResult.self))
+        let lease = try XCTUnwrap(grant.lease), fence = try XCTUnwrap(grant.fence)
+        XCTAssertNil(try ok(c.call(.productionStatus, EmptyParams(), as: ProductionStatusResult.self)).legacyAuthority)
+
+        legacy.mutate { $0 = "legacy_lock_held" }
+        let status = try ok(c.call(.productionStatus, EmptyParams(), as: ProductionStatusResult.self))
+        XCTAssertEqual(status.legacyAuthority, "legacy_lock_held")
+        XCTAssertTrue(status.activation.enabled, "activation is not silently changed; mutations are refused instead")
+        XCTAssertEqual(errorCode(try c.call(.leaseRenew, LeaseFenceParams(requestId: "r1", sequence: 2, leaseId: lease.id,
+                                                                          fence: fence), as: LeaseResult.self)),
+                       .legacyAuthorityRunning)
+        XCTAssertEqual(errorCode(try c.call(.leaseAcquire, AcquireParams(requestId: "a2", sequence: 3, pool: "p", project: "proj"),
+                                            as: LeaseGrantResult.self)), .legacyAuthorityRunning)
+        _ = try ok(c.call(.leaseRelease, LeaseFenceParams(requestId: "x1", sequence: 4, leaseId: lease.id, fence: fence),
+                          as: LeaseResult.self))
+        _ = try ok(decide(c, .deactivateProduction, target: "production"))
+    }
+
     /// The user activates one scope, enrolls exactly one observed device (never inferred), and an
     /// agent can lease it only after idle evidence; activation survives a restart, approvals do not.
     func testUserActivationEnrollmentAndVerifiedLease() throws {

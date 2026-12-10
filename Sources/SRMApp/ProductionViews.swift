@@ -51,6 +51,9 @@ private struct ActivationCard: View {
             } else {
                 Text(active ? L("production.active.message") : L("production.inactive.message"))
                     .font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let p, p.legacyAuthority != nil {
+                    NoticeView(level: .warning, title: L("production.legacy.title"), message: L("production.legacy.message"))
+                }
                 if let p {
                     KeyValueRow(key: L("production.scopes"),
                                 value: p.activation.scopes.isEmpty ? "—" : p.activation.scopes.map { L("production.scope.\($0.rawValue)") }

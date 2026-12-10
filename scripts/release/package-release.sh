@@ -37,8 +37,10 @@ mkdir -p "$OUT"
 
 # Inside-out signing: the embedded helper first, then the bundle. Hardened Runtime, secure timestamp,
 # no entitlements (no JIT, no unsigned memory, no library validation exceptions).
-codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP/Contents/Helpers/loadviand"
-codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP/Contents/Helpers/loadvian"
+codesign --force --options runtime --timestamp --identifier com.onemsoft.labs.loadvian.loadviand \
+  --sign "$IDENTITY" "$APP/Contents/Helpers/loadviand"
+codesign --force --options runtime --timestamp --identifier com.onemsoft.labs.loadvian.cli \
+  --sign "$IDENTITY" "$APP/Contents/Helpers/loadvian"
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"
 

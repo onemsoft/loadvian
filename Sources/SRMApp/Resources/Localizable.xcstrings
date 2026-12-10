@@ -92,13 +92,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No root privileges or privileged helper. Loadvian’s background service runs as your user, is the single place that coordinates devices and builds, and never starts automatically at login."
+            "value": "No root privileges or privileged helper. Loadvian’s background service runs as your user and is the single place that coordinates devices and builds. It starts only when you start it, or when Loadvian opens if you turned on that option in Settings → Startup (off by default)."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Root yetkisi ya da ayrıcalıklı yardımcı yok. Loadvian’ın arka plan hizmeti sizin kullanıcınızla çalışır, cihaz ve build’leri koordine eden tek yerdir ve oturum açılışında asla otomatik başlamaz."
+            "value": "Root yetkisi ya da ayrıcalıklı yardımcı yok. Loadvian’ın arka plan hizmeti sizin kullanıcınızla çalışır ve cihaz ile build’leri koordine eden tek yerdir. Yalnızca siz başlattığınızda ya da Ayarlar → Başlangıç’ta bu seçeneği açtıysanız (varsayılan kapalı) Loadvian açıldığında başlar."
           }
         }
       }
@@ -1554,13 +1554,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Monitoring this Mac works without the background service. Start it to see managed simulators, sessions, policy and workloads. It runs as your user, is never set to start at login, and only one instance can run at a time."
+            "value": "Monitoring this Mac works without the background service. Start it to see managed simulators, sessions, policy and workloads. It runs as your user, starts only when you start it or when Loadvian opens if you chose that in Settings → Startup, and only one instance can run at a time."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu Mac’in izlenmesi arka plan hizmeti olmadan da çalışır. Yönetilen simülatörleri, oturumları, politikayı ve iş yüklerini görmek için hizmeti başlatın. Sizin kullanıcınızla çalışır, oturum açılışında asla otomatik başlamaz ve aynı anda yalnızca bir tane çalışabilir."
+            "value": "Bu Mac’in izlenmesi arka plan hizmeti olmadan da çalışır. Yönetilen simülatörleri, oturumları, politikayı ve iş yüklerini görmek için hizmeti başlatın. Sizin kullanıcınızla çalışır; yalnızca siz başlattığınızda ya da Ayarlar → Başlangıç’ta seçtiyseniz Loadvian açıldığında başlar ve aynı anda yalnızca bir tane çalışabilir."
           }
         }
       }
@@ -12349,13 +12349,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With the menu bar on, closing the main window keeps the app running in the menu bar. Quit it from the menu bar panel or with ⌘Q. The app does not start at login."
+            "value": "With the menu bar on, closing the main window keeps the app running in the menu bar. Quit it from the menu bar panel or with ⌘Q. Opening at login is set under Startup (off by default)."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Menü çubuğu açıkken ana pencereyi kapatmak uygulamayı menü çubuğunda çalışır durumda tutar. Menü çubuğu panelinden ya da ⌘Q ile çıkın. Uygulama oturum açılışında başlamaz."
+            "value": "Menü çubuğu açıkken ana pencereyi kapatmak uygulamayı menü çubuğunda çalışır durumda tutar. Menü çubuğu panelinden ya da ⌘Q ile çıkın. Oturum açılışında açılma Başlangıç bölümünden ayarlanır (varsayılan kapalı)."
           }
         }
       }
@@ -13737,40 +13737,6 @@
         }
       }
     },
-    "overview.condition.normal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your Mac has headroom"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac’inizde yeterli kaynak var"
-          }
-        }
-      }
-    },
-    "overview.condition.normal.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory pressure is normal, swap-out is low and free disk space is above the policy minimum."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bellek baskısı normal, swap-out düşük ve boş disk alanı politika alt sınırının üzerinde."
-          }
-        }
-      }
-    },
     "overview.condition.warning": {
       "extractionState": "manual",
       "localizations": {
@@ -14243,6 +14209,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "İkisi de varsayılan olarak kapalıdır. Loadvian Sistem Ayarları → Giriş Öğeleri’nde görünür ve oradan her zaman kaldırılabilir. Arka plan hizmeti sizin kullanıcınızla çalışır, çıkışta Arka Plan Hizmeti bölümündeki ayara göre durdurulur ve asla iki kez başlatılmaz. Aktif yönetim siz açana kadar kapalı kalır."
+          }
+        }
+      }
+    },
+    "overview.condition.headroom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Mac has headroom"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac’inizde yeterli kaynak var"
+          }
+        }
+      }
+    },
+    "overview.condition.headroom.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory pressure is normal, swap-out is low and free disk space is above the policy minimum. This describes resources only; it is separate from the service connection and active management."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bellek baskısı normal, swap-out düşük ve boş disk alanı politika alt sınırının üzerinde. Bu yalnızca kaynak durumunu anlatır; hizmet bağlantısı ve aktif yönetimden ayrıdır."
+          }
+        }
+      }
+    },
+    "overview.condition.policy_constrained": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resource policy is cautious"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaynak politikası temkinli"
+          }
+        }
+      }
+    },
+    "overview.condition.policy_constrained.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current readings look normal, but the background service’s resource policy is still constrained after a recent warning or while it warms up. New heavy builds may wait until it eases."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anlık değerler normal görünüyor, ancak arka plan hizmetinin kaynak politikası yakın zamandaki bir uyarıdan sonra ya da ısınma süresinde hâlâ kısıtlı. Yeni ağır build’ler bu durum geçene kadar bekleyebilir."
+          }
+        }
+      }
+    },
+    "overview.condition.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condition not fully known yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durum henüz tam bilinmiyor"
+          }
+        }
+      }
+    },
+    "overview.condition.incomplete.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some required measurements are not available yet (swap-out activity needs two samples; free disk space needs a volume reading). Loadvian does not report headroom until they are."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerekli ölçümlerin bir kısmı henüz yok (swap-out etkinliği iki örnek, boş disk alanı bir birim okuması gerektirir). Bunlar gelene kadar Loadvian yeterli kaynak olduğunu söylemez."
+          }
+        }
+      }
+    },
+    "production.legacy.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous version’s service is running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki sürümün hizmeti çalışıyor"
+          }
+        }
+      }
+    },
+    "production.legacy.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The background service of the previous version (srmd) is running on this Mac. Until it stops, Loadvian refuses to turn on active management, grant or renew device leases, admit queued builds and authorize power operations. Running builds are not stopped and nothing is terminated; quit the old service yourself to continue. Its data is kept."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki sürümün arka plan hizmeti (srmd) bu Mac’te çalışıyor. O durana kadar Loadvian aktif yönetimi açmayı, cihaz tahsisi vermeyi ya da yenilemeyi, kuyruktaki build’leri kabul etmeyi ve güç işlemlerini yetkilendirmeyi reddeder. Çalışan build’ler durdurulmaz ve hiçbir şey sonlandırılmaz; devam etmek için eski hizmeti kendiniz kapatın. Verileri korunur."
           }
         }
       }

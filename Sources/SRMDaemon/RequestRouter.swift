@@ -302,7 +302,7 @@ public final class RequestRouter: @unchecked Sendable {
                 namespaceKind: authority.namespaceKind, activation: authority.activation(), pendingApprovals: counts.pending,
                 grantedApprovals: counts.granted, bootedDeviceIdleAttribution: DeviceEvidenceRules.bootedIdleAttributionEnabled,
                 managedDevices: authority.managedDeviceIds().count, runningExecutions: executions.running,
-                orphanedExecutions: executions.orphaned))
+                orphanedExecutions: executions.orphaned, legacyAuthority: authority.legacyAuthorityEvidence()))
         case .approvalRequest:
             let sid = context.sessionId ?? ""
             var p = try params(ApprovalRequestParams.self, data)

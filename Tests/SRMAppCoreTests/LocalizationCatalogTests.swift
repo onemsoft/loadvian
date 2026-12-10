@@ -59,6 +59,9 @@ final class LocalizationCatalogTests: XCTestCase {
         }
         for o in ApprovalOperation.allCases { XCTAssertNotNil(c["approval.operation.\(o.rawValue)"], o.rawValue) }
         for l in MenuBarLevel.allCases { XCTAssertNotNil(c["menubar.level.\(l.rawValue)"], l.rawValue) }
+        for h in HostCondition.allCases {
+            for k in ["overview.condition.\(h.rawValue)", "overview.condition.\(h.rawValue).detail"] { XCTAssertNotNil(c[k], k) }
+        }
         for d in MenuBarDisplay.allCases { XCTAssertNotNil(c["settings.menuBar.display.\(d.rawValue)"], d.rawValue) }
         for v in ["verified", "not_verified"] { XCTAssertNotNil(c["integrations.verification.\(v)"], v) }
         for a in ["unsupported", "notDetermined", "denied", "authorized"] {

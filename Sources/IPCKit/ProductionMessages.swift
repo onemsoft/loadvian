@@ -210,10 +210,14 @@ public struct ProductionStatusResult: Codable, Sendable, Hashable {
     public var managedDevices: Int
     public var runningExecutions: Int
     public var orphanedExecutions: Int
+    /// M5-C: evidence of a running legacy authority (`srmd`). While set, activation and every activated
+    /// mutation are refused (`legacy_authority_running`); nil when none is detected. Optional and additive.
+    public var legacyAuthority: String?
 
     public init(namespaceKind: AuthorityNamespaceKind, activation: ProductionActivation, pendingApprovals: Int,
                 grantedApprovals: Int, bootedDeviceIdleAttribution: Bool, managedDevices: Int, runningExecutions: Int,
-                orphanedExecutions: Int) {
+                orphanedExecutions: Int, legacyAuthority: String? = nil) {
+        self.legacyAuthority = legacyAuthority
         self.namespaceKind = namespaceKind
         self.activation = activation
         self.pendingApprovals = pendingApprovals

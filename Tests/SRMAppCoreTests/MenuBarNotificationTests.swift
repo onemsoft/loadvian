@@ -37,6 +37,26 @@ final class MenuBarStatusTests: XCTestCase {
         XCTAssertEqual(MenuBarStatus.level(reading: reading(.normal), hostFresh: true, volume: low), .warning)
     }
 
+    /// M5-C release gate: "headroom" only with every required measurement known and an unconstrained policy.
+    func testConditionClaimsHeadroomOnlyWhenCompleteAndPolicyAllows() {
+        let disk = VolumeReading(collectedAt: now, totalBytes: 500_000_000_000, availableBytes: 200_000_000_000,
+                                 importantUsageBytes: 200_000_000_000)
+        func c(_ r: HostReading?, fresh: Bool = true, _ v: VolumeReading?, _ constrained: Bool?) -> HostCondition {
+            MenuBarStatus.condition(reading: r, hostFresh: fresh, volume: v, policyConstrained: constrained)
+        }
+        XCTAssertEqual(c(reading(.normal, swapOut: 0), disk, nil), .headroom, "no service: host measurements only")
+        XCTAssertEqual(c(reading(.normal, swapOut: 0), disk, false), .headroom)
+        XCTAssertEqual(c(reading(.normal), disk, false), .incomplete, "swap-out rate unknown")
+        XCTAssertEqual(c(reading(.normal, swapOut: 0), nil, false), .incomplete, "free disk unknown")
+        XCTAssertEqual(c(reading(.normal, swapOut: 0), disk, true), .policyConstrained)
+        XCTAssertEqual(c(reading(.warning, swapOut: 0), disk, false), .warning)
+        XCTAssertEqual(c(reading(.critical), nil, true), .critical)
+        XCTAssertEqual(c(reading(.normal, swapOut: 0), fresh: false, disk, false), .unavailable)
+        XCTAssertEqual(HostCondition.headroom.level, .normal)
+        XCTAssertEqual(HostCondition.policyConstrained.level, .warning)
+        XCTAssertEqual(HostCondition.incomplete.level, .unavailable)
+    }
+
     func testMemoryPercent() {
         XCTAssertEqual(MenuBarStatus.memoryPercent(reading(.normal, used: 4, physical: 16)), 25)
         XCTAssertNil(MenuBarStatus.memoryPercent(nil))

@@ -128,6 +128,11 @@ public final class LeaseAuthority: @unchecked Sendable {
     /// M5-C (C-2): conservative gate. A pre-rename `srmd` cannot be changed retroactively to refuse
     /// Loadvian, so exclusion is one-sided: while a legacy authority is detected, this authority
     /// refuses activation and every activated-scope mutation (fail closed); observation continues.
+    /// Evidence of a running legacy authority (default namespace only); nil when none is detected.
+    public func legacyAuthorityEvidence() -> String? {
+        namespaceKind == .default ? legacyAuthorityCheck?() : nil
+    }
+
     func requireNoLegacyAuthority() throws {
         if let evidence = legacyAuthorityCheck?() {
             throw LeaseFailure(.legacyAuthorityRunning, ["evidence": evidence])
@@ -1012,6 +1017,8 @@ public final class LeaseAuthority: @unchecked Sendable {
     /// bounded pre-scan or on `tick()`. Nothing is granted once shutdown has begun.
     func grantQueuedLocked(pool: String) {
         guard recoveryState == nil, !closed, !shuttingDown, let store else { return }
+        // M5-C: no grant from the queue while a legacy authority runs; requests keep waiting and expire normally.
+        if namespaceKind == .default, legacyAuthorityCheck?() != nil { return }
         for _ in 0..<64 {
             var ended: [String] = []
             let result = try? guarded {

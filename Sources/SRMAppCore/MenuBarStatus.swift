@@ -14,6 +14,28 @@ public enum MenuBarLevel: String, Sendable, Hashable, CaseIterable {
     case unavailable
 }
 
+/// Overview headline condition (M5-C). `level` is what the menu bar icon shows.
+public enum HostCondition: String, Sendable, Hashable, CaseIterable {
+    /// Every required measurement is known and below the thresholds; the policy is not constrained.
+    case headroom
+    /// Measurements look normal, but the resource policy is constrained (recent warning, hysteresis or warm-up).
+    case policyConstrained = "policy_constrained"
+    /// Fresh reading, but swap-out rate or free disk space is not known yet.
+    case incomplete
+    case warning
+    case critical
+    case unavailable
+
+    public var level: MenuBarLevel {
+        switch self {
+        case .headroom: .normal
+        case .policyConstrained, .warning: .warning
+        case .critical: .critical
+        case .incomplete, .unavailable: .unavailable
+        }
+    }
+}
+
 /// What the menu bar shows next to the icon. `icon` keeps the status item as narrow as possible.
 public enum MenuBarDisplay: String, Sendable, Hashable, CaseIterable, Codable {
     case icon
@@ -42,6 +64,25 @@ public enum MenuBarStatus {
             level = .warning
         }
         return level
+    }
+
+    /// Overall host condition shown by the Overview headline and the menu bar (M5-C release gate).
+    /// "Headroom" is claimed only when every required measurement is known (fresh pressure, swap-out rate,
+    /// free disk) and the background service's resource policy, when connected, is not constrained.
+    /// The policy is conservative (warning signals, hysteresis, start-up warm-up), so a constrained policy
+    /// never sits under a "headroom" headline.
+    public static func condition(reading: HostReading?, hostFresh: Bool, volume: VolumeReading?,
+                                 policyConstrained: Bool?, thresholds: PolicyConfiguration = .standard)
+        -> HostCondition {
+        switch level(reading: reading, hostFresh: hostFresh, volume: volume, thresholds: thresholds) {
+        case .unavailable: return .unavailable
+        case .critical: return .critical
+        case .warning: return .warning
+        case .normal:
+            let diskKnown = volume.map { ($0.importantUsageBytes ?? $0.availableBytes) != nil } ?? false
+            guard reading?.swapOutBytesPerSecond != nil, diskKnown else { return .incomplete }
+            return policyConstrained == true ? .policyConstrained : .headroom
+        }
     }
 
     /// Used share of physical memory in percent (app + wired + compressed), nil when unknown.

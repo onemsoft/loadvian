@@ -45,8 +45,8 @@ private struct ConditionCard: View {
                     .background(level.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                    Text(L("overview.condition.\(model.menuBarLevel.rawValue)")).font(DS.Font.sectionHeadline)
-                    Text(L("overview.condition.\(model.menuBarLevel.rawValue).detail")).font(DS.Font.body)
+                    Text(L("overview.condition.\(model.hostCondition.rawValue)")).font(DS.Font.sectionHeadline)
+                    Text(L("overview.condition.\(model.hostCondition.rawValue).detail")).font(DS.Font.body)
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -72,11 +72,12 @@ private struct ConditionCard: View {
     }
 
     private var headlineSymbol: String {
-        switch model.menuBarLevel {
-        case .normal: "checkmark.seal.fill"
+        switch model.hostCondition {
+        case .headroom: "checkmark.seal.fill"
+        case .policyConstrained: "hourglass"
         case .warning: "exclamationmark.triangle.fill"
         case .critical: "xmark.octagon.fill"
-        case .unavailable: "questionmark.circle"
+        case .incomplete, .unavailable: "questionmark.circle"
         }
     }
 

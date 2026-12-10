@@ -86,6 +86,7 @@ final class AppModel {
     // MARK: Menu bar (derived; assigned only when changed so the status item redraws rarely)
 
     private(set) var menuBarLevel: MenuBarLevel = .unavailable
+    private(set) var hostCondition: HostCondition = .unavailable
     private(set) var menuBarMemoryPercent: Int?
     private(set) var menuBarCPUPercent: Int?
     private(set) var menuBarPressure: MemoryPressureState?
@@ -337,7 +338,10 @@ final class AppModel {
             leases = l.leases
         }
         if negotiated.supportsCoordination {
-            if case .success(let p) = await t.call(.policyStatus, EmptyParams(), as: PolicyStatusResult.self) { policy = p }
+            if case .success(let p) = await t.call(.policyStatus, EmptyParams(), as: PolicyStatusResult.self) {
+                policy = p
+                updateMenuBar()
+            }
             if case .success(let w) = await t.call(.workloadsList, WorkloadsListParams(limit: 200),
                                                    as: WorkloadsListResult.self) {
                 workloads = w
@@ -653,8 +657,11 @@ final class AppModel {
 
     private func updateMenuBar() {
         let fresh = hostFreshness == .live
-        let level = MenuBarStatus.level(reading: reading, hostFresh: fresh, volume: volume,
-                                        thresholds: policy?.configuration ?? .standard)
+        let condition = MenuBarStatus.condition(reading: reading, hostFresh: fresh, volume: volume,
+                                                policyConstrained: connection.isConnected ? policy?.constrained : nil,
+                                                thresholds: policy?.configuration ?? .standard)
+        if condition != hostCondition { hostCondition = condition }
+        let level = condition.level
         if level != menuBarLevel { menuBarLevel = level }
         let mem = fresh ? MenuBarStatus.memoryPercent(reading).map { Int($0.rounded()) } : nil
         if mem != menuBarMemoryPercent { menuBarMemoryPercent = mem }
