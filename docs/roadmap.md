@@ -12,11 +12,25 @@ Phases keep their identifiers and are grouped into milestones. This is a plannin
 | M1 | Resource Intelligence Foundation | 01–03 | – | Completed with documented limitations |
 | M2 | Coordination & Orchestration | 04–05 | – | **Completed** 2026-12-10 (D-084): Phase 04 FINAL APPROVED, 04-A CLOSED (D-078), Phase 05 APPROVED WITH EXPLICIT LIMITATIONS |
 | M3 | Native Product Experience | 06 | Alpha | **Completed** 2026-12-10 (D-090): Phase 06 APPROVED WITH EXPLICIT LIMITATIONS, Alpha accepted; visual polish deferred to M5 |
-| M4 | AI Agent Ecosystem | 07–08 | Beta | **GO** 2026-12-10 (D-090). Work packages: **M4-A** / Phase 07 CLI and MCP integration (**completed**, D-093); M4-B / Phase 07 real workload and simulator activation; M4-C / Phase 08 menu bar and notifications |
+| M4 | AI Agent Ecosystem | 07–08 | Beta | **Completed** 2026-12-10 (D-109): Beta accepted; M4-C APPROVED WITH EXPLICIT LIMITATIONS. GO 2026-12-10 (D-090). Work packages: **M4-A** / Phase 07 CLI and MCP integration (**completed**, D-093); **M4-B** / Phase 07 real workload and simulator activation (**FINAL APPROVED WITH EXPLICIT LIMITATIONS**, D-105); **M4-C** / Phase 08 menu bar and notifications (**APPROVED WITH EXPLICIT LIMITATIONS**, D-109) |
 | M5 | Production & Public Release | 09–10 | v1.0 | Planned; comprehensive benchmarks, stress testing and hardening are reserved here |
 | M6 | Onemsoft Ecosystem Integration | 11 | – | Planned |
 
 Principles (D-074, D-075): product delivery over excessive engineering; keep phase ids; no repeated work; targeted tests for confirmed defects; concise reports; low-risk debt goes to the backlog instead of extra remediation phases; English primary, Turkish secondary. Filesystem safety, exclusive leasing and authorization guarantees are never relaxed.
+
+## Future Milestone Candidates (Post-v1, Unassigned)
+
+This sequence is proposed for separate approval after the current roadmap. It assigns no active phase and adds no deliverables or exit criteria to M0–M6.
+
+| Sequence | Proposed focus | Product backlog |
+|---|---|---|
+| 1 | Read-only process disk I/O and swap activity | S-211, S-212 |
+| 2 | AI workspace/runtime storage, storage and simulator growth, Cursor snapshots, and Spotlight advice | S-407–S-411 |
+| 3 | Approval-gated cache cleanup and observed before/after results | S-406 follow-up, S-412; execution still depends on Q-016 |
+
+The measurement and advisory features remain local and read-only. Cleanup stays opt-in and approval-gated. See [Product Backlog](product-backlog.md#future-milestone-candidates-post-v1-unassigned).
+
+Native macOS widgets (WidgetKit, S-1804) are evaluated during M5; if they would delay the initial public release they move to the first post-release update. M4-C follow-ups S-1801–S-1803 (notification delivery confirmation, signed identity, optional launch at login) are M5 items. None of these changes M5 exit criteria until separately approved.
 
 ## Phases
 
@@ -31,7 +45,7 @@ Principles (D-074, D-075): product delivery over excessive engineering; keep pha
 | **05** Resource Policy Engine & Build Coordinator | `PolicyKit`, admission decisions, hysteresis, fairness; workload coordinator (atomic admission, FIFO queue, lease/fence boundaries), protocol v3, fixture execution adapter | `srm policy status/evaluate`, `srm workloads …`, targeted tests, test-namespace demo | **APPROVED WITH EXPLICIT LIMITATIONS 2026-12-10 (D-084).** Limitations: no production-namespace mutations, real build orchestration and real simulator leasing not validated/activated, S-01 open, thresholds uncalibrated, no persistent workload history, no approval mechanism. Real `xcodebuild` wrapper, DerivedData policy and benchmarks B5/B6 are deferred (Q-037, S-1503, S-1506); "beats unmanaged" is not verified |
 | **06** Native macOS Dashboard | SwiftUI app (Overview, Resources, Simulators, Storage, Workloads, Queue, Policies, Sessions, Settings, About) over the existing Unix socket (no XPC, D-086); explicit-action daemon launch and isolated demo mode (D-087); **app localization EN/TR with String Catalogs (D-045, D-088)** | `SRMApp` + `SRMAppCore`, `scripts/build-app.sh`, [docs/app.md](app.md) | **APPROVED WITH EXPLICIT LIMITATIONS 2026-12-10 (D-090)**; M3 completed, Alpha accepted (phase-06-report). Read-only by default; production mutations disabled; EN/TR completeness test green; no benchmark (M5) |
 | **07** CLI, MCP & Agent Integration (M4-A + M4-B) | **M4-A:** `srm mcp` stdio server (MCP 2026-07-28 + handshake), `srm queue status`, agent configuration docs (D-091, D-092). **M4-B:** real workload and simulator activation. CLI human-readable EN/TR output localization (D-045; JSON/MCP stay English) remains open | [docs/mcp.md](mcp.md), [docs/agent-integration.md](agent-integration.md) | **M4-A COMPLETED 2026-12-10 (D-093)**: Claude Code verified as a real client; Codex and Cursor unverified. M4-B not started; the 4-agent zero-collision benchmark is not yet verified (M4-B/M5) |
-| **08** Menu Bar & Notifications (M4-C) | Menu bar extra, pressure/lease notifications (UserNotifications), **localized EN/TR (D-045)** | — | Idle footprint budget met |
+| **08** Menu Bar & Notifications (M4-C) | `MenuBarExtra` over the shared app model (status icon normal/warning/critical/unavailable, compact display preference, read-only panel with resources and coordination counts, navigation), opt-in local notifications (UserNotifications; transition-based, dedup, cooldown, per-category preferences, safe navigation), Integrations page (S-1704), menu-bar-only lifecycle with explicit quit, **localized EN/TR (D-045)** (D-106–D-108) | `docs/phases/phase-08-report.md` | Idle footprint observed (window closed: ~0 % CPU, ~91 MB footprint); full budget verification in M5 |
 | **09** Benchmarks & Production Hardening | Full benchmark suite, fuzzing of protocol, migration tests, docs | Benchmark report | All budgets met or documented |
 | **10** Public Release & Homebrew | Public repo, MIT, GitHub releases, signed/notarized DMG and Homebrew cask, formula for CLI/daemon; no Mac App Store edition, no billing (D-089), **EN and TR README/public docs (D-045)** | v1.0 | Approved release checklist |
 | **11** Onemsoft HQ Integration | Internal integration (scope TBD) | — | TBD |

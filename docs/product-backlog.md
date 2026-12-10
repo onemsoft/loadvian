@@ -75,6 +75,22 @@ Milestones (D-075, see roadmap): M0 = phases 00–00-A, M1 = 01–03, M2 = 04–
 | S-1308 | E13 | A new language can be added through catalogs only | No change to domain targets; fallback tests green | P2 |
 | S-1305 | E13 | Locale-aware number, date and byte formatting in human output | Tests for `en` and `tr` (decimal separator, dates) | P1 |
 
+## Future milestone candidates (post-v1, unassigned)
+
+These proposals extend existing stories and depend on separate phase approval. They do not change M0–M6 deliverables, acceptance gates, or release commitments. See the [future milestone sequence](roadmap.md#future-milestone-candidates-post-v1-unassigned).
+
+| ID | Feature | Extends | Acceptance evidence |
+|---|---|---|---|
+| S-211 | Process Disk I/O Monitor | S-203, S-208, S-209 | Show per-process and app-group read/write deltas over a bounded sample; use PID plus start time, separate host totals, and report inaccessible or missing counters as unknown. |
+| S-212 | Swap Activity Monitor | S-201, S-205 | Expose swap-in/out page deltas and rates beside pressure and allocated/used swap. Use monotonic intervals, handle counter resets, and distinguish logical page movement from physical SSD writes. |
+| S-407 | AI Workspace Storage Analyzer | S-401, S-403 | Classify approved local roots as generated output, cache, logs, or protected state. Use metadata by default; preserve projects, sessions, credentials, settings, MCP, skills, and memory. |
+| S-408 | AI Runtime Artifact Detection | S-407 | Distinguish active runtimes, historical installer staging, and VM session state with version, ownership, references, and open-file evidence. Keep ambiguous items protected. |
+| S-409 | Storage Growth Tracking and Simulator Growth Tracking | S-401, S-403, S-404 | Compare sparse local samples by stable path or device identifier. Count shared runtimes once, label unavailable samples and scan coverage, and suspend expensive scans under pressure. |
+| S-410 | Cursor Snapshot Analyzer | S-407, S-408 | Separate staged packs from committed/shared objects and Cursor User state. Require positive reference and open-file checks before suggesting staging candidates; never infer removability from age alone. |
+| S-411 | Spotlight Advisor | S-211, S-407 | Report observed index status, exclusion visibility, and short CPU/I/O samples with permission gaps. Provide scoped advice without changing macOS settings or promising a measured gain before comparison. |
+| S-406 follow-up | Safe Cache Cleanup | S-402, S-406, Q-016 | Reuse the existing executor gate. Exclude protected state and active or ambiguous caches; revalidate each item and require explicit approval. Cover only identified regenerable items; offer no scheduled cleanup. |
+| S-412 | Before/After Cleanup Verification | S-402, S-406, Q-016 | Record estimated item sizes and observed free-space deltas separately; recheck targets and protected state, and highlight concurrent changes and Trash/APFS limitations. Keep read-only baselines available independently of any executor. |
+
 ## Deferred debt (Phase 04-A, D-074)
 
 | ID | Item | Origin | Milestone |
@@ -133,6 +149,15 @@ Final product polish; keep the existing native SwiftUI design system.
 | S-1701 | Verify `srm mcp` with Codex and Cursor (Claude Code verified, D-093); confirm Cursor's current configuration format from official docs | Phase 07 verification | M4-B |
 | S-1702 | Production activation of MCP coordination tools (default namespace) together with real workload/simulator activation (Q-034, Q-035, Q-037) | D-091 | M4-B |
 | S-1703 | Optional MCP `outputSchema` per tool and `notifications/cancelled` handling for long calls (today requests are served sequentially; the longest read is ~1 s) | D-091 | M5 |
-| S-1704 | Native-app integration panel (supported clients, MCP sessions); today the Sessions page shows MCP sessions with client kind `mcp` | M4-A brief §11 | M4-C |
+| S-1704 | ~~Native-app integration panel (supported clients, MCP sessions)~~ **Done in M4-C** (Integrations page, D-108) | M4-A brief §11 | M4-C |
 | S-1705 | Localized (EN/TR) human-readable CLI output (D-045) | Phase 07 roadmap | M5 |
 | S-1706 | Bounded MCP stdin read loop shares a cooperative thread; move to a dedicated thread if more concurrency is ever needed | D-091 | M5 |
+
+## Deferred debt and candidates (Phase 08 / M4-C, D-074)
+
+| ID | Item | Origin | Milestone |
+|---|---|---|---|
+| S-1801 | Real-world confirmation of notification delivery and click-through navigation for every category on the bundled app (engine verified with synthetic observations; delivery depends on the user's macOS permission) | Phase 08 verification | M5 |
+| S-1802 | Signed app identity for notifications and the status item (Developer ID; ad-hoc builds may be auto-denied or reset by macOS) | D-107 | M5 (with S-1602) |
+| S-1803 | Optional launch at login (`SMAppService`, explicit opt-in) and menu bar icon refinement with the brand identity (S-1610, S-1611) | M4-C brief §7 | M5 |
+| S-1804 | **Native macOS widgets (WidgetKit):** System Health, CPU & Memory, Swap & Memory Pressure, Storage Intelligence, AI Workloads & Queue, Simulator Status; Small/Medium/Large where appropriate. Reuse shared resource snapshots (no duplicate collectors, no additional coordination authority); respect WidgetKit refresh limits and show stale data clearly; English and Turkish; low overhead; future brand identity. Evaluate in M5; if it would delay the initial public release, defer to the first post-release update. Documentation only for now | Product Owner, 2026-12-10 | M5 evaluation |
