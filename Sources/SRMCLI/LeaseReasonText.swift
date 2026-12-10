@@ -2,8 +2,8 @@ import LeaseKit
 
 /// English fallback text for lease/IPC reason codes (D-045: presentation layer only; codes stay
 /// language-independent in JSON). Exhaustive: a new code fails to compile until it has text.
-enum LeaseReasonText {
-    static func english(_ code: LeaseReasonCode) -> String {
+public enum LeaseReasonText {
+    public static func english(_ code: LeaseReasonCode) -> String {
         switch code {
         case .fixtureEnrolled: "Enrolled from a synthetic test fixture"
         case .leaseGranted: "Lease granted"

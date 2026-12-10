@@ -83,7 +83,7 @@ public enum SRMCommandLine {
     public static var helpText: String {
         let n = SRMIdentity.cliName
         return """
-        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (Phase 05)
+        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (M4-A)
 
         USAGE:
           \(n) <command> [--json]
@@ -130,8 +130,15 @@ public enum SRMCommandLine {
                                [--build-identity <id>] [--lease-id <id> --fence <token>] [--wait-seconds <s>]
           workloads start|cancel <id> --session-file <path>
           workloads complete <id> --outcome succeeded|failed --session-file <path>
+          queue status         Queued workloads in admission order with positions and reasons (read-only)
           workloads run        Test namespace only: submit, wait, start, run a harmless fixture command
                                (--fixture succeed|fail|sleep) in this process, then complete
+
+        AGENT INTEGRATION (M4-A):
+          mcp                  Local MCP server on stdio for AI agents (Claude Code, Codex, Cursor);
+                               read-only tools by default; see docs/mcp.md
+          mcp --print-config claude-code|codex|cursor
+                               Print an example client configuration (never edits client files)
 
         OPTIONS:
           --json               Print JSON on stdout (watch: one JSON document per line)

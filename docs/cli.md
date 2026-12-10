@@ -1,4 +1,4 @@
-# Developer CLI (`srm`, Phase 01–04-A)
+# Developer CLI (`srm`, Phase 01–07)
 
 `srm` is a temporary name (Q-001) for a **read-only development harness**. It is built with
 `swift build` and run from `.build/`; it is not installed globally and never starts a daemon (Phase 04 commands talk to a foreground `srmd` you started yourself).
@@ -30,6 +30,8 @@
 | `srm leases validate <lease-id> --fence f --session-file f` | `srmd` | Phase 04-A. Exit 0 only while the lease is ACTIVE and the fence belongs to the running authority instance; 2 otherwise (grace, expired, ended, stale fence) |
 | `srm policy status [--json]`, `srm policy evaluate --category c --project x [--build-identity b] [--lease-id l --fence f] [--json]` | `srmd` (protocol v3) | Phase 05. Read-only; `evaluate` is a dry run that reserves nothing. Categories `build`, `test`, `simulator_dependent`, `simulator_independent` |
 | `srm workloads list [--json]`, `srm workloads inspect <workload-id>` | `srmd` | Phase 05. State, queue position, last evaluation with reason codes |
+| `srm queue status [--limit n] [--socket p] [--json]` | `srmd` (protocol v3) | M4-A. Read-only: queued workloads in FIFO admission order with positions and last reasons (`workloads.list` with state `queued`) |
+| `srm mcp [--socket p] [--enable-coordination]`, `srm mcp --print-config claude-code\|codex\|cursor`, `srm mcp --list-tools` | stdio | M4-A. MCP server for AI agents, see [mcp.md](mcp.md) and [agent-integration.md](agent-integration.md); stdout carries only MCP messages; `--print-config` never edits client files |
 | `srm workloads submit\|start\|complete\|cancel …`, `srm workloads run --category c --project x --fixture succeed\|fail\|sleep [--session-file f] [--wait-seconds s]` | `srmd` (**test namespace only**) | Phase 05. `run` = submit → wait → start → fixed fixture command → complete; no user command, path or argv is accepted. Without `--session-file` the session is bound to the connection. Exit 0 completed; 2 when refused, not admitted within the wait (the queued entry is cancelled) or the fixture failed; 75 retryable |
 
 Options are bounded numbers only (`--interval` 0.5–3600, `--count` 1–10000, `--duration` 1–86400, `--limit` 1–100, `--max-duration` 1–600, `--max-entries` 1000–5000000) or validated category identifiers (`--category`, see `storage-intelligence.md`), and are rejected on commands where they mean nothing. No provider or storage mutation command exists (`storage apply/delete/purge/force-clean` are deliberately absent). No command accepts a path, a command or a device identifier from the user; nothing typed on the

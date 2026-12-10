@@ -125,3 +125,14 @@ Final product polish; keep the existing native SwiftUI design system.
 | S-1615 | English and Turkish terminology refinement | M5 |
 | S-1616 | Clearer policy and coordination status presentation | M5 |
 | S-1617 | Actionable resource insights | M5 |
+
+## Deferred debt (Phase 07 / M4-A, D-074)
+
+| ID | Item | Origin | Milestone |
+|---|---|---|---|
+| S-1701 | Verify `srm mcp` with Codex and Cursor (Claude Code verified, D-093); confirm Cursor's current configuration format from official docs | Phase 07 verification | M4-B |
+| S-1702 | Production activation of MCP coordination tools (default namespace) together with real workload/simulator activation (Q-034, Q-035, Q-037) | D-091 | M4-B |
+| S-1703 | Optional MCP `outputSchema` per tool and `notifications/cancelled` handling for long calls (today requests are served sequentially; the longest read is ~1 s) | D-091 | M5 |
+| S-1704 | Native-app integration panel (supported clients, MCP sessions); today the Sessions page shows MCP sessions with client kind `mcp` | M4-A brief §11 | M4-C |
+| S-1705 | Localized (EN/TR) human-readable CLI output (D-045) | Phase 07 roadmap | M5 |
+| S-1706 | Bounded MCP stdin read loop shares a cooperative thread; move to a dedicated thread if more concurrency is ever needed | D-091 | M5 |

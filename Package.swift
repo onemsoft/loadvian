@@ -1,7 +1,8 @@
 // swift-tools-version: 6.0
 // Simulator Resource Manager (working name). Phase 01 read-only foundation, Phase 02 resource intelligence,
 // Phase 03 storage intelligence (read-only), Phase 04 foreground daemon and exclusive leasing foundation,
-// Phase 05 resource policy engine and build/workload coordinator, Phase 06 (M3) native macOS app.
+// Phase 05 resource policy engine and build/workload coordinator, Phase 06 (M3) native macOS app,
+// Phase 07 (M4-A) native MCP stdio server.
 // No third-party dependencies by design (no installs without approval).
 import PackageDescription
 
@@ -48,7 +49,9 @@ let package = Package(
         .target(name: "SRMCLI",
                 dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit",
                                "IPCKit", "LeaseKit", "PolicyKit"]),
-        .executableTarget(name: "srm", dependencies: ["SRMCLI"]),
+        // Phase 07 (M4-A): MCP stdio server over the CLI and the daemon protocol (no dependencies).
+        .target(name: "SRMMCP", dependencies: ["SRMCLI", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit"]),
+        .executableTarget(name: "srm", dependencies: ["SRMCLI", "SRMMCP"]),
         // Phase 06: UI-independent app logic (IPC client, observation, insights, launcher). Testable.
         .target(name: "SRMAppCore",
                 dependencies: ["SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit", "HostIntelKit",
@@ -80,6 +83,8 @@ let package = Package(
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
                                    "StorageKit", "IPCKit", "LeaseKit", "PolicyKit"]),
+        .testTarget(name: "SRMMCPTests",
+                    dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "srmd", "srm"]),
         .testTarget(name: "SRMAppCoreTests",
                     dependencies: ["SRMAppCore", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"]),
     ],

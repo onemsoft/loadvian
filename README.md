@@ -1,6 +1,15 @@
 # Simulator Resource Manager (working title)
 
-> Status: **M4-A / Phase 07 — CLI and MCP integration** (M4 GO, D-090). M0–M3 completed (Phase 06 / Alpha approved with explicit limitations). Read-only resource, simulator and storage intelligence, a foreground coordination daemon `srmd` (leases and workloads mutate only in an isolated test namespace) and a SwiftUI app over it. No LaunchAgent, no simulator mutations, no cleanup. Private repository, not public.
+> Status: **M4-A / Phase 07 — CLI and MCP integration** **completed** (D-093; report: `docs/phases/phase-07-report.md`); next: M4-B gate. M0–M3 completed (Phase 06 / Alpha approved with explicit limitations). Read-only resource, simulator and storage intelligence, a foreground coordination daemon `srmd` (leases and workloads mutate only in an isolated test namespace) and a SwiftUI app over it. No LaunchAgent, no simulator mutations, no cleanup. Private repository, not public.
+
+## AI agents (MCP, M4-A)
+
+```sh
+swift build -j 2 --product srm
+.build/debug/srm mcp --print-config claude-code   # example config; never edits client files
+```
+
+`srm mcp` is a local stdio MCP server (no network, no telemetry) with read-only resource, simulator, storage, policy and queue tools; coordination tools are test-namespace only in M4-A. Details: [docs/mcp.md](docs/mcp.md), [docs/agent-integration.md](docs/agent-integration.md).
 
 ## Native app (Alpha, Phase 06)
 
@@ -66,6 +75,7 @@ Local-first · no cloud · no telemetry · no root · no silent destructive acti
 | [docs/phases/phase-00-report.md](docs/phases/phase-00-report.md) · [docs/phases/phase-00-a-report.md](docs/phases/phase-00-a-report.md) · [docs/phases/phase-01-report.md](docs/phases/phase-01-report.md) · [docs/phases/phase-02-report.md](docs/phases/phase-02-report.md) · [docs/phases/phase-03-report.md](docs/phases/phase-03-report.md) | Phase reports (Turkish) |
 | [docs/spikes/phase-01-engineering-spikes.md](docs/spikes/phase-01-engineering-spikes.md) | Spikes S-01…S-08 evidence and results |
 | [docs/cli.md](docs/cli.md) | Developer CLI: commands, JSON envelope, exit codes |
+| [docs/mcp.md](docs/mcp.md) · [docs/agent-integration.md](docs/agent-integration.md) | MCP stdio server (`srm mcp`) and agent configuration (Claude Code, Codex, Cursor) |
 | [docs/app.md](docs/app.md) · [docs/build-coordinator.md](docs/build-coordinator.md) | Native app (Alpha): build, launch, daemon and demo mode · Phase 05 coordinator |
 | [benchmarks/README.md](benchmarks/README.md) | Benchmark scripts and fixture tests |
 

@@ -9,7 +9,7 @@ import SRMCore
 /// accepted only by a test-namespace daemon. Execution happens in this process through a
 /// `WorkloadExecutionAdapter`; only fixture commands exist in Phase 05.
 enum Phase05CLI {
-    static let groups: Set<String> = ["policy", "workloads"]
+    static let groups: Set<String> = ["policy", "workloads", "queue"]
 
     struct Parsed: Equatable {
         var words: [String] = []
@@ -116,6 +116,11 @@ enum Phase05CLI {
                                      PolicyEvaluateResult.self, { Text.evaluation($0.evaluation, dryRun: true) })
         case ["workloads", "list"]:
             return Phase04CLI.simple(p4, name, socket, deps, .workloadsList, WorkloadsListParams(state: p.state, limit: p.limit),
+                                     WorkloadsListResult.self, Text.list)
+        case ["queue", "status"]:
+            // M4-A: read-only view of the workload admission queue (FIFO order, positions, reasons).
+            return Phase04CLI.simple(p4, name, socket, deps, .workloadsList,
+                                     WorkloadsListParams(state: WorkloadState.queued.rawValue, limit: p.limit),
                                      WorkloadsListResult.self, Text.list)
         case let w where w.count == 3 && w[0] == "workloads" && w[1] == "inspect":
             return Phase04CLI.simple(p4, name, socket, deps, .workloadInspect, WorkloadInspectParams(workloadId: w[2]),
