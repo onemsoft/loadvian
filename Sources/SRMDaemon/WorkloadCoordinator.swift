@@ -816,7 +816,7 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         active[w.id] = w
     }
 
-    /// After a restart: SRM builds of this namespace that are still running are recognized by their
+    /// After a restart: Loadvian builds of this namespace that are still running are recognized by their
     /// executable and their managed `-derivedDataPath` under this daemon's state directory, and are
     /// accounted again until they exit. They have no session and never get a new one.
     private func recoverSurvivingExecutions() {

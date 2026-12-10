@@ -21,7 +21,7 @@ let sigint = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
 sigint.setEventHandler {
     task.cancel()
     DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-        FileHandle.standardError.write(Data("srm: cancelled\n".utf8))
+        FileHandle.standardError.write(Data("loadvian: cancelled\n".utf8))
         exit(ExitCode.cancelled.rawValue)
     }
 }

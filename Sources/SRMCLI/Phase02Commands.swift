@@ -253,7 +253,7 @@ extension SRMCommandLine {
         }
         var out = Render.table(["PROVIDER", "AVAILABILITY", "VERSION", "COMPATIBILITY", "MODE"], rows)
         if statuses.isEmpty { out += "No providers configured.\n" }
-        out += "Providers are optional. srm never installs them.\n"
+        out += "Providers are optional. loadvian never installs them.\n"
         return CLIOutput(exitCode: .success, stdout: out)
     }
 
@@ -268,7 +268,7 @@ extension SRMCommandLine {
                            DiagnosticError(code: .providerUnavailable, message: "SimSlim provider not configured"), inv, deps)
         }
         let status = await provider.status(includeCatalog: inv.options.catalog)
-        // Absent or incompatible is a valid answer, not a failure of srm.
+        // Absent or incompatible is a valid answer, not a failure of loadvian.
         let exit: ExitCode = status.availability == .error ? .partial : .success
         if inv.json {
             let env = Envelope(command: "providers simslim status", generatedAt: deps.clock.now().wallClock,
@@ -286,7 +286,7 @@ extension SRMCommandLine {
         if let c = status.categories { out += "Categories:     \(c.map(\.id).joined(separator: ", "))\n" }
         if let f = status.features { out += "Features:       \(f.count)\n" }
         if status.availability == .notInstalled {
-            out += "Not installed. Installation requires Product Owner approval (Q-005); srm never installs it.\n"
+            out += "Not installed. Installation requires Product Owner approval (Q-005); loadvian never installs it.\n"
         }
         return CLIOutput(exitCode: exit, stdout: out, stderr: status.errors.map(Render.errorLine).joined())
     }

@@ -314,9 +314,33 @@ final class RuntimePathTests: XCTestCase {
         }
     }
 
+    /// D-115: the legacy probe is read-only (never creates the lock file) and fails closed on a held lock.
+    func testLegacyAuthorityProbeDetectsHeldLockAndListenerWithoutCreatingState() throws {
+        let t = ShortTempDir()
+        let state = t.path + "/state", run = t.path + "/run"
+        XCTAssertNil(LegacyAuthorityProbe.runningLegacyDaemon(stateDirectory: state, runtimeDirectory: run))
+        XCTAssertFalse(LegacyAuthorityProbe.legacyStatePresent(stateDirectory: state))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: state), "probe must not create legacy state")
+
+        try SecureDirectory.ensure(state, create: true)
+        let lockPath = state + "/" + LegacyPaths.lockFileName
+        let held = try InstanceLock.acquire(path: lockPath)
+        XCTAssertEqual(LegacyAuthorityProbe.runningLegacyDaemon(stateDirectory: state, runtimeDirectory: run), .lockHeld)
+        held.release()
+        XCTAssertNil(LegacyAuthorityProbe.runningLegacyDaemon(stateDirectory: state, runtimeDirectory: run))
+        XCTAssertTrue(LegacyAuthorityProbe.legacyStatePresent(stateDirectory: state))
+
+        try SecureDirectory.ensure(run, create: true)
+        let listener = try UnixSocket.listen(path: run + "/" + LegacyPaths.socketFileName)
+        defer { close(listener) }
+        XCTAssertEqual(LegacyAuthorityProbe.runningLegacyDaemon(stateDirectory: state, runtimeDirectory: run), .socketListening)
+    }
+
     func testDefaultPathsFitSocketLimit() {
         XCTAssertLessThan(SRMPaths.defaultSocketPath().utf8.count, UnixSocket.maxPathBytes)
-        XCTAssertTrue(SRMPaths.defaultStateDirectory().hasSuffix("/SimulatorResourceManager/authority"))
+        XCTAssertTrue(SRMPaths.defaultStateDirectory().hasSuffix("/Loadvian/authority"))
+        XCTAssertTrue(SRMPaths.defaultSocketPath().hasSuffix("/loadvian/loadviand.sock"))
+        XCTAssertTrue(LegacyPaths.stateDirectory().hasSuffix("/SimulatorResourceManager/authority"))
     }
 }
 

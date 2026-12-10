@@ -76,7 +76,7 @@ public struct OptimizationPlan: Sendable, Hashable, Codable {
     public var persistence: RuntimePersistence
     /// Upstream per-category estimates. Not additive; vary by runtime and workload.
     public var upstreamEstimateNote: String
-    /// The upstream command this plan corresponds to, for review only (never executed by srm).
+    /// The upstream command this plan corresponds to, for review only (never executed by loadvian).
     public var upstreamCommandPreview: [String]
     public var requiresAuthorization: Bool
     public var executable: Bool

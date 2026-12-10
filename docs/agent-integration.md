@@ -1,6 +1,6 @@
 # Agent Integration (M4-A / Phase 07)
 
-How cooperating AI coding agents use the resource coordination engine through `srm` (CLI) and `srm mcp` (MCP server). Nothing in this repository installs or enables an integration or edits a client configuration; the steps below are for the user to apply.
+How cooperating AI coding agents use the resource coordination engine through `loadvian` (CLI) and `loadvian mcp` (MCP server). Nothing in this repository installs or enables an integration or edits a client configuration; the steps below are for the user to apply.
 
 > Status: protocol behaviour verified (`SRMMCPTests`). Real-client compatibility: **Claude Code verified** (2.1.337, 2026-12-10: tool discovery and structured results from `get_host_status`, `list_simulators`, `evaluate_workload`); **Codex and Cursor unverified** until tested. Configuration formats were checked against official docs on 2026-12-10 where marked.
 
@@ -9,43 +9,43 @@ How cooperating AI coding agents use the resource coordination engine through `s
 Until M5 packaging (Homebrew, signed DMG), build from the repository and use absolute paths:
 
 ```sh
-swift build -j 2 -c release --product srm --product srmd
-.build/release/srm mcp --list-tools            # read-only tool names
-.build/release/srm mcp --print-config claude-code   # prints the snippets below with the real path
+swift build -j 2 -c release --product loadvian --product loadviand
+.build/release/loadvian mcp --list-tools            # read-only tool names
+.build/release/loadvian mcp --print-config claude-code   # prints the snippets below with the real path
 ```
 
-The coordination daemon is optional for host, simulator and storage tools. Start it explicitly when coordination tools are wanted: `srmd run` (default namespace: observation only in M4-A), or for isolated trials `srmd run --test-namespace --state-dir <dir> --runtime-dir <dir> --fixture <pool.json>`, then point the server at that socket with `srm mcp --socket <dir>/srmd.sock`.
+The coordination daemon is optional for host, simulator and storage tools. Start it explicitly when coordination tools are wanted: `loadviand run` (default namespace: observation only in M4-A), or for isolated trials `loadviand run --test-namespace --state-dir <dir> --runtime-dir <dir> --fixture <pool.json>`, then point the server at that socket with `loadvian mcp --socket <dir>/loadviand.sock`.
 
 ## 2. Client configuration
 
-Replace `/ABSOLUTE/PATH/TO/srm` with the built binary. Add `"--enable-coordination"` to `args` only for test-namespace trials. No environment variables, tokens or secrets are needed.
+Replace `/ABSOLUTE/PATH/TO/loadvian` with the built binary. Add `"--enable-coordination"` to `args` only for test-namespace trials. No environment variables, tokens or secrets are needed.
 
 ### Claude Code (format verified: code.claude.com/docs/en/mcp; client verified)
 
 ```sh
-claude mcp add --transport stdio --scope local srm -- /ABSOLUTE/PATH/TO/srm mcp
+claude mcp add --transport stdio --scope local loadvian -- /ABSOLUTE/PATH/TO/loadvian mcp
 claude mcp list        # shows Connected / Failed to connect; /mcp inside a session
 ```
 
 Project scope (`.mcp.json` at the project root, requires approval in Claude Code):
 
 ```json
-{ "mcpServers": { "srm": { "command": "/ABSOLUTE/PATH/TO/srm", "args": ["mcp"] } } }
+{ "mcpServers": { "loadvian": { "command": "/ABSOLUTE/PATH/TO/loadvian", "args": ["mcp"] } } }
 ```
 
-Claude Code's current runtime requests protocol 2026-07-28 from stdio servers; `srm mcp` also accepts the older `initialize` handshake.
+Claude Code's current runtime requests protocol 2026-07-28 from stdio servers; `loadvian mcp` also accepts the older `initialize` handshake.
 
 ### OpenAI Codex (format verified: Codex MCP documentation; client unverified)
 
 ```sh
-codex mcp add srm -- /ABSOLUTE/PATH/TO/srm mcp
+codex mcp add loadvian -- /ABSOLUTE/PATH/TO/loadvian mcp
 ```
 
 or in `config.toml` (the documented file; usually `~/.codex/config.toml`):
 
 ```toml
-[mcp_servers.srm]
-command = "/ABSOLUTE/PATH/TO/srm"
+[mcp_servers.loadvian]
+command = "/ABSOLUTE/PATH/TO/loadvian"
 args = ["mcp"]
 startup_timeout_sec = 10
 tool_timeout_sec = 60
@@ -56,7 +56,7 @@ tool_timeout_sec = 60
 Cursor's official MCP documentation could not be retrieved on 2026-12-10 (its documentation URLs redirected off cursor.com). The commonly used format, to be confirmed before relying on it, is `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
 
 ```json
-{ "mcpServers": { "srm": { "command": "/ABSOLUTE/PATH/TO/srm", "args": ["mcp"] } } }
+{ "mcpServers": { "loadvian": { "command": "/ABSOLUTE/PATH/TO/loadvian", "args": ["mcp"] } } }
 ```
 
 ### Other MCP clients
@@ -67,7 +67,7 @@ Any client that launches a stdio server with a command and arguments works: prot
 
 See [mcp.md](mcp.md) §3. Read-only: `get_host_status`, `get_storage_summary`, `get_provider_status`, `list_simulators`, `get_daemon_status`, `list_managed_devices`, `list_leases`, `get_policy_status`, `evaluate_workload`, `list_workloads`, `get_queue_status`. With `--enable-coordination` (test namespace only in M4-A): `manage_session`, `submit_workload`, `update_workload`, `manage_lease`.
 
-CLI equivalents for scripts and agents without MCP: `srm status`, `srm resources snapshot|watch`, `srm storage summary`, `srm devices list`, `srm providers list`, `srm daemon status`, `srm pool list`, `srm sessions list`, `srm leases list`, `srm policy status|evaluate`, `srm workloads list|inspect`, `srm queue status` — all with `--json` (envelope and exit codes in [cli.md](cli.md)).
+CLI equivalents for scripts and agents without MCP: `loadvian status`, `loadvian resources snapshot|watch`, `loadvian storage summary`, `loadvian devices list`, `loadvian providers list`, `loadvian daemon status`, `loadvian pool list`, `loadvian sessions list`, `loadvian leases list`, `loadvian policy status|evaluate`, `loadvian workloads list|inspect`, `loadvian queue status` — all with `--json` (envelope and exit codes in [cli.md](cli.md)).
 
 ## 4. Resource policy evaluation
 
@@ -84,7 +84,7 @@ CLI equivalents for scripts and agents without MCP: `srm status`, `srm resources
 
 ## 6. Safety boundaries and unavailable actions
 
-- Production coordination is disabled until the user activates it (`srm production activate` or the app's Production page); before that, coordination tools work only against a `--test-namespace` daemon.
+- Production coordination is disabled until the user activates it (`loadvian production activate` or the app's Production page); before that, coordination tools work only against a `--test-namespace` daemon.
 - Not available to agents: deciding approvals, simulator erase/delete/clone/create/optimize, cleanup or deletion, provider optimizations, process termination, arbitrary commands, executables or `xcodebuild` arguments. Builds run only through `run_build` for a user-authorized project; boot/shutdown only with a user-approved single-use approval.
 - Session tokens never appear in tool output, logs or configuration.
 - Coordination is cooperative: agents that do not call these tools, and builds started outside them, are only visible through host pressure; they are not controlled.
@@ -93,8 +93,8 @@ CLI equivalents for scripts and agents without MCP: `srm status`, `srm resources
 ## 7. Real orchestration workflow (M4-B)
 
 Prerequisites set by the user, never by an agent: production activated with the needed scopes,
-devices enrolled (`srm managed enroll <UDID> --pool <name>`), project authorized
-(`srm managed authorize-project …` or an approved `request_approval`).
+devices enrolled (`loadvian managed enroll <UDID> --pool <name>`), project authorized
+(`loadvian managed authorize-project …` or an approved `request_approval`).
 
 1. **Inspect** — `get_host_status`, `get_production_status`, `list_simulators`, `list_managed_devices`.
 2. **Evaluate** — `evaluate_workload {category, project}` (dry run).
@@ -111,5 +111,16 @@ devices enrolled (`srm managed enroll <UDID> --pool <name>`), project authorized
 8. **Release** — `manage_lease release`, `manage_session close`.
 
 Templates for project rules: `docs/templates/CLAUDE.md` and `docs/templates/AGENTS.md`. Copy them
-manually; SRM never edits other projects or global agent configurations and needs no
-provider-specific hooks. Agents and commands that bypass SRM are not controlled.
+manually; Loadvian never edits other projects or global agent configurations and needs no
+provider-specific hooks. Agents and commands that bypass Loadvian are not controlled.
+
+## Upgrading from srm
+
+M5-A renamed the product to Loadvian (D-115): `srm` → `loadvian`, `srmd` → `loadviand`, MCP server name `srm` → `loadvian`. MCP tool names, input and output schemas and the approval model are unchanged. Loadvian never edits client configurations; update them yourself:
+
+1. Stop any running `srmd` (Ctrl-C in its terminal, or quit the old app if it started it). `loadviand` refuses to start in the default namespace while a legacy `srmd` holds its lock or socket.
+2. Remove the old entry: Claude Code `claude mcp remove srm` (add `-s <scope>` if you used another scope); Codex: delete the `[mcp_servers.srm]` table from `~/.codex/config.toml`; Cursor: delete the `"srm"` entry from its `mcp.json`.
+3. Print and add the new entry: `loadvian mcp --print-config claude-code|codex|cursor` (add `--enable-coordination` only if you want coordination tools).
+4. Verify: `claude mcp list` (or `/mcp` in a session) shows `loadvian`.
+
+State: the new daemon uses `~/Library/Application Support/Loadvian/authority` and `$TMPDIR/loadvian/loadviand.sock`. The old `~/Library/Application Support/SimulatorResourceManager` folder is not read, migrated, modified or deleted; `loadviand run` logs that it is present. Production activation starts disabled in the new authority; managed devices and project authorizations must be set up again only if and when you decide to. Delete the old folder yourself once you no longer need it. Old build products (`build/Simulator Resource Manager.app`, `.build/*/srm`, `.build/*/srmd`) are not removed automatically.

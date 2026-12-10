@@ -650,7 +650,7 @@ public final class StateStore: @unchecked Sendable {
         public var remainingViolations: [InvariantViolation]
     }
 
-    /// Explicit, offline recovery acknowledgement (`srmd recover --acknowledge`). Not automatic and
+    /// Explicit, offline recovery acknowledgement (`loadviand recover --acknowledge`). Not automatic and
     /// not destructive: rows are kept, active leases are ended as `revoked_recovery`, every managed
     /// device becomes `quarantined` (no automatic reassignment), fencing generations are raised to at
     /// least the highest recorded fence, and the epoch increases so every old token is stale.
@@ -1550,7 +1550,7 @@ enum NamespacePreflight {
     }
 
     static func run(databasePath path: String) -> Outcome {
-        var template = Array((NSTemporaryDirectory() + "srm-preflight.XXXXXX").utf8CString)
+        var template = Array((NSTemporaryDirectory() + "loadvian-preflight.XXXXXX").utf8CString)
         guard let created = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress!) }) else {
             return .failed(.storeUnavailable, "snapshot_directory_failed")
         }

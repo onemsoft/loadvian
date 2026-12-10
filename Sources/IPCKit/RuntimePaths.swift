@@ -56,7 +56,7 @@ public enum InstanceLockError: Error, Sendable, Hashable {
     case unsafeLockFile
 }
 
-/// Single-instance guard: an exclusive, non-blocking `flock` on `<state>/srmd.lock`. The kernel
+/// Single-instance guard: an exclusive, non-blocking `flock` on `<state>/loadviand.lock`. The kernel
 /// releases it when the holder exits for any reason, so a crashed daemon never blocks a restart.
 /// The lock file is never deleted.
 public final class InstanceLock: @unchecked Sendable {
@@ -191,26 +191,86 @@ public enum StaleSocket {
 
 /// Default locations. Every path can be overridden; tests always use isolated temporary directories.
 public enum SRMPaths {
-    public static let socketFileName = "srmd.sock"
-    public static let lockFileName = "srmd.lock"
+    public static let socketFileName = "loadviand.sock"
+    public static let lockFileName = "loadviand.lock"
     public static let databaseFileName = "authority.sqlite3"
 
-    /// `~/Library/Application Support/SimulatorResourceManager/authority` (working product name, Q-001).
+    /// `~/Library/Application Support/Loadvian/authority` (D-115).
     public static func defaultStateDirectory() -> String {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path
-            ?? (NSHomeDirectory() + "/Library/Application Support")
-        return base + "/SimulatorResourceManager/authority"
+        applicationSupport() + "/Loadvian/authority"
     }
 
-    /// Per-user temporary directory (`confstr(_CS_DARWIN_USER_TEMP_DIR)`) + `srm`, short enough for
+    static func applicationSupport() -> String {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path
+            ?? (NSHomeDirectory() + "/Library/Application Support")
+    }
+
+    /// Per-user temporary directory (`confstr(_CS_DARWIN_USER_TEMP_DIR)`) + `loadvian`, short enough for
     /// the 104-byte `sun_path` limit.
     public static func defaultRuntimeDirectory() -> String {
         var tmp = NSTemporaryDirectory()
         while tmp.hasSuffix("/") { tmp.removeLast() }
-        return tmp + "/srm"
+        return tmp + "/loadvian"
     }
 
     public static func defaultSocketPath() -> String { defaultRuntimeDirectory() + "/" + socketFileName }
+}
+
+/// Locations of the pre-rename product (working title "Simulator Resource Manager", `srmd`), D-115.
+/// Read-only knowledge: nothing here ever creates, moves, copies, rewrites or deletes legacy state.
+/// They are production territory for test-namespace isolation and are probed so that a renamed daemon
+/// never coordinates the same host while a legacy daemon is running.
+public enum LegacyPaths {
+    public static let socketFileName = "srmd.sock"
+    public static let lockFileName = "srmd.lock"
+
+    /// `~/Library/Application Support/SimulatorResourceManager/authority`.
+    public static func stateDirectory() -> String { SRMPaths.applicationSupport() + "/SimulatorResourceManager/authority" }
+
+    /// `$TMPDIR/srm`.
+    public static func runtimeDirectory() -> String {
+        var tmp = NSTemporaryDirectory()
+        while tmp.hasSuffix("/") { tmp.removeLast() }
+        return tmp + "/srm"
+    }
+}
+
+/// Read-only detection of a running legacy authority (`srmd`) and of legacy state (D-115).
+public enum LegacyAuthorityProbe {
+    public enum Evidence: String, Sendable, Hashable {
+        /// The legacy instance lock is held by a live process.
+        case lockHeld = "legacy_lock_held"
+        /// A process accepts connections on the legacy socket.
+        case socketListening = "legacy_socket_listening"
+    }
+
+    /// Evidence that a legacy daemon is running, or nil. Fails closed: a lock that exists but cannot be
+    /// probed counts as held. Opens the lock file read-only (never creates it) and only tests a shared
+    /// lock, released immediately; connects to the legacy socket and closes without sending anything.
+    public static func runningLegacyDaemon(stateDirectory: String = LegacyPaths.stateDirectory(),
+                                           runtimeDirectory: String = LegacyPaths.runtimeDirectory()) -> Evidence? {
+        let lockPath = stateDirectory + "/" + LegacyPaths.lockFileName
+        var st = stat()
+        if lstat(lockPath, &st) == 0 {
+            let fd = open(lockPath, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+            guard fd >= 0 else { return .lockHeld }
+            defer { close(fd) }
+            if flock(fd, LOCK_SH | LOCK_NB) != 0 { return .lockHeld }
+            _ = flock(fd, LOCK_UN)
+        }
+        let socketPath = runtimeDirectory + "/" + LegacyPaths.socketFileName
+        if StaleSocket.identity(path: socketPath) != nil, let fd = try? UnixSocket.connect(path: socketPath) {
+            close(fd)
+            return .socketListening
+        }
+        return nil
+    }
+
+    /// Whether legacy authority state exists (reported only; never read, migrated or deleted).
+    public static func legacyStatePresent(stateDirectory: String = LegacyPaths.stateDirectory()) -> Bool {
+        var st = stat()
+        return lstat(stateDirectory, &st) == 0
+    }
 }
 
 /// Token bucket per connection (monotonic clock).

@@ -110,12 +110,12 @@ Labels: **implemented**, **fixture-verified**, **live-verified** (reference Mac,
 
 | Item | Status |
 |---|---|
-| Foreground `srmd`, single instance (`flock`), Unix socket | implemented, fixture-verified, live-verified (test namespace) |
+| Foreground `loadviand`, single instance (`flock`), Unix socket | implemented, fixture-verified, live-verified (test namespace) |
 | Sessions (bound / unbound, token hash, idle expiry) | implemented, fixture-verified |
 | Exclusive leases with TTL, grace, renew, release, fencing | implemented, fixture-verified, live-verified (CLI, test namespace) |
 | FIFO queue per pool, bounds, coalescing | implemented, fixture-verified |
 | Reconciling / quarantine / test-only resolution | implemented, fixture-verified |
-| Restart ends authority, recovery mode, `srmd recover` | implemented, fixture-verified, live-verified (SIGKILL + restart) |
+| Restart ends authority, recovery mode, `loadviand recover` | implemented, fixture-verified, live-verified (SIGKILL + restart) |
 | Managed real devices, reset policies, warm pool, creation journal, MCP tools, exec wrapper | **deferred** (Phase 05+ with separate approval) |
 
 The data model of §8 was a sketch; the implemented schema is in `state-store.md` §3 (ownership is `synthetic_fixture` only).
@@ -184,7 +184,7 @@ Checked at startup, every 60 s and after recovery acknowledgement (`InvariantChe
 - Lease phases `active → grace → expired` (+ `ended`) are evaluated at every request from the monotonic clock (ipc-protocol §6a). Grace keeps the device reserved and allows renewal or surrender by the owning session only; it never authorizes new work and never terminates existing work. Expired leases are ended at the boundary and go to `reconciling`; they never become `available` automatically. A missing deadline fails closed.
 - Fencing token v2: `{namespace, authorityInstanceId, epoch, deviceId, generation}`; validity additionally requires the lease and session identity (F-06).
 - Mutations carry a per-session `sequence`; idempotency records commit with the mutation (F-03, F-15); replays report present authority (F-04).
-- `lease.validate` is the operation-boundary check a managed workload calls before starting new work; `srm leases validate` exits 0 only while `authorized`.
+- `lease.validate` is the operation-boundary check a managed workload calls before starting new work; `loadvian leases validate` exits 0 only while `authorized`.
 - Still cooperative (§6): fencing protects calls that go through the daemon.
 
 ## 10. M4-B: user-enrolled real devices

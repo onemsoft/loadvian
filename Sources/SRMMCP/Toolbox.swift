@@ -26,15 +26,15 @@ struct ToolOutcome {
 /// Actionable next steps for common error codes (English; MCP schemas and codes stay English, D-045).
 enum Hints {
     static let text: [String: String] = [
-        "daemon_not_running": "Start the coordination daemon with 'srmd run' (or 'Start Daemon' in the app). Host, simulator and storage tools work without it.",
-        "socket_error": "Check that the daemon socket path is correct ('srm mcp --socket <path>').",
+        "daemon_not_running": "Start the coordination daemon with 'loadviand run' (or 'Start Daemon' in the app). Host, simulator and storage tools work without it.",
+        "socket_error": "Check that the daemon socket path is correct ('loadvian mcp --socket <path>').",
         "not_test_namespace": "This operation exists only in an isolated test namespace.",
-        "production_mutations_disabled": "Production coordination is not activated. Only the user can activate it ('srm production activate' in a terminal, or the SRM app); an agent cannot.",
-        "production_not_activated": "Production coordination is not activated for this scope. Only the user can activate it ('srm production activate' or the SRM app).",
-        "approval_not_granted": "Ask the user: request_approval, then wait until list_approvals shows it granted (approve in the SRM app or 'srm approvals approve <id>' in a terminal).",
-        "project_not_authorized": "The user must authorize SRM builds for this project, scheme, configuration and action first (request_approval operation authorize_project).",
+        "production_mutations_disabled": "Production coordination is not activated. Only the user can activate it ('loadvian production activate' in a terminal, or the Loadvian app); an agent cannot.",
+        "production_not_activated": "Production coordination is not activated for this scope. Only the user can activate it ('loadvian production activate' or the Loadvian app).",
+        "approval_not_granted": "Ask the user: request_approval, then wait until list_approvals shows it granted (approve in the Loadvian app or 'loadvian approvals approve <id>' in a terminal).",
+        "project_not_authorized": "The user must authorize Loadvian builds for this project, scheme, configuration and action first (request_approval operation authorize_project).",
         "device_unverified": "The device has no recent idle evidence yet; retry in a few seconds.",
-        "execution_still_running": "The build process is still running; SRM keeps it accounted. Wait for it to exit.",
+        "execution_still_running": "The build process is still running; Loadvian keeps it accounted. Wait for it to exit.",
         "no_session": "Open a coordination session first: manage_session with action 'open'.",
         "session_lost": "The daemon connection broke; the daemon ended the session and released its reservations and leases. Open a new session and re-evaluate.",
         "recovery_mode": "The daemon is in recovery mode; only observation is available until it is restarted normally.",
@@ -117,10 +117,10 @@ final class Toolbox {
                                     allowed: WorkloadState.allCases.map(\.rawValue)),
                           limit(20, 100)]),
         ToolSpec(name: "get_production_status", title: "Production status",
-                 description: "Whether the user activated production coordination (disabled by default), managed device count, pending/granted approvals and running/orphaned SRM builds.",
+                 description: "Whether the user activated production coordination (disabled by default), managed device count, pending/granted approvals and running/orphaned Loadvian builds.",
                  params: []),
         ToolSpec(name: "list_approvals", title: "Approvals",
-                 description: "Approval requests and their state (pending, granted, denied, applied, consumed, expired, revoked). Approvals are decided only by the user in the SRM app or an interactive terminal.",
+                 description: "Approval requests and their state (pending, granted, denied, applied, consumed, expired, revoked). Approvals are decided only by the user in the Loadvian app or an interactive terminal.",
                  params: [ToolParam(name: "state", kind: .string, description: "Filter by state",
                                     allowed: ["pending", "granted", "denied", "applied", "consumed", "expired", "revoked"]),
                           limit(20, 100)]),
@@ -171,7 +171,7 @@ final class Toolbox {
                                     range: 0...3_600)],
                  required: ["action"], readOnly: false, idempotent: false, coordination: true),
         ToolSpec(name: "request_approval", title: "Request user approval",
-                 description: "Ask the user to approve one exact operation. Creates a pending request only; this tool can never approve. The user decides in the SRM app or with 'srm approvals approve <id>' in a terminal. Poll list_approvals for the decision.",
+                 description: "Ask the user to approve one exact operation. Creates a pending request only; this tool can never approve. The user decides in the Loadvian app or with 'loadvian approvals approve <id>' in a terminal. Poll list_approvals for the decision.",
                  params: [ToolParam(name: "operation", kind: .string, description: "Operation to approve",
                                     allowed: ["authorize_project", "admit_workload", "boot_device", "shutdown_device",
                                               "enroll_device", "resolve_quarantine"]),
@@ -189,7 +189,7 @@ final class Toolbox {
                                     range: 1...1_440)],
                  required: ["operation", "target"], readOnly: false, idempotent: false, coordination: true),
         ToolSpec(name: "manage_device", title: "Boot or shut down a leased device",
-                 description: "Boot or shut down an SRM-managed simulator this session holds an active lease on, using a user-granted single-use approval (request_approval boot_device/shutdown_device). The daemon checks the observed state; shutdown is refused while a build or any host process uses the device.",
+                 description: "Boot or shut down a Loadvian-managed simulator this session holds an active lease on, using a user-granted single-use approval (request_approval boot_device/shutdown_device). The daemon checks the observed state; shutdown is refused while a build or any host process uses the device.",
                  params: [ToolParam(name: "action", kind: .string, description: "boot or shutdown", allowed: ["boot", "shutdown"]),
                           ToolParam(name: "device_id", kind: .string, description: "Device UDID", identifier: true),
                           ToolParam(name: "approval_id", kind: .string, description: "Granted approval id", identifier: true),
@@ -472,7 +472,7 @@ final class Toolbox {
         case .productionMutationsDisabled:
             return .failure("production_mutations_disabled", "The daemon is not in an isolated test namespace")
         case .daemonNotRunning:
-            return .failure("daemon_not_running", "No srmd daemon is listening on the socket", retryable: true)
+            return .failure("daemon_not_running", "No loadviand daemon is listening on the socket", retryable: true)
         case .sessionLost:
             return .failure("session_lost", "The daemon connection was lost; the session has ended", retryable: true)
         case .transport(let d):
@@ -541,7 +541,7 @@ final class Toolbox {
         let wait = a.int("wait_seconds").flatMap { $0 > 0 ? Int64($0) * 1_000 : nil }
         let params = WorkloadSubmitParams(requestId: Self.requestId(), category: category, project: a.string("project")!,
                                           buildIdentity: a.string("build_identity"), leaseId: a.string("lease_id"),
-                                          fence: fence, waitMilliseconds: wait, label: "srm-mcp")
+                                          fence: fence, waitMilliseconds: wait, label: "loadvian-mcp")
         let r = await link.call(.workloadSubmit, params, as: WorkloadSubmitResult.self)
         if case .success(let v) = r {
             return outcome(r) { d in var out = d; out["guidance"] = Self.guidance(v.status); return out }

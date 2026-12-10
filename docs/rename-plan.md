@@ -1,6 +1,6 @@
 # Controlled Rename Plan: Simulator Resource Manager → Loadvian
 
-Status: **proposal** (M5-A, 2026-12-10). Nothing in this plan is implemented. Each step needs explicit Product Owner approval (D-112). Inventory below was taken read-only from commit `5e1c156`.
+Status: **R1 + R2 implemented as one package** (D-115, 2026-12-10), awaiting the M5-A implementation acceptance. Original plan: D-112. Repository rename, Homebrew, DMG and website stay deferred. Inventory below was taken read-only from commit `5e1c156`.
 
 ## 1. Principles
 
@@ -41,11 +41,11 @@ Status: **proposal** (M5-A, 2026-12-10). Nothing in this plan is implemented. Ea
 | Surface | Target | Notes |
 |---|---|---|
 | Product / display name | **Loadvian** | |
-| App bundle | `Loadvian.app` | |
-| Bundle identifier | `com.onemsoft.loadvian` | Permanent once signed and shipped (TCC, notifications, defaults domain). Alternative `com.onemsoft.labs.loadvian`; decide before first signed build (Q-040) |
-| Future daemon LaunchAgent label | `com.onemsoft.loadvian.daemon` | Only relevant when Q-031 is approved |
-| CLI | `loadvian` | Q-039. `srm` is generic and historically the name of macOS's secure-remove tool, a poor public command name |
-| Daemon | `loadviand` | Q-039 |
+| App bundle | `Loadvian.app` | Executable inside stays `Contents/MacOS/SRMApp`: `Loadvian` and `loadvian` would be the same file in one build directory on case-insensitive APFS |
+| Bundle identifier | `com.onemsoft.labs.loadvian` (PO decision, D-115) | Permanent once signed and shipped (TCC, notifications, defaults domain) |
+| Future daemon LaunchAgent label | `com.onemsoft.labs.loadvian.daemon` | Only relevant when Q-031 is approved |
+| CLI | `loadvian` | Approved (D-115). `srm` is generic and historically the name of macOS's secure-remove tool, a poor public command name |
+| Daemon | `loadviand` | Approved (D-115) |
 | MCP server name / title | `loadvian` / `Loadvian` | Tool names unchanged |
 | State directory | `~/Library/Application Support/Loadvian/authority` | Fresh authority, see §6 |
 | Runtime / socket | `$TMPDIR/loadvian/loadviand.sock` (+ `.lock`) | ~75 bytes with a typical `$TMPDIR`, under the 104-byte `sun_path` limit; re-check in the existing path-length guard |
@@ -120,7 +120,7 @@ There are no public users. The only installation is the PO's reference Mac:
 ## 6. Authority state
 
 - The new daemon creates `Loadvian/authority` as it does today (0700, leaf only).
-- No automatic copy/move of `SimulatorResourceManager/authority`. If the old directory exists, `loadvian status` / doctor reports it as "legacy state present, not used" with its path. Deleting it stays a manual user action (hard safety rule: the tool never deletes).
+- No automatic copy/move of `SimulatorResourceManager/authority`. If the old directory exists, `loadviand run` logs "legacy state directory present, not used and not modified" with its path (implemented, D-115; a CLI status field was not added). Deleting it stays a manual user action (hard safety rule: the tool never deletes).
 - An explicit import command is **not** planned; reconsider only if a real need appears (would need its own approval and tests).
 
 ## 7. Sequence and gates
@@ -132,3 +132,9 @@ There are no public users. The only installation is the PO's reference Mac:
 | R2 | Technical identifiers (§4.2) after Q-039/Q-040 answered | PO approval; targeted tests; manual reference-Mac steps documented |
 | Icon & menu bar glyph | Design per brand spec §5 (S-1611) | PO design review |
 | Release assets | Per `docs/release-identity-checklist.md` | Phase 10 release checklist |
+
+## 8. Implementation record (D-115)
+
+- Done: everything in §4.1 and §4.2 except as noted; executable targets `Sources/loadvian`, `Sources/loadviand`; user-facing strings (CLI, MCP descriptions and guidance, app EN/TR catalog) say Loadvian; dispatch queue labels and temporary file prefixes follow the new name.
+- Kept: `SRMApp` executable and target, `SimulatorResourceManagerApp` type, package `SimulatorResourceManager` (resource bundle name `SimulatorResourceManager_SRMApp.bundle`), `SRM_BUILD_JOBS` variable.
+- Added (safety): `LegacyPaths`, `LegacyAuthorityProbe` (IPCKit); legacy folders in `NamespaceIsolation.ProductionPaths.system.additionalDirectories`; default-namespace start refusal while a legacy daemon runs; startup log line when legacy state is present. Upgrade steps for users: `agent-integration.md#upgrading-from-srm`.

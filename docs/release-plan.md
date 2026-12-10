@@ -1,6 +1,17 @@
 # M5 Release Plan
 
-Status: **documentation only.** This file collects Product Owner release decisions for M5. Nothing here is started; each work package needs its own GO. Work packages other than M5-A and M5-D are not defined yet.
+Status: **documentation only.** This file collects Product Owner release decisions for M5. Nothing here is started; each work package needs its own GO. Work packages other than M5-A, M5-C (items recorded) and M5-D are not defined yet.
+
+## M5-C — Installation & Upgrade Hardening (recorded, not started)
+
+Recorded by the Product Owner at the M5-A rename acceptance (2026-12-10, D-115). Scope to be detailed at M5-C GO:
+
+| # | Item | Origin |
+|---|---|---|
+| C-1 | Fresh installation directory creation: `loadviand run` started outside the app refuses when `~/Library/Application Support/Loadvian` does not exist (only the app launcher creates it) | M5-A verification |
+| C-2 | Prevent simultaneous legacy and new production authorities in both directions (today only `loadviand` refuses to start beside a running legacy `srmd`; an old `srmd` started later is not blocked) | D-115 residual |
+| C-3 | Notification permission and delivery verification under the new bundle identity `com.onemsoft.labs.loadvian` (with S-1801, S-1802) | D-115 |
+| C-4 | Removal of obsolete build artifacts (`build/Simulator Resource Manager.app`, `.build/*/srm`, `.build/*/srmd`) only through an explicitly authorized release workflow; legacy authority data stays a user decision | D-115 |
 
 ## M5-D — Website & Distribution Infrastructure
 

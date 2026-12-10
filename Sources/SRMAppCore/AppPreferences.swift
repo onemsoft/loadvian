@@ -56,13 +56,13 @@ public struct AppPreferences: Sendable, Hashable {
     }
 
     enum Key {
-        static let language = "srm.language"
-        static let appearance = "srm.appearance"
-        static let refresh = "srm.refreshInterval"
-        static let stopOnQuit = "srm.stopLaunchedDaemonOnQuit"
-        static let menuBar = "srm.menuBarEnabled"
-        static let menuBarDisplay = "srm.menuBarDisplay"
-        static let notifications = "srm.notifications"
+        static let language = "loadvian.language"
+        static let appearance = "loadvian.appearance"
+        static let refresh = "loadvian.refreshInterval"
+        static let stopOnQuit = "loadvian.stopLaunchedDaemonOnQuit"
+        static let menuBar = "loadvian.menuBarEnabled"
+        static let menuBarDisplay = "loadvian.menuBarDisplay"
+        static let notifications = "loadvian.notifications"
     }
 
     public static func load(_ d: UserDefaults = .standard) -> AppPreferences {

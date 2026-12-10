@@ -188,7 +188,7 @@ private final class ProcessExecution: @unchecked Sendable {
     private var interruption: Interruption?
     private var continuation: CheckedContinuation<CommandResult, any Error>?
     private var startNanos: UInt64 = 0
-    private let queue = DispatchQueue(label: "srm.subprocess.timer")
+    private let queue = DispatchQueue(label: "loadvian.subprocess.timer")
 
     init(spec: CommandSpec, environment: [String: String]) {
         self.spec = spec

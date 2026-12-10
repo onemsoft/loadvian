@@ -15,6 +15,6 @@ public enum MCPCapabilities {
         Toolbox.all.map { Tool(name: $0.name, title: $0.title, readOnly: $0.readOnly, coordination: $0.coordination) }
     }
 
-    /// Clients `srm mcp --print-config` has templates for. Templates only; nothing is written.
+    /// Clients `loadvian mcp --print-config` has templates for. Templates only; nothing is written.
     public static let configClients = ["claude-code", "codex", "cursor"]
 }

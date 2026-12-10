@@ -357,7 +357,7 @@ public final class RequestRouter: @unchecked Sendable {
         p.target = canonical
     }
 
-    /// A decision is accepted only from the trusted local surface (the SRM CLI's approval commands or
+    /// A decision is accepted only from the trusted local surface (the Loadvian CLI's approval commands or
     /// SRMApp, verified by executable path and process identity). An MCP or agent connection is never
     /// trusted, whatever it claims. Activation, enrollment and quarantine resolution are applied here;
     /// the other operations are granted for a later, exactly matching use.

@@ -3,14 +3,14 @@ import Foundation
 import SRMCLI
 import SRMCore
 
-/// `srm mcp`: local MCP server on stdio. stdout carries only MCP messages; diagnostics go to stderr.
+/// `loadvian mcp`: local MCP server on stdio. stdout carries only MCP messages; diagnostics go to stderr.
 /// No network listener, no telemetry, no privileges; exits when stdin closes.
 public enum MCPCommand {
     static let usage = """
     USAGE:
-      srm mcp [--socket <path>] [--enable-coordination]
-      srm mcp --print-config claude-code|codex|cursor
-      srm mcp --list-tools [--enable-coordination]
+      loadvian mcp [--socket <path>] [--enable-coordination]
+      loadvian mcp --print-config claude-code|codex|cursor
+      loadvian mcp --list-tools [--enable-coordination]
 
     Runs a Model Context Protocol server on stdin/stdout for AI coding agents (MCP 2026-07-28, with
     the 2025-11-25 / 2025-06-18 / 2025-03-26 initialize handshake for older clients).
@@ -31,7 +31,7 @@ public enum MCPCommand {
         var listTools = false
         var i = 0
         func fail(_ m: String) -> Int32 {
-            FileHandle.standardError.write(Data("srm: error: usage: \(m)\n\(usage)".utf8))
+            FileHandle.standardError.write(Data("loadvian: error: usage: \(m)\n\(usage)".utf8))
             return ExitCode.usage.rawValue
         }
         while i < arguments.count {
@@ -99,7 +99,7 @@ public enum MCPCommand {
     }
 
     static func executablePath() -> String {
-        let arg0 = CommandLine.arguments.first ?? "srm"
+        let arg0 = CommandLine.arguments.first ?? "loadvian"
         let url = arg0.hasPrefix("/") ? URL(fileURLWithPath: arg0)
             : URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(arg0)
         return url.standardizedFileURL.resolvingSymlinksInPath().path

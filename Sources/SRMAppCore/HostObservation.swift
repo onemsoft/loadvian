@@ -108,7 +108,7 @@ public struct HostHistoryPoint: Sendable, Hashable, Identifiable {
 
 /// Read-only local host sampling for presentation (sysctl/Mach only; no subprocess, no traversal).
 /// It reuses `HostCollector` and `RateCalculator` so the app shows exactly the measurement
-/// semantics of `srm resources`. Thread-safe; call from a background task.
+/// semantics of `loadvian resources`. Thread-safe; call from a background task.
 public final class LocalHostSampler: @unchecked Sendable {
     private let collector: HostCollector
     private let rates = RateCalculator()

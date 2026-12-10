@@ -11,7 +11,7 @@ Status: implemented in Phase 02 as read-only, in-process measurement. No daemon,
 | `HostIntelKit` | Process probe (libproc), `Attributor` (pure rules), `AttributionScanner` (aggregation, CPU deltas), simulator device attribution | SRMCore |
 | `ProviderKit` | `OptimizationProvider` abstraction, read-only `SimSlimProvider`, compatibility profiles | SRMCore |
 | `SimulatorKit` | Simulator inventory (Phase 01, unchanged contracts) | SRMCore |
-| `SRMCLI` / `srm` | Developer harness commands | all |
+| `SRMCLI` / `loadvian` | Developer harness commands | all |
 
 Module contracts from Phase 01 are preserved: `HostProbe` gained Phase 02 requirements with default implementations (unsupported, never zero), `CLIDependencies` keeps its Phase 01 initializer, `ResourceSnapshot` gained an optional `loadAverages` field.
 
@@ -39,12 +39,12 @@ Not collected (by design): GPU, energy, thermal, network throughput, per-volume 
 
 | Command | What it measures | Bounded by |
 |---|---|---|
-| `srm resources snapshot` | One host snapshot (Phase 01 + load averages) | single shot |
-| `srm resources watch` | Host samples + derived rates; optional `--attribution` | `--count` (default 10) or `--duration`; Ctrl-C |
-| `srm host top` | Exclusive application groups (footprint, RSS, CPU, confidence) + separate host summary | two scans `--interval` apart (default 1 s) |
-| `srm devices resources` | Booted simulators' footprint/CPU, shared CoreSimulator services, Simulator.app | two scans |
-| `srm providers list` | Optional providers and availability | single shot |
-| `srm providers simslim status` | SimSlim detection, version gate, capabilities, compatibility profiles | 10 s timeout per command |
+| `loadvian resources snapshot` | One host snapshot (Phase 01 + load averages) | single shot |
+| `loadvian resources watch` | Host samples + derived rates; optional `--attribution` | `--count` (default 10) or `--duration`; Ctrl-C |
+| `loadvian host top` | Exclusive application groups (footprint, RSS, CPU, confidence) + separate host summary | two scans `--interval` apart (default 1 s) |
+| `loadvian devices resources` | Booted simulators' footprint/CPU, shared CoreSimulator services, Simulator.app | two scans |
+| `loadvian providers list` | Optional providers and availability | single shot |
+| `loadvian providers simslim status` | SimSlim detection, version gate, capabilities, compatibility profiles | 10 s timeout per command |
 
 ## 4. Adaptive sampling (`SamplingSession`)
 

@@ -167,7 +167,7 @@ final class NotificationEngineTests: XCTestCase {
         XCTAssertEqual(out[0].args, [.deviceName("iPad Air")])
         XCTAssertEqual(out[1].args, [.operation(.admitWorkload)])
         XCTAssertEqual(out[1].destination, .production)
-        XCTAssertEqual(out[1].identifier, "srm.approval_pending.a2")
+        XCTAssertEqual(out[1].identifier, "loadvian.approval_pending.a2")
     }
 
     func testBurstsCollapseIntoOneSummary() {

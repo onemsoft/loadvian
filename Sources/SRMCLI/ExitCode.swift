@@ -8,9 +8,9 @@ public enum ExitCode: Int32, Sendable, CaseIterable {
     case partial = 1
     /// Phase 04: the daemon refused the request (see the error code, e.g. `stale_fence`).
     case refused = 2
-    /// `srm build run`: xcodebuild ran and failed (non-zero exit or signal); SRM acknowledged it.
+    /// `loadvian build run`: xcodebuild ran and failed (non-zero exit or signal); Loadvian acknowledged it.
     case buildFailed = 3
-    /// `srm build run`: the build ended, but SRM could not record the completion (session or daemon
+    /// `loadvian build run`: the build ended, but Loadvian could not record the completion (session or daemon
     /// lost, workload unknown). The daemon still accounts the workload; inspect it before retrying.
     case coordinationFailed = 4
     /// Invalid command line.

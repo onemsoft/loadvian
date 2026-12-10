@@ -31,11 +31,11 @@ Status: Phase 00-A revision (review findings R-004, R-009 and the host-wide scop
 
 ```
  ┌──────────────── Clients (all use the same transport) ───────────────┐
- │ SwiftUI app + menu bar        `srm` CLI        `srm mcp` (stdio)     │
+ │ SwiftUI app + menu bar        `loadvian` CLI        `loadvian mcp` (stdio)     │
  └───────────────┬──────────────────┬──────────────────┬───────────────┘
                  └──── Unix domain socket, versioned protocol v2 ──────┘
                                      ▼
- ┌──────────────────── srmd (per-user LaunchAgent, single writer) ──────┐
+ ┌──────────────────── loadviand (per-user LaunchAgent, single writer) ──────┐
  │ API: framing, size/rate/time limits, peer attribution, sessions      │
  │ ┌────────────┐ ┌────────────┐ ┌──────────────┐ ┌──────────────────┐ │
  │ │SchedulerKit│ │ PolicyKit  │ │ SafetyKit    │ │ RecoveryKit      │ │
@@ -113,14 +113,14 @@ Protocol (transport-independent):
 
 ## 7. Process model
 
-- `srmd`: LaunchAgent in the user domain, on-demand. Exclusive `flock` on a pid file prevents two daemons.
-- `srm`: CLI. Mutating commands require the daemon; `status` may read SQLite read-only when the daemon is down.
-- `srm mcp`: stdio MCP server spawned by agents; a thin translator; registers a client session.
+- `loadviand`: LaunchAgent in the user domain, on-demand. Exclusive `flock` on a pid file prevents two daemons.
+- `loadvian`: CLI. Mutating commands require the daemon; `status` may read SQLite read-only when the daemon is down.
+- `loadvian mcp`: stdio MCP server spawned by agents; a thin translator; registers a client session.
 - App + menu bar: SwiftUI, read-mostly, same socket.
 
 ## 8. State
 
-SQLite WAL at `~/Library/Application Support/SimulatorResourceManager/state.sqlite` (`0600`, dir `0700`), single writer, one `BEGIN IMMEDIATE` transaction per mutation, `PRAGMA integrity_check` (or `quick_check`) at start-up and periodically at low priority. Tables: `clients`, `devices`, `ownership_records`, `leases`, `queue`, `build_slots`, `policy_events`, `audit_log`, `settings`, `schema_version`.
+SQLite WAL at `~/Library/Application Support/Loadvian/state.sqlite` (`0600`, dir `0700`), single writer, one `BEGIN IMMEDIATE` transaction per mutation, `PRAGMA integrity_check` (or `quick_check`) at start-up and periodically at low priority. Tables: `clients`, `devices`, `ownership_records`, `leases`, `queue`, `build_slots`, `policy_events`, `audit_log`, `settings`, `schema_version`.
 
 ## 9. Polling strategy
 
@@ -153,7 +153,7 @@ Sources/SRMCore               models (Codable/Sendable), Measured<T>, Diagnostic
 Sources/SimulatorKit          KnownCommand allow-list, simctl JSON parser, SimulatorDiscovery, XcodeLocator
 Sources/ResourceKit           HostProbe (sysctl, host_statistics64, URL resource values), HostCollector
 Sources/SRMCLI                command parsing, JSON envelope, exit codes (testable without spawning)
-Sources/srm                   thin executable (developer harness, not installed globally)
+Sources/loadvian                   thin executable (developer harness, not installed globally)
 Tests/<Target>Tests           unit + fixture tests (recorded host simctl capture, sanitized)
 spikes/phase-01               throwaway read-only spike probe and capture tools (not part of the package)
 benchmarks/ docs/
@@ -163,9 +163,9 @@ Phase 02 added `HostIntelKit` (process probe, attribution rules, scanner) and `P
 (optional provider abstraction, read-only SimSlim provider, compatibility profiles); `ResourceKit`
 gained rates and the sampling session. See `resource-intelligence.md` §1 and §11.2 below.
 Phase 03 added `StorageKit` (read-only storage intelligence and non-executable cleanup plans,
-see `storage-intelligence.md`) and the `srm storage …` commands.
+see `storage-intelligence.md`) and the `loadvian storage …` commands.
 Planned for later phases (not created yet): `PolicyKit`, `SchedulerKit`,
-`SafetyKit`, `RecoveryKit`, `StateStore`, `srmd`, `Apps/SRMApp`.
+`SafetyKit`, `RecoveryKit`, `StateStore`, `loadviand`, `Apps/SRMApp`.
 
 ### 11.1 Phase 01 component boundaries
 
@@ -229,11 +229,11 @@ Planned for later phases (not created yet): `PolicyKit`, `SchedulerKit`,
 - `StateStore` (depends on `LeaseKit`, system SQLite3): the only code that writes the authority
   database; every write one `BEGIN IMMEDIATE` transaction; DB-level invariants (`state-store.md`).
 - `IPCKit` (depends on `LeaseKit`): protocol v2 (Phase 04-A, D-061), framing, Unix socket, peer credentials, runtime
-  paths, instance lock, rate limiter, client. Used by `srmd`, `srm` and tests.
+  paths, instance lock, rate limiter, client. Used by `loadviand`, `loadvian` and tests.
 - `SRMDaemon` (depends on all of the above plus the read-only collectors): `LeaseAuthority`,
-  `RequestRouter`, `DaemonServer`, `SnapshotCache`. `srmd` is a thin executable around it.
+  `RequestRouter`, `DaemonServer`, `SnapshotCache`. `loadviand` is a thin executable around it.
 - Real simulators are observed through `SimulatorDiscovery` only (default namespace); no module
   issues a mutating `simctl` verb. Details: `daemon-architecture.md`, `ipc-protocol.md`,
   `recovery-model.md`.
 
-`srm` / `srmd` are placeholders until the permanent name is chosen (Q-001).
+Executable names: `loadvian` (CLI) and `loadviand` (daemon), formerly `srm` / `srmd` (D-115). Internal module and type names keep the `SRM` prefix.

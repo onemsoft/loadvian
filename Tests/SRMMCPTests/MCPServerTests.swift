@@ -9,7 +9,7 @@ import SRMDaemon
 
 /// M4-A targeted verification: protocol negotiation, invalid requests, representative read-only
 /// tools, daemon disconnection, credential safety and one synthetic coordination workflow.
-/// Daemons are test-owned `srmd --test-namespace` children in private /tmp directories; no simulator
+/// Daemons are test-owned `loadviand --test-namespace` children in private /tmp directories; no simulator
 /// is booted and nothing is built or executed.
 final class MCPServerTests: XCTestCase {
     var root = ""
@@ -33,8 +33,8 @@ final class MCPServerTests: XCTestCase {
     // MARK: - Helpers
 
     func startDaemon() throws {
-        let srmd = Self.products.appendingPathComponent("srmd")
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: srmd.path), "srmd not built")
+        let srmd = Self.products.appendingPathComponent("loadviand")
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: srmd.path), "loadviand not built")
         let pool = PoolFixture(devices: [PoolFixture.Device(id: "synthetic-0", name: "Synthetic 0", pool: "p")])
         try JSONEncoder().encode(pool).write(to: URL(fileURLWithPath: root + "/pool.json"))
         let signals = HostSignals(pressure: .normal, swapOutBytesPerSecond: 0, cpuBusyPercent: 10,
@@ -129,7 +129,7 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(initNew["id"] as? String, "x")
         let ir = try XCTUnwrap(initNew["result"] as? [String: Any])
         XCTAssertEqual(ir["protocolVersion"] as? String, "2025-11-25")
-        XCTAssertEqual((ir["serverInfo"] as? [String: Any])?["name"] as? String, "srm")
+        XCTAssertEqual((ir["serverInfo"] as? [String: Any])?["name"] as? String, "loadvian")
         XCTAssertNil(ir["resultType"])
         // After the handshake, requests without _meta work; notifications get no response.
         let note = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "method": "notifications/initialized"])
@@ -285,10 +285,10 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(out["lastLoss"] as? String, "daemon_disconnected")
     }
 
-    /// End to end over real stdio: the built `srm mcp` answers line by line and exits on EOF.
+    /// End to end over real stdio: the built `loadvian mcp` answers line by line and exits on EOF.
     func testStdioServerProcess() throws {
-        let srm = Self.products.appendingPathComponent("srm")
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: srm.path), "srm not built")
+        let srm = Self.products.appendingPathComponent("loadvian")
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: srm.path), "loadvian not built")
         let p = Process()
         p.executableURL = srm
         p.arguments = ["mcp", "--socket", socket]

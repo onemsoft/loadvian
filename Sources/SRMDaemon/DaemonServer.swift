@@ -51,7 +51,7 @@ public enum DaemonStartError: Error, Sendable, CustomStringConvertible {
     }
 }
 
-/// The foreground per-user daemon (`srmd run`). No LaunchAgent, no root, no TCP, no restart loop:
+/// The foreground per-user daemon (`loadviand run`). No LaunchAgent, no root, no TCP, no restart loop:
 /// it runs until SIGINT/SIGTERM or `stop()`, then shuts down gracefully.
 public final class DaemonServer: @unchecked Sendable {
     public let configuration: DaemonConfiguration
@@ -88,7 +88,7 @@ public final class DaemonServer: @unchecked Sendable {
     private var stats = ConnectionStatistics()
     private var nextConnectionId = 0
     private let workers = DispatchGroup()
-    private let probeQueue = DispatchQueue(label: "srmd.reconcile-probes")
+    private let probeQueue = DispatchQueue(label: "loadviand.reconcile-probes")
     static let maxTrackedPeers = 1_024
     private let shutdownRequested = DispatchSemaphore(value: 0)
     public private(set) var startup: (mode: AuthorityMode, reason: LeaseReasonCode?, detail: String?) = (.normal, nil, nil)
@@ -251,7 +251,7 @@ public final class DaemonServer: @unchecked Sendable {
             startup = (authority.recovery == nil ? .normal : .recovery, authority.recovery?.reason,
                        authority.recovery?.detail)
         }
-        log("srmd started instance=\(instanceId) namespace=\(cfg.namespaceKind.rawValue) "
+        log("loadviand started instance=\(instanceId) namespace=\(cfg.namespaceKind.rawValue) "
             + "mode=\(authority.recovery == nil ? "normal" : "recovery")"
             + (authority.recovery.map { " reason=\($0.reason.rawValue)" } ?? ""))
         // The router is handed to the accept loop directly (safe publication, no unlocked field read).
@@ -325,7 +325,7 @@ public final class DaemonServer: @unchecked Sendable {
             instanceLock = nil
             lifecycle = .stopped
         }
-        log("srmd stopped drained=\(drained)")
+        log("loadviand stopped drained=\(drained)")
     }
 
     // MARK: - Accept and serve
@@ -490,7 +490,7 @@ public final class DaemonServer: @unchecked Sendable {
                 if authority.recovery == nil, let violations = try? authority.read({ try $0.invariantViolations() }),
                    let first = violations.first {
                     authority.enterRecovery(first.recoveryReason, detail: "\(first.kind.rawValue):\(first.subject)")
-                    log("srmd entered recovery reason=\(first.recoveryReason.rawValue)")
+                    log("loadviand entered recovery reason=\(first.recoveryReason.rawValue)")
                 }
             }
             var waited = 0

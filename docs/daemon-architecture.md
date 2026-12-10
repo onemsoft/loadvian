@@ -1,13 +1,13 @@
-# Daemon Architecture (`srmd`)
+# Daemon Architecture (`loadviand`)
 
 Status: Phase 04; Phase 05 added the workload coordinator (§8). Labels: **implemented** (code exists), **fixture-verified** (unit/integration tests with synthetic data), **live-verified** (exercised on the reference Mac), **deferred** (later phase).
 
 ## 1. Role
 
-`srmd` is the single per-user authority for leasing state. Every client (CLI today; MCP server and app later) talks to it over one versioned Unix socket (D-013). In Phase 04 it runs **in the foreground only**: there is no LaunchAgent, no `launchctl`, no auto-start (deferred to a later phase with its own approval).
+`loadviand` is the single per-user authority for leasing state. Every client (CLI today; MCP server and app later) talks to it over one versioned Unix socket (D-013). In Phase 04 it runs **in the foreground only**: there is no LaunchAgent, no `launchctl`, no auto-start (deferred to a later phase with its own approval).
 
 ```
- srm (CLI) ──┐                         ┌── LeaseAuthority ── StateStore (SQLite WAL)
+ loadvian (CLI) ──┐                         ┌── LeaseAuthority ── StateStore (SQLite WAL)
  tests      ─┼── Unix socket (0600) ── DaemonServer ── RequestRouter ─┤
  (later MCP)─┘   length-prefixed JSON   accept / serve / tick loops   └── SnapshotCache (read-only collectors)
 ```
@@ -18,14 +18,14 @@ Status: Phase 04; Phase 05 added the workload coordinator (§8). Labels: **imple
 | `StateStore` | SQLite wrapper, schema v2 (04-A), transactions, DB-level invariants, recovery entry/acknowledgement | implemented, fixture-verified |
 | `IPCKit` | Protocol envelopes, framing, Unix socket, peer credentials, runtime paths, instance lock, rate limiter, client | implemented, fixture-verified |
 | `SRMDaemon` | `LeaseAuthority` (sessions, leases, queue, reconcile), `RequestRouter`, `DaemonServer`, `SnapshotCache`, configuration | implemented, fixture-verified |
-| `srmd` | Executable: `run`, `recover [--acknowledge]`, `version` | implemented, live-verified (test namespace) |
+| `loadviand` | Executable: `run`, `recover [--acknowledge]`, `version` | implemented, live-verified (test namespace) |
 | `SRMCLI` | `daemon status`, `pool list`, `sessions list`, `leases list/inspect/acquire/renew/release` | implemented, live-verified (test namespace) |
 
 ## 2. Startup sequence
 
-1. Resolve paths. State dir default: `~/Library/Application Support/SimulatorResourceManager/authority`; runtime dir default: `$TMPDIR/srm` (per-user, short enough for `sun_path`, 104 bytes). Both overridable (`--state-dir`, `--runtime-dir`). **A test namespace (04-A, F-05) requires both explicitly** and they are validated before anything is created: canonical paths (deepest existing ancestor through `realpath`, `.`/`..`, trailing slash; dangling symlinks refused) must not equal, contain or lie inside a production location or the product folder, and must not overlap each other.
+1. Resolve paths. State dir default: `~/Library/Application Support/Loadvian/authority`; runtime dir default: `$TMPDIR/loadvian` (per-user, short enough for `sun_path`, 104 bytes). Both overridable (`--state-dir`, `--runtime-dir`). **A test namespace (04-A, F-05) requires both explicitly** and they are validated before anything is created: canonical paths (deepest existing ancestor through `realpath`, `.`/`..`, trailing slash; dangling symlinks refused) must not equal, contain or lie inside a production location or the product folder, and must not overlap each other.
 2. `SecureDirectory.ensure`: create with `0700` if missing; if present it must be a real directory (no symlink), owned by the euid, and not group/other accessible. It is **never** re-permissioned or chowned; a bad directory is a start failure (`state_directory_insecure`).
-3. `InstanceLock`: `flock(LOCK_EX|LOCK_NB)` on `srmd.lock` (must be an own, private, single-link regular file, 04-A). If held → exit **75** (`already_running`). An existing daemon is never signalled or terminated, even if its identity is uncertain.
+3. `InstanceLock`: `flock(LOCK_EX|LOCK_NB)` on `loadviand.lock` (must be an own, private, single-link regular file, 04-A). If held → exit **75** (`already_running`). An existing daemon is never signalled or terminated, even if its identity is uncertain.
 4. `StaleSocket.clear` (only while holding the lock): remove the socket path only if it is a socket node, owned by this uid, and `connect()` is refused. Anything else (regular file, foreign owner, live listener) → start failure, nothing removed.
 5. Open the store (§ state-store.md). Outcomes: ready, recovery (store preserved, mutations refused), unavailable (cannot open; daemon still serves status), refused (namespace mismatch → exit 69).
 6. Register the instance (`daemon_instances`), then **end all authority of previous instances** (D-051): their sessions become `authority_lost`, their active leases end `authority_lost_restart`, and those devices move to `reconciling`. Queue entries of old sessions end. A restart never restores authority.
@@ -70,4 +70,4 @@ LaunchAgent, auto-start, socket activation, XPC, TCP, MCP server, app/menu bar, 
 
 ## 8. Workload coordinator (Phase 05)
 
-`WorkloadCoordinator` lives in `srmd` next to `LeaseAuthority` (lock order coordinator → authority). It owns admission, reservations and the FIFO workload queue in memory (D-080); the 1 s tick loop also drives its deadlines and queue re-evaluation. Admission signals come from `SnapshotCache.hostSignals` (pressure, swap-out and CPU rates, home-volume capacity), refreshed in the background at most every 5 s. `--policy-fixture <absolute file>` (test namespace only) replaces the host sampler with a JSON fixture that is re-read on every refresh. The daemon never runs, signals or terminates workload processes (D-081). See `build-coordinator.md`.
+`WorkloadCoordinator` lives in `loadviand` next to `LeaseAuthority` (lock order coordinator → authority). It owns admission, reservations and the FIFO workload queue in memory (D-080); the 1 s tick loop also drives its deadlines and queue re-evaluation. Admission signals come from `SnapshotCache.hostSignals` (pressure, swap-out and CPU rates, home-volume capacity), refreshed in the background at most every 5 s. `--policy-fixture <absolute file>` (test namespace only) replaces the host sampler with a JSON fixture that is re-read on every refresh. The daemon never runs, signals or terminates workload processes (D-081). See `build-coordinator.md`.

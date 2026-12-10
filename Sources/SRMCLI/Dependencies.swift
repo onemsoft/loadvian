@@ -27,7 +27,7 @@ public struct CLIDependencies: Sendable {
     public var write: @Sendable (String) -> Void
     /// Phase 03 storage observation; nil reports the storage commands unavailable.
     public var storage: StorageEnvironment?
-    /// Phase 04: default `srmd` socket path (overridden by `--socket`).
+    /// Phase 04: default `loadviand` socket path (overridden by `--socket`).
     public var socketPath: @Sendable () -> String
     /// Environment lookup. Since Phase 04-A no session credential is read from the environment
     /// (F-07: session tokens live in a private credential file); kept empty by the live build.

@@ -3,7 +3,7 @@ import IPCKit
 import LeaseKit
 import SRMCore
 
-/// Phase 04 diagnostic commands. They talk to a running `srmd` over its Unix socket only; they
+/// Phase 04 diagnostic commands. They talk to a running `loadviand` over its Unix socket only; they
 /// never open the state store directly and never start a daemon. Lease mutations (acquire, renew,
 /// release) are accepted only by a daemon running in an isolated test namespace.
 enum Phase04CLI {
@@ -137,7 +137,7 @@ enum Phase04CLI {
         switch error {
         case .daemonNotRunning:
             DiagnosticError(code: .unrecognized("daemon_not_running"),
-                            message: "No srmd daemon is listening on the socket (start it with 'srmd run')")
+                            message: "No loadviand daemon is listening on the socket (start it with 'loadviand run')")
         case .socket(let e):
             DiagnosticError(code: .unrecognized("socket_error"), message: "Socket error", context: ["detail": e.description])
         case .frame:
@@ -255,7 +255,7 @@ enum Phase04CLI {
         case .failure(let e):
             return .failure(usage(e.message))
         }
-        switch try client.call(.sessionOpen, SessionOpenParams(label: "srm-cli", clientKind: "cli", bindToConnection: false,
+        switch try client.call(.sessionOpen, SessionOpenParams(label: "loadvian-cli", clientKind: "cli", bindToConnection: false,
                                                                expectedNamespaceKind: expected),
                                as: SessionOpenResult.self) {
         case .success(let r):
@@ -383,7 +383,7 @@ enum Phase04CLI {
         }
 
         static func status(_ s: DaemonStatusResult) -> String {
-            var out = "srmd \(s.daemonVersion) protocol \(s.protocolVersion)\n"
+            var out = "loadviand \(s.daemonVersion) protocol \(s.protocolVersion)\n"
             out += "  instance:    \(s.instanceId) (pid \(s.process.pid))\n"
             out += "  namespace:   \(s.namespaceKind?.rawValue ?? "unknown") epoch \(s.epoch.map { String($0) } ?? "-")\n"
             out += "  mode:        \(s.mode.rawValue)"

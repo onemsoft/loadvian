@@ -161,7 +161,7 @@ enum Phase05CLI {
         return .success(WorkloadSubmitParams(requestId: Phase04CLI.requestId(), category: category, project: project,
                                              buildIdentity: p.buildIdentity, leaseId: lease.0, fence: lease.1,
                                              waitMilliseconds: p.waitSeconds.map { Int64($0 * 1_000) },
-                                             label: "srm-cli"))
+                                             label: "loadvian-cli"))
     }
 
     static func submit(_ p: Parsed, _ p4: Phase04CLI.Parsed, _ name: String, _ socket: String,
@@ -259,7 +259,7 @@ enum Phase05CLI {
                     return Phase04CLI.failure(p4, name, deps, e, e.code == .usage ? .usage : .refused)
                 }
             } else {
-                let open = SessionOpenParams(label: "srm-workloads-run", clientKind: "cli", bindToConnection: true,
+                let open = SessionOpenParams(label: "loadvian-workloads-run", clientKind: "cli", bindToConnection: true,
                                              expectedNamespaceKind: .test)
                 if case .failure(let e) = try client.call(.sessionOpen, open, as: SessionOpenResult.self) { return fail(e) }
             }

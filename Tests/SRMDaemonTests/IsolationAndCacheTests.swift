@@ -20,6 +20,22 @@ final class NamespaceIsolationTests: XCTestCase {
         }
     }
 
+    /// D-115: the pre-rename state, product and runtime folders stay production territory.
+    func testLegacyProductionLocationsAreRejected() throws {
+        let system = NamespaceIsolation.ProductionPaths.system
+        let legacyState = LegacyPaths.stateDirectory()
+        for (state, runtime, which) in [(legacyState, "/tmp/r", "state"),
+                                        ((legacyState as NSString).deletingLastPathComponent + "/test", "/tmp/r", "state"),
+                                        ("/tmp/s", LegacyPaths.runtimeDirectory(), "runtime")] {
+            do throws(NamespaceIsolation.Rejection) {
+                try NamespaceIsolation.validateTest(stateDirectory: state, runtimeDirectory: runtime, production: system)
+                XCTFail("accepted \(state) \(runtime)")
+            } catch {
+                XCTAssertEqual(error, .overlapsProduction(which: which))
+            }
+        }
+    }
+
     func testIsolatedDirectoriesAreAccepted() {
         XCTAssertNil(reject("/tmp/srm-test/state", "/tmp/srm-test/run"))
         XCTAssertNil(reject("/tmp/srm-test/state", nil))

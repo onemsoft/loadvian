@@ -1,7 +1,7 @@
 import Foundation
 import SRMCore
 
-/// Per-simulator storage view (`srm storage devices`).
+/// Per-simulator storage view (`loadvian storage devices`).
 public struct DeviceStorage: Sendable, Hashable, Codable {
     public var udid: String
     public var name: String

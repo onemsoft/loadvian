@@ -54,7 +54,7 @@ public struct NotificationEvent: Sendable, Hashable {
     }
 
     /// Stable request identifier: the system replaces, never stacks, a repeated delivery.
-    public var identifier: String { "srm.\(category.rawValue).\(subject)" }
+    public var identifier: String { "loadvian.\(category.rawValue).\(subject)" }
 }
 
 /// User notification preferences (persisted with the app preferences).

@@ -7,7 +7,7 @@ Status: Phase 04, **implemented, fixture-verified** (`StateStoreTests`, `Authori
 1. **Never discard state silently.** The store file is never deleted, truncated, recreated or "repaired" by the tool.
 2. **Uncertainty removes authority, it never grants it.** Restart, recovery and clock anomalies end or freeze leases; nothing becomes `available` without a positive idle observation.
 3. **No destructive recovery.** Recovery does not erase, reset, shut down or reassign simulators, does not kill processes, and does not combine "reset" with normal admission.
-4. **Exit from recovery is explicit and offline**: `srmd recover --acknowledge` while the daemon is stopped.
+4. **Exit from recovery is explicit and offline**: `loadviand recover --acknowledge` while the daemon is stopped.
 
 ## 2. Triggers
 
@@ -29,11 +29,11 @@ Status: Phase 04, **implemented, fixture-verified** (`StateStoreTests`, `Authori
 - `daemon.status` reports `authority.mode = recovery` and the reason.
 - Store unavailable (cannot be opened at all): daemon answers `daemon.hello/status` only, every other method → `store_unavailable`.
 
-## 4. `srmd recover`
+## 4. `loadviand recover`
 
 ```
-srmd recover [--state-dir D] [--test-namespace]             # diagnose only, exit 0 normal / 1 recovery
-srmd recover --acknowledge [--state-dir D] [--test-namespace] # one transaction, below
+loadviand recover [--state-dir D] [--test-namespace]             # diagnose only, exit 0 normal / 1 recovery
+loadviand recover --acknowledge [--state-dir D] [--test-namespace] # one transaction, below
 ```
 
 Preconditions: instance lock free (daemon stopped, else exit 75 and nothing changes); full `PRAGMA integrity_check = ok` (else exit 70, nothing committed). A store that cannot be opened or fails integrity is **not** handled automatically: preserve it, move it aside manually, and start with a fresh store (new namespace id → every old fence becomes invalid). This manual path is documented, not automated (Q-029).

@@ -24,8 +24,8 @@ public enum MCPProtocol {
     static let metaClientInfoKey = "io.modelcontextprotocol/clientInfo"
     static let metaServerInfoKey = "io.modelcontextprotocol/serverInfo"
 
-    static let serverName = "srm"
-    static let serverTitle = "Simulator Resource Manager"
+    static let serverName = "loadvian"
+    static let serverTitle = "Loadvian"
 
     static var serverInfo: [String: Any] {
         ["name": serverName, "title": serverTitle, "version": SRMIdentity.version]
@@ -38,7 +38,7 @@ public enum MCPProtocol {
     shell commands; with coordination enabled it runs only the controlled xcodebuild adapter (run_build) and \
     simctl boot/shutdown of a leased, user-approved device (manage_device). Production coordination is \
     disabled until the user activates it; approvals are decided only by the user (request_approval asks). \
-    SRM coordinates only work that goes through it; it does not control other commands or agents.
+    Loadvian coordinates only work that goes through it; it does not control other commands or agents.
     """
 }
 

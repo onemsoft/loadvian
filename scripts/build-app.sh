@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Builds the M3 Alpha app bundle locally: "build/Simulator Resource Manager.app".
-# Contents/MacOS/SRMApp (SwiftUI app), Contents/Helpers/srmd (daemon, started only on explicit user
+# Builds the app bundle locally: "build/Loadvian.app" (D-115).
+# Contents/MacOS/SRMApp (SwiftUI app), Contents/Helpers/loadviand (daemon, started only on explicit user
 # action), Contents/Resources/<SwiftPM resource bundle> (String Catalog: en, tr).
 # Local use only: ad-hoc signed, not notarized (release signing is M5). No install, no LaunchAgent.
 set -euo pipefail
@@ -13,15 +13,15 @@ cd "$ROOT"
 JOBS="${SRM_BUILD_JOBS:-2}"   # 16 GB reference host: limited parallelism by default
 
 swift build -c "$CONFIGURATION" -j "$JOBS" --product SRMApp
-swift build -c "$CONFIGURATION" -j "$JOBS" --product srmd
+swift build -c "$CONFIGURATION" -j "$JOBS" --product loadviand
 BIN="$(swift build -c "$CONFIGURATION" --show-bin-path)"
 
-APP="$ROOT/build/Simulator Resource Manager.app"
+APP="$ROOT/build/Loadvian.app"
 # Only the bundle this script produced is replaced.
 if [[ -d "$APP" ]]; then rm -rf -- "$APP"; fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
 cp "$BIN/SRMApp" "$APP/Contents/MacOS/SRMApp"
-cp "$BIN/srmd" "$APP/Contents/Helpers/srmd"
+cp "$BIN/loadviand" "$APP/Contents/Helpers/loadviand"
 cp -R "$BIN/SimulatorResourceManager_SRMApp.bundle" "$APP/Contents/Resources/"
 
 VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/SRMCore/Identity.swift)"
@@ -31,9 +31,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>SRMApp</string>
-  <key>CFBundleIdentifier</key><string>com.onemsoft.labs.simulator-resource-manager</string>
-  <key>CFBundleName</key><string>Simulator Resource Manager</string>
-  <key>CFBundleDisplayName</key><string>Simulator Resource Manager</string>
+  <key>CFBundleIdentifier</key><string>com.onemsoft.labs.loadvian</string>
+  <key>CFBundleName</key><string>Loadvian</string>
+  <key>CFBundleDisplayName</key><string>Loadvian</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION%%+*}</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>
@@ -47,6 +47,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --sign - --timestamp=none "$APP/Contents/Helpers/srmd"
+codesign --force --sign - --timestamp=none "$APP/Contents/Helpers/loadviand"
 codesign --force --sign - --timestamp=none "$APP"
 echo "Built: $APP"

@@ -67,10 +67,10 @@ final class ConnectionLogicTests: XCTestCase {
     func testDaemonLocatorPrefersBundledHelper() {
         let app = URL(fileURLWithPath: "/Applications/X.app")
         let c = DaemonLocator.candidates(bundleURL: app, executableURL: app.appendingPathComponent("Contents/MacOS/SRMApp"))
-        XCTAssertEqual(c.map(\.path), ["/Applications/X.app/Contents/Helpers/srmd", "/Applications/X.app/Contents/MacOS/srmd"])
+        XCTAssertEqual(c.map(\.path), ["/Applications/X.app/Contents/Helpers/loadviand", "/Applications/X.app/Contents/MacOS/loadviand"])
         let dev = URL(fileURLWithPath: "/repo/.build/debug")
         XCTAssertEqual(DaemonLocator.candidates(bundleURL: dev, executableURL: dev.appendingPathComponent("SRMApp")).map(\.path),
-                       ["/repo/.build/debug/srmd"])
+                       ["/repo/.build/debug/loadviand"])
         XCTAssertEqual(DaemonLauncher.arguments(for: .standard, demo: DemoPaths(root: "/x")), ["run"])
         XCTAssertTrue(DaemonLauncher.arguments(for: .demo, demo: DemoPaths(root: "/x")).contains("--test-namespace"))
     }
@@ -159,18 +159,18 @@ final class DemoAndTransportTests: XCTestCase {
         XCTAssertLessThan(DemoPaths.standard().socketPath.utf8.count, UnixSocket.maxPathBytes)
     }
 
-    /// Regression: on a fresh host the product folder above `authority` is missing and `srmd`
+    /// Regression: on a fresh host the product folder above `authority` is missing and `loadviand`
     /// only creates the leaf, so the launcher creates exactly that one private folder.
     func testStandardLaunchCreatesOnlyThePrivateProductFolder() throws {
-        let state = root + "/AppSupport/SimulatorResourceManager/authority"
+        let state = root + "/AppSupport/Loadvian/authority"
         try FileManager.default.createDirectory(atPath: root + "/AppSupport", withIntermediateDirectories: false)
         try DaemonLauncher.prepareStandardParent(stateDirectory: state)
         var st = stat()
-        XCTAssertEqual(lstat(root + "/AppSupport/SimulatorResourceManager", &st), 0)
+        XCTAssertEqual(lstat(root + "/AppSupport/Loadvian", &st), 0)
         XCTAssertEqual(st.st_mode & 0o777, 0o700)
         XCTAssertFalse(FileManager.default.fileExists(atPath: state), "the daemon owns the leaf directory")
         XCTAssertNoThrow(try DaemonLauncher.prepareStandardParent(stateDirectory: state), "idempotent")
-        chmod(root + "/AppSupport/SimulatorResourceManager", 0o755)
+        chmod(root + "/AppSupport/Loadvian", 0o755)
         XCTAssertThrowsError(try DaemonLauncher.prepareStandardParent(stateDirectory: state), "insecure folder is refused")
     }
 

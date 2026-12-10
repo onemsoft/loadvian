@@ -6,7 +6,7 @@ import SRMCore
 import SwiftUI
 
 /// M4-B: production activation, the trusted approval surface, managed vs unmanaged simulators and
-/// real SRM builds. Every decision here is an explicit user action behind a confirmation dialog; the
+/// real Loadvian builds. Every decision here is an explicit user action behind a confirmation dialog; the
 /// daemon accepts it only because it comes from SRMApp (agents and MCP tools cannot decide).
 struct ProductionView: View {
     @Environment(AppModel.self) private var model

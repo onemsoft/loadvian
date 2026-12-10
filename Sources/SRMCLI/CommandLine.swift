@@ -105,7 +105,7 @@ public enum SRMCommandLine {
           storage runtimes     Runtime images and their device dependencies (removal disabled)
           storage plan         Non-executable cleanup preview (no apply command exists)
 
-        DAEMON COMMANDS (Phase 04; talk to a running `srmd` over its Unix socket):
+        DAEMON COMMANDS (Phase 04; talk to a running `loadviand` over its Unix socket):
           daemon status        Daemon mode, namespace, epoch, store, connections, own memory
           pool list            Managed (synthetic, test namespace) devices and observed unmanaged simulators
           sessions list        Sessions (labels are descriptive, not authenticated)
@@ -142,7 +142,7 @@ public enum SRMCommandLine {
           approvals list       Pending and decided approvals (--state <s>)
           approvals approve|deny <apr_id>
           managed enroll <UDID> --pool <name>
-                               Put one existing simulator under SRM management (never adopted automatically)
+                               Put one existing simulator under Loadvian management (never adopted automatically)
           managed unenroll|resolve <UDID>
           managed boot|shutdown <UDID> [--lease-id <id> --fence <token> --session-file <path>]
                                One-time power operation of an enrolled simulator (unleased, or by its lease holder)

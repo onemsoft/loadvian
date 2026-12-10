@@ -23,8 +23,8 @@ then the executable path and process start time of that pid):
 
 | Surface | Requirement |
 |---|---|
-| `app` | The `SRMApp` executable next to `srmd` (bundle or build directory). |
-| `cli` | The `srm` binary next to `srmd`, running `approvals`, `production` or `managed` (never `mcp`); the CLI additionally requires an interactive terminal (stdin and stdout are TTYs) and a typed random 4-digit code. |
+| `app` | The `SRMApp` executable next to `loadviand` (bundle or build directory). |
+| `cli` | The `loadvian` binary next to `loadviand`, running `approvals`, `production` or `managed` (never `mcp`); the CLI additionally requires an interactive terminal (stdin and stdout are TTYs) and a typed random 4-digit code. |
 
 The claimed surface must match the verified one. This is a same-user boundary against agents that
 use the documented interfaces; it is not a defence against a hostile same-user process that can
@@ -54,7 +54,7 @@ Pending requests expire after 15 minutes; at most 32 pending (4 per session).
   adopted automatically and ownership is never inferred from names. Ownership `user_enrolled` is
   immutable (trigger); unenrolling marks the device `unavailable` and deletes nothing. *(verified)*
 - **Idle evidence (S-01 minimum).** A device is `idle` only when, in an inventory younger than 30 s,
-  it is `Shutdown`, no host process references its UDID, and SRM tracks no activity on it (execution
+  it is `Shutdown`, no host process references its UDID, and Loadvian tracks no activity on it (execution
   or power operation). `Booted` is **unknown** (`bootedIdleAttributionEnabled = false`): a booted
   device is never granted or shut down on inferred idleness. A failed process scan is unknown, never
   idle. Unknown keeps the device in reconciliation/quarantine. *(verified with fixtures)*
@@ -72,7 +72,7 @@ Pending requests expire after 15 minutes; at most 32 pending (4 per session).
 ## 5. Real builds: execution ownership model (S-1503)
 
 D-081 is preserved: **the daemon never spawns, signals or terminates a process.** Execution belongs
-to the admitted client (`srm build run` or the MCP `run_build` tool).
+to the admitted client (`loadvian build run` or the MCP `run_build` tool).
 
 1. **Submit** carries an `ExecutionRequest` (container path + kind, scheme, configuration, action
    `build|test`, destination `generic|leased`). The daemon canonicalizes the path, requires an existing
@@ -102,25 +102,25 @@ to the admitted client (`srm build run` or the MCP `run_build` tool).
 6a. **Related processes** (D-102): processes in the primary's tree, or carrying its inherited marker,
    are tracked as descendants, never as the primary. When the primary exits, surviving descendants keep
    the reservation for at most 30 s; after that they are reported as `detachedHelperCount` and no
-   longer reserved. SRM never signals them. Unrelated processes never affect the workload.
+   longer reserved. Loadvian never signals them. Unrelated processes never affect the workload.
 7. **Completion and cancellation require positive evidence that the process is gone.** Timeout of the
    client, a disconnected MCP client, an ended session, a lost lease or a passed run deadline mark the
    build `orphaned` and keep it **reserved and accounted** until it exits (`process_exited`). A failed
    scan is never evidence.
-8. **Daemon restart:** surviving SRM builds of the same namespace are recovered by executable and
+8. **Daemon restart:** surviving Loadvian builds of the same namespace are recovered by executable and
    `-derivedDataPath` under this daemon's `derived-data` root (`recovered: true`, phase `orphaned`, a new
    workload id) and stay accounted until they exit; builds of other state directories are ignored.
 9. The client's own timeout sends SIGTERM only to **its own child** (30 s grace); if it is still
    running, the client exits with a temporary failure and does **not** complete the workload.
-9a. **Leased destination** (D-104): `srm leases acquire|renew|release --production` (default namespace;
-    the daemon still requires the `simulators` scope) and `srm managed boot|shutdown <UDID> --lease-id
+9a. **Leased destination** (D-104): `loadvian leases acquire|renew|release --production` (default namespace;
+    the daemon still requires the `simulators` scope) and `loadvian managed boot|shutdown <UDID> --lease-id
     --fence --session-file` (the power operation runs in the lease holder's session; the typed code is
     still required). Processes of the device itself (`launchd_sim` tree, by real executable path) are not
     host references.
-10. **`srm build run` exit status** (D-103): structured output keeps `buildExitStatus` (xcodebuild),
+10. **`loadvian build run` exit status** (D-103): structured output keeps `buildExitStatus` (xcodebuild),
     `completion` (`acknowledged` | `pending` | `failed`) and `attach` separately. Exit 0 only when the
-    build succeeded **and** SRM acknowledged; 3 build failed (acknowledged); 75 completion pending
-    (still running, related processes within the grace, or uncertain: inspect the workload); 4 SRM did
+    build succeeded **and** Loadvian acknowledged; 3 build failed (acknowledged); 75 completion pending
+    (still running, related processes within the grace, or uncertain: inspect the workload); 4 Loadvian did
     not record the completion (coordination failure; the daemon still accounts it); 2 refused before launch.
 
 ## 6. Agent workflow
@@ -128,7 +128,7 @@ to the admitted client (`srm build run` or the MCP `run_build` tool).
 1. Inspect: `get_host_status`, `get_production_status`, `list_simulators`.
 2. Evaluate: `evaluate_workload` (dry run).
 3. Ask the user to authorize the project once: `request_approval {operation: "authorize_project", …}`
-   → the user approves in the app or with `srm approvals approve <id>`.
+   → the user approves in the app or with `loadvian approvals approve <id>`.
 4. Simulator work: `manage_lease acquire` (enrolled devices only); boot only with a user-approved
    `boot_device` via `manage_device`.
 5. `run_build` (admission → one-time start → launch → attach). WAIT/DEFER/DENY are respected; a
@@ -137,8 +137,8 @@ to the admitted client (`srm build run` or the MCP `run_build` tool).
 7. Report results; completion is recorded only after the process is gone.
 8. Release: lease, session. Anything left behind stays accounted, never assumed stopped.
 
-Templates: `docs/templates/CLAUDE.md`, `docs/templates/AGENTS.md` (copy manually; SRM never edits
-other projects or agent configurations). SRM coordinates only cooperating clients; builds started
+Templates: `docs/templates/CLAUDE.md`, `docs/templates/AGENTS.md` (copy manually; Loadvian never edits
+other projects or agent configurations). Loadvian coordinates only cooperating clients; builds started
 outside it are visible only through host pressure and process references.
 
 ## 7. Not in M4-B

@@ -114,7 +114,7 @@ Goal: different projects and worktrees never share writable build directories by
 | Rule | Design |
 |---|---|
 | Stable identity | `buildIdentity = hash(canonical workspace/project path + worktree root + scheme + configuration class)`. Two worktrees of the same repository get different identities |
-| Location | Managed root `~/Library/Developer/Xcode/DerivedData-SRM/<identity>`, separate from Xcode's default DerivedData, which is never modified |
+| Location | Managed root `~/Library/Developer/Xcode/DerivedData-Loadvian/<identity>`, separate from Xcode's default DerivedData, which is never modified |
 | Incremental reuse | The same identity always maps to the same directory, so repeated builds of one worktree stay incremental |
 | Exclusion | An exclusive per-identity build lock in the daemon: two managed builds never write the same directory concurrently; the second waits |
 | Per-agent isolation | Opt-in (`isolation: agent`) adds the agent session to the identity; costs one cold build per agent |

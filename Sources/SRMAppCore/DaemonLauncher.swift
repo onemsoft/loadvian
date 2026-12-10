@@ -12,7 +12,7 @@ public enum DaemonTarget: String, Sendable, Hashable, Codable {
 }
 
 /// Paths of the isolated demo namespace. Outside every production location (validated again by
-/// `srmd` itself, F-05) and reused between runs, so the app never has to delete anything.
+/// `loadviand` itself, F-05) and reused between runs, so the app never has to delete anything.
 public struct DemoPaths: Sendable, Hashable {
     public var root: String
     public var stateDirectory: String { root + "/state" }
@@ -20,19 +20,19 @@ public struct DemoPaths: Sendable, Hashable {
     public var socketPath: String { runtimeDirectory + "/" + SRMPaths.socketFileName }
     public var poolFixture: String { root + "/pool-fixture.json" }
     public var signalsFixture: String { root + "/signals-fixture.json" }
-    public var logFile: String { root + "/srmd-demo.log" }
+    public var logFile: String { root + "/loadviand-demo.log" }
 
     public init(root: String) { self.root = root }
 
-    /// `$TMPDIR/srm-demo` (short enough for the 104-byte socket path limit).
+    /// `$TMPDIR/loadvian-demo` (short enough for the 104-byte socket path limit).
     public static func standard() -> DemoPaths {
         var tmp = NSTemporaryDirectory()
         while tmp.hasSuffix("/") { tmp.removeLast() }
-        return DemoPaths(root: tmp + "/srm-demo")
+        return DemoPaths(root: tmp + "/loadvian-demo")
     }
 }
 
-/// Synthetic demo fixtures. Every device id starts with `synthetic-` (required by `srmd`).
+/// Synthetic demo fixtures. Every device id starts with `synthetic-` (required by `loadviand`).
 public enum DemoFixtures {
     public static func poolJSON() -> Data {
         let devices: [[String: String]] = [
@@ -65,16 +65,16 @@ public enum DemoFixtures {
     }
 }
 
-/// Where the `srmd` executable is: bundled in the app (`Contents/Helpers/srmd`) or, for a
+/// Where the `loadviand` executable is: bundled in the app (`Contents/Helpers/loadviand`) or, for a
 /// development build, next to the app executable in `.build/<configuration>/`.
 public enum DaemonLocator {
     public static func candidates(bundleURL: URL, executableURL: URL?) -> [URL] {
         var out: [URL] = []
         if bundleURL.pathExtension == "app" {
-            out.append(bundleURL.appendingPathComponent("Contents/Helpers/srmd"))
+            out.append(bundleURL.appendingPathComponent("Contents/Helpers/loadviand"))
         }
         if let exe = executableURL {
-            out.append(exe.deletingLastPathComponent().appendingPathComponent("srmd"))
+            out.append(exe.deletingLastPathComponent().appendingPathComponent("loadviand"))
         }
         return out
     }
@@ -86,7 +86,7 @@ public enum DaemonLocator {
     }
 }
 
-/// How a daemon the app started ended. Exit codes are `srmd`'s (sysexits).
+/// How a daemon the app started ended. Exit codes are `loadviand`'s (sysexits).
 public enum DaemonExit: Sendable, Hashable {
     case stopped
     /// Another daemon already holds the instance lock; it was not touched.
@@ -150,8 +150,8 @@ public enum DaemonLaunchError: Error, Sendable, Hashable {
     case spawnFailed(String)
 }
 
-/// Starts `srmd` in the foreground as a child process. Never with a shell, never as root, never
-/// installed as a LaunchAgent; a second authoritative daemon is refused by `srmd`'s instance lock.
+/// Starts `loadviand` in the foreground as a child process. Never with a shell, never as root, never
+/// installed as a LaunchAgent; a second authoritative daemon is refused by `loadviand`'s instance lock.
 public enum DaemonLauncher {
     public static func arguments(for target: DaemonTarget, demo: DemoPaths) -> [String] {
         switch target {
@@ -182,7 +182,7 @@ public enum DaemonLauncher {
         let logDir = target == .demo ? demo.root : appLogDirectory
         do { try SecureDirectory.ensure(logDir, create: true) } catch { throw .directoryRejected }
         if target == .standard { try prepareStandardParent() }
-        let logPath = target == .demo ? demo.logFile : appLogDirectory + "/srmd.log"
+        let logPath = target == .demo ? demo.logFile : appLogDirectory + "/loadviand.log"
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments(for: target, demo: demo)
@@ -206,7 +206,7 @@ public enum DaemonLauncher {
         return launched
     }
 
-    /// `srmd` creates only the leaf of its state directory (`.../SimulatorResourceManager/authority`);
+    /// `loadviand` creates only the leaf of its state directory (`.../Loadvian/authority`);
     /// on a fresh host the private product folder above it does not exist yet. Creates that one
     /// folder (0700, validated like every private directory) and nothing else.
     public static func prepareStandardParent(stateDirectory: String = SRMPaths.defaultStateDirectory())
@@ -215,10 +215,10 @@ public enum DaemonLauncher {
         do { try SecureDirectory.ensure(parent, create: true) } catch { throw .directoryRejected }
     }
 
-    /// `$TMPDIR/srm-app` for the app-started daemon's stderr log (the daemon itself writes nowhere else).
+    /// `$TMPDIR/loadvian-app` for the app-started daemon's stderr log (the daemon itself writes nowhere else).
     public static func defaultLogDirectory() -> String {
         var tmp = NSTemporaryDirectory()
         while tmp.hasSuffix("/") { tmp.removeLast() }
-        return tmp + "/srm-app"
+        return tmp + "/loadvian-app"
     }
 }

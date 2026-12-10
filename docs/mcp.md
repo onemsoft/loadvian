@@ -1,8 +1,8 @@
-# MCP Server (`srm mcp`, M4-A / Phase 07)
+# MCP Server (`loadvian mcp`, M4-A / Phase 07)
 
 Status: **M4-A completed** 2026-12-10 (D-093). Protocol behaviour verified by `SRMMCPTests`; real-client compatibility **verified with Claude Code 2.1.337**; **Codex and Cursor unverified** (see [agent-integration.md](agent-integration.md)).
 
-`srm mcp` is a local [Model Context Protocol](https://modelcontextprotocol.io) server for AI coding agents. It is part of the `srm` binary: native Swift, no Node.js/Python runtime, no dependencies, no HTTP or other network listener, no telemetry, no root. It runs only while a client keeps its stdin open.
+`loadvian mcp` is a local [Model Context Protocol](https://modelcontextprotocol.io) server for AI coding agents. It is part of the `loadvian` binary: native Swift, no Node.js/Python runtime, no dependencies, no HTTP or other network listener, no telemetry, no root. It runs only while a client keeps its stdin open.
 
 ## 1. Architecture
 
@@ -10,16 +10,16 @@ Status: **M4-A completed** 2026-12-10 (D-093). Protocol behaviour verified by `S
 agent (Claude Code / Codex / Cursor / …)
    │  stdio, newline-delimited JSON-RPC 2.0
    ▼
-srm mcp ── read-only tools ──► existing CLI commands in-process (same code, same JSON as `srm … --json`)
+loadvian mcp ── read-only tools ──► existing CLI commands in-process (same code, same JSON as `loadvian … --json`)
    │                               │ host: sysctl/Mach, `simctl list -j`, storage summary (no recursive scan)
    │                               └ daemon reads: Unix socket (protocol v3)
    └── coordination tools ───► one persistent daemon connection with a connection-bound session
                                  │
                                  ▼
-                               srmd  (the only coordination authority: policy, admission, queue, leases)
+                               loadviand  (the only coordination authority: policy, admission, queue, leases)
 ```
 
-- **No second authority** (D-091). The server keeps no coordination state; every decision, reservation and lease comes from `srmd`. Host measurements are the existing CLI collectors; nothing new is measured or derived.
+- **No second authority** (D-091). The server keeps no coordination state; every decision, reservation and lease comes from `loadviand`. Host measurements are the existing CLI collectors; nothing new is measured or derived.
 - **Concise by default.** Measurements are reduced to `{value, unit, validity}` (unknown stays unknown, never zero); timestamps to wall-clock strings; lists are bounded (`limit`). `verbose: true` adds secondary detail where offered. Results above 256 KiB are refused (`response_too_large`).
 - **No inventories.** No tool returns process listings or file/directory listings; the storage tool reports category totals and counts only.
 
@@ -41,23 +41,23 @@ Read-only tools (always listed; annotations `readOnlyHint: true`, `destructiveHi
 
 | Tool | Source | Arguments |
 |---|---|---|
-| `get_host_status` | `srm status` + `resources snapshot` (+ 1 s `resources watch` for rates) | `include_rates` (default true), `verbose` |
-| `get_storage_summary` | `srm storage summary` (lightweight; category totals and counts only) | `verbose` |
-| `get_provider_status` | `srm providers list` | – |
-| `list_simulators` | `srm devices list` (+ `runtimes list`) | `state`, `runtime`, `limit` (1–200, 50), `include_runtimes` |
-| `get_daemon_status` | `srm daemon status` + this server's own session state | – |
-| `list_managed_devices` | `srm pool list` | – |
-| `list_leases` | `srm leases list` (+ `sessions list`) | `state`, `device_id`, `limit` (1–100, 20), `include_sessions` |
-| `get_policy_status` | `srm policy status` | `verbose` |
-| `evaluate_workload` | `srm policy evaluate` (dry run, reserves nothing) | `category`*, `project`*, `build_identity` |
-| `list_workloads` | `srm workloads list` / `inspect` | `workload_id`, `state`, `limit` |
-| `get_queue_status` | `srm queue status` | `limit` |
+| `get_host_status` | `loadvian status` + `resources snapshot` (+ 1 s `resources watch` for rates) | `include_rates` (default true), `verbose` |
+| `get_storage_summary` | `loadvian storage summary` (lightweight; category totals and counts only) | `verbose` |
+| `get_provider_status` | `loadvian providers list` | – |
+| `list_simulators` | `loadvian devices list` (+ `runtimes list`) | `state`, `runtime`, `limit` (1–200, 50), `include_runtimes` |
+| `get_daemon_status` | `loadvian daemon status` + this server's own session state | – |
+| `list_managed_devices` | `loadvian pool list` | – |
+| `list_leases` | `loadvian leases list` (+ `sessions list`) | `state`, `device_id`, `limit` (1–100, 20), `include_sessions` |
+| `get_policy_status` | `loadvian policy status` | `verbose` |
+| `evaluate_workload` | `loadvian policy evaluate` (dry run, reserves nothing) | `category`*, `project`*, `build_identity` |
+| `list_workloads` | `loadvian workloads list` / `inspect` | `workload_id`, `state`, `limit` |
+| `get_queue_status` | `loadvian queue status` | `limit` |
 | `get_production_status` | `production.status` (M4-B) | – |
 | `list_approvals` | `approval.list` (M4-B) | `state`, `limit` |
 
 Memory pressure, swap occupancy/activity and CPU utilization are consolidated into `get_host_status` (D-092).
 
-Coordination tools (listed only with `srm mcp --enable-coordination`; against a `--test-namespace` daemon, or since M4-B against the default namespace **only when the user activated production**, docs/production-activation.md):
+Coordination tools (listed only with `loadvian mcp --enable-coordination`; against a `--test-namespace` daemon, or since M4-B against the default namespace **only when the user activated production**, docs/production-activation.md):
 
 | Tool | Daemon methods | Notes |
 |---|---|---|
@@ -73,12 +73,12 @@ Coordination tools (listed only with `srm mcp --enable-coordination`; against a 
 
 ## 4. Safety boundaries
 
-No tool runs an arbitrary command or script; only `run_build` (fixed `xcodebuild` argv for an authorized project) and `manage_device` (`simctl boot|shutdown` of an approved UDID) execute anything, and only `run_build` accepts a path (an absolute `.xcodeproj`/`.xcworkspace`, validated by the daemon); identifiers are constrained to `[A-Za-z0-9._:-]{1,64}`; nothing erases, deletes, clones or creates simulators; boot/shutdown needs a user approval; nothing deletes files; nothing signals processes; production-namespace mutations are refused unless the user activated the matching scope (`production_not_activated`); no tool can approve anything; policy admission cannot be bypassed (the server only forwards to `srmd`). Unmanaged agents are not controlled: only clients that call these tools take part in coordination.
+No tool runs an arbitrary command or script; only `run_build` (fixed `xcodebuild` argv for an authorized project) and `manage_device` (`simctl boot|shutdown` of an approved UDID) execute anything, and only `run_build` accepts a path (an absolute `.xcodeproj`/`.xcworkspace`, validated by the daemon); identifiers are constrained to `[A-Za-z0-9._:-]{1,64}`; nothing erases, deletes, clones or creates simulators; boot/shutdown needs a user approval; nothing deletes files; nothing signals processes; production-namespace mutations are refused unless the user activated the matching scope (`production_not_activated`); no tool can approve anything; policy admission cannot be bypassed (the server only forwards to `loadviand`). Unmanaged agents are not controlled: only clients that call these tools take part in coordination.
 
 ## 5. Options
 
 ```
-srm mcp [--socket <path>] [--enable-coordination]
-srm mcp --print-config claude-code|codex|cursor     # example config text; never edits client files
-srm mcp --list-tools [--enable-coordination]
+loadvian mcp [--socket <path>] [--enable-coordination]
+loadvian mcp --print-config claude-code|codex|cursor     # example config text; never edits client files
+loadvian mcp --list-tools [--enable-coordination]
 ```

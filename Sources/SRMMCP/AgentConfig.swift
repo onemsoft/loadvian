@@ -1,6 +1,6 @@
 import Foundation
 
-/// Example client configurations printed by `srm mcp --print-config`. They are text for the user to
+/// Example client configurations printed by `loadvian mcp --print-config`. They are text for the user to
 /// review and apply; nothing here reads or writes any client configuration file. No credentials or
 /// session tokens are involved: the server keeps its daemon session in memory only.
 enum AgentConfig {
@@ -13,12 +13,12 @@ enum AgentConfig {
             return """
             # Claude Code (verified against code.claude.com/docs/en/mcp, 2026-12-10)
             # Local scope (this project, stored in ~/.claude.json):
-            claude mcp add --transport stdio --scope local srm -- \(executable) \(argv)
+            claude mcp add --transport stdio --scope local loadvian -- \(executable) \(argv)
 
             # Or project scope: .mcp.json at the project root (requires approval in Claude Code):
             {
               "mcpServers": {
-                "srm": {
+                "loadvian": {
                   "command": "\(executable)",
                   "args": \(argsJSON)
                 }
@@ -31,9 +31,9 @@ enum AgentConfig {
         case "codex":
             return """
             # OpenAI Codex (verified against the Codex MCP documentation, 2026-12-10)
-            # codex mcp add srm -- \(executable) \(argv)
+            # codex mcp add loadvian -- \(executable) \(argv)
             # or in config.toml (usually ~/.codex/config.toml):
-            [mcp_servers.srm]
+            [mcp_servers.loadvian]
             command = "\(executable)"
             args = \(argsJSON)
             startup_timeout_sec = 10
@@ -46,7 +46,7 @@ enum AgentConfig {
             // Commonly .cursor/mcp.json (project) or ~/.cursor/mcp.json (global):
             {
               "mcpServers": {
-                "srm": {
+                "loadvian": {
                   "command": "\(executable)",
                   "args": \(argsJSON)
                 }

@@ -6,7 +6,7 @@ import LeaseKit
 import SRMCore
 import SRMDaemon
 
-/// Spawns the built `srmd` and `srm` executables as test-owned subprocesses in an isolated test
+/// Spawns the built `loadviand` and `loadvian` executables as test-owned subprocesses in an isolated test
 /// namespace. Only processes started here are ever signalled.
 final class MultiProcessTests: XCTestCase {
     var dirs: DaemonDirs!
@@ -18,8 +18,8 @@ final class MultiProcessTests: XCTestCase {
 
     override func setUpWithError() throws {
         dirs = DaemonDirs()
-        let srmd = Self.productsDirectory.appendingPathComponent("srmd").path
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: srmd), "srmd not built at \(srmd)")
+        let srmd = Self.productsDirectory.appendingPathComponent("loadviand").path
+        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: srmd), "loadviand not built at \(srmd)")
     }
 
     override func tearDown() {
@@ -40,7 +40,7 @@ final class MultiProcessTests: XCTestCase {
     @discardableResult
     func launchDaemon(fixture: String?, extra: [String] = []) throws -> Process {
         let p = Process()
-        p.executableURL = Self.productsDirectory.appendingPathComponent("srmd")
+        p.executableURL = Self.productsDirectory.appendingPathComponent("loadviand")
         var args = ["run", "--state-dir", dirs.state, "--runtime-dir", dirs.runtime, "--test-namespace", "--no-observation",
                     "--tick-ms", "20"]
         if let fixture { args += ["--fixture", fixture] }
@@ -64,7 +64,7 @@ final class MultiProcessTests: XCTestCase {
 
     static func runSRM(_ args: [String], env: [String: String] = [:]) throws -> (Int32, String) {
         let p = Process()
-        p.executableURL = Self.productsDirectory.appendingPathComponent("srm")
+        p.executableURL = Self.productsDirectory.appendingPathComponent("loadvian")
         p.arguments = args
         var environment = ProcessInfo.processInfo.environment
         for (k, v) in env { environment[k] = v }
@@ -181,7 +181,7 @@ final class MultiProcessTests: XCTestCase {
     func testSecondDaemonProcessExitsWithoutTouchingTheFirst() throws {
         let first = try launchDaemon(fixture: nil)
         let p = Process()
-        p.executableURL = Self.productsDirectory.appendingPathComponent("srmd")
+        p.executableURL = Self.productsDirectory.appendingPathComponent("loadviand")
         p.arguments = ["run", "--state-dir", dirs.state, "--runtime-dir", dirs.runtime, "--test-namespace", "--no-observation"]
         p.standardError = FileHandle.nullDevice
         try p.run()
@@ -196,7 +196,7 @@ final class MultiProcessTests: XCTestCase {
         for args in [["run", "--test-namespace", "--no-observation"],
                      ["run", "--test-namespace", "--state-dir", dirs.state, "--no-observation"]] {
             let p = Process()
-            p.executableURL = Self.productsDirectory.appendingPathComponent("srmd")
+            p.executableURL = Self.productsDirectory.appendingPathComponent("loadviand")
             p.arguments = args
             p.standardOutput = FileHandle.nullDevice
             p.standardError = FileHandle.nullDevice
@@ -214,7 +214,7 @@ final class MultiProcessTests: XCTestCase {
         XCTAssertEqual(d.terminationStatus, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: dirs.socket))
         let p = Process()
-        p.executableURL = Self.productsDirectory.appendingPathComponent("srmd")
+        p.executableURL = Self.productsDirectory.appendingPathComponent("loadviand")
         p.arguments = ["recover", "--state-dir", dirs.state, "--test-namespace"]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice

@@ -144,9 +144,9 @@ private struct ConfigurationCard: View {
             Text(L("integrations.configure.body")).font(DS.Font.body).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(MCPCapabilities.configClients, id: \.self) { client in
-                CommandRow(command: "srm mcp --print-config \(client)")
+                CommandRow(command: "loadvian mcp --print-config \(client)")
             }
-            CommandRow(command: "srm mcp --print-config claude-code --enable-coordination")
+            CommandRow(command: "loadvian mcp --print-config claude-code --enable-coordination")
             Text(L("integrations.configure.note")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

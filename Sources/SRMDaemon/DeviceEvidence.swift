@@ -8,7 +8,7 @@ import LeaseKit
 /// - device state from `xcrun simctl list -j` (authoritative for Shutdown/Booted);
 /// - same-user process arguments and `SRM_*` markers via `KERN_PROCARGS2` (host-side work that
 ///   names the UDID: `xcodebuild -destination id=…`, `xctest`, `simctl … <UDID>`);
-/// - SRM's own tracked executions and in-flight power operations.
+/// - Loadvian's own tracked executions and in-flight power operations.
 ///
 /// Only a **Shutdown** device with no referencing process and no tracked activity is idle. A booted
 /// device's in-device activity (S-01 `launchd_sim` mapping) is not live-verified on the reference
@@ -37,7 +37,7 @@ public enum DeviceEvidenceRules {
     ///   - bootState: simctl state of the device; nil when the device is not in the inventory.
     ///   - inventoryFresh: the inventory is recent enough to decide.
     ///   - processes: same-user processes; nil when enumeration failed.
-    ///   - trackedActivity: an SRM execution or power operation is in flight for the device.
+    ///   - trackedActivity: a Loadvian execution or power operation is in flight for the device.
     public static func decide(udid: String, bootState: String?, inventoryFresh: Bool, processes: [ObservedProcess]?,
                               trackedActivity: Bool) -> DeviceEvidence {
         if trackedActivity { return .busy }

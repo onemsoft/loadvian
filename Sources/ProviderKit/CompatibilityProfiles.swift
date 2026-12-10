@@ -2,7 +2,7 @@ import Foundation
 
 /// Evidence-based compatibility status. "Not mentioned upstream" is never treated as compatible.
 public enum CompatibilityStatus: String, Sendable, Hashable, Codable {
-    /// Verified on a booted simulator by srm (none yet in Phase 02).
+    /// Verified on a booted simulator by loadvian (none yet in Phase 02).
     case verifiedCompatible = "verified_compatible"
     /// Upstream source explicitly disables a daemon that backs the capability.
     case verifiedAffected = "verified_affected"

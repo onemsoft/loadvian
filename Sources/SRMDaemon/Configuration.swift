@@ -152,15 +152,21 @@ public enum NamespaceIsolation {
     public struct ProductionPaths: Sendable, Hashable {
         public var stateDirectory: String
         public var runtimeDirectory: String
+        /// Further production territory: the pre-rename state, product and runtime folders (D-115).
+        public var additionalDirectories: [String]
 
-        public init(stateDirectory: String, runtimeDirectory: String) {
+        public init(stateDirectory: String, runtimeDirectory: String, additionalDirectories: [String] = []) {
             self.stateDirectory = stateDirectory
             self.runtimeDirectory = runtimeDirectory
+            self.additionalDirectories = additionalDirectories
         }
 
         public static var system: ProductionPaths {
-            ProductionPaths(stateDirectory: SRMPaths.defaultStateDirectory(),
-                            runtimeDirectory: SRMPaths.defaultRuntimeDirectory())
+            let legacyState = LegacyPaths.stateDirectory()
+            return ProductionPaths(stateDirectory: SRMPaths.defaultStateDirectory(),
+                                   runtimeDirectory: SRMPaths.defaultRuntimeDirectory(),
+                                   additionalDirectories: [legacyState, (legacyState as NSString).deletingLastPathComponent,
+                                                           LegacyPaths.runtimeDirectory()])
         }
     }
 
@@ -231,7 +237,7 @@ public enum NamespaceIsolation {
         return x == y || x.hasPrefix(y.hasSuffix("/") ? y : y + "/") || y.hasPrefix(x.hasSuffix("/") ? x : x + "/")
     }
 
-    /// `runtimeDirectory` nil checks the state directory only (`srmd recover`).
+    /// `runtimeDirectory` nil checks the state directory only (`loadviand recover`).
     public static func validateTest(stateDirectory: String, runtimeDirectory: String?,
                                     production: ProductionPaths) throws(Rejection) {
         for p in [stateDirectory] + [runtimeDirectory].compactMap({ $0 }) where !p.hasPrefix("/") {
@@ -245,9 +251,9 @@ public enum NamespaceIsolation {
         var runtime: String?
         if let r = runtimeDirectory { runtime = try resolve(r) }
         // Production locations that cannot be resolved are compared in their standardised form.
-        let prod = [production.stateDirectory, production.runtimeDirectory,
+        let prod = ([production.stateDirectory, production.runtimeDirectory,
                     // The whole product folder under Application Support is production territory.
-                    (production.stateDirectory as NSString).deletingLastPathComponent].map {
+                    (production.stateDirectory as NSString).deletingLastPathComponent] + production.additionalDirectories).map {
             canonical($0) ?? ($0 as NSString).standardizingPath
         }
         for p in prod {

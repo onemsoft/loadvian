@@ -2,7 +2,7 @@ import Foundation
 import SRMCore
 
 /// Read-only integration with SimSlim (MobAI-App/simslim, MIT). SimSlim is NOT bundled and NOT
-/// installed by srm. Only `--version`, `profiles --json` and `doctor --list --json` are ever run:
+/// installed by loadvian. Only `--version`, `profiles --json` and `doctor --list --json` are ever run:
 /// they print static catalogs and do not contact simulators (verified in upstream v0.16.0 source).
 public struct SimSlimProvider: OptimizationProvider {
     public let providerID = "simslim"
@@ -86,7 +86,7 @@ public struct SimSlimProvider: OptimizationProvider {
     public func status(includeCatalog: Bool) async -> ProviderStatus {
         var errors: [DiagnosticError] = []
         var notes = [
-            "SimSlim is an optional, separately installed tool; srm never installs, bundles or updates it.",
+            "SimSlim is an optional, separately installed tool; loadvian never installs, bundles or updates it.",
             "Phase 02 integration is read-only: optimize/restore/watch/disk-clean/clone are disabled.",
         ]
         let executable: String

@@ -37,7 +37,7 @@ public actor DemoScenario {
     ]
 
     public init(socketPath: String) {
-        transport = DaemonTransport(socketPath: socketPath, label: "srm.app.demo")
+        transport = DaemonTransport(socketPath: socketPath, label: "loadvian.app.demo")
     }
 
     public var submitted: Int { submissions }
@@ -49,7 +49,7 @@ public actor DemoScenario {
         case .success: return .failure(.notTestNamespace)
         case .failure(let f): return .failure(.call(f))
         }
-        let open = await transport.call(.sessionOpen, SessionOpenParams(label: "demo-scenario", clientKind: "srm-app-demo",
+        let open = await transport.call(.sessionOpen, SessionOpenParams(label: "demo-scenario", clientKind: "loadvian-app-demo",
                                                                         bindToConnection: true,
                                                                         expectedNamespaceKind: .test),
                                         as: SessionOpenResult.self)

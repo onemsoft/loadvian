@@ -100,7 +100,7 @@ extension LeaseAuthority {
         public var bootState: String?
         /// Same-user processes other than the caller that reference the UDID; nil = scan failed.
         public var hostReferences: Int?
-        /// An SRM execution is attributed to the device.
+        /// A Loadvian execution is attributed to the device.
         public var trackedExecution: Bool
 
         public init(bootState: String?, hostReferences: Int?, trackedExecution: Bool) {

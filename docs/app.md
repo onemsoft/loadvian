@@ -2,34 +2,34 @@
 
 Status: Alpha accepted (D-090). M4-C / Phase 08 (menu bar extra, local notifications, integration status) APPROVED WITH EXPLICIT LIMITATIONS; M4 Beta accepted (D-109). Decisions: D-085–D-089, D-105–D-109.
 
-The app is a read-only observer of the host plus a client of `srmd`. It never mutates simulators, never deletes files and never executes builds. Production-namespace mutations stay disabled.
+The app is a read-only observer of the host plus a client of `loadviand`. It never mutates simulators, never deletes files and never executes builds. Production-namespace mutations stay disabled.
 
 ## Build and launch
 
 Requirements: Apple silicon, macOS 26+, Xcode with the Swift 6 toolchain. No extra dependencies.
 
 ```sh
-scripts/build-app.sh            # release build (-j 2), assembles build/Simulator Resource Manager.app
+scripts/build-app.sh            # release build (-j 2), assembles build/Loadvian.app
 scripts/build-app.sh debug      # debug build
-open "build/Simulator Resource Manager.app"
+open "build/Loadvian.app"
 ```
 
-The bundle contains `Contents/MacOS/SRMApp`, the daemon as `Contents/Helpers/srmd` and the compiled String Catalog. It is ad-hoc signed for local use only (Developer ID signing and notarization: M5, S-1602). `build/` is git-ignored.
+The bundle contains `Contents/MacOS/SRMApp`, the daemon as `Contents/Helpers/loadviand` and the compiled String Catalog. It is ad-hoc signed for local use only (Developer ID signing and notarization: M5, S-1602). `build/` is git-ignored.
 
-For development without a bundle: `swift run SRMApp` (the app then looks for `srmd` next to its own executable in `.build/<config>/`; build it with `swift build -j 2 --product srmd`).
+For development without a bundle: `swift run SRMApp` (the app then looks for `loadviand` next to its own executable in `.build/<config>/`; build it with `swift build -j 2 --product loadviand`).
 
 ## Daemon
 
 - The app works without a daemon: host metrics, simulators and storage are observed locally and read-only.
-- **Start Daemon** (Overview, Workloads, Settings or the toolbar menu) launches `srmd run` as a foreground child process, only on that explicit action. No LaunchAgent, no root, no shell. The app probes the socket first; `srmd`'s instance lock refuses a second authoritative daemon.
-- On a fresh host the launcher creates `~/Library/Application Support/SimulatorResourceManager` (0700); `srmd` creates `authority/` itself.
-- The daemon log is `$TMPDIR/srm-app/srmd.log` (Settings → Show Daemon Log).
-- Quitting the app stops only a daemon the app started (SIGTERM, graceful drain; preference "Stop the daemon this app started when quitting", default on). A daemon started elsewhere (for example `srmd run` in a terminal) keeps running.
+- **Start Daemon** (Overview, Workloads, Settings or the toolbar menu) launches `loadviand run` as a foreground child process, only on that explicit action. No LaunchAgent, no root, no shell. The app probes the socket first; `loadviand`'s instance lock refuses a second authoritative daemon.
+- On a fresh host the launcher creates `~/Library/Application Support/Loadvian` (0700); `loadviand` creates `authority/` itself.
+- The daemon log is `$TMPDIR/loadvian-app/loadviand.log` (Settings → Show Daemon Log).
+- Quitting the app stops only a daemon the app started (SIGTERM, graceful drain; preference "Stop the daemon this app started when quitting", default on). A daemon started elsewhere (for example `loadviand run` in a terminal) keeps running.
 - Disconnects are retried with bounded backoff (1, 2, 4, 8, 16, 30 s). The last values stay visible with a "Stale" label; nothing is shown as live after its freshness window.
 
 ## Demo mode
 
-Settings → Demo mode starts a separate `--test-namespace` daemon in `$TMPDIR/srm-demo` with three `synthetic-demo-*` devices and a signals fixture (Normal / Warning / Critical). Every demo value carries a "Demo data" label and a banner is shown. **Run Scenario** (Workloads) opens a session, leases a synthetic device and submits fixture workloads through the real policy engine and coordinator; workloads are started and completed as lifecycle steps only, nothing is executed. Leaving demo mode or quitting stops the demo daemon.
+Settings → Demo mode starts a separate `--test-namespace` daemon in `$TMPDIR/loadvian-demo` with three `synthetic-demo-*` devices and a signals fixture (Normal / Warning / Critical). Every demo value carries a "Demo data" label and a banner is shown. **Run Scenario** (Workloads) opens a session, leases a synthetic device and submits fixture workloads through the real policy engine and coordinator; workloads are started and completed as lifecycle steps only, nothing is executed. Leaving demo mode or quitting stops the demo daemon.
 
 ## Data sources and cadence
 
@@ -40,7 +40,7 @@ Settings → Demo mode starts a separate `--test-namespace` daemon in `$TMPDIR/s
 | Process attribution | `HostIntelKit` | Only while the Resources page is visible; slower at WARN pressure |
 | Simulators | `xcrun simctl list -j` (read-only) | On open, then at most once a minute while Overview/Simulators is visible |
 | Storage | Lightweight summary (no recursive traversal) | On demand |
-| Pool, sessions, leases, policy, workloads, production, approvals | `srmd` (protocol v4, v2/v3 fallback) | Settings interval while visible, ≥ 30 s otherwise |
+| Pool, sessions, leases, policy, workloads, production, approvals | `loadviand` (protocol v4, v2/v3 fallback) | Settings interval while visible, ≥ 30 s otherwise |
 
 "Visible" means the main window is on screen **or** the menu bar panel is open. The menu bar, the main window, Settings and notifications read one shared `AppModel` (one host sampler, one daemon poller); the menu bar adds no collector and no timer.
 
@@ -62,7 +62,7 @@ History is a 300-point in-memory ring buffer; nothing is written to disk.
 
 ## Integrations (S-1704, D-108)
 
-Read-only status page: CLI and MCP capabilities (the tool list comes from the MCP server's own table, `MCPCapabilities`), active daemon sessions by declared kind (self-reported, not authenticated; read-only MCP use opens no session), recorded client compatibility (Claude Code verified, D-093; Codex and Cursor not yet verified), production activation, and `srm mcp --print-config <client>` commands to copy. The app never reads or edits any agent configuration file.
+Read-only status page: CLI and MCP capabilities (the tool list comes from the MCP server's own table, `MCPCapabilities`), active daemon sessions by declared kind (self-reported, not authenticated; read-only MCP use opens no session), recorded client compatibility (Claude Code verified, D-093; Codex and Cursor not yet verified), production activation, and `loadvian mcp --print-config <client>` commands to copy. The app never reads or edits any agent configuration file.
 
 ## Localization
 

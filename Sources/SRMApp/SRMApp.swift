@@ -3,7 +3,7 @@ import SRMAppCore
 import SRMCore
 import SwiftUI
 
-/// Simulator Resource Manager (temporary product name, Q-001), M4 Beta: main window, menu bar
+/// Loadvian (D-111), M4 Beta: main window, menu bar
 /// extra and local notifications over one shared model.
 @main
 struct SimulatorResourceManagerApp: App {

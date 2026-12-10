@@ -102,7 +102,7 @@ public enum PolicyReasonCode: String, Codable, Sendable, CaseIterable, Hashable 
     case launchUnconfirmed = "launch_unconfirmed"
     /// The tracked process exited without a completion report (observed by the daemon).
     case processExited = "process_exited"
-    /// A still-running SRM build found after a daemon restart; accounted until it exits.
+    /// A still-running Loadvian build found after a daemon restart; accounted until it exits.
     case survivingWorkload = "surviving_workload"
     /// A user approval admitted a `request_user_approval` workload (Q-036).
     case userApproved = "user_approved"

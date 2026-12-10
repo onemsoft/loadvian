@@ -324,7 +324,7 @@ public enum ExecutionPhase: String, Codable, Sendable, Hashable {
     /// Process attached (pid + start time) and alive.
     case running
     /// Still alive (or not yet proven gone) but its session, lease or run deadline ended: kept
-    /// accounted, never assumed stopped, never signalled by SRM.
+    /// accounted, never assumed stopped, never signalled by Loadvian.
     case orphaned
     /// Positive evidence: the process is gone.
     case exited

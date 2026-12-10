@@ -9,7 +9,7 @@ public enum ClientVerification: String, Sendable, Hashable {
 }
 
 public struct AgentClient: Sendable, Hashable, Identifiable {
-    /// Same identifier `srm mcp --print-config` accepts.
+    /// Same identifier `loadvian mcp --print-config` accepts.
     public let id: String
     public let displayName: String
     public let verification: ClientVerification
@@ -27,7 +27,7 @@ public enum IntegrationCatalog {
 
 /// What the daemon can actually prove about connected clients: active sessions by declared kind.
 /// The kind and label are self-reported (never authenticated), so they are evidence of a session,
-/// not of which agent product opened it. Read-only `srm mcp` use opens no daemon session at all.
+/// not of which agent product opened it. Read-only `loadvian mcp` use opens no daemon session at all.
 public struct SessionEvidence: Sendable, Hashable {
     public var mcp: [SessionRecord]
     public var cli: [SessionRecord]

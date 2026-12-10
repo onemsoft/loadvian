@@ -130,16 +130,16 @@ public enum SimctlPowerCommand {
     }
 }
 
-/// Exit semantics of `srm build run` (pilot finding 3). The build result and SRM's lifecycle
+/// Exit semantics of `loadvian build run` (pilot finding 3). The build result and Loadvian's lifecycle
 /// acknowledgement are separate facts, both kept in the structured output.
 public enum BuildRunStatus {
     public enum Completion: String, Codable, Sendable {
-        /// SRM recorded the completion and released the reservation.
+        /// Loadvian recorded the completion and released the reservation.
         case acknowledged
-        /// The build process, related processes or their state are still running or uncertain; SRM keeps
-        /// the workload accounted (`srm workloads inspect <id>`).
+        /// The build process, related processes or their state are still running or uncertain; Loadvian keeps
+        /// the workload accounted (`loadvian workloads inspect <id>`).
         case pending
-        /// SRM refused or could not record the completion for another reason.
+        /// Loadvian refused or could not record the completion for another reason.
         case failed
     }
 

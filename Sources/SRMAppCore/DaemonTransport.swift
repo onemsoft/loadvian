@@ -46,7 +46,7 @@ public enum ProtocolNegotiation {
     }
 }
 
-/// One Unix-socket connection to `srmd`, used from Swift concurrency without blocking the main actor
+/// One Unix-socket connection to `loadviand`, used from Swift concurrency without blocking the main actor
 /// or the cooperative pool: every blocking socket operation runs on a private serial queue, one
 /// request at a time, each bounded by `timeoutMilliseconds`. The connection is opened lazily, the
 /// protocol is negotiated with `daemon.hello`, and a broken connection is dropped so the next call
@@ -59,7 +59,7 @@ public final class DaemonTransport: @unchecked Sendable {
     private var client: IPCClient?
     private var negotiated: NegotiatedProtocol?
 
-    public init(socketPath: String, timeoutMilliseconds: Int = 3_000, label: String = "srm.app.transport") {
+    public init(socketPath: String, timeoutMilliseconds: Int = 3_000, label: String = "loadvian.app.transport") {
         self.socketPath = socketPath
         self.timeoutMilliseconds = timeoutMilliseconds
         queue = DispatchQueue(label: label, qos: .utility)

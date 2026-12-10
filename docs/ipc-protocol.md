@@ -8,7 +8,7 @@ Status: Phase 04, **implemented, fixture-verified** (`IPCKitTests`, `ServerTests
 
 ## 1. Transport
 
-- One Unix domain stream socket per user: `$TMPDIR/srm/srmd.sock` (mode `0600`, directory `0700`). No TCP listener, no XPC (D-013, D-025).
+- One Unix domain stream socket per user: `$TMPDIR/loadvian/loadviand.sock` (mode `0600`, directory `0700`). No TCP listener, no XPC (D-013, D-025).
 - Peer check on accept: `getpeereid` uid must equal the daemon's euid; peer pid via `LOCAL_PEERPID` is recorded for audit only. Same-uid is **not** authentication (§ security-model.md).
 - `SO_NOSIGPIPE` on every socket.
 
@@ -103,7 +103,7 @@ Additive fields may be added within v2; removing or retyping a field, changing s
 
 ## 7. CLI mapping
 
-`srm daemon status`, `srm pool list`, `srm sessions list`, `srm leases list`, `srm leases inspect <id>`; test namespace only: `srm leases acquire|renew|release|validate --session-file <path>` (private 0600 credential file; the token is never printed and never read from argv or the environment). Fence on the command line: `namespace:instance:epoch:generation:device`. Exit codes: 0 ok, 2 refused by policy, 64 invalid input, 69 recovery mode / not test namespace / unavailable, 75 retryable.
+`loadvian daemon status`, `loadvian pool list`, `loadvian sessions list`, `loadvian leases list`, `loadvian leases inspect <id>`; test namespace only: `loadvian leases acquire|renew|release|validate --session-file <path>` (private 0600 credential file; the token is never printed and never read from argv or the environment). Fence on the command line: `namespace:instance:epoch:generation:device`. Exit codes: 0 ok, 2 refused by policy, 64 invalid input, 69 recovery mode / not test namespace / unavailable, 75 retryable.
 
 ## 8. Protocol v3 additions (Phase 05)
 

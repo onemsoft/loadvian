@@ -9,7 +9,7 @@ import SRMCore
 /// real devices, and the controlled `xcodebuild` adapter.
 ///
 /// Decisions (`approval.decide`) are accepted by the daemon only from this executable running an
-/// `approvals`, `production` or `managed` command (and never from `srm mcp`). In addition, every
+/// `approvals`, `production` or `managed` command (and never from `loadvian mcp`). In addition, every
 /// decision here needs an interactive terminal on stdin and stdout and the typed confirmation of a
 /// random code, so an agent driving the CLI without a terminal cannot approve anything.
 enum ProductionCLI {
@@ -165,7 +165,7 @@ enum ProductionCLI {
             guard let pool = p.pool, LeaseIdentifiers.isSafeToken(pool) else { return bad("--pool <name> is required") }
             return decide(p, p4, name, socket, deps, request: ApprovalRequestParams(
                 requestId: Phase04CLI.requestId(), operation: .enrollDevice, target: w[2], scope: ApprovalScope(pool: pool)),
-                summary: "Enroll simulator \(w[2]) into pool '\(pool)' (SRM may then lease, and with separate approvals "
+                summary: "Enroll simulator \(w[2]) into pool '\(pool)' (Loadvian may then lease, and with separate approvals "
                 + "boot or shut it down; it never erases, deletes or clones it)")
         case let w where w.count == 3 && w[0] == "managed" && (w[1] == "unenroll" || w[1] == "resolve"):
             guard isUDID(w[2]) else { return bad("\(w[1]) needs an exact uppercase device UDID") }
@@ -190,10 +190,10 @@ enum ProductionCLI {
                 requestId: Phase04CLI.requestId(), operation: .authorizeProject, target: container,
                 scope: ApprovalScope(schemes: p.schemes, configurations: p.configurations, actions: actions),
                 validityMilliseconds: validity),
-                summary: "Allow SRM-coordinated xcodebuild for \(container)\n  schemes: \(p.schemes.joined(separator: ", "))"
+                summary: "Allow Loadvian-coordinated xcodebuild for \(container)\n  schemes: \(p.schemes.joined(separator: ", "))"
                 + "\n  configurations: \(p.configurations.joined(separator: ", "))\n  actions: "
                 + actions.map(\.rawValue).joined(separator: ", ") + "\n  valid for \(validity / 60_000) minutes"
-                + "\n  (managed DerivedData only; the project's files are never modified by SRM)")
+                + "\n  (managed DerivedData only; the project's files are never modified by Loadvian)")
         case ["build", "run"]:
             return await buildRun(p, p4, name, socket, deps)
         default:
@@ -220,7 +220,7 @@ enum ProductionCLI {
         Phase04CLI.failure(p4, name, deps, DiagnosticError(
             code: .unrecognized("confirmation_required"),
             message: "Not confirmed. Approvals need an interactive terminal and the typed confirmation code "
-                + "(or the SRM app); agents and MCP tools cannot approve."), .refused)
+                + "(or the Loadvian app); agents and MCP tools cannot approve."), .refused)
     }
 
     static func decide(_ p: Parsed, _ p4: Phase04CLI.Parsed, _ name: String, _ socket: String, _ deps: CLIDependencies,
@@ -278,8 +278,8 @@ enum ProductionCLI {
     static func power(_ p: Parsed, _ p4: Phase04CLI.Parsed, _ name: String, _ socket: String, _ deps: CLIDependencies,
                       udid: String, action: DevicePowerAction) async -> CLIOutput {
         let summary = action == .boot
-            ? "Boot enrolled simulator \(udid) (one time; SRM verifies it is shut down and not leased by anyone else)"
-            : "Shut down enrolled simulator \(udid) (one time; refused if it is leased by another session, an SRM build "
+            ? "Boot enrolled simulator \(udid) (one time; Loadvian verifies it is shut down and not leased by anyone else)"
+            : "Shut down enrolled simulator \(udid) (one time; refused if it is leased by another session, a Loadvian build "
                 + "targets it, or a host process such as xcodebuild/xctest/simctl references it)"
         guard confirm(summary, approve: true) else { return notConfirmed(p4, name, deps) }
         guard let spec = SimctlPowerCommand.spec(udid: udid, action: action) else {
@@ -315,7 +315,7 @@ enum ProductionCLI {
                     return Phase04CLI.failure(p4, name, deps, e, e.code == .usage ? .usage : .refused)
                 }
             } else {
-                let open = SessionOpenParams(label: "srm-managed-power", clientKind: "cli", bindToConnection: true,
+                let open = SessionOpenParams(label: "loadvian-managed-power", clientKind: "cli", bindToConnection: true,
                                              expectedNamespaceKind: p.testNamespace ? .test : .default)
                 if case .failure(let e) = try client.call(.sessionOpen, open, as: SessionOpenResult.self) { return fail(e) }
             }
@@ -359,7 +359,7 @@ enum ProductionCLI {
         var outcome: XcodeBuildRunner.Outcome?
         /// xcodebuild's own exit status (nil when signalled or still running).
         var buildExitStatus: Int32?
-        /// SRM lifecycle acknowledgement: acknowledged, pending, failed.
+        /// Loadvian lifecycle acknowledgement: acknowledged, pending, failed.
         var completion: BuildRunStatus.Completion?
         var completionError: String?
         var note: String?
@@ -421,13 +421,13 @@ enum ProductionCLI {
             } else {
                 // Bound to this connection: if this process dies, the session ends and the build (if
                 // still running) is kept accounted as orphaned until it exits.
-                let open = SessionOpenParams(label: "srm-build-run", clientKind: "cli", bindToConnection: true,
+                let open = SessionOpenParams(label: "loadvian-build-run", clientKind: "cli", bindToConnection: true,
                                              expectedNamespaceKind: expected)
                 if case .failure(let e) = try client.call(.sessionOpen, open, as: SessionOpenResult.self) { return fail(e) }
             }
             let params = WorkloadSubmitParams(requestId: Phase04CLI.requestId(), category: request.action == .test ? .test : .build,
                                               project: projectId, leaseId: lease.0, fence: lease.1,
-                                              waitMilliseconds: p.waitSeconds.map { Int64($0 * 1_000) }, label: "srm-build-run",
+                                              waitMilliseconds: p.waitSeconds.map { Int64($0 * 1_000) }, label: "loadvian-build-run",
                                               execution: request)
             let submitted: WorkloadSubmitResult
             switch try client.call(.workloadSubmit, params, as: WorkloadSubmitResult.self) {
@@ -525,13 +525,13 @@ enum ProductionCLI {
             out.outcome = outcome
             if outcome.state == "still_running" {
                 out.completion = .pending
-                out.note = "still running after the timeout; SRM keeps it accounted until it exits"
+                out.note = "still running after the timeout; Loadvian keeps it accounted until it exits"
                 let o = Phase04CLI.success(p4, name, deps, out, Text.build)
                 return CLIOutput(exitCode: .tempFailure, stdout: o.stdout, stderr: o.stderr)
             }
             out.buildExitStatus = outcome.state == "exited" ? outcome.exitStatus : nil
             let ok = outcome.state == "exited" && outcome.exitStatus == 0
-            // SRM acknowledges only with positive evidence that the build and its related processes are
+            // Loadvian acknowledges only with positive evidence that the build and its related processes are
             // gone; retry within the descendant grace, then report pending (never success).
             var completion = BuildRunStatus.Completion.failed
             for attempt in 0..<25 {
@@ -574,8 +574,8 @@ enum ProductionCLI {
             out.completion = completion
             switch completion {
             case .acknowledged: break
-            case .pending: out.note = "SRM keeps the workload accounted until the build and related processes are gone; check 'srm workloads inspect \(workload.id)'"
-            case .failed: out.note = "SRM did not record the completion; the daemon still accounts the workload: check 'srm workloads inspect \(workload.id)'"
+            case .pending: out.note = "Loadvian keeps the workload accounted until the build and related processes are gone; check 'loadvian workloads inspect \(workload.id)'"
+            case .failed: out.note = "Loadvian did not record the completion; the daemon still accounts the workload: check 'loadvian workloads inspect \(workload.id)'"
             }
             let o = Phase04CLI.success(p4, name, deps, out, Text.build)
             return CLIOutput(exitCode: BuildRunStatus.exitCode(outcome: outcome, completion: completion),
@@ -650,7 +650,7 @@ enum ProductionCLI {
                     + ", \(r.durationMilliseconds) ms\(r.timedOut ? ", timed out" : "")\n  log: \(r.logPath)\n"
             }
             if let c = o.completion {
-                out += "  SRM completion: \(c.rawValue)" + (o.completionError.map { " (\($0))" } ?? "") + "\n"
+                out += "  Loadvian completion: \(c.rawValue)" + (o.completionError.map { " (\($0))" } ?? "") + "\n"
             }
             if let n = o.note { out += "  note: \(n)\n" }
             return out

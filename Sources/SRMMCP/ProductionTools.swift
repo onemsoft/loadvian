@@ -25,7 +25,7 @@ extension Toolbox {
         case .enrollDevice:
             scope = ApprovalScope(pool: a.string("pool"))
         case .activateProduction, .deactivateProduction, .unenrollDevice:
-            return .failure("invalid_arguments", "This operation is user-initiated only (SRM app or terminal)")
+            return .failure("invalid_arguments", "This operation is user-initiated only (Loadvian app or terminal)")
         default:
             break
         }
@@ -33,7 +33,7 @@ extension Toolbox {
                                            validityMilliseconds: a.int("validity_minutes").map { Int64($0) * 60_000 })
         return outcome(await link.call(.approvalRequest, params, as: ApprovalResult.self)) { d in
             var out = d
-            out["guidance"] = "Pending until the user decides in the SRM app or with 'srm approvals approve <id>' in a terminal. Poll list_approvals; never assume approval."
+            out["guidance"] = "Pending until the user decides in the Loadvian app or with 'loadvian approvals approve <id>' in a terminal. Poll list_approvals; never assume approval."
             return out
         }
     }
@@ -97,7 +97,7 @@ extension Toolbox {
             let params = WorkloadSubmitParams(requestId: Self.requestId(), category: request.action == .test ? .test : .build,
                                               project: project, leaseId: a.string("lease_id"), fence: fence,
                                               waitMilliseconds: a.int("wait_seconds").flatMap { $0 > 0 ? Int64($0) * 1_000 : nil },
-                                              label: "srm-mcp-build", execution: request)
+                                              label: "loadvian-mcp-build", execution: request)
             switch await link.call(.workloadSubmit, params, as: WorkloadSubmitResult.self) {
             case .success(let r):
                 guard let w = r.workload else {
@@ -178,7 +178,7 @@ extension Toolbox {
             let result = runner.finished(timedOut: timedOut)
             guard result.state != "still_running" else { return }
             let ok = result.state == "exited" && result.exitStatus == 0
-            // Retry while SRM reports the build or related processes still running (bounded); if it
+            // Retry while Loadvian reports the build or related processes still running (bounded); if it
             // never acknowledges, the daemon keeps the workload accounted until it observes them gone.
             for _ in 0..<25 {
                 let r = await link.call(.workloadComplete, WorkloadMutationParams(requestId: Toolbox.requestId(), workloadId: id,

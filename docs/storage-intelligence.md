@@ -1,6 +1,6 @@
 # Storage Intelligence
 
-Status: Phase 03 (GO 2026-12-09). Implemented in `Sources/StorageKit` and the `srm storage …` developer commands. Everything in this phase is **read-only**: no file, simulator, runtime or cache is changed, moved to Trash or deleted. Labels: [V] verified on the reference host or by tests, [A] assumption, [P] proposal, [O] open.
+Status: Phase 03 (GO 2026-12-09). Implemented in `Sources/StorageKit` and the `loadvian storage …` developer commands. Everything in this phase is **read-only**: no file, simulator, runtime or cache is changed, moved to Trash or deleted. Labels: [V] verified on the reference host or by tests, [A] assumption, [P] proposal, [O] open.
 
 Related: `storage-measurement-methodology.md` (how sizes are measured), `storage-attribution.md` (who owns what), `cleanup-planning.md` (dry-run plans), `storage-safety.md` (rules and protected categories).
 
@@ -68,7 +68,7 @@ Runtimes are **not** scanned: their images live in system-owned locations; their
 
 ## 5. Inventory snapshot
 
-`srm storage summary|devices|runtimes|scan --json` all emit a `StorageInventory`:
+`loadvian storage summary|devices|runtimes|scan --json` all emit a `StorageInventory`:
 
 - `snapshotID` (deterministic hash of inputs), `collectedAt`, `pressure`, `level`
 - `volume` (name, hashed key, filesystem, total/available/important/opportunistic capacity)
@@ -82,11 +82,11 @@ No absolute path is emitted: locations are `~/…`; volume identifiers and works
 
 | Command | Purpose | Options |
 |---|---|---|
-| `srm storage summary` | Pressure, level, volume, per-category overview | `--json` |
-| `srm storage scan` | Detailed bounded scan (normal pressure only) | `--json`, `--category`, `--max-duration` (1–600 s), `--max-entries` (1 000–5 000 000) |
-| `srm storage devices` | Per-simulator storage and protection | `--json` |
-| `srm storage runtimes` | Runtime images, dependent devices, protection | `--json` |
-| `srm storage plan` | Dry-run cleanup plan (`executable: false`) | `--json`, `--category`, `--max-duration`, `--max-entries` |
+| `loadvian storage summary` | Pressure, level, volume, per-category overview | `--json` |
+| `loadvian storage scan` | Detailed bounded scan (normal pressure only) | `--json`, `--category`, `--max-duration` (1–600 s), `--max-entries` (1 000–5 000 000) |
+| `loadvian storage devices` | Per-simulator storage and protection | `--json` |
+| `loadvian storage runtimes` | Runtime images, dependent devices, protection | `--json` |
+| `loadvian storage plan` | Dry-run cleanup plan (`executable: false`) | `--json`, `--category`, `--max-duration`, `--max-entries` |
 
 Not provided, by design: `storage apply`, `storage delete`, `storage purge`, `storage force-clean`, arbitrary scan roots, a force-under-pressure flag. Unknown subcommands exit 64. Progress lines go to stderr at most once per second; stdout stays one JSON envelope (D-028).
 

@@ -4,14 +4,14 @@ import IPCKit
 
 /// The trusted local user authorization surface (M4-B, Q-036).
 ///
-/// `approval.decide` is accepted only from a peer process whose executable is one of SRM's own
-/// approval surfaces installed next to this daemon: the native app (`SRMApp`) or the `srm` CLI running
-/// an interactive approval command (`srm approvals …` / `srm production …` / `srm managed …`).
-/// `srm mcp` (the MCP server, same binary) is refused, so no MCP tool call can ever decide an
+/// `approval.decide` is accepted only from a peer process whose executable is one of Loadvian's own
+/// approval surfaces installed next to this daemon: the native app (`SRMApp`) or the `loadvian` CLI running
+/// an interactive approval command (`loadvian approvals …` / `loadvian production …` / `loadvian managed …`).
+/// `loadvian mcp` (the MCP server, same binary) is refused, so no MCP tool call can ever decide an
 /// approval. The CLI additionally requires an interactive terminal confirmation of a code it shows.
 ///
 /// Boundary (documented, `docs/production-activation.md`): this binds decisions to deliberate user
-/// action on SRM's own surfaces; it is not a security boundary against hostile code already running
+/// action on Loadvian's own surfaces; it is not a security boundary against hostile code already running
 /// as the same user (which could drive those surfaces), consistent with the same-user model of
 /// `security-model.md`.
 public struct TrustedSurfacePolicy: Sendable {
@@ -32,10 +32,10 @@ public struct TrustedSurfacePolicy: Sendable {
     /// Refuses everything (tests of the refusal path; daemons without a known install location).
     public static let refuseAll = TrustedSurfacePolicy { _ in .refused("no_trusted_surface") }
 
-    /// Trusts SRM's own executables next to `daemonExecutable`.
+    /// Trusts Loadvian's own executables next to `daemonExecutable`.
     public static func installed(daemonExecutable: String) -> TrustedSurfacePolicy {
         let dir = (daemonExecutable as NSString).deletingLastPathComponent
-        let cli = canonical(dir + "/srm")
+        let cli = canonical(dir + "/loadvian")
         let apps = [dir + "/SRMApp", dir + "/../MacOS/SRMApp"].compactMap(canonical)
         return TrustedSurfacePolicy { peer in
             guard peer.uid == getuid(), let pid = peer.pid, let start = peer.pidStartMicroseconds else {

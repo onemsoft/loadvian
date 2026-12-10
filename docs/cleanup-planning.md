@@ -1,6 +1,6 @@
 # Cleanup Planning (dry run)
 
-Status: Phase 03. Implemented in `CleanupPlanner` and `srm storage plan`. **A plan is a data structure, not a command.** No cleanup executor exists in this phase.
+Status: Phase 03. Implemented in `CleanupPlanner` and `loadvian storage plan`. **A plan is a data structure, not a command.** No cleanup executor exists in this phase.
 
 ## 1. Plan structure
 

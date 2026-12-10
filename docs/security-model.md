@@ -79,7 +79,7 @@ Never silently discard lease or ownership state. On integrity failure: preserve 
 
 ## 7. Phase 04 daemon threat model (for security review)
 
-Scope: foreground `srmd`, Unix socket IPC, SQLite store, `srm` diagnostic CLI. Out of scope: anything that mutates real simulators (none exists), MCP, app.
+Scope: foreground `loadviand`, Unix socket IPC, SQLite store, `loadvian` diagnostic CLI. Out of scope: anything that mutates real simulators (none exists), MCP, app.
 
 ### 7.1 Assets
 
@@ -139,7 +139,7 @@ No authorization of destructive operations exists; TTY confirmation is not an ap
 ### 7.7 M4-B trusted approval surface
 
 Agents request, users decide: `approval.decide` is accepted only from `SRMApp` or the interactive
-`srm` approval commands next to `srmd`, identified by uid, `LOCAL_PEERPID`, process start time and
+`loadvian` approval commands next to `loadviand`, identified by uid, `LOCAL_PEERPID`, process start time and
 executable path; the CLI also requires a TTY and a typed random code. Approvals are in memory, exact
 (operation, target, scope, validity) and revoked on restart, stop or deactivation. Residual risk
 (accepted, same-user): code running as the user can drive a terminal or the app; pid identity is

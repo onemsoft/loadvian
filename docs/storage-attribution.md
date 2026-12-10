@@ -18,7 +18,7 @@ Only `confirmed` and `probable` items can become `potential_candidate` in a plan
 - Group key under `Devices/` is the directory name. A UUID-shaped name that matches a UDID from `simctl list devices -j` is `confirmed`; device name, runtime, state and availability come from the inventory.
 - A UUID-shaped directory with no inventory match is an **orphan** (`unmatched_device`, requires review, high risk). Non-UUID entries (`device_set.plist`, `.DS_Store`) are not devices.
 - All device data is protected (`user_simulator_data`). Booted or otherwise non-shutdown devices add `active_simulator`. Unavailable + shutdown devices are flagged `unavailable_device` but stay protected in Phase 03.
-- Device names prefixed like product benchmarks (e.g. `SRM-Bench-`) are **not** treated as product-owned: ownership requires a journal entry, not a name (D-029). [V: `testDeviceNamePrefixNeverMakesADeviceProductOwned`]
+- Device names prefixed like product benchmarks (e.g. `Loadvian-Bench-`) are **not** treated as product-owned: ownership requires a journal entry, not a name (D-029). [V: `testDeviceNamePrefixNeverMakesADeviceProductOwned`]
 - Device data is not opened beyond directory metadata; application databases, preferences and containers are never read.
 
 ## 3. Runtimes

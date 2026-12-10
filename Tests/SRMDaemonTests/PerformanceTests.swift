@@ -75,7 +75,7 @@ final class PerformanceTests: XCTestCase {
     /// Launches `srmd` and returns the process plus nanoseconds until the first successful hello.
     func launch(_ args: [String]) throws -> (Process, UInt64) {
         let p = Process()
-        p.executableURL = products.appendingPathComponent("srmd")
+        p.executableURL = products.appendingPathComponent("loadviand")
         p.arguments = ["run", "--state-dir", dirs.state, "--runtime-dir", dirs.runtime] + args
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
@@ -229,7 +229,7 @@ final class PerformanceTests: XCTestCase {
 
         // `srmd recover` (diagnose) on a normal store, daemon stopped.
         let p = Process()
-        p.executableURL = products.appendingPathComponent("srmd")
+        p.executableURL = products.appendingPathComponent("loadviand")
         p.arguments = ["recover", "--state-dir", dirs.state, "--test-namespace"]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice

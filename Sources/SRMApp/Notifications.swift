@@ -75,7 +75,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         content.body = L("notify.test.body")
         content.threadIdentifier = "test"
         content.userInfo = ["destination": NotificationDestination.overview.rawValue]
-        add(center, UNNotificationRequest(identifier: "srm.test", content: content, trigger: nil))
+        add(center, UNNotificationRequest(identifier: "loadvian.test", content: content, trigger: nil))
     }
 
     private func add(_ center: UNUserNotificationCenter, _ request: UNNotificationRequest) {

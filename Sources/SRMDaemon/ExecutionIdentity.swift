@@ -2,7 +2,7 @@ import Foundation
 import IPCKit
 import LeaseKit
 
-/// Pure identity rules for SRM-managed builds (M4-B pilot findings 1 and 2).
+/// Pure identity rules for Loadvian-managed builds (M4-B pilot findings 1 and 2).
 ///
 /// The primary build process is recognized by *verified* evidence only: its executable
 /// (`/usr/bin/xcrun`, which execs `xcodebuild` in place, or an Xcode `usr/bin/xcodebuild`) and the

@@ -164,7 +164,7 @@ extension SRMCommandLine {
     // MARK: - storage summary
 
     /// Lightweight storage summary for other presentation layers (M3 app): the same collection as
-    /// `srm storage summary`. Never runs a detailed scan; the pressure-based observation level applies.
+    /// `loadvian storage summary`. Never runs a detailed scan; the pressure-based observation level applies.
     public static func observeStorageSummary(_ env: StorageEnvironment, _ deps: CLIDependencies) async
         -> (inventory: StorageInventory, errors: [DiagnosticError]) {
         let c = await collectStorage(env, deps, detailed: false, categories: [], budget: .standard, interactive: false)

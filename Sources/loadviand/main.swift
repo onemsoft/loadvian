@@ -10,7 +10,7 @@ import SRMDaemon
 import StateStore
 import StorageKit
 
-// srmd: foreground per-user coordination daemon (Phase 04 leases, Phase 05 admission, M4-B production
+// loadviand: foreground per-user coordination daemon (Phase 04 leases, Phase 05 admission, M4-B production
 // activation). Never installs itself, never runs as root, never listens on TCP, never restarts itself,
 // never runs simctl or a workload and never signals a process (execution stays with the client, D-081).
 
@@ -58,12 +58,12 @@ func fixtureSignals(path: String) -> HostSignals? {
 }
 
 let usage = """
-srmd \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (M4-B, foreground only)
+loadviand \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (M4-B, foreground only)
 
 USAGE:
-  srmd run [--state-dir <dir>] [--runtime-dir <dir>] [--test-namespace [--fixture <file>]]
-  srmd recover --state-dir <dir> [--test-namespace] [--acknowledge]
-  srmd version
+  loadviand run [--state-dir <dir>] [--runtime-dir <dir>] [--test-namespace [--fixture <file>]]
+  loadviand recover --state-dir <dir> [--test-namespace] [--acknowledge]
+  loadviand version
 
 RUN OPTIONS:
   --state-dir <dir>       Authority store directory (0700; created if missing)
@@ -91,7 +91,7 @@ socket in the per-user temporary directory.
 """
 
 func fail(_ message: String, _ code: Int32) -> Never {
-    FileHandle.standardError.write(Data("srmd: \(message)\n".utf8))
+    FileHandle.standardError.write(Data("loadviand: \(message)\n".utf8))
     exit(code)
 }
 
@@ -105,7 +105,7 @@ func logLine(_ message: String) {
 /// (`dispatch_assert_queue`) when the handler runs on the signal queue while the main thread is
 /// blocked in `server.run()`.
 nonisolated func installShutdownSignals(_ server: DaemonServer) -> [DispatchSourceSignal] {
-    let signalQueue = DispatchQueue(label: "srmd.signals")
+    let signalQueue = DispatchQueue(label: "loadviand.signals")
     return [SIGINT, SIGTERM].map { sig -> DispatchSourceSignal in
         let s = DispatchSource.makeSignalSource(signal: sig, queue: signalQueue)
         s.setEventHandler { server.requestShutdown() }
@@ -191,7 +191,7 @@ if testNamespace {
 
 switch command {
 case "version", "--version":
-    print("srmd \(SRMIdentity.version) protocol \(IPCProtocol.version)")
+    print("loadviand \(SRMIdentity.version) protocol \(IPCProtocol.version)")
     exit(0)
 case "recover":
     do { try SecureDirectory.ensure(stateDir, create: false) } catch { fail("state directory rejected: \(error)", 69) }
@@ -230,6 +230,17 @@ case "recover":
         }
     }
 case "run":
+    if !testNamespace {
+        // D-115: the renamed authority never coordinates this host while a pre-rename `srmd` is running.
+        // Read-only probe; the legacy daemon and its state are never touched.
+        if let evidence = LegacyAuthorityProbe.runningLegacyDaemon() {
+            fail("a legacy srmd daemon (Simulator Resource Manager) appears to be running (\(evidence.rawValue)). "
+                 + "Stop it first; two authorities must not coordinate the same host. Nothing was changed.", 75)
+        }
+        if LegacyAuthorityProbe.legacyStatePresent() {
+            logLine("legacy state directory present, not used and not modified: \(LegacyPaths.stateDirectory())")
+        }
+    }
     var fixture: PoolFixture?
     if let fixturePath {
         do { fixture = try PoolFixture.load(path: fixturePath) } catch { fail("fixture rejected", 65) }
@@ -266,7 +277,7 @@ case "run":
     }
     let config = DaemonConfiguration(stateDirectory: stateDir, runtimeDirectory: runtimeDir, namespaceKind: namespace,
                                      fixture: fixture, timing: timing, tickIntervalMilliseconds: tickMs)
-    // M4-B: approval decisions only from SRM's own surfaces installed next to this executable.
+    // M4-B: approval decisions only from Loadvian's own surfaces installed next to this executable.
     let trusted = Bundle.main.executablePath.map { TrustedSurfacePolicy.installed(daemonExecutable: $0) } ?? .refuseAll
     let server = DaemonServer(configuration: config, snapshots: sources, log: { logLine($0) },
                               processes: DarwinProcessObserver(), trustedSurface: trusted)

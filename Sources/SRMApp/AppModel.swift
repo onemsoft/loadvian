@@ -415,7 +415,7 @@ final class AppModel {
 
     var launchedForTarget: LaunchedDaemon? { target == .demo ? launchedDemo : launchedStandard }
 
-    /// Starts `srmd` for the current target unless a daemon already answers on its socket.
+    /// Starts `loadviand` for the current target unless a daemon already answers on its socket.
     func startDaemon() {
         guard !startingDaemon else { return }
         if connection.isConnected { return }
@@ -558,7 +558,7 @@ final class AppModel {
                 case .failure:
                     self.attributionUnavailable = true
                 }
-                // Scan less often under memory pressure (same stretch as `srm resources watch`).
+                // Scan less often under memory pressure (same stretch as `loadvian resources watch`).
                 let stretch: Double = switch self.reading?.pressure {
                 case .warning?: 2
                 case .critical?: 4

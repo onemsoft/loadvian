@@ -1265,13 +1265,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grants are stopped; observation continues. Recovery needs an explicit acknowledgement with srmd recover."
+            "value": "Grants are stopped; observation continues. Recovery needs an explicit acknowledgement with loadviand recover."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kiralama verilmiyor; gözlem sürüyor. Kurtarma, srmd recover ile açık bir onay gerektirir."
+            "value": "Kiralama verilmiyor; gözlem sürüyor. Kurtarma, loadviand recover ile açık bir onay gerektirir."
           }
         }
       }
@@ -2812,13 +2812,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The srmd executable was not found next to the app."
+            "value": "The loadviand executable was not found next to the app."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "srmd yürütülebilir dosyası uygulamanın yanında bulunamadı."
+            "value": "loadviand yürütülebilir dosyası uygulamanın yanında bulunamadı."
           }
         }
       }
@@ -7538,13 +7538,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "srmd executable"
+            "value": "loadviand executable"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "srmd yürütülebilir dosyası"
+            "value": "loadviand yürütülebilir dosyası"
           }
         }
       }
@@ -9901,13 +9901,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activation, approvals, managed simulators and SRM builds"
+            "value": "Activation, approvals, managed simulators and Loadvian builds"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktivasyon, onaylar, yönetilen simülatörler ve SRM build'leri"
+            "value": "Aktivasyon, onaylar, yönetilen simülatörler ve Loadvian build'leri"
           }
         }
       }
@@ -10003,13 +10003,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SRM may lease enrolled simulators and coordinate builds you authorized. It never erases, deletes or clones simulators and never stops other work."
+            "value": "Loadvian may lease enrolled simulators and coordinate builds you authorized. It never erases, deletes or clones simulators and never stops other work."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SRM kayıtlı simülatörleri kiralayabilir ve yetkilendirdiğiniz build'leri koordine edebilir. Simülatörleri hiçbir zaman silmez, sıfırlamaz veya klonlamaz ve başka işleri durdurmaz."
+            "value": "Loadvian kayıtlı simülatörleri kiralayabilir ve yetkilendirdiğiniz build'leri koordine edebilir. Simülatörleri hiçbir zaman silmez, sıfırlamaz veya klonlamaz ve başka işleri durdurmaz."
           }
         }
       }
@@ -10139,13 +10139,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SRM builds"
+            "value": "Loadvian builds"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SRM build'leri"
+            "value": "Loadvian build'leri"
           }
         }
       }
@@ -10836,13 +10836,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No simulator is managed. SRM never adopts existing simulators on its own."
+            "value": "No simulator is managed. Loadvian never adopts existing simulators on its own."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yönetilen simülatör yok. SRM mevcut simülatörleri kendiliğinden sahiplenmez."
+            "value": "Yönetilen simülatör yok. Loadvian mevcut simülatörleri kendiliğinden sahiplenmez."
           }
         }
       }
@@ -10870,13 +10870,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Observed only. Enrolling puts one simulator under SRM leasing; it is never erased, deleted or cloned."
+            "value": "Observed only. Enrolling puts one simulator under Loadvian leasing; it is never erased, deleted or cloned."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca gözlenir. Kayıt, tek bir simülatörü SRM kiralamasına alır; hiçbir zaman silinmez, sıfırlanmaz veya klonlanmaz."
+            "value": "Yalnızca gözlenir. Kayıt, tek bir simülatörü Loadvian kiralamasına alır; hiçbir zaman silinmez, sıfırlanmaz veya klonlanmaz."
           }
         }
       }
@@ -10955,13 +10955,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enroll %@? SRM may lease it to agents; boot and shutdown each need a separate approval."
+            "value": "Enroll %@? Loadvian may lease it to agents; boot and shutdown each need a separate approval."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ kaydedilsin mi? SRM onu ajanlara kiralayabilir; başlatma ve kapatma için ayrı onay gerekir."
+            "value": "%@ kaydedilsin mi? Loadvian onu ajanlara kiralayabilir; başlatma ve kapatma için ayrı onay gerekir."
           }
         }
       }
@@ -10989,13 +10989,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Release %@ from quarantine? SRM still needs fresh idle evidence before leasing it again."
+            "value": "Release %@ from quarantine? Loadvian still needs fresh idle evidence before leasing it again."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ karantinadan çıkarılsın mı? SRM yeniden kiralamadan önce yine güncel boşta kanıtı ister."
+            "value": "%@ karantinadan çıkarılsın mı? Loadvian yeniden kiralamadan önce yine güncel boşta kanıtı ister."
           }
         }
       }
@@ -11040,13 +11040,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SRM builds"
+            "value": "Loadvian builds"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SRM build'leri"
+            "value": "Loadvian build'leri"
           }
         }
       }
@@ -11057,13 +11057,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No build has run through SRM."
+            "value": "No build has run through Loadvian."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SRM üzerinden çalışan build yok."
+            "value": "Loadvian üzerinden çalışan build yok."
           }
         }
       }
@@ -11261,13 +11261,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agents may submit builds of projects you authorized; SRM never runs unmanaged commands or controls other agents."
+            "value": "Agents may submit builds of projects you authorized; Loadvian never runs unmanaged commands or controls other agents."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajanlar yetkilendirdiğiniz projeler için build gönderebilir; SRM yönetilmeyen komutları çalıştırmaz ve diğer ajanları denetlemez."
+            "value": "Ajanlar yetkilendirdiğiniz projeler için build gönderebilir; Loadvian yönetilmeyen komutları çalıştırmaz ve diğer ajanları denetlemez."
           }
         }
       }
@@ -11397,13 +11397,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Approvals can only be decided in the SRM app or an interactive terminal"
+            "value": "Approvals can only be decided in the Loadvian app or an interactive terminal"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Onaylar yalnızca SRM uygulamasında veya etkileşimli terminalde verilebilir"
+            "value": "Onaylar yalnızca Loadvian uygulamasında veya etkileşimli terminalde verilebilir"
           }
         }
       }
@@ -11618,13 +11618,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SRM builds are not authorized for this project, scheme, configuration and action"
+            "value": "Loadvian builds are not authorized for this project, scheme, configuration and action"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu proje, şema, yapılandırma ve eylem için SRM build'i yetkilendirilmedi"
+            "value": "Bu proje, şema, yapılandırma ve eylem için Loadvian build'i yetkilendirilmedi"
           }
         }
       }
@@ -11720,13 +11720,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simulator Resource Manager: %@"
+            "value": "Loadvian: %@"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simulator Resource Manager: %@"
+            "value": "Loadvian: %@"
           }
         }
       }
@@ -12638,13 +12638,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synthetic test from Simulator Resource Manager. Notifications are working."
+            "value": "Synthetic test from Loadvian. Notifications are working."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simulator Resource Manager’dan sentetik test. Bildirimler çalışıyor."
+            "value": "Loadvian’dan sentetik test. Bildirimler çalışıyor."
           }
         }
       }
@@ -13216,13 +13216,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "CLI and MCP capabilities, sessions the daemon can see, and client compatibility. SRM never edits agent configuration."
+            "value": "CLI and MCP capabilities, sessions the daemon can see, and client compatibility. Loadvian never edits agent configuration."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "CLI ve MCP yetenekleri, daemon’un gördüğü oturumlar ve istemci uyumluluğu. SRM ajan yapılandırmasını asla düzenlemez."
+            "value": "CLI ve MCP yetenekleri, daemon’un gördüğü oturumlar ve istemci uyumluluğu. Loadvian ajan yapılandırmasını asla düzenlemez."
           }
         }
       }
@@ -13505,13 +13505,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "srm (status, resources, simulators, storage, daemon, workloads, build)"
+            "value": "loadvian (status, resources, simulators, storage, daemon, workloads, build)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "srm (durum, kaynaklar, simülatörler, depolama, daemon, iş yükleri, build)"
+            "value": "loadvian (durum, kaynaklar, simülatörler, depolama, daemon, iş yükleri, build)"
           }
         }
       }
@@ -13539,13 +13539,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "srm mcp (stdio, local only)"
+            "value": "loadvian mcp (stdio, local only)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "srm mcp (stdio, yalnızca yerel)"
+            "value": "loadvian mcp (stdio, yalnızca yerel)"
           }
         }
       }
@@ -13590,13 +13590,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coordination tools are listed only with srm mcp --enable-coordination. They work against a test namespace, or a production daemon after you activated it. No tool can approve anything."
+            "value": "Coordination tools are listed only with loadvian mcp --enable-coordination. They work against a test namespace, or a production daemon after you activated it. No tool can approve anything."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Koordinasyon araçları yalnızca srm mcp --enable-coordination ile listelenir. Test namespace’inde ya da etkinleştirdiğiniz üretim daemon’unda çalışırlar. Hiçbir araç onay veremez."
+            "value": "Koordinasyon araçları yalnızca loadvian mcp --enable-coordination ile listelenir. Test namespace’inde ya da etkinleştirdiğiniz üretim daemon’unda çalışırlar. Hiçbir araç onay veremez."
           }
         }
       }
@@ -13624,13 +13624,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agents can coordinate real builds and simulators only after you activate production in this app. SRM never activates it automatically."
+            "value": "Agents can coordinate real builds and simulators only after you activate production in this app. Loadvian never activates it automatically."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajanlar gerçek build ve simülatörleri ancak siz bu uygulamada üretimi etkinleştirdikten sonra koordine edebilir. SRM bunu asla otomatik etkinleştirmez."
+            "value": "Ajanlar gerçek build ve simülatörleri ancak siz bu uygulamada üretimi etkinleştirdikten sonra koordine edebilir. Loadvian bunu asla otomatik etkinleştirmez."
           }
         }
       }

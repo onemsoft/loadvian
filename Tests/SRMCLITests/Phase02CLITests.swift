@@ -118,7 +118,7 @@ final class Phase02CLITests: XCTestCase {
         XCTAssertTrue(help.stdout.contains("resources watch"))
         XCTAssertTrue(help.stdout.contains("host top"))
         for word in ["optimize", "restore", " boot ", "shutdown", "erase", "kill"] {
-            XCTAssertFalse(help.stdout.lowercased().contains("srm providers simslim \(word)"), word)
+            XCTAssertFalse(help.stdout.lowercased().contains("loadvian providers simslim \(word)"), word)
         }
     }
 

@@ -1,6 +1,6 @@
 # Brand Identity: Loadvian
 
-Status: **provisionally selected** by the Product Owner on 2026-12-10 (D-111). Approved by the Product Owner only; **no legal trademark clearance has been performed** (Q-038). Everything below marked *proposal* needs design work and review before it ships.
+Status: **provisionally selected** by the Product Owner on 2026-12-10 (D-111). Approved by the Product Owner only; **no legal trademark clearance has been performed**. Per D-117 only a basic conflict screening is done before public release (Q-038, not a blocker); formal clearance is never claimed. Everything below marked *proposal* needs design work and review before it ships.
 
 ## 1. Name and organization
 
@@ -56,8 +56,8 @@ Precise, calm, evidence-based. A senior engineer explaining what the machine is 
 |---|---|---|
 | App | Product name only | Loadvian |
 | Menu bar extra | Product name in accessibility label | "Loadvian — Normal" |
-| CLI | `loadvian` (proposal, Q-039) | `loadvian status --json` |
-| Daemon | `loadviand` (proposal, Q-039) | `loadviand run` |
+| CLI | `loadvian` (D-115) | `loadvian status --json` |
+| Daemon | `loadviand` (D-115) | `loadviand run` |
 | MCP server name / title | `loadvian` / "Loadvian" | `claude mcp add loadvian -- …` |
 | Feature areas | Plain English nouns, no brand prefix | Resources, Simulators, Storage, Workloads, Leases, Policies |
 | Internal code | `SRM*` module and type prefixes stay (internal, see rename plan §4) | `SRMCore`, `SRMDaemon` |
@@ -70,8 +70,8 @@ Must feel premium, modern, technical, lightweight and trustworthy, like a native
 ### 5.1 Semantic color
 
 - **Status colors stay system semantic colors** and are never replaced by brand colors: normal = `systemGreen`, warning = `systemOrange`, critical = `systemRed`, unavailable/unknown = `systemGray`, demo = `systemPurple` (current `DS.Palette`). Status is never conveyed by color alone (symbol or text accompanies it).
-- **Brand accent (proposal):** a deep cobalt-indigo in the blue-violet range, clearly distinct from the status hues (no green, orange or red brand color, so the brand never reads as a status). Candidate starting point for design exploration: `#3D4FD8` (light) / `#7C8BFF` (dark), to be tuned so text and focus usage meets WCAG AA (4.5:1) in both appearances.
-- **Secondary (icon and website only, proposal):** a cool teal used in gradients to suggest headroom/flow; never used for status.
+- **Initial direction: Midnight Teal** (PO, D-116; supersedes the earlier cobalt-indigo proposal): primary dark `#0F172A`, brand accent `#14B8A6`, highlight `#5EEAD4`, light neutral `#F8FAFC`. Final logo and icon assets need separate PO design approval.
+- Teal sits near the system green used for "normal": the accent must never be used for status, and status keeps its symbol/text so the two are never confused. `#14B8A6` on white is below WCAG AA for body text; use it for fills, icons and large text, and a darker shade for small text on light backgrounds (to be fixed in the design step).
 - In the app, the brand accent replaces `Color.accentColor` only through the asset catalog `AccentColor`; the user's system accent setting must still be respected where macOS applies it.
 
 ### 5.2 App icon

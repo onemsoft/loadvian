@@ -66,7 +66,7 @@ actor CoordinationLink {
                     return .failure(.productionMutationsDisabled)
                 }
             }
-            let params = SessionOpenParams(label: label ?? "srm-mcp", clientKind: "mcp", bindToConnection: true,
+            let params = SessionOpenParams(label: label ?? "loadvian-mcp", clientKind: "mcp", bindToConnection: true,
                                            expectedNamespaceKind: kind)
             switch try c.call(.sessionOpen, params, as: SessionOpenResult.self) {
             case .success(let r):

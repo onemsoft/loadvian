@@ -41,7 +41,7 @@ struct ToolSpec {
     var required: [String] = []
     var readOnly = true
     var idempotent = true
-    /// Coordination (mutating) tools are listed only with `srm mcp --enable-coordination`.
+    /// Coordination (mutating) tools are listed only with `loadvian mcp --enable-coordination`.
     var coordination = false
 
     var definition: [String: Any] {

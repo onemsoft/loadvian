@@ -5,7 +5,7 @@ Status: Phase 05, **implemented, fixture-verified** (`PolicyKitTests`, `Coordina
 ## 1. Components
 
 ```
- client (srm / later MCP, app)                         srmd (single authority)
+ client (loadvian / later MCP, app)                         loadviand (single authority)
  ┌──────────────────────────────┐   v3 socket   ┌──────────────────────────────────────────────┐
  │ submit → (queue) → start     │ ────────────▶ │ RequestRouter                                │
  │ WorkloadExecutionAdapter     │               │  └─ WorkloadCoordinator (one lock)           │
@@ -19,7 +19,7 @@ Status: Phase 05, **implemented, fixture-verified** (`PolicyKitTests`, `Coordina
 |---|---|
 | `PolicyKit` | Pure, deterministic `PolicyEngine.evaluate(request, observation, load, state, configuration)`; reason codes; configuration |
 | `WorkloadCoordinator` (SRMDaemon) | Atomic admission + reservation + FIFO queue; lease validation at boundaries; deadlines; re-evaluation on every release and tick |
-| `SnapshotCache.hostSignals` | Typed admission signals, refreshed at most every 5 s on a background task; reads never wait. `srmd` samples pressure, swap-out and CPU rates (two samples) and home-volume capacity; test namespace may use `--policy-fixture` |
+| `SnapshotCache.hostSignals` | Typed admission signals, refreshed at most every 5 s on a background task; reads never wait. `loadviand` samples pressure, swap-out and CPU rates (two samples) and home-volume capacity; test namespace may use `--policy-fixture` |
 | `WorkloadExecutionAdapter` (SRMCLI) | Execution in the admitted client. Phase 05: `FixtureExecutionAdapter` only |
 
 ## 2. Atomicity and authority (D-080)
@@ -52,7 +52,7 @@ Bounded (32), strict FIFO, no priorities or starvation bypass (brief §7). A new
 
 ## 5. Execution adapter (D-081)
 
-No command crosses the socket and the daemon never runs, signals or terminates a process. `srm workloads run` performs submit → bounded wait → start → local fixture command → complete. Without `--session-file` the session is bound to the connection, so a crashed client releases its reservation at the next tick. Fixture commands are fixed: `succeed` (`/usr/bin/true`), `fail` (`/usr/bin/false`), `sleep` (`/bin/sleep 1`), run through `CommandRunner` with a 10 s timeout. The contract for a future `xcodebuild` adapter is in `WorkloadExecution.swift` (S-1503, Q-037).
+No command crosses the socket and the daemon never runs, signals or terminates a process. `loadvian workloads run` performs submit → bounded wait → start → local fixture command → complete. Without `--session-file` the session is bound to the connection, so a crashed client releases its reservation at the next tick. Fixture commands are fixed: `succeed` (`/usr/bin/true`), `fail` (`/usr/bin/false`), `sleep` (`/bin/sleep 1`), run through `CommandRunner` with a 10 s timeout. The contract for a future `xcodebuild` adapter is in `WorkloadExecution.swift` (S-1503, Q-037).
 
 ## 6. Bounds (hypotheses)
 
@@ -87,14 +87,14 @@ All structured output is language-independent (codes + args); the app renders te
 |---|---|---|
 | Host status | `daemon.status` (v2), `policy.status` (v3) | mode, health, epoch, self metrics; policy health and limits |
 | Resource snapshots | `resources.snapshot` (v2), `policy.status.observation` (v3) | freshness (`fresh/stale/unavailable/disabled`) always shown |
-| Storage inventory | `resources.snapshot.storageVolume` (v2); detailed inventory is CLI-only (`srm storage …`, read-only) | no daemon storage scan; plans stay non-executable |
+| Storage inventory | `resources.snapshot.storageVolume` (v2); detailed inventory is CLI-only (`loadvian storage …`, read-only) | no daemon storage scan; plans stay non-executable |
 | Simulator inventory | `pool.list` (v2: managed + observed unmanaged) | real devices are always `unmanaged` |
 | Sessions | `sessions.list` (v2) | labels are not authenticated |
 | Leases | `leases.list`, `leases.inspect` (v2) | decide on `current.authorized`, never on history |
 | Workloads | `workloads.list`, `workload.inspect` (v3) | `lastEvaluation` explains the state |
 | Queue state | `workloads.list` (`queuePosition`, `queueLength`), `policy.status.queueLength`; lease queue via `queue.status` (v2) | two queues: device leases and workloads |
 | Policy decisions | `policy.evaluate` (dry run), `workload.inspect.lastEvaluation` | reasons ordered: deciding first, then other blockers, then notes |
-| Provider status | CLI `srm providers list/simslim status` (read-only) | not exposed by the daemon yet (S-1504) |
-| Recovery status | `daemon.status.mode/recoveryReason`, `policy.status.health` | recovery exit stays offline (`srmd recover --acknowledge`) |
+| Provider status | CLI `loadvian providers list/simslim status` (read-only) | not exposed by the daemon yet (S-1504) |
+| Recovery status | `daemon.status.mode/recoveryReason`, `policy.status.health` | recovery exit stays offline (`loadviand recover --acknowledge`) |
 
 Control interfaces available to M3 (test namespace only until Q-035): `workload.cancel`; approval actions do not exist yet (Q-036).

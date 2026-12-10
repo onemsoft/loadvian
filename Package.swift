@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// Simulator Resource Manager (working name). Phase 01 read-only foundation, Phase 02 resource intelligence,
+// Loadvian (formerly the working title Simulator Resource Manager; D-111, D-115). Phase 01 read-only foundation, Phase 02 resource intelligence,
 // Phase 03 storage intelligence (read-only), Phase 04 foreground daemon and exclusive leasing foundation,
 // Phase 05 resource policy engine and build/workload coordinator, Phase 06 (M3) native macOS app,
 // Phase 07 (M4-A) native MCP stdio server, Phase 08 (M4-C) menu bar and local notifications.
@@ -11,10 +11,11 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.macOS("26.0")],
     products: [
-        // Temporary developer CLI name; replaceable once branding is decided (Q-001).
-        .executable(name: "srm", targets: ["srm"]),
+        // CLI and daemon names (D-115). The app executable stays `SRMApp`: on case-insensitive volumes a
+        // `Loadvian` binary would collide with `loadvian` in the same build directory.
+        .executable(name: "loadvian", targets: ["loadvian"]),
         // Phase 04 foreground daemon (never installed as a LaunchAgent in Phase 04).
-        .executable(name: "srmd", targets: ["srmd"]),
+        .executable(name: "loadviand", targets: ["loadviand"]),
         // Phase 06 (M3): native SwiftUI app; bundled into an .app by scripts/build-app.sh.
         .executable(name: "SRMApp", targets: ["SRMApp"]),
         .library(name: "SRMCore", targets: ["SRMCore"]),
@@ -51,7 +52,7 @@ let package = Package(
                                "IPCKit", "LeaseKit", "PolicyKit"]),
         // Phase 07 (M4-A): MCP stdio server over the CLI and the daemon protocol (no dependencies).
         .target(name: "SRMMCP", dependencies: ["SRMCLI", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit"]),
-        .executableTarget(name: "srm", dependencies: ["SRMCLI", "SRMMCP"]),
+        .executableTarget(name: "loadvian", dependencies: ["SRMCLI", "SRMMCP"]),
         // Phase 06: UI-independent app logic (IPC client, observation, insights, launcher). Testable.
         .target(name: "SRMAppCore",
                 dependencies: ["SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit", "HostIntelKit",
@@ -60,7 +61,7 @@ let package = Package(
                           dependencies: ["SRMAppCore", "SRMMCP", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit",
                                          "HostIntelKit", "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"],
                           resources: [.process("Resources")]),
-        .executableTarget(name: "srmd",
+        .executableTarget(name: "loadviand",
                           dependencies: ["SRMDaemon", "SRMCore", "LeaseKit", "StateStore", "IPCKit", "SimulatorKit",
                                          "ResourceKit", "StorageKit", "PolicyKit"]),
         .testTarget(name: "SRMCoreTests", dependencies: ["SRMCore"]),
@@ -77,14 +78,14 @@ let package = Package(
         .testTarget(name: "PolicyKitTests", dependencies: ["PolicyKit"]),
         .testTarget(name: "StateStoreTests", dependencies: ["StateStore", "LeaseKit"]),
         .testTarget(name: "IPCKitTests", dependencies: ["IPCKit", "LeaseKit", "SRMCore"]),
-        // Multi-process tests spawn the built `srmd` and `srm` executables (test-owned subprocesses only).
+        // Multi-process tests spawn the built `loadviand` and `loadvian` executables (test-owned subprocesses only).
         .testTarget(name: "SRMDaemonTests",
-                    dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "PolicyKit", "srmd", "srm"]),
+                    dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "PolicyKit", "loadviand", "loadvian"]),
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
                                    "StorageKit", "IPCKit", "LeaseKit", "PolicyKit"]),
         .testTarget(name: "SRMMCPTests",
-                    dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "srmd", "srm"]),
+                    dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
         .testTarget(name: "SRMAppCoreTests",
                     dependencies: ["SRMAppCore", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"]),
     ],

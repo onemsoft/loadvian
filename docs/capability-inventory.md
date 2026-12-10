@@ -1,16 +1,16 @@
 # Product Capability Inventory (input for M5 planning)
 
 Date: 2026-12-10 · Baseline: commits `872b0dc` (M4-C) and `5f6ccf2` (roadmap/backlog), M4 completed and Beta accepted (D-109). Accepted as the M5 planning baseline (D-110).
-Every row is taken from the code, `srm --help`, the protocol definition or an accepted phase report. Labels: **verified** = exercised on the reference Mac in an accepted phase; **implemented** = covered by targeted tests only; **disabled** = present but gated off; **not implemented** = backlog only. Nothing here is a release commitment.
+Every row is taken from the code, `loadvian --help`, the protocol definition or an accepted phase report. Labels: **verified** = exercised on the reference Mac in an accepted phase; **implemented** = covered by targeted tests only; **disabled** = present but gated off; **not implemented** = backlog only. Nothing here is a release commitment.
 
 ## 1. Components
 
 | Component | What it is | State |
 |---|---|---|
-| `srm` | Developer CLI harness (hand-written parser, no dependencies, `--json`, documented exit codes) | verified; not installed globally |
-| `srmd` | Per-user foreground daemon, Unix socket (0700 dir), SQLite WAL state store, protocol v2–v4 | verified; started only explicitly (CLI or app), no LaunchAgent |
-| `srm mcp` | Native MCP stdio server inside `srm` (MCP 2026-07-28 + older handshakes) | verified with Claude Code (D-093); Codex/Cursor not verified |
-| SRMApp | SwiftUI app (`scripts/build-app.sh`, ad-hoc signed, bundles `srmd` as helper) | Beta accepted (D-109) |
+| `loadvian` | Developer CLI harness (hand-written parser, no dependencies, `--json`, documented exit codes) | verified; not installed globally |
+| `loadviand` | Per-user foreground daemon, Unix socket (0700 dir), SQLite WAL state store, protocol v2–v4 | verified; started only explicitly (CLI or app), no LaunchAgent |
+| `loadvian mcp` | Native MCP stdio server inside `loadvian` (MCP 2026-07-28 + older handshakes) | verified with Claude Code (D-093); Codex/Cursor not verified |
+| SRMApp | SwiftUI app (`scripts/build-app.sh`, ad-hoc signed, bundles `loadviand` as helper) | Beta accepted (D-109) |
 | Libraries | SRMCore, SimulatorKit, ResourceKit, HostIntelKit, ProviderKit, StorageKit, LeaseKit, StateStore, IPCKit, PolicyKit, SRMDaemon, SRMCLI, SRMMCP, SRMAppCore | ~28k Swift lines (Sources), ~450 test methods |
 
 ## 2. Capabilities by area
@@ -18,7 +18,7 @@ Every row is taken from the code, `srm --help`, the protocol definition or an ac
 ### Resource intelligence (M1)
 | Capability | Surface | State |
 |---|---|---|
-| Host snapshot: memory composition (phys_footprint semantics), pressure, swap occupancy, VM counters, CPU, volume | `srm status`, `resources snapshot`, app Overview/Resources, MCP `get_host_status` | verified |
+| Host snapshot: memory composition (phys_footprint semantics), pressure, swap occupancy, VM counters, CPU, volume | `loadvian status`, `resources snapshot`, app Overview/Resources, MCP `get_host_status` | verified |
 | Derived rates (swap in/out, page, CPU, disk), bounded watch | `resources watch` | verified |
 | Application-group attribution (Xcode, agents, browsers, simulators) | `host top`, app Resources | verified |
 | Per-booted-simulator attribution | `devices resources` | implemented; S-01 live validation open (Q-007, S-210) |
@@ -49,7 +49,7 @@ Every row is taken from the code, `srm --help`, the protocol definition or an ac
 | Capability | State |
 |---|---|
 | 13 read-only MCP tools (default) + 7 coordination tools (`--enable-coordination`) | verified with Claude Code |
-| `srm mcp --print-config claude-code|codex|cursor` (prints only, never edits client files) | implemented |
+| `loadvian mcp --print-config claude-code|codex|cursor` (prints only, never edits client files) | implemented |
 | Agent workflow and templates (`docs/agent-integration.md`, `docs/templates`) | documented |
 
 ### Native app (M3, M4-C)
