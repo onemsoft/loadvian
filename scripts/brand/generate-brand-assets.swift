@@ -2,9 +2,9 @@
 //
 // Deterministic and dependency-free: every vector asset is written as a self-contained SVG from the
 // geometry below; PNG exports are rendered from those SVGs with the system SVG renderer (NSImage /
-// CoreSVG). Secondary text in raster marketing images is drawn with the system UI font through
-// CoreText (CoreSVG does not render <text>); SVG lockups keep that text as live text with a font
-// stack and never embed or redistribute font files.
+// CoreSVG). Secondary text in raster marketing images is drawn with Inter (OFL-1.1, bundled
+// unmodified in assets/brand/fonts/inter/ with its license) through CoreText (CoreSVG does not
+// render <text>); SVG lockups keep that text as live text with an Inter-first font stack.
 //
 // Usage (from the repository root):  swift scripts/brand/generate-brand-assets.swift
 // Output: assets/brand/** and the runtime SVGs in Sources/SRMApp/Resources/.
@@ -211,7 +211,30 @@ func wordmarkBody(color: String) -> String {
 }
 
 let wordmarkWidth = 786.0
-let fontStack = "-apple-system, BlinkMacSystemFont, &apos;SF Pro Text&apos;, &apos;Segoe UI&apos;, Inter, Helvetica, Arial, sans-serif"
+let fontStack = "Inter, &apos;Segoe UI&apos;, Roboto, Helvetica, Arial, sans-serif"
+
+/// Registers the bundled Inter faces for this process only (nothing is installed system-wide).
+let interFonts: [NSFont.Weight: String] = [.regular: "Inter-Regular", .medium: "Inter-Medium",
+                                          .semibold: "Inter-SemiBold", .bold: "Inter-Bold"]
+let interRegistered: Bool = {
+    let dir = URL(fileURLWithPath: "assets/brand/fonts/inter")
+    for name in ["Inter-Regular", "Inter-Medium", "Inter-SemiBold", "Inter-Bold"] {
+        let url = dir.appendingPathComponent("\(name).ttf")
+        var error: Unmanaged<CFError>?
+        if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
+            fatalError("cannot register \(url.path): \(String(describing: error?.takeRetainedValue()))")
+        }
+    }
+    return true
+}()
+
+func interFont(_ weight: NSFont.Weight, size: Double) -> NSFont {
+    precondition(interRegistered)
+    guard let name = interFonts[weight], let font = NSFont(name: name, size: size) else {
+        fatalError("Inter face for weight \(weight) is not available")
+    }
+    return font
+}
 
 /// Text that is live in SVG and drawn with CoreText in PNG exports.
 struct TextItem {
@@ -265,7 +288,7 @@ func renderPNG(_ svg: String, w: Int, h: Int, viewWidth: Double, viewHeight: Dou
 }
 
 func drawText(_ t: TextItem, _ cg: CGContext, scale: Double, height: Double) {
-    let font = NSFont.systemFont(ofSize: t.size * scale, weight: t.weight)
+    let font = interFont(t.weight, size: t.size * scale)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: nsColor(t.color, t.opacity),
                                                 .kern: t.tracking * t.size * scale]
     let line = CTLineCreateWithAttributedString(NSAttributedString(string: t.text, attributes: attrs))
@@ -560,7 +583,7 @@ func banner(_ w: Double, _ h: Double, name: String) {
     let svgBody = body + "<g transform=\"translate(\(f(textX)) \(f(wmY))) scale(\(f(wmScale)))\">\(wordmarkBody(color: Palette.pearl))</g>"
     let texts = [
         TextItem(text: "Build smarter. Run lighter.", x: textX + 4, y: wmY + 160 * wmScale + h * 0.115, size: h * 0.058, weight: .medium, color: Palette.mint, tracking: 0.02),
-        TextItem(text: "The resource manager for AI-powered development.", x: textX + 4, y: wmY + 160 * wmScale + h * 0.20, size: h * 0.040, weight: .regular, color: Palette.slate),
+        TextItem(text: "The resource manager for AI-powered development.", x: textX + 4, y: wmY + 160 * wmScale + h * 0.20, size: h * 0.036, weight: .regular, color: Palette.slate),
         TextItem(text: "Native macOS  ·  Local-first  ·  Open source", x: textX + 4, y: wmY + 160 * wmScale + h * 0.33, size: h * 0.032, weight: .medium, color: Palette.slate, tracking: 0.04, opacity: 0.85),
     ]
     let svg = svgDoc(width: w, height: h, defs: defs, body: svgBody, title: "Loadvian")

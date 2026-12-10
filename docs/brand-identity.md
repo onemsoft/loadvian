@@ -93,7 +93,8 @@ Must feel premium, modern, technical, lightweight and trustworthy, like a native
 - App UI: **SF Pro** (system font) only; no bundled fonts in the app.
 - Numbers, IDs, paths, CLI: **SF Mono** / `.monospacedDigit()`; tabular figures for all metrics.
 - Wordmark: SF Pro Display Semibold with tightened tracking as a starting point (system font usage in a logo must be checked against Apple's font license before publishing; alternative: a licensed or OFL geometric sans).
-- Website: system font stack, or an OFL font (for example Inter) if a web font is needed.
+- Website: system font stack (no web font download).
+- Marketing raster text: **Inter** (OFL-1.1), bundled with its license in `assets/brand/fonts/inter/` (D-130).
 
 ### 5.5 UI identity constraints
 
@@ -114,4 +115,4 @@ Status: **approved** (Product Owner, D-118). No further logo exploration. Supers
 - **App icon.** `AppIcon.icon` (Icon Composer document: gradient Midnight background fill, three layer groups with neutral shadows, glass off), compiled by `actool` in `scripts/build-app.sh` into `Assets.car` + `AppIcon.icns` (`CFBundleIconName`/`CFBundleIconFile` = `AppIcon`). macOS draws the system shape and the Dark/Clear/Tinted appearances. Verified on the reference Mac: shown in the Dock with the system shape (no legacy placeholder plate).
 - **Menu bar.** Template glyph (black on transparent, AppKit tints it), 16 pt in the status item, in every state; Warning, Critical and Unavailable add a knocked-out shape badge (M5-B, D-119). The optional metric text is unchanged (D-106).
 - **About page and menu bar panel header** use the full-color symbol (on-light variant in Light Mode).
-- **Limits.** CoreSVG does not render SVG `<text>`, so raster text is drawn with CoreText; system-font raster text in marketing images must move to an OFL font before public use (checklist item 4a). Website favicon/social exports are a handoff for `loadvian-web`; no website work started. Widget reference is visual only.
+- **Limits.** CoreSVG does not render SVG `<text>`, so raster text is drawn with CoreText; raster text in marketing images now uses Inter (OFL-1.1, D-130); formerly system-font text, moved to an OFL font before public use (checklist item 4a). Website favicon/social exports are a handoff for `loadvian-web`; no website work started. Widget reference is visual only.

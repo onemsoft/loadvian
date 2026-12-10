@@ -18,13 +18,15 @@ rebuilds `qa/loadvian-identity-comparison-sheet.png`. `MANIFEST.txt` lists every
 | `favicon/` | Website handoff (`loadvian-web`) | `favicon.svg`, PNG 16/32/48/64/192/512, `apple-touch-icon-180.png` |
 | `social/` | Marketing exports | GitHub social preview 1280×640, Open Graph 1200×630, avatar 1024, launch artwork 1920×1080 |
 | `widget/` | Visual reference only | Widget identity reference with labelled sample data (WidgetKit not implemented) |
+| `fonts/inter/` | Third-party font (OFL-1.1) | Inter Regular/Medium/SemiBold/Bold TTF, `OFL.txt`, provenance |
 | `qa/` | Review material | Comparison sheet, real app screenshots (`screenshots/`) |
 
 Runtime copies in the app (`Sources/SRMApp/Resources/`): `LoadvianSymbol.svg`, `LoadvianSymbolOnLight.svg`,
 `LoadvianMenuBarTemplate.svg` (written by the generator). `scripts/build-app.sh` compiles
 `app-icon/AppIcon.icon` with `xcrun actool` into `Assets.car` + `AppIcon.icns`.
 
-Typography: the wordmark is custom outlined geometry (no font file). Secondary text in PNG exports uses
-the macOS system font through CoreText; SVG lockups keep it as live text with a system font stack. No
-font files are embedded or redistributed. Before public marketing use, switch raster text to an
-OFL-licensed font (open item in the release identity checklist).
+Typography: the wordmark is custom outlined geometry (no font file). Secondary text in PNG exports
+(tagline, "by Onemsoft Labs", social and launch images, QA labels) is drawn with **Inter 4.1** through
+CoreText; SVG lockups keep it as live text with an Inter-first font stack. Inter is licensed under the
+SIL Open Font License 1.1 and is included unmodified, with its license, in `fonts/inter/` (D-130).
+The app UI uses the macOS system font and bundles no fonts.

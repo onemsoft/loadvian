@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in Loadvian does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Security problems: please do not file them here. See SECURITY.md for private reporting. Remove personal paths, project names and simulator UDIDs you do not want to share from any output."
+  - type: input
+    id: version
+    attributes:
+      label: Loadvian version
+      description: Output of `loadvian version`
+      placeholder: loadvian 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Mac, macOS and Xcode
+      placeholder: Apple M4, 16 GB, macOS 27.2.1, Xcode 27.2
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [App, Menu bar, CLI, MCP server, Background service, Simulators and leases, Builds, Storage, Installation]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output
+      description: For example `loadvian status --json` or the service log (Settings → Show Service Log).
+      render: shell

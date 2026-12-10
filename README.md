@@ -1,88 +1,134 @@
-# Loadvian
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark/png/loadvian-lockup-horizontal-dark.png">
+    <img alt="Loadvian — Build smarter. Run lighter." src="assets/brand/wordmark/png/loadvian-lockup-horizontal-light.png" width="360">
+  </picture>
+</p>
 
-**Build smarter. Run lighter.** The resource manager for AI-powered development, by Onemsoft Labs.
+<p align="center"><strong>Build smarter. Run lighter.</strong><br>The resource manager for AI-powered development.<br>
+A native, local-first macOS app, CLI and MCP server that coordinates simulators, builds and system resources when several AI coding agents work on one Mac.</p>
 
-> Brand: **Loadvian** was provisionally selected on 2026-12-10 (D-111; not yet legally cleared, Q-038). Formerly the working title *Simulator Resource Manager* (`srm`, `srmd`); renamed in M5-A (D-115). Upgrading from the old name: see [docs/agent-integration.md](docs/agent-integration.md#upgrading-from-srm).
+<p align="center">
+  <a href="https://loadvian.com">loadvian.com</a> ·
+  <a href="docs/installation.md">Install</a> ·
+  <a href="docs/agent-integration.md">Agent integration</a> ·
+  <a href="docs/benchmarks/README.md">Benchmarks</a> ·
+  <a href="ROADMAP.md">Roadmap</a>
+</p>
 
-> Status: **M4 completed, Beta accepted** (D-109). **M5-A** brand planning approved; controlled rename implemented (D-115), awaiting acceptance. Read-only resource, simulator and storage intelligence, a coordination daemon `loadviand` with exclusive leases and workload admission (production activation off by default), a SwiftUI app with menu bar extra, and a local MCP server. No LaunchAgent, no cleanup execution. Private repository, not public.
+![Loadvian Overview on macOS](docs/phases/m5-c-screenshots/overview-en-condition.png)
 
-## AI agents (MCP, M4-A)
+## Why Loadvian
+
+Running Claude Code, Codex and Cursor side by side on one Mac is productive until every agent decides to build, test and boot a simulator at the same time. Each agent sees only its own task. None of them sees memory pressure, swap activity, the simulators other agents already booted, or the three `xcodebuild` runs already in flight. The result is contention: swap storms, stalled builds, duplicate simulators and a Mac that stops responding.
+
+Loadvian gives the agents you connect to it a shared, local coordinator:
+
+- **Resource intelligence.** Live memory pressure, physical footprint, swap occupancy and activity, CPU and disk, measured with public macOS interfaces. Unknown values stay unknown; they are never shown as zero.
+- **Admission policy.** Before a build or test starts, an agent can ask `evaluate_workload` (a dry run) or `submit_workload`. Loadvian answers `allow`, `wait`, `defer`, `deny` or `request_user_approval`, with reason codes.
+- **Simulator coordination.** Exclusive, fenced leases hand a simulator to exactly one agent at a time. Only devices you enroll are ever managed.
+- **Resource-aware builds.** A real `xcodebuild` adapter runs authorized projects with a fixed argument list and managed DerivedData, inside the admission queue.
+- **Storage insight.** A lightweight summary of developer storage (DerivedData, simulators, runtimes, caches). Cleanup is **not** available in v1.0; plans are dry-run data only.
+
+**Coordination applies only to participating agents**: clients you configure to use Loadvian (through MCP or the CLI) and that ask before they act. Other AI agents, builds and processes on the Mac are not controlled; Loadvian only sees their effect on memory, CPU and disk.
+
+## Safety model
+
+Loadvian observes by default. **Active management is off by default** and every capability that changes something requires explicit authorization by you, in the app or in an interactive terminal:
+
+| Capability | Default | How it is authorized |
+|---|---|---|
+| Observing host resources, simulators, storage summary | On | None needed (read-only) |
+| Coordination (sessions, admission, leases) | Off | Activate production in the app or with `loadvian production activate` |
+| Managing a simulator | Off | You enroll each device: `loadvian managed enroll <UDID> --pool <name>` |
+| Running a build through Loadvian | Off | You authorize each project; agents can only *request* approval |
+| Booting or shutting down a managed simulator | Off | Single-use approval you grant per request |
+| Deleting files, erasing or creating simulators, killing processes | Not available | — |
+
+No root, no privileged helper, no network listener, no telemetry, no account. Agents can never approve their own requests. Details: [docs/security-model.md](docs/security-model.md), [docs/production-activation.md](docs/production-activation.md).
+
+## Install
+
+Requirements: a Mac with **Apple silicon**, **macOS 26 or later** (tested on macOS 27.2.1 with Xcode 27.2), and Xcode for simulator features.
+
+1. Download `Loadvian-1.0.0.dmg` from [GitHub Releases](https://github.com/onemsoft/loadvian/releases) and verify its checksum (see [installation](docs/installation.md#verify-the-download)).
+2. Open the DMG and drag **Loadvian** to Applications. The app is signed with Developer ID and notarized by Apple.
+3. Open Loadvian. The CLI ships inside the app at `/Applications/Loadvian.app/Contents/Helpers/loadvian`.
+
+A Homebrew cask (`brew install --cask onemsoft/tap/loadvian`) is prepared and will be announced once the tap is published. Building from source: [docs/installation.md](docs/installation.md#build-from-source).
+
+## Use it
+
+### CLI
 
 ```sh
-swift build -j 2 --product loadvian
-.build/debug/loadvian mcp --print-config claude-code   # example config; never edits client files
+LOADVIAN=/Applications/Loadvian.app/Contents/Helpers/loadvian
+$LOADVIAN status                    # host condition at a glance
+$LOADVIAN resources snapshot --json # memory, pressure, swap, CPU, disk
+$LOADVIAN devices list              # simulators (read-only)
+$LOADVIAN storage summary           # developer storage overview
+$LOADVIAN policy evaluate --category build --project MyApp   # dry-run admission
 ```
 
-`loadvian mcp` is a local stdio MCP server (no network, no telemetry) with read-only resource, simulator, storage, policy and queue tools; coordination tools are test-namespace only in M4-A. Details: [docs/mcp.md](docs/mcp.md), [docs/agent-integration.md](docs/agent-integration.md).
+Every command supports `--json` with a stable envelope and exit codes: [docs/cli.md](docs/cli.md).
 
-## Native app (Alpha, Phase 06)
+### MCP server for AI agents
+
+`loadvian mcp` is a local stdio MCP server. It has no network listener and needs no tokens.
 
 ```sh
-scripts/build-app.sh                         # builds build/Loadvian.app (bundles loadviand)
-open "build/Loadvian.app"
+# Claude Code
+claude mcp add --transport stdio --scope local loadvian -- /Applications/Loadvian.app/Contents/Helpers/loadvian mcp
+
+# Print ready-made snippets for other clients (never edits their files)
+/Applications/Loadvian.app/Contents/Helpers/loadvian mcp --print-config codex
+/Applications/Loadvian.app/Contents/Helpers/loadvian mcp --print-config cursor
 ```
 
-The daemon starts only when you press **Start Daemon**; quitting stops only a daemon the app started. Demo mode (Settings) uses a separate synthetic test namespace. Details: [docs/app.md](docs/app.md).
+Read-only tools are always available (`get_host_status`, `list_simulators`, `evaluate_workload`, …). Coordination tools appear only with `--enable-coordination` and work only after you activate production. Full reference: [docs/mcp.md](docs/mcp.md) · [docs/agent-integration.md](docs/agent-integration.md).
 
-## Developer harness (Phase 01)
+### Client compatibility
 
-Requires Apple silicon, macOS 26+ (tested only on macOS 27.2.1 + Xcode 27.2 + Swift 6.4.2) and a full Xcode for `simctl`.
-
-```sh
-swift build -j 2                     # limited parallelism on the 16 GB reference host
-swift test  -j 2 --parallel --num-workers 2
-.build/debug/loadvian --help
-.build/debug/loadvian status [--json]
-.build/debug/loadvian devices list [--json]
-.build/debug/loadvian runtimes list [--json]
-.build/debug/loadvian resources snapshot [--json]
-.build/debug/loadvian storage summary [--json]   # Phase 03, lightweight under WARN
-.build/debug/loadvian storage plan --json        # dry run; executable is always false
-
-# Phase 04: foreground daemon (no LaunchAgent). Default namespace observes only.
-.build/debug/loadviand run                       # Ctrl-C stops it gracefully
-.build/debug/loadvian daemon status [--json]
-.build/debug/loadvian pool list | sessions list | leases list [--json]
-# Lease mutations only against a test-namespace daemon with synthetic fixtures:
-.build/debug/loadviand run --test-namespace --fixture pool.json --state-dir /tmp/x/state --runtime-dir /tmp/x/run
-.build/debug/loadvian leases acquire --pool p --project demo --socket /tmp/x/run/loadviand.sock --json
-```
-
-`loadvian`/`loadviand` are temporary names (Q-001) and a development harness: nothing is installed globally, `loadviand` runs only in the foreground, and nothing boots, creates, erases, deletes or shuts down simulators. Lease mutations are refused by a default-namespace daemon (`not_test_namespace`). JSON contract and exit codes: [docs/cli.md](docs/cli.md).
-
-A native, local-first macOS resource intelligence and orchestration tool for developers who run several AI coding agents (Claude Code, Codex, Cursor) and Apple Simulator workloads on one Mac. It aims to measure real memory/CPU/swap/disk usage, admit simulator and build work only when the Mac can afford it, hand out simulators under exclusive leases, and explain developer storage with safe, previewed cleanup. SimSlim is supported as an optional optimization provider.
-
-## Principles
-
-Local-first · no cloud · no telemetry · no root · no silent destructive actions · public Apple interfaces · minimal footprint.
-
-## Documentation
-
-| Document | Contents |
+| Client | Status |
 |---|---|
-| [docs/product-vision.md](docs/product-vision.md) | Problem, vision, users, non-goals |
-| [docs/competitive-analysis.md](docs/competitive-analysis.md) | 15 projects verified, feature matrix, gaps |
-| [docs/host-environment.md](docs/host-environment.md) | Verified reference Mac environment |
-| [docs/technical-feasibility.md](docs/technical-feasibility.md) | Measurement APIs, storage semantics, IPC, dependencies |
-| [docs/architecture.md](docs/architecture.md) | Proposed modules, daemon, protocol |
-| [docs/resource-policy.md](docs/resource-policy.md) | Admission controller, build coordination, DerivedData identity |
-| [docs/simulator-leasing.md](docs/simulator-leasing.md) | Pools, leases, state machines, invariants (§9 Phase 04) |
-| [docs/daemon-architecture.md](docs/daemon-architecture.md) · [docs/ipc-protocol.md](docs/ipc-protocol.md) · [docs/state-store.md](docs/state-store.md) · [docs/recovery-model.md](docs/recovery-model.md) | Phase 04 daemon, IPC v1, SQLite store, recovery |
-| [docs/storage-safety.md](docs/storage-safety.md) | Cleanup safety rules |
-| [docs/storage-intelligence.md](docs/storage-intelligence.md) · [docs/storage-measurement-methodology.md](docs/storage-measurement-methodology.md) · [docs/storage-attribution.md](docs/storage-attribution.md) · [docs/cleanup-planning.md](docs/cleanup-planning.md) | Phase 03 storage intelligence, measurement, attribution, dry-run plans |
-| [docs/simslim-integration.md](docs/simslim-integration.md) | Provider adapter, compatibility matrix |
-| [docs/security-model.md](docs/security-model.md) | Safety and threat model |
-| [docs/benchmark-plan.md](docs/benchmark-plan.md) | Performance budget, benchmark methodology |
-| [docs/roadmap.md](docs/roadmap.md) · [docs/product-backlog.md](docs/product-backlog.md) | Phases and stories |
-| [docs/decision-log.md](docs/decision-log.md) · [docs/open-questions.md](docs/open-questions.md) | Decisions and open items |
-| [docs/reviews/phase-00-artlim-review.md](docs/reviews/phase-00-artlim-review.md) | Phase 00 review findings R-001…R-014 and resolutions |
-| [docs/phases/phase-00-report.md](docs/phases/phase-00-report.md) · [docs/phases/phase-00-a-report.md](docs/phases/phase-00-a-report.md) · [docs/phases/phase-01-report.md](docs/phases/phase-01-report.md) · [docs/phases/phase-02-report.md](docs/phases/phase-02-report.md) · [docs/phases/phase-03-report.md](docs/phases/phase-03-report.md) | Phase reports (Turkish) |
-| [docs/spikes/phase-01-engineering-spikes.md](docs/spikes/phase-01-engineering-spikes.md) | Spikes S-01…S-08 evidence and results |
-| [docs/cli.md](docs/cli.md) | Developer CLI: commands, JSON envelope, exit codes |
-| [docs/mcp.md](docs/mcp.md) · [docs/agent-integration.md](docs/agent-integration.md) | MCP stdio server (`loadvian mcp`) and agent configuration (Claude Code, Codex, Cursor) |
-| [docs/app.md](docs/app.md) · [docs/build-coordinator.md](docs/build-coordinator.md) | Native app (Alpha): build, launch, daemon and demo mode · Phase 05 coordinator |
-| [benchmarks/README.md](benchmarks/README.md) | Benchmark scripts and fixture tests |
+| Claude Code | **Verified** with a real client: tool discovery and representative read-only tool calls |
+| Cursor | **Partially verified**: the project `mcp.json` is read and the server is registered; tool calls not yet confirmed |
+| Codex | **Not yet verified** with a real client; configuration follows the documented format |
+
+MCP protocol support (tested by the server's own test suite against the specification) is not the same as real-client validation. Any MCP client that launches stdio servers should work; only the clients marked verified have been checked end to end.
+
+## The app
+
+| Overview | Active Management | Storage |
+|---|---|---|
+| ![Overview](docs/phases/m5-c-screenshots/overview-en-narrow.png) | ![Active Management](docs/phases/m5-c-screenshots/active-management-en-narrow.png) | ![Storage](docs/phases/m5-c-screenshots/storage-en-narrow.png) |
+
+A menu bar extra shows the Mac's condition at a glance. Optional local notifications, optional open-at-login and optional background-service startup are all off by default. English and Turkish.
+
+## Measured overhead
+
+On the reference Mac (MacBook Pro, Apple M4, 16 GB, macOS 27.2.1, single 60-second windows under WARN memory pressure): the background service used **5.4 MiB** physical footprint and **0.87 %** of one core; with the app window open, app and service together used about **123 MiB**. These are single-run measurements on one machine, not a claim about other Macs and not a claim of RAM, energy or build-time savings. Method and limits: [docs/benchmarks/README.md](docs/benchmarks/README.md).
+
+## Known limitations (v1.0.0)
+
+- Apple silicon and macOS 26+ only; tested on one reference configuration.
+- Coordination covers only participating agents configured to use Loadvian; other agents and processes are observed, not controlled.
+- Policy thresholds are starting values from the reference Mac, not universally calibrated.
+- No cleanup execution; storage plans are dry-run data.
+- Codex not yet verified; Cursor partially verified.
+- Energy impact and wake-ups were not measured (they require root tools).
+- Real devices are observed, never managed. No Android support.
+
+## Contributing and support
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in [SECURITY.md](SECURITY.md). Release history: [CHANGELOG.md](CHANGELOG.md).
+
+Engineering documentation lives in [`docs/`](docs/): architecture, daemon and IPC protocol, leasing model, policy engine, storage methodology and decision log. Phase reports in `docs/phases/` are the project's development record (in Turkish).
 
 ## License
 
-MIT (proposed, pending approval).
+[MIT](LICENSE). Copyright (c) 2026 Onur Ömer Kırıcı.
+
+Loadvian is published by **Onemsoft Labs**. Created by Onur Ömer Kırıcı. "Loadvian" and the Layered Core symbol identify this project; the MIT license covers the code, not the brand. Brand assets use the Inter typeface under the [SIL Open Font License 1.1](assets/brand/fonts/inter/OFL.txt).
+
+Contact: info@onemsoft.com

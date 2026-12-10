@@ -6,7 +6,7 @@ How cooperating AI coding agents use the resource coordination engine through `l
 
 ## 1. Installation
 
-Until M5 packaging (Homebrew, signed DMG), build from the repository and use absolute paths:
+With the installed app (v1.0.0, [installation.md](installation.md)) the CLI is `/Applications/Loadvian.app/Contents/Helpers/loadvian`; the Homebrew cask also links it as `loadvian`. From a source checkout, build it and use absolute paths:
 
 ```sh
 swift build -j 2 -c release --product loadvian --product loadviand

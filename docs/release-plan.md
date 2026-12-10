@@ -17,7 +17,7 @@ M5-C status: C-1 **fixed** (D-121). C-2 **mitigated** with a one-sided activatio
 
 ## M5-D — Website & Distribution Infrastructure
 
-Status: **decision recorded, not started** (D-114, Product Owner, 2026-12-10). No website implementation, repository creation or deployment until M5-D is authorized. Does not interrupt M5-A.
+Status: **prepared, awaiting PO acceptance** (M5-D GO 2026-12-10, D-128). Website `loadvian-web` built locally; distribution assets and publication sequence in [distribution.md](distribution.md) and `docs/phases/m5-d-report.md`. Nothing is published, pushed or deployed.
 
 ### Decision
 

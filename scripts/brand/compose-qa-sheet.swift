@@ -2,6 +2,7 @@
 // Usage (repository root, after generate-brand-assets.swift): swift scripts/brand/compose-qa-sheet.swift
 // Output: assets/brand/qa/loadvian-identity-comparison-sheet.png (2400 × 3000 px).
 import AppKit
+import CoreText
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 func asset(_ p: String) -> NSImage { NSImage(contentsOf: root.appendingPathComponent("assets/brand/" + p))! }
@@ -21,8 +22,17 @@ ctx.imageInterpolation = .high
 // Top-left based helpers.
 func rect(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> NSRect { NSRect(x: x, y: H - y - h, width: w, height: h) }
 func fill(_ c: NSColor, _ r: NSRect, radius: Double = 0) { c.setFill(); NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill() }
+// Labels use the bundled Inter (OFL-1.1, assets/brand/fonts/inter), registered for this process only.
+for name in ["Inter-Regular", "Inter-Medium", "Inter-SemiBold", "Inter-Bold"] {
+    let url = root.appendingPathComponent("assets/brand/fonts/inter/\(name).ttf") as CFURL
+    precondition(CTFontManagerRegisterFontsForURL(url, .process, nil), "cannot register \(name)")
+}
+func inter(_ size: Double, _ weight: NSFont.Weight) -> NSFont {
+    let name = weight == .bold ? "Inter-Bold" : weight == .semibold ? "Inter-SemiBold" : weight == .medium ? "Inter-Medium" : "Inter-Regular"
+    return NSFont(name: name, size: size)!
+}
 func text(_ s: String, _ x: Double, _ y: Double, size: Double, weight: NSFont.Weight = .regular, color: NSColor) {
-    let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color]
+    let a: [NSAttributedString.Key: Any] = [.font: inter(size, weight), .foregroundColor: color]
     NSAttributedString(string: s, attributes: a).draw(at: NSPoint(x: x, y: H - y - size * 1.2))
 }
 func draw(_ img: NSImage, _ x: Double, _ y: Double, _ w: Double, _ h: Double? = nil) {

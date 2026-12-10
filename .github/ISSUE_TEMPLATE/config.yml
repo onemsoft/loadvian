@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/onemsoft/loadvian/security/advisories/new
+    about: Please report security issues privately.
+  - name: Documentation
+    url: https://loadvian.com/docs/
+    about: Installation, CLI, MCP and agent integration.
+  - name: Community and Code of Conduct contact
+    url: mailto:info@onemsoft.com
+    about: Questions about the project or conduct reports (info@onemsoft.com).
