@@ -24,3 +24,6 @@ diagnostics/
 
 # Phase 01 spike raw outputs (unsanitized host data)
 spikes/phase-01/out/
+
+# Local app bundle (scripts/build-app.sh)
+build/

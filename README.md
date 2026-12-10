@@ -1,6 +1,15 @@
 # Simulator Resource Manager (working title)
 
-> Status: **Phase 04 — Simulator Pool & Exclusive Leasing** (implemented, **awaiting Product Owner acceptance**; report: `docs/phases/phase-04-report.md`). Phases 01–03 accepted 2026-12-09 (02 and 03 with explicit limitations). Read-only Swift foundation, resource and storage intelligence, read-only SimSlim provider, and a foreground lease daemon `srmd` whose lease mutations work only in an isolated test namespace with synthetic devices. No LaunchAgent, no simulator mutations, no cleanup. Private repository, not public.
+> Status: **M4-A / Phase 07 — CLI and MCP integration** (M4 GO, D-090). M0–M3 completed (Phase 06 / Alpha approved with explicit limitations). Read-only resource, simulator and storage intelligence, a foreground coordination daemon `srmd` (leases and workloads mutate only in an isolated test namespace) and a SwiftUI app over it. No LaunchAgent, no simulator mutations, no cleanup. Private repository, not public.
+
+## Native app (Alpha, Phase 06)
+
+```sh
+scripts/build-app.sh                         # builds build/Simulator Resource Manager.app (bundles srmd)
+open "build/Simulator Resource Manager.app"
+```
+
+The daemon starts only when you press **Start Daemon**; quitting stops only a daemon the app started. Demo mode (Settings) uses a separate synthetic test namespace. Details: [docs/app.md](docs/app.md).
 
 ## Developer harness (Phase 01)
 
@@ -57,6 +66,7 @@ Local-first · no cloud · no telemetry · no root · no silent destructive acti
 | [docs/phases/phase-00-report.md](docs/phases/phase-00-report.md) · [docs/phases/phase-00-a-report.md](docs/phases/phase-00-a-report.md) · [docs/phases/phase-01-report.md](docs/phases/phase-01-report.md) · [docs/phases/phase-02-report.md](docs/phases/phase-02-report.md) · [docs/phases/phase-03-report.md](docs/phases/phase-03-report.md) | Phase reports (Turkish) |
 | [docs/spikes/phase-01-engineering-spikes.md](docs/spikes/phase-01-engineering-spikes.md) | Spikes S-01…S-08 evidence and results |
 | [docs/cli.md](docs/cli.md) | Developer CLI: commands, JSON envelope, exit codes |
+| [docs/app.md](docs/app.md) · [docs/build-coordinator.md](docs/build-coordinator.md) | Native app (Alpha): build, launch, daemon and demo mode · Phase 05 coordinator |
 | [benchmarks/README.md](benchmarks/README.md) | Benchmark scripts and fixture tests |
 
 ## License

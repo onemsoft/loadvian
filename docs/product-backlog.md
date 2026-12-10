@@ -91,8 +91,37 @@ Milestones (D-075, see roadmap): M0 = phases 00–00-A, M1 = 01–03, M2 = 04–
 |---|---|---|---|
 | S-1501 | Persist terminal workload history (audit only; never restores authority after restart, D-051/D-080) | D-080 | M5 |
 | S-1502 | Priority classes and bounded aging for the FIFO queue (`resource-policy.md` §7); Phase 05 is strict FIFO by brief | Phase 05 brief §7 | M4 |
-| S-1503 | `xcodebuild` execution adapter: typed options, managed DerivedData identity (§10.1), leased `-destination`, capped test parallelism; needs Q-037 approval | D-081 | M3/M4 |
-| S-1504 | Wire SimSlim availability into `optimization_opportunity` notes (engine input exists; the daemon does not probe providers) | Phase 05 brief §11 | M3 |
-| S-1505 | Count observed unmanaged builds/XCTest clones as fixed load in `CoordinatorLoad` (today only kernel pressure reflects them) | resource-policy §9 | M3 |
+| S-1503 | `xcodebuild` execution adapter: typed options, managed DerivedData identity (§10.1), leased `-destination`, capped test parallelism; needs Q-037 approval | D-081 | M4 (not in M3 scope, D-085) |
+| S-1504 | Wire SimSlim availability into `optimization_opportunity` notes (engine input exists; the daemon does not probe providers; the app shows SimSlim status separately) | Phase 05 brief §11 | M4 |
+| S-1505 | Count observed unmanaged builds/XCTest clones as fixed load in `CoordinatorLoad` (today only kernel pressure reflects them) | resource-policy §9 | M4 |
 | S-1506 | Calibrate policy defaults (warm-up 30 s, hold 120 s, cooldown 45 s, swap 3.2/16 MB/s, disk floor 10 GiB, CPU 95 %) with benchmarks B5/B6 | D-082 | M5 |
 | S-1507 | Optional per-workload heartbeat; today liveness = session liveness plus admission-start (60 s) and run (4 h) deadlines | build-coordinator §3 | M4 |
+
+## Deferred debt (Phase 06, D-074)
+
+| ID | Item | Origin | Milestone |
+|---|---|---|---|
+| S-1601 | App icon, About credits and final product name (Q-001) | Phase 06 | M5 |
+| S-1602 | Xcode project or `xcodebuild` archive path, Developer ID signing and notarized DMG (today: SwiftPM + `scripts/build-app.sh`, ad-hoc signature, local use only) | D-089 | M5 |
+| S-1603 | Trusted approval surface in the app (Q-016/Q-036) before any production mutation, cleanup or `request_user_approval` resolution | D-083, D-087 | M4/M5 |
+| S-1604 | Detailed storage scan from the app (today only the lightweight summary; detailed scans stay CLI-only at normal pressure) | D-086 | M4 |
+| S-1605 | `srmd` itself should create (or clearly report) the missing private product folder above `authority` on a fresh host; the app launcher does this today (D-087) and `srmd run` alone fails with `state_directory_rejected: create_failed` | Phase 06 verification | M4 |
+| S-1606 | Persist chart history across launches (today 300 points in memory by design) and optional export | D-086 | M5 |
+| S-1607 | Accessibility pass (VoiceOver labels on all charts and pills, keyboard navigation of tables) and UI tests | Phase 06 | M5 |
+| S-1608 | App process footprint (~80 MB observed, short window, WARN pressure) and idle CPU measurement under benchmark conditions | §12 | M5 |
+| S-1609 | Chart x-axis: the last tick label can be clipped at narrow widths | Phase 06 verification | M5 |
+
+## M3 visual polish (D-090, non-blocking, M5)
+
+Final product polish; keep the existing native SwiftUI design system.
+
+| ID | Item | Milestone |
+|---|---|---|
+| S-1610 | Permanent brand identity (with Q-001) | M5 |
+| S-1611 | Application icon (supersedes the icon part of S-1601) | M5 |
+| S-1612 | More distinctive Overview design | M5 |
+| S-1613 | Improved chart axes and time formatting (includes S-1609) | M5 |
+| S-1614 | Better table detail presentation | M5 |
+| S-1615 | English and Turkish terminology refinement | M5 |
+| S-1616 | Clearer policy and coordination status presentation | M5 |
+| S-1617 | Actionable resource insights | M5 |

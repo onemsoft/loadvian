@@ -1,18 +1,21 @@
 // swift-tools-version: 6.0
 // Simulator Resource Manager (working name). Phase 01 read-only foundation, Phase 02 resource intelligence,
 // Phase 03 storage intelligence (read-only), Phase 04 foreground daemon and exclusive leasing foundation,
-// Phase 05 resource policy engine and build/workload coordinator.
+// Phase 05 resource policy engine and build/workload coordinator, Phase 06 (M3) native macOS app.
 // No third-party dependencies by design (no installs without approval).
 import PackageDescription
 
 let package = Package(
     name: "SimulatorResourceManager",
+    defaultLocalization: "en",
     platforms: [.macOS("26.0")],
     products: [
         // Temporary developer CLI name; replaceable once branding is decided (Q-001).
         .executable(name: "srm", targets: ["srm"]),
         // Phase 04 foreground daemon (never installed as a LaunchAgent in Phase 04).
         .executable(name: "srmd", targets: ["srmd"]),
+        // Phase 06 (M3): native SwiftUI app; bundled into an .app by scripts/build-app.sh.
+        .executable(name: "SRMApp", targets: ["SRMApp"]),
         .library(name: "SRMCore", targets: ["SRMCore"]),
         .library(name: "SimulatorKit", targets: ["SimulatorKit"]),
         .library(name: "ResourceKit", targets: ["ResourceKit"]),
@@ -46,6 +49,14 @@ let package = Package(
                 dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit",
                                "IPCKit", "LeaseKit", "PolicyKit"]),
         .executableTarget(name: "srm", dependencies: ["SRMCLI"]),
+        // Phase 06: UI-independent app logic (IPC client, observation, insights, launcher). Testable.
+        .target(name: "SRMAppCore",
+                dependencies: ["SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit", "HostIntelKit",
+                               "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"]),
+        .executableTarget(name: "SRMApp",
+                          dependencies: ["SRMAppCore", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit",
+                                         "HostIntelKit", "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"],
+                          resources: [.process("Resources")]),
         .executableTarget(name: "srmd",
                           dependencies: ["SRMDaemon", "SRMCore", "LeaseKit", "StateStore", "IPCKit", "SimulatorKit",
                                          "ResourceKit", "StorageKit", "PolicyKit"]),
@@ -69,6 +80,8 @@ let package = Package(
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
                                    "StorageKit", "IPCKit", "LeaseKit", "PolicyKit"]),
+        .testTarget(name: "SRMAppCoreTests",
+                    dependencies: ["SRMAppCore", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"]),
     ],
     swiftLanguageModes: [.v6]
 )

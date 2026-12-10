@@ -1,0 +1,544 @@
+import AppKit
+import Foundation
+import HostIntelKit
+import IPCKit
+import LeaseKit
+import Observation
+import PolicyKit
+import ProviderKit
+import SimulatorKit
+import SRMAppCore
+import SRMCLI
+import SRMCore
+import StorageKit
+
+enum Destination: String, CaseIterable, Identifiable, Hashable {
+    case overview, resources, simulators, storage, workloads, queue, policies, sessions, settings, about
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .overview: "gauge.with.dots.needle.33percent"
+        case .resources: "memorychip"
+        case .simulators: "iphone"
+        case .storage: "internaldrive"
+        case .workloads: "hammer"
+        case .queue: "list.number"
+        case .policies: "checklist"
+        case .sessions: "person.2"
+        case .settings: "gearshape"
+        case .about: "info.circle"
+        }
+    }
+
+    var titleKey: String { "nav.\(rawValue)" }
+
+    static let monitor: [Destination] = [.overview, .resources, .simulators, .storage]
+    static let coordinate: [Destination] = [.workloads, .queue, .policies, .sessions]
+    static let app: [Destination] = [.settings, .about]
+}
+
+/// Messages about daemon lifecycle actions, rendered by the views.
+enum LaunchMessage: Hashable {
+    case executableNotFound
+    case directoryRejected
+    case spawnFailed
+    case exited(DaemonTarget, DaemonExit)
+    case stopTimedOut
+}
+
+/// The single shared model: one host sampler, one daemon poller, one set of snapshots that every
+/// view reads (no per-view polling). All blocking work runs off the main actor; every loop is
+/// bounded, cancellable and slows down when no window is visible.
+@MainActor
+@Observable
+final class AppModel {
+    // MARK: Preferences and navigation
+
+    var preferences: AppPreferences {
+        didSet {
+            preferences.save()
+            if preferences.language != oldValue.language { applyLanguage() }
+            if preferences.appearance != oldValue.appearance { applyAppearance() }
+            if preferences.refreshInterval != oldValue.refreshInterval { restartLoops() }
+        }
+    }
+    private(set) var languageCode = "en"
+    var selection: Destination = .overview {
+        didSet { updateAttributionLoop() }
+    }
+    private(set) var isVisible = true
+
+    // MARK: Daemon
+
+    private(set) var target: DaemonTarget = .standard
+    private(set) var connection: DaemonConnectionState = .idle
+    private(set) var daemonStatus: DaemonStatusResult?
+    private(set) var pool: PoolListResult?
+    private(set) var sessions: [SessionRecord] = []
+    private(set) var leases: [LeaseRecord] = []
+    private(set) var policy: PolicyStatusResult?
+    private(set) var workloads: WorkloadsListResult?
+    private(set) var daemonObservedAt: Date?
+    private(set) var lastPollSucceeded = false
+    private(set) var launchedStandard: LaunchedDaemon?
+    private(set) var launchedDemo: LaunchedDaemon?
+    private(set) var launchMessage: LaunchMessage?
+    private(set) var startingDaemon = false
+    let demoPaths = DemoPaths.standard()
+    private(set) var demoCondition: DemoFixtures.Condition = .normal
+    private(set) var demoScenarioRunning = false
+    private(set) var demoSubmitted = 0
+
+    // MARK: Host observation
+
+    private(set) var environment: HostEnvironment?
+    private(set) var reading: HostReading?
+    private(set) var history = RingBuffer<HostHistoryPoint>(capacity: 300)
+    private(set) var volume: VolumeReading?
+    private(set) var attribution: AttributionScan?
+    private(set) var attributionUnavailable = false
+
+    // MARK: Simulators and storage (on demand)
+
+    private(set) var simulators: SimulatorInventory?
+    private(set) var simulatorsError: DiagnosticError?
+    private(set) var simulatorsLoading = false
+    private(set) var simulatorsAt: Date?
+    private(set) var provider: ProviderStatus?
+    private(set) var storage: StorageInventory?
+    private(set) var storageErrors: [DiagnosticError] = []
+    private(set) var storageLoading = false
+
+    // MARK: Private
+
+    private let sampler = LocalHostSampler()
+    private let scanner = AttributionScanner()
+    private var transport: DaemonTransport?
+    private var hostTask: Task<Void, Never>?
+    private var daemonTask: Task<Void, Never>?
+    private var attributionTask: Task<Void, Never>?
+    private var demoTask: Task<Void, Never>?
+    private var scenario: DemoScenario?
+    private var started = false
+
+    init() {
+        preferences = AppPreferences.load()
+        applyLanguage()
+    }
+
+    // MARK: Lifecycle
+
+    func start() {
+        guard !started else { return }
+        started = true
+        applyAppearance()
+        let sampler = sampler
+        Task {
+            let env = await Task.detached(priority: .utility) { sampler.environment() }.value
+            self.environment = env
+        }
+        restartLoops()
+        refreshSimulators(force: true)
+    }
+
+    func setVisible(_ visible: Bool) {
+        guard visible != isVisible else { return }
+        isVisible = visible
+        restartLoops()
+    }
+
+    var cadence: RefreshCadence { .make(interval: preferences.refreshInterval, active: isVisible) }
+
+    func restartLoops() {
+        startHostLoop()
+        startDaemonLoop()
+        updateAttributionLoop()
+    }
+
+    /// Ends app-owned activity. The demo daemon belongs to the app and is always stopped; a
+    /// standard daemon the app started is stopped only if the preference says so; a daemon the app
+    /// did not start is never touched.
+    func shutdown() {
+        hostTask?.cancel()
+        daemonTask?.cancel()
+        attributionTask?.cancel()
+        demoTask?.cancel()
+        launchedDemo?.terminate(waitSeconds: 3)
+        if preferences.stopLaunchedDaemonOnQuit { launchedStandard?.terminate(waitSeconds: 3) }
+    }
+
+    // MARK: Appearance and language
+
+    private func applyLanguage() {
+        Loc.apply(preferences.language)
+        languageCode = Loc.code
+    }
+
+    private func applyAppearance() {
+        NSApp?.appearance = switch preferences.appearance {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+
+    // MARK: Host loop
+
+    private func startHostLoop() {
+        hostTask?.cancel()
+        let sampler = sampler
+        hostTask = Task { [weak self] in
+            var lastVolume = Date.distantPast
+            while !Task.isCancelled {
+                let needVolume = Date().timeIntervalSince(lastVolume) >= 30
+                let (r, v) = await Task.detached(priority: .utility) {
+                    (sampler.read(), needVolume ? sampler.volume() : nil)
+                }.value
+                guard let self, !Task.isCancelled else { return }
+                self.reading = r
+                self.history.append(HostHistoryPoint(r))
+                if let v {
+                    self.volume = v
+                    lastVolume = Date()
+                }
+                // `simctl list` is a subprocess: refresh it at most once a minute, and only while
+                // a visible page shows simulators (keeps the 120 s stale label honest).
+                if self.isVisible, self.selection == .overview || self.selection == .simulators,
+                   Date().timeIntervalSince(self.simulatorsAt ?? .distantPast) >= 60 {
+                    self.refreshSimulators()
+                }
+                try? await Task.sleep(for: .seconds(self.cadence.hostSampleSeconds))
+            }
+        }
+    }
+
+    var hostFreshness: DataFreshness {
+        DataFreshness.evaluate(observedAt: reading?.collectedAt, now: Date(),
+                               staleAfterSeconds: cadence.hostSampleSeconds * 3 + 2)
+    }
+
+    // MARK: Daemon loop
+
+    var socketPath: String { target == .demo ? demoPaths.socketPath : SRMPaths.defaultSocketPath() }
+    var isDemo: Bool { target == .demo }
+
+    var daemonFreshness: DataFreshness {
+        guard let at = daemonObservedAt else { return .unavailable }
+        if lastPollSucceeded && connection.isConnected { return isDemo ? .demo : .live }
+        return .stale(ageSeconds: Date().timeIntervalSince(at))
+    }
+
+    private func startDaemonLoop(initialDelay: Double = 0) {
+        daemonTask?.cancel()
+        let transport = DaemonTransport(socketPath: socketPath)
+        self.transport = transport
+        daemonTask = Task { [weak self] in
+            if initialDelay > 0 { try? await Task.sleep(for: .seconds(initialDelay)) }
+            var backoff = ReconnectBackoff()
+            while !Task.isCancelled {
+                guard let self else { return }
+                if case .idle = self.connection { self.connection = .connecting }
+                let failure = await self.pollDaemon(transport)
+                guard !Task.isCancelled else { return }
+                let delay: Double
+                if let failure {
+                    delay = backoff.recordFailure()
+                    self.connection = .failed(failure, retryIn: delay)
+                    self.lastPollSucceeded = false
+                } else {
+                    backoff.reset()
+                    delay = self.cadence.daemonPollSeconds
+                }
+                try? await Task.sleep(for: .seconds(delay))
+            }
+            await transport.disconnect()
+        }
+    }
+
+    /// One coalesced refresh of every daemon snapshot. Returns the failure that ended it, if any.
+    private func pollDaemon(_ t: DaemonTransport) async -> DaemonCallFailure? {
+        let negotiated: NegotiatedProtocol
+        switch await t.connect() {
+        case .success(let n): negotiated = n
+        case .failure(let f): return f
+        }
+        switch await t.call(.daemonStatus, EmptyParams(), as: DaemonStatusResult.self) {
+        case .success(let s):
+            daemonStatus = s
+            connection = .connected(negotiated, mode: s.mode)
+        case .failure(let f): return f
+        }
+        if case .success(let p) = await t.call(.poolList, EmptyParams(), as: PoolListResult.self) { pool = p }
+        if case .success(let s) = await t.call(.sessionsList, ListParams(limit: 100), as: SessionsListResult.self) {
+            sessions = s.sessions
+        }
+        if case .success(let l) = await t.call(.leasesList, ListParams(limit: 100), as: LeasesListResult.self) {
+            leases = l.leases
+        }
+        if negotiated.supportsCoordination {
+            if case .success(let p) = await t.call(.policyStatus, EmptyParams(), as: PolicyStatusResult.self) { policy = p }
+            if case .success(let w) = await t.call(.workloadsList, WorkloadsListParams(limit: 200),
+                                                   as: WorkloadsListResult.self) {
+                workloads = w
+            }
+        } else {
+            policy = nil
+            workloads = nil
+        }
+        daemonObservedAt = Date()
+        lastPollSucceeded = true
+        return nil
+    }
+
+    func refreshNow() {
+        startDaemonLoop()
+        if selection == .simulators { refreshSimulators(force: true) }
+    }
+
+    /// Dry-run policy evaluation (creates nothing; available in every namespace).
+    func evaluate(category: WorkloadCategory, project: String) async -> Result<PolicyEvaluateResult, DaemonCallFailure> {
+        guard let transport else { return .failure(.notRunning) }
+        return await transport.call(.policyEvaluate, PolicyEvaluateParams(category: category, project: project),
+                                    as: PolicyEvaluateResult.self)
+    }
+
+    private func clearDaemonData() {
+        daemonStatus = nil
+        pool = nil
+        sessions = []
+        leases = []
+        policy = nil
+        workloads = nil
+        daemonObservedAt = nil
+        lastPollSucceeded = false
+        connection = .idle
+    }
+
+    // MARK: Daemon lifecycle (explicit user action only)
+
+    var launchedForTarget: LaunchedDaemon? { target == .demo ? launchedDemo : launchedStandard }
+
+    /// Starts `srmd` for the current target unless a daemon already answers on its socket.
+    func startDaemon() {
+        guard !startingDaemon else { return }
+        if connection.isConnected { return }
+        if let l = launchedForTarget, l.isRunning { return }
+        guard let exe = DaemonLocator.locate() else {
+            launchMessage = .executableNotFound
+            return
+        }
+        startingDaemon = true
+        launchMessage = nil
+        let target = target
+        let demo = demoPaths
+        let condition = demoCondition
+        Task {
+            defer { self.startingDaemon = false }
+            // Re-check on the socket right before spawning: never start a duplicate authority (the
+            // daemon's instance lock refuses one anyway).
+            let probe = DaemonTransport(socketPath: self.socketPath, timeoutMilliseconds: 1_000)
+            if case .success = await probe.connect() {
+                await probe.disconnect()
+                self.startDaemonLoop()
+                return
+            }
+            do throws(DaemonLaunchError) {
+                if target == .demo { try DaemonLauncher.prepareDemo(demo, condition: condition) }
+                let launched = try DaemonLauncher.launch(executable: exe, target: target, demo: demo,
+                                                         appLogDirectory: DaemonLauncher.defaultLogDirectory()) { exit in
+                    Task { @MainActor [weak self] in self?.daemonExited(target, exit) }
+                }
+                if target == .demo { self.launchedDemo = launched } else { self.launchedStandard = launched }
+                self.startDaemonLoop(initialDelay: 0.4)
+            } catch {
+                self.launchMessage = switch error {
+                case .executableNotFound: .executableNotFound
+                case .directoryRejected: .directoryRejected
+                case .spawnFailed: .spawnFailed
+                }
+            }
+        }
+    }
+
+    /// Stops only a daemon this app started (SIGTERM, graceful shutdown).
+    func stopLaunchedDaemon() {
+        guard let l = launchedForTarget else { return }
+        if target == .demo { stopScenario() }
+        Task {
+            let stopped = await Task.detached { l.terminate(waitSeconds: 3) }.value
+            if !stopped { self.launchMessage = .stopTimedOut }
+            self.startDaemonLoop(initialDelay: 0.2)
+        }
+    }
+
+    private func daemonExited(_ target: DaemonTarget, _ exit: DaemonExit) {
+        if target == .demo { launchedDemo = nil } else { launchedStandard = nil }
+        if exit != .stopped { launchMessage = .exited(target, exit) }
+        if target == self.target { startDaemonLoop(initialDelay: 0.2) }
+    }
+
+    // MARK: Demo mode (isolated test namespace, synthetic data only)
+
+    func enterDemo() {
+        guard target != .demo else { return }
+        target = .demo
+        clearDaemonData()
+        launchMessage = nil
+        startDaemon()
+        startDaemonLoop(initialDelay: 0.4)
+    }
+
+    func exitDemo() {
+        guard target == .demo else { return }
+        stopScenario()
+        let demo = launchedDemo
+        launchedDemo = nil
+        target = .standard
+        clearDaemonData()
+        Task {
+            if let demo { _ = await Task.detached { demo.terminate(waitSeconds: 3) }.value }
+            self.startDaemonLoop()
+        }
+    }
+
+    func setDemoCondition(_ c: DemoFixtures.Condition) {
+        demoCondition = c
+        guard target == .demo else { return }
+        try? DaemonLauncher.writeCondition(c, demoPaths)
+    }
+
+    func startScenario() {
+        guard target == .demo, connection.negotiated?.hello.namespaceKind == .test, scenario == nil else { return }
+        let s = DemoScenario(socketPath: demoPaths.socketPath)
+        scenario = s
+        demoScenarioRunning = true
+        demoTask = Task { [weak self] in
+            guard case .success = await s.begin() else {
+                self?.stopScenario()
+                return
+            }
+            while !Task.isCancelled {
+                await s.tick()
+                let n = await s.submitted
+                self?.demoSubmitted = n
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    func stopScenario() {
+        demoTask?.cancel()
+        demoTask = nil
+        if let s = scenario { Task { await s.end() } }
+        scenario = nil
+        demoScenarioRunning = false
+    }
+
+    // MARK: Process attribution (only while the Resources page is visible)
+
+    private func updateAttributionLoop() {
+        let shouldRun = selection == .resources && isVisible
+        if !shouldRun {
+            attributionTask?.cancel()
+            attributionTask = nil
+            return
+        }
+        guard attributionTask == nil else { return }
+        let scanner = scanner
+        attributionTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let booted = Set(self.simulators?.devices.filter { $0.state == .booted }.map(\.udid) ?? [])
+                let result = await scanner.scan(bootedUDIDs: booted)
+                guard !Task.isCancelled else { return }
+                switch result {
+                case .success(let s):
+                    self.attribution = s
+                    self.attributionUnavailable = false
+                case .failure:
+                    self.attributionUnavailable = true
+                }
+                // Scan less often under memory pressure (same stretch as `srm resources watch`).
+                let stretch: Double = switch self.reading?.pressure {
+                case .warning?: 2
+                case .critical?: 4
+                default: 1
+                }
+                try? await Task.sleep(for: .seconds(self.cadence.attributionSeconds * stretch))
+            }
+        }
+    }
+
+    // MARK: Simulators (read-only `simctl list -j`)
+
+    func refreshSimulators(force: Bool = false) {
+        guard !simulatorsLoading else { return }
+        if !force, let at = simulatorsAt, Date().timeIntervalSince(at) < 20 { return }
+        simulatorsLoading = true
+        Task {
+            let result = await Task.detached(priority: .utility) { () -> Result<SimulatorInventory, DiagnosticError> in
+                let discovery = SimulatorDiscovery(runner: ProcessCommandRunner(), clock: SystemClock())
+                do throws(DiagnosticError) { return .success(try await discovery.inventory()) } catch { return .failure(error) }
+            }.value
+            switch result {
+            case .success(let inv):
+                self.simulators = inv
+                self.simulatorsError = nil
+            case .failure(let e):
+                self.simulatorsError = e
+            }
+            self.simulatorsAt = Date()
+            self.simulatorsLoading = false
+            if self.provider == nil {
+                self.provider = await Task.detached(priority: .utility) {
+                    await SimSlimProvider(runner: ProcessCommandRunner()).status(includeCatalog: false)
+                }.value
+            }
+        }
+    }
+
+    var bootedSimulatorCount: Int? { simulators.map { $0.devices.filter { $0.state == .booted }.count } }
+
+    // MARK: Storage (lightweight summary only; never a detailed scan)
+
+    func refreshStorage() {
+        guard !storageLoading else { return }
+        storageLoading = true
+        Task {
+            let result = await Task.detached(priority: .utility) {
+                let deps = CLIDependencies.live()
+                return await SRMCommandLine.observeStorageSummary(.live(runner: ProcessCommandRunner()), deps)
+            }.value
+            self.storage = result.inventory
+            self.storageErrors = result.errors
+            self.storageLoading = false
+        }
+    }
+
+    // MARK: Derived
+
+    var insights: [Insight] {
+        InsightEngine.insights(InsightInputs(
+            reading: reading, volume: volume,
+            daemonReachable: connection.isConnected ? true : (daemonObservedAt == nil && isUnreachable ? false : nil),
+            daemonRecovery: connection.isRecovery,
+            policyConstrained: policy?.constrained,
+            queueLength: policy?.queueLength,
+            bootedSimulators: bootedSimulatorCount,
+            thresholds: policy?.configuration ?? .standard))
+    }
+
+    private var isUnreachable: Bool {
+        switch connection {
+        case .notRunning, .unreachable: true
+        default: false
+        }
+    }
+
+    /// Managed-device availability by device id (from the daemon's pool view).
+    var managedAvailability: [String: DeviceAvailability] {
+        Dictionary((pool?.devices ?? []).map { ($0.device.id, $0.effectiveAvailability) }, uniquingKeysWith: { a, _ in a })
+    }
+}
