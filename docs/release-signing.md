@@ -1,27 +1,28 @@
 # Release Signing, Notarization and User Verification
 
-Status (2026-12-10):
-- **P-2 done.** A Developer ID Application identity (team `V8UM4MK8DB`) is installed.
-- **P-3 and P-4 are open.** Nothing has been uploaded to Apple or published.
+Status (2026-12-10): **all signing prerequisites closed; v1.0.0 DMG notarized and stapled.** Nothing has been published.
 
-**Signed, not notarized DMG (verified).** `scripts/release/package-release.sh` without `NOTARIZE` produced `build/release/Loadvian-1.0.0.dmg` (10.4 MB, local only). Inside it:
-- The app and both helpers verify with `codesign --verify --strict --deep`. Each has Developer ID authority, team `V8UM4MK8DB`, the Hardened Runtime flag, a secure timestamp and no entitlements.
-- The helper identifiers are `com.onemsoft.labs.loadvian.loadviand` and `com.onemsoft.labs.loadvian.cli`.
+| Item | Result |
+|---|---|
+| Source revision | `a9f9dd5` (no source, package or script file changed after the DMG was built) |
+| Artifact | `build/release/Loadvian-1.0.0.dmg`, 10,428,677 bytes (local only, git-ignored) |
+| SHA-256 (stapled) | `d8fbf6fac9505e00757a8d04b56541ad34d65a770b4cce3468fb5ccdc64cda31` |
+| Notarization | Submission `32226d73-a2c2-4270-ad79-74e7e382382b`: **Accepted**, log has 0 issues |
+| Stapling | `stapler staple` and `stapler validate` succeeded |
+| Gatekeeper | DMG: accepted, source "Notarized Developer ID". App inside the DMG: accepted, "Notarized Developer ID" |
+| Signatures | App `com.onemsoft.labs.loadvian`, service `com.onemsoft.labs.loadvian.loadviand` and CLI `com.onemsoft.labs.loadvian.cli`: Developer ID Application (team `V8UM4MK8DB`), Hardened Runtime, secure timestamp, `--strict --deep` valid |
+| Launch | A copy of the app from the DMG launched and connected to its bundled service. CLI reported `loadvian 1.0.0`; active management stayed **disabled**. All test processes were stopped |
 
-Gatekeeper results:
-- `spctl --type execute` accepts the app with source "Developer ID".
-- The DMG is **rejected** with source "Unnotarized Developer ID", as expected before notarization.
-
-A copy of the app taken from the DMG launched, connected to its bundled `loadviand`, and reported `loadvian 1.0.0` with active management disabled. All test processes were stopped afterwards.
+The checksum changed from the pre-notarization build (`173c70…`) because stapling writes the ticket into the DMG.
 
 ## 1. Prerequisites (Product Owner)
 
 | # | Item | How | Check (shows no secrets) |
 |---|---|---|---|
-| P-1 | Apple Developer Program membership (Account Holder or Admin role) | developer.apple.com | — |
-| P-2 | **Developer ID Application** certificate with its private key in the login keychain of the reference Mac | Xcode → Settings → Accounts → Manage Certificates → + → Developer ID Application | `security find-identity -v -p codesigning \| grep -c "Developer ID Application"` returns 1 or more |
-| P-3 | Notarization credentials stored as a keychain profile (app-specific password or App Store Connect API key) | `xcrun notarytool store-credentials loadvian-notary` (interactive; the secret is typed by you and stays in the keychain) | `xcrun notarytool history --keychain-profile loadvian-notary` succeeds |
-| P-4 | Explicit authorization to upload to Apple's notary service | Product Owner message | — |
+| P-1 | ✅ Apple Developer Program membership (Account Holder or Admin role) | developer.apple.com | — |
+| P-2 | ✅ **Developer ID Application** certificate with its private key in the login keychain of the reference Mac | Xcode → Settings → Accounts → Manage Certificates → + → Developer ID Application | `security find-identity -v -p codesigning \| grep -c "Developer ID Application"` returns 1 or more |
+| P-3 | ✅ Notarization credentials stored as a keychain profile (app-specific password or App Store Connect API key) | `xcrun notarytool store-credentials loadvian-notary` (interactive; the secret is typed by you and stays in the keychain). Done by the PO. | `xcrun notarytool history --keychain-profile loadvian-notary` succeeds |
+| P-4 | ✅ Explicit authorization to upload to Apple's notary service | Product Owner message | — |
 
 A Developer ID **Installer** certificate is not needed: Loadvian is distributed as a DMG, not as a `.pkg`.
 

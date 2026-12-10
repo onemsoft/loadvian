@@ -2,7 +2,7 @@
 
 Status: **documentation only.** This file collects Product Owner release decisions for M5. Nothing here is started; each work package needs its own GO. Work packages other than M5-A, M5-C (items recorded) and M5-D are not defined yet.
 
-## M5-C — Installation & Upgrade Hardening (implemented 2026-12-10, pending PO acceptance)
+## M5-C — Installation & Upgrade Hardening (completed with documented limitations, D-127)
 
 Recorded by the Product Owner at the M5-A rename acceptance (2026-12-10, D-115). Scope to be detailed at M5-C GO:
 

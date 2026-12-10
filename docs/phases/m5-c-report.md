@@ -1,6 +1,6 @@
 # M5-C Üretime Hazırlık Raporu
 
-Tarih: 2026-12-10. Durum: **koşullu kabul edildi (PO, 2026-12-10).** Yerel commit, push yok. Kalan release kapısı: bölüm 11.
+Tarih: 2026-12-10. Durum: **TAMAMLANDI — belgelenmiş sınırlamalarla (PO nihai kabulü, 2026-12-10, D-127).** İmzalı ve notarize edilmiş v1.0.0 DMG kabul edildi; yayınlanmadı, push yok.
 
 ## 1. Başlangıç noktası
 
@@ -161,3 +161,18 @@ Kalan adımlar:
 - P-3: `notarytool` profili.
 - P-4: Apple'a yükleme izni.
 - Ardından notarization, staple ve son Gatekeeper doğrulaması.
+
+### 11b. Notarization ve dağıtım çıktısı (PO yetkisiyle)
+
+| Madde | Sonuç |
+|---|---|
+| Kaynak revizyonu | `a9f9dd5`; DMG'den sonra kaynak, paket ya da betik dosyası değişmedi |
+| Notarization | `32226d73-a2c2-4270-ad79-74e7e382382b`: **Accepted**, log'da 0 sorun |
+| Staple | Başarılı; `stapler validate` doğruladı |
+| Gatekeeper | DMG ve içindeki uygulama kabul edildi (kaynak: "Notarized Developer ID") |
+| İmzalar | Uygulama, hizmet ve CLI: Developer ID (V8UM4MK8DB), Hardened Runtime ve zaman damgası mevcut |
+| Açılış | DMG'den kopyalanan uygulama açıldı ve hizmete bağlandı; aktif yönetim kapalı |
+| Dosya | `build/release/Loadvian-1.0.0.dmg`, 10.428.677 bayt |
+| SHA-256 | `d8fbf6fac9505e00757a8d04b56541ad34d65a770b4cce3468fb5ccdc64cda31` |
+
+İmzalama ön koşullarının tamamı kapandı. Yayın yapılmadı ve push edilmedi. Çalışma, son dağıtım kabul kapısında durdu.
