@@ -5,8 +5,10 @@ Status: **proposal** (M5-A, 2026-12-10). Tracks the brand-dependent items needed
 | # | Item | Requirement | Depends on | Target | Status |
 |---|---|---|---|---|---|
 | 1 | Trademark / name check | Basic conflict screening only (USPTO, EUIPO, TÜRKPATENT, App Store, Homebrew, GitHub, npm); no registration, no formal clearance claim, no ® / ™ (D-117); not a development blocker | Q-038 | Before public release | Open |
-| 2 | App icon | macOS 26 layered icon (Icon Composer), Light/Dark/tinted, legible at 16 px, per brand spec §5.2 | Concept selection | M5 | Open (S-1611) |
-| 3 | Menu bar icon | Template custom SF Symbol, four state variants by shape, per §5.3 | Item 2 | M5 | Open (S-1803) |
+| 2 | App icon | macOS 26 layered icon (Icon Composer), Light/Dark/tinted, legible at 16 px, per brand spec §5.2 / §6 | Concept selection | M5 | Done (`assets/brand/app-icon/AppIcon.icon`, D-118 approved) |
+| 3 | Menu bar icon | Monochrome template glyph derived from the symbol (§6); Normal shows the glyph, other states keep their state symbols | Item 2 | M5 | Done (D-118 approved); state indicators refined in M5-B |
+| 3a | Brand asset kit | Symbol, wordmark, lockups, favicon, social, widget reference; reproducible generator | Item 2 | M5 | Done (`assets/brand/`, D-118 approved) |
+| 4a | Marketing raster typography | Raster text in social/launch images uses the macOS system font; replace with an OFL font (for example Inter, download needs approval) or outlined text before public use | Item 3a | Before public release | Open |
 | 4 | Brand accent | Midnight Teal direction (D-116); final Light/Dark values contrast-checked; `AccentColor` asset | Item 2 | M5 | Open (direction set) |
 | 5 | App display identity | `Loadvian.app`, display name, About window credits "Loadvian by Onemsoft Labs" | Rename R1 | M5 | Name done (D-115); About credits open |
 | 6 | Technical identifiers | Bundle id, CLI/daemon names, MCP server name, paths | Rename R2 | M5 | Done (D-115), pending acceptance |

@@ -103,3 +103,15 @@ Must feel premium, modern, technical, lightweight and trustworthy, like a native
 - English primary, Turkish secondary (D-045); the product name is never translated.
 - Accessibility: VoiceOver labels on every status, sufficient contrast in both appearances, no information by color alone.
 - No telemetry, no account prompts, no upsell surfaces (D-089).
+
+## 6. Implemented asset system (M5-A visual identity, D-118)
+
+Status: **approved** (Product Owner, D-118). No further logo exploration. Supersedes the open concept choices in §5.2 (concept (c) "stacked layers forming an implicit L" = **Layered Core**), the custom SF Symbol route in §5.3 and the SF Pro wordmark starting point in §5.4. Assets and procedure: [assets/brand/README.md](../assets/brand/README.md).
+
+- **Symbol (verified, generated).** Front L (Mint → Teal gradient), two back L layers offset down-left (Teal → deep teal, deep teal → night teal), isolated rounded core square (Pearl on dark, Midnight on light backgrounds). 512-unit geometry in `scripts/brand/generate-brand-assets.swift`; a compact geometry (one back layer, heavier strokes) is used at ≤ 64 px, in the favicon and in the menu bar. Variants: full color, on-light, flat, mono, white, black.
+- **Palette (canonical).** Midnight `#0F172A`, Teal `#14B8A6`, Mint `#5EEAD4`, Pearl `#F8FAFC`, Slate `#94A3B8`. Derived gradient shades live only in the generator. In the app: `DS.Brand` tokens, used only on identity surfaces; status keeps the semantic system colors.
+- **Wordmark.** Custom geometric outlined letterforms (no font file, no Apple font redistribution); the `i` dot echoes the core square. Secondary text (tagline, "by Onemsoft Labs") is system font in raster exports and a live system font stack in SVG.
+- **App icon.** `AppIcon.icon` (Icon Composer document: gradient Midnight background fill, three layer groups with neutral shadows, glass off), compiled by `actool` in `scripts/build-app.sh` into `Assets.car` + `AppIcon.icns` (`CFBundleIconName`/`CFBundleIconFile` = `AppIcon`). macOS draws the system shape and the Dark/Clear/Tinted appearances. Verified on the reference Mac: shown in the Dock with the system shape (no legacy placeholder plate).
+- **Menu bar.** Template glyph (black on transparent, AppKit tints it), 16 pt in the status item. Shown in the **Normal** state; Warning, Critical and Unavailable keep their existing state symbols, so state reading and the optional metric text are unchanged (D-106).
+- **About page and menu bar panel header** use the full-color symbol (on-light variant in Light Mode).
+- **Limits.** CoreSVG does not render SVG `<text>`, so raster text is drawn with CoreText; system-font raster text in marketing images must move to an OFL font before public use (checklist item 4a). Website favicon/social exports are a handoff for `loadvian-web`; no website work started. Widget reference is visual only.

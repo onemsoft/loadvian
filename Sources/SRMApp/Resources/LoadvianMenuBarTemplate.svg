@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="96 93 320 320" role="img" aria-label="Loadvian menu bar template">
+<title>Loadvian menu bar template</title>
+<defs>
+<mask id="mb-m1" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#FFFFFF"/><path d="M204 86H260A28 28 0 0 1 288 114V224A22 22 0 0 0 310 246H402A28 28 0 0 1 430 274V330A28 28 0 0 1 402 358H204A28 28 0 0 1 176 330V114A28 28 0 0 1 204 86Z" fill="#000000" stroke="#000000" stroke-width="28" stroke-linejoin="round"/></mask>
+</defs>
+<g transform="translate(-25 9)" fill="#000000"><path d="M160 130H216A28 28 0 0 1 244 158V268A22 22 0 0 0 266 290H358A28 28 0 0 1 386 318V374A28 28 0 0 1 358 402H160A28 28 0 0 1 132 374V158A28 28 0 0 1 160 130Z" mask="url(#mb-m1)"/><path d="M204 86H260A28 28 0 0 1 288 114V224A22 22 0 0 0 310 246H402A28 28 0 0 1 430 274V330A28 28 0 0 1 402 358H204A28 28 0 0 1 176 330V114A28 28 0 0 1 204 86Z"/><path d="M352 86H408A22 22 0 0 1 430 108V164A22 22 0 0 1 408 186H352A22 22 0 0 1 330 164V108A22 22 0 0 1 352 86Z"/></g>
+</svg>

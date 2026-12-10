@@ -156,8 +156,7 @@ struct AboutView: View {
         Page(title: L("nav.about")) {
             Card {
                 HStack(spacing: DS.Space.l) {
-                    Image(systemName: "square.stack.3d.down.right.fill")
-                        .font(.system(size: 40, weight: .regular)).foregroundStyle(DS.Palette.accent)
+                    BrandSymbol(size: 64)
                     VStack(alignment: .leading, spacing: DS.Space.xs) {
                         Text(SRMIdentity.productName).font(DS.Font.pageTitle)
                         Text(L("about.tagline")).font(DS.Font.body).foregroundStyle(.secondary)

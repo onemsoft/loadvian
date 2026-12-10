@@ -13,7 +13,13 @@ struct MenuBarLabel: View {
         // A plain Image (plus an optional Text) is what the status item renders reliably; an image
         // interpolated into a Text is dropped by the status item.
         HStack(spacing: 3) {
-            Image(systemName: MenuBarPresentation.symbol(model.menuBarLevel))
+            // Normal state shows the Loadvian template glyph; warning, critical and unavailable keep
+            // their state symbols so the status stays readable at a glance (D-106 behavior).
+            if model.menuBarLevel == .normal, let brand = BrandImage.menuBarTemplate {
+                Image(nsImage: brand)
+            } else {
+                Image(systemName: MenuBarPresentation.symbol(model.menuBarLevel))
+            }
             if let value { Text(value).monospacedDigit() }
         }
         .accessibilityElement(children: .ignore)
@@ -100,7 +106,7 @@ struct MenuBarPanel: View {
 
     private var header: some View {
         HStack(spacing: DS.Space.s) {
-            Image(systemName: "square.stack.3d.down.right.fill").foregroundStyle(DS.Palette.accent)
+            BrandSymbol(size: 18)
             Text(SRMIdentity.productName).font(DS.Font.sectionTitle).lineLimit(1)
             Spacer(minLength: DS.Space.xs)
             StatusPill(level: MenuBarPresentation.status(model.menuBarLevel),

@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Builds the app bundle locally: "build/Loadvian.app" (D-115).
 # Contents/MacOS/SRMApp (SwiftUI app), Contents/Helpers/loadviand (daemon, started only on explicit user
-# action), Contents/Resources/<SwiftPM resource bundle> (String Catalog: en, tr).
+# action), Contents/Resources/<SwiftPM resource bundle> (String Catalog: en, tr; brand SVGs) and the
+# compiled app icon (Assets.car, AppIcon.icns).
 # Local use only: ad-hoc signed, not notarized (release signing is M5). No install, no LaunchAgent.
 set -euo pipefail
 
@@ -24,6 +25,14 @@ cp "$BIN/SRMApp" "$APP/Contents/MacOS/SRMApp"
 cp "$BIN/loadviand" "$APP/Contents/Helpers/loadviand"
 cp -R "$BIN/SimulatorResourceManager_SRMApp.bundle" "$APP/Contents/Resources/"
 
+# App icon (D-118): the Icon Composer document is compiled by Xcode's actool into Assets.car (layered
+# macOS 26+ icon) plus AppIcon.icns (fallback). Source: assets/brand/app-icon/AppIcon.icon.
+ICON_PARTIAL="$(mktemp -t loadvian-icon).plist"
+xcrun actool "$ROOT/assets/brand/app-icon/AppIcon.icon" --compile "$APP/Contents/Resources" \
+  --platform macosx --minimum-deployment-target 26.0 --app-icon AppIcon --include-all-app-icons \
+  --output-partial-info-plist "$ICON_PARTIAL" --output-format human-readable-text > /dev/null
+rm -f -- "$ICON_PARTIAL"
+
 VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/SRMCore/Identity.swift)"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -35,6 +44,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>Loadvian</string>
   <key>CFBundleDisplayName</key><string>Loadvian</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundleShortVersionString</key><string>${VERSION%%+*}</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
