@@ -14,7 +14,7 @@
 | Q-010 | Official Swift MCP SDK: license, transports, maturity (D-006) | Research | Phase 05/07 |
 | Q-011 | Which neutral open-source sample app for public benchmarks? (Onemsoft projects only later, with approval — D-023) | Onur / engineering | Benchmark step |
 | Q-012 | Code signing identity / Apple Developer account for notarization | Onur | Phase 10 |
-| Q-013 | Scope of "Onemsoft HQ Integration" (Phase 11) | Onur | Phase 10 |
+| Q-013 | Scope of "Onemsoft HQ Integration" (Phase 11) | Onur | Deferred until Onemsoft HQ is ready (D-132) |
 | Q-014 | ~~Surface non-simulator consumers?~~ — yes, Host-wide Resource Intelligence (D-022), observation only | — | Closed 2026-12-09 |
 | Q-015 | How can macOS 26 be tested when the only host runs macOS 27? (second Mac, VM on Apple silicon, CI runner) | Onur | Before claiming macOS 26 support |
 | Q-016 | Trusted approval surface: is a GUI confirmation enough? A TTY confirmation alone is **not approved** (Phase 01 brief). Destructive features stay disabled and no authorization tokens are implemented until decided (D-017). **Still unresolved after Phase 03**: Phase 03 only produces non-executable plans (D-044) | Onur | Before any cleanup execution (Phase 04+) |

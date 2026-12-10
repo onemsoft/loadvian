@@ -4,6 +4,8 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 
 Milestones (D-075, see roadmap): M0 = phases 00–00-A, M1 = 01–03, M2 = 04–05, M3 = 06 (Alpha), M4 = 07–08 (Beta), M5 = 09–10 (v1.0), M6 = 11. Low-risk debt is deferred here instead of opening extra remediation phases (D-074).
 
+Release state (2026-12-10, D-131): Loadvian v1.0.0 is publicly released and development is complete. Every open item below is preserved unchanged as the future backlog; none is scheduled. M6 Onemsoft HQ integration is deferred until HQ is ready (D-132).
+
 ## Epics
 
 | ID | Epic | Phase | Milestone | Priority |

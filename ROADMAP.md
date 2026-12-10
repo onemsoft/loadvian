@@ -4,6 +4,8 @@ This is the public roadmap. It describes direction, not commitments or dates.
 
 ## v1.0.0 — first public release
 
+Released December 10, 2026: [GitHub Release](https://github.com/onemsoft/loadvian/releases/tag/v1.0.0) · [loadvian.com](https://loadvian.com/).
+
 Native app and menu bar, background coordination service, CLI, local MCP server, admission policy, exclusive simulator leases, user-authorized builds, read-only storage summary. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Next (v1.x candidates)

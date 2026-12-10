@@ -1,6 +1,6 @@
 # M5-D Genel Yayın ve Global Lansman Hazırlık Raporu
 
-Tarih: 2026-12-10. Durum: **KABUL EDİLDİ (PO, 2026-12-10; D-128, D-129, D-130), yayın yetkisi bekleniyor.** Yerel commit'ler yapıldı; hiçbir şey push edilmedi ya da yayımlanmadı; DNS, Netlify, GitHub ve Homebrew'a dokunulmadı.
+Tarih: 2026-12-10. Durum: **KAPANDI (2026-12-10, D-131).** Loadvian v1.0.0 2026-12-10'da public olarak yayımlandı. Aşağıdaki metin yayın öncesi hazırlık kaydıdır; canlı doğrulama ve kapanış için bkz. [v1.0.0 kapanış raporu](v1.0.0-release-closure-report.md).
 
 ## 1. Özet
 

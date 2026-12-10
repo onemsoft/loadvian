@@ -17,7 +17,7 @@ M5-C status: C-1 **fixed** (D-121). C-2 **mitigated** with a one-sided activatio
 
 ## M5-D — Website & Distribution Infrastructure
 
-Status: **prepared, awaiting PO acceptance** (M5-D GO 2026-12-10, D-128). Website `loadvian-web` built locally; distribution assets and publication sequence in [distribution.md](distribution.md) and `docs/phases/m5-d-report.md`. Nothing is published, pushed or deployed.
+Status: **COMPLETED 2026-12-10 (D-131).** Loadvian v1.0.0 publicly released: https://loadvian.com/, https://github.com/onemsoft/loadvian/releases/tag/v1.0.0, Homebrew `onemsoft/tap/loadvian`. Evidence in `docs/phases/v1.0.0-release-closure-report.md`.
 
 ### Decision
 

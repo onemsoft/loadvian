@@ -1,6 +1,8 @@
 # Product Capability Inventory (input for M5 planning)
 
 Date: 2026-12-10 · Baseline: commits `872b0dc` (M4-C) and `5f6ccf2` (roadmap/backlog), M4 completed and Beta accepted (D-109). Accepted as the M5 planning baseline (D-110).
+
+> **Release state (2026-12-10, D-131):** Loadvian v1.0.0 is publicly released. Sections 1–5 below are the historical M5 planning baseline and are kept unchanged. Shipped in v1.0.0 after this baseline: Loadvian brand and app icon (D-111–D-118), Developer ID signed, notarized and stapled DMG (D-127), optional open-at-login and service-on-launch switches, both off by default (D-122), public distribution through GitHub Releases and the `onemsoft/tap` Homebrew cask, and the website https://loadvian.com/. Unchanged in v1.0.0: production activation off by default; no cleanup or delete executor; no telemetry; Claude Code verified as a client, Cursor partially verified, Codex not verified. Release notes: `release/v1.0.0/RELEASE_NOTES.md`. Development is complete; future items stay in `docs/product-backlog.md`. M6 Onemsoft HQ integration is deferred (D-132).
 Every row is taken from the code, `loadvian --help`, the protocol definition or an accepted phase report. Labels: **verified** = exercised on the reference Mac in an accepted phase; **implemented** = covered by targeted tests only; **disabled** = present but gated off; **not implemented** = backlog only. Nothing here is a release commitment.
 
 ## 1. Components
