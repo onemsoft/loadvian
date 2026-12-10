@@ -35,13 +35,15 @@ xcrun stapler validate Loadvian-1.0.0.dmg
 spctl --assess --type open --context context:primary-signature -vv Loadvian-1.0.0.dmg   # accepted, source=Notarized Developer ID
 ```
 
-## Homebrew (after the tap is published)
+## Homebrew
 
 ```sh
+brew tap onemsoft/tap
+brew trust onemsoft/tap
 brew install --cask onemsoft/tap/loadvian
 ```
 
-The cask installs `Loadvian.app` and links the `loadvian` CLI. This command works only after the `onemsoft/homebrew-tap` repository is published; see [distribution.md](distribution.md).
+Recent Homebrew versions load casks from third-party taps only after you trust the tap once (`brew trust`). The cask installs `Loadvian.app` and links the `loadvian` CLI. `brew uninstall --cask loadvian` quits Loadvian and removes the app and the link; your Loadvian data stays in place. See [distribution.md](distribution.md).
 
 ## Using the CLI
 

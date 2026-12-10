@@ -55,7 +55,15 @@ Requirements: a Mac with **Apple silicon**, **macOS 26 or later** (tested on mac
 2. Open the DMG and drag **Loadvian** to Applications. The app is signed with Developer ID and notarized by Apple.
 3. Open Loadvian. The CLI ships inside the app at `/Applications/Loadvian.app/Contents/Helpers/loadvian`.
 
-A Homebrew cask (`brew install --cask onemsoft/tap/loadvian`) is prepared and will be announced once the tap is published. Building from source: [docs/installation.md](docs/installation.md#build-from-source).
+With Homebrew:
+
+```sh
+brew tap onemsoft/tap
+brew trust onemsoft/tap
+brew install --cask onemsoft/tap/loadvian
+```
+
+Building from source: [docs/installation.md](docs/installation.md#build-from-source).
 
 ## Use it
 

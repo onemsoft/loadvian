@@ -25,7 +25,13 @@ Download URL after publication: `https://github.com/onemsoft/loadvian/releases/d
 
 ## Homebrew
 
-Target command: `brew install --cask onemsoft/tap/loadvian`
+Published 2026-12-10 at [onemsoft/homebrew-tap](https://github.com/onemsoft/homebrew-tap). Install:
+
+```sh
+brew tap onemsoft/tap
+brew trust onemsoft/tap
+brew install --cask onemsoft/tap/loadvian
+```
 
 - Tap repository: `github.com/onemsoft/homebrew-tap` (public), file `Casks/loadvian.rb`.
 - Source of truth for the cask: [packaging/homebrew/Casks/loadvian.rb](../packaging/homebrew/Casks/loadvian.rb).
@@ -39,3 +45,5 @@ Update procedure for later versions: bump `version` and `sha256`, run `brew styl
 ## Website
 
 `loadvian.com` is a separate static site (`loadvian-web`, Astro, Netlify). Its download buttons stay disabled until the GitHub release exists (`PUBLIC_RELEASE_AVAILABLE`).
+
+Public validation (2026-12-10, Homebrew 7.0.15): `brew style` no offenses; `brew audit --cask --strict --online` passed against the published release asset; `brew install --cask` (into a temporary appdir, to keep the existing installation untouched) installed the notarized app (Gatekeeper: Notarized Developer ID) and linked `loadvian` (`loadvian 1.0.0`); `brew uninstall --cask` removed both without touching user data; no `zap`. `brew audit --new` reports only the official homebrew/cask notability rule, which does not apply to this tap.

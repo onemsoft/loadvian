@@ -117,9 +117,9 @@ Uygulama kabul edilmiş DMG'den kopyalandı (SHA-256 eşleşti, Gatekeeper: Nota
 |---|---|---|---|
 | Bildirim izni ve test bildirimi | Tamamlandı | Sistem izin durumu komut satırından okunamadı | PO tarafından doğrulandı; bağımsız teyit yok |
 | Oturum açılışında açma | Tamamlandı | Background Task Management kaydı `com.onemsoft.labs.loadvian`: `enabled, allowed` | Kayıt doğrulandı; çıkış/giriş döngüsü bağımsız gözlenmedi |
-| Arka plan hizmeti başlatma/durdurma | Tamamlandı | `startServiceOnLaunch = 1`, `stopLaunchedDaemonOnQuit = 1`; gözlem anında `loadviand` çalışmıyordu, uygulama yeniden başlatılmamıştı, `loadvian production status` → `daemon_not_running` | PO tarafından doğrulandı; başlatma ve durdurma bağımsız gözlenmedi |
+| Arka plan hizmeti başlatma/durdurma | Tamamlandı | `startServiceOnLaunch = 1`, `stopLaunchedDaemonOnQuit = 1`; ilk gözlemde `loadviand` çalışmıyordu, 19:13 UTC'de uygulamanın alt süreci olarak çalışıyordu | PO tarafından doğrulandı. Sonradan Homebrew doğrulamasında bağımsız gözlendi: uygulama `quit` ile kapanınca `loadviand` durdu; uygulama yeniden açılınca `loadviand run` uygulamanın alt süreci olarak başladı |
 
-Yayını engelleyen bir sorun bulunmadı. Production activation kapalı kaldı.
+Yayını engelleyen bir sorun bulunmadı. `loadvian production status`: "not activated", 0 yönetilen cihaz, 0 onay (yayın sonrası okundu). Production activation kapalı kaldı.
 
 ## 9. Yayın sırası (PO onayıyla, adım adım)
 
