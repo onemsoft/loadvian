@@ -109,6 +109,18 @@ Ayrıntılar `docs/release-signing.md` §4'te. Bu adımlar sistem ayarlarını d
 2. **Oturum açılışı:** Ayarlar → Başlangıç → "Oturum açılışında Loadvian'ı aç". Gerekirse Sistem Ayarları → Giriş Öğeleri'nden izin verin. Çıkış yapıp tekrar girin, menü çubuğu simgesi görünmeli. Ayarı kapatınca öğe kaybolmalı.
 3. **Arka plan hizmeti:** Ayarlar → Başlangıç → "Loadvian açılınca hizmeti başlat". Uygulamayı kapatıp açın, "Hizmet bağlı" görünmeli. `pgrep -x loadviand | wc -l` komutu 1 yazmalı. Uygulamadan çıkınca `pgrep -x loadviand` boş dönmeli. `loadvian production status` `enabled: false` göstermeli.
 
+### 8.1 Sonuç (2026-12-10, kabul edilmiş imzalı build, `/Applications/Loadvian.app`)
+
+Uygulama kabul edilmiş DMG'den kopyalandı (SHA-256 eşleşti, Gatekeeper: Notarized Developer ID, `codesign --verify --deep --strict` geçti). PO doğrulamanın tamamlandığını bildirdi. Kayıt yalnızca gözlenen durumu içerir:
+
+| Kontrol | PO bildirimi | Bağımsız gözlem | Durum |
+|---|---|---|---|
+| Bildirim izni ve test bildirimi | Tamamlandı | Sistem izin durumu komut satırından okunamadı | PO tarafından doğrulandı; bağımsız teyit yok |
+| Oturum açılışında açma | Tamamlandı | Background Task Management kaydı `com.onemsoft.labs.loadvian`: `enabled, allowed` | Kayıt doğrulandı; çıkış/giriş döngüsü bağımsız gözlenmedi |
+| Arka plan hizmeti başlatma/durdurma | Tamamlandı | `startServiceOnLaunch = 1`, `stopLaunchedDaemonOnQuit = 1`; gözlem anında `loadviand` çalışmıyordu, uygulama yeniden başlatılmamıştı, `loadvian production status` → `daemon_not_running` | PO tarafından doğrulandı; başlatma ve durdurma bağımsız gözlenmedi |
+
+Yayını engelleyen bir sorun bulunmadı. Production activation kapalı kaldı.
+
 ## 9. Yayın sırası (PO onayıyla, adım adım)
 
 Kararlar (hepsi kapandı): K1 `Copyright (c) 2026 Onur Ömer Kırıcı` (D-129) · K2 `onemsoft/loadvian` · K3 mevcut geçmiş korunur, yeniden yazılmaz (son secret/gizlilik taraması temiz) · K4 Inter (OFL) ile yeniden üretim yapıldı · K5 iletişim `info@onemsoft.com` (D-130). Atıf: ürün Loadvian, yayıncı Onemsoft Labs, telif Onur Ömer Kırıcı, "Created by Onur Ömer Kırıcı" yalnızca README ve sitenin Açık kaynak sayfasında; site footer'ı `© 2026 Onemsoft Labs`.
