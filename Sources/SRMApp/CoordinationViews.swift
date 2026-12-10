@@ -380,6 +380,7 @@ private struct DryRunCard: View {
                 }
                 .frame(maxWidth: 280)
                 TextField(L("col.project"), text: $project).textFieldStyle(.roundedBorder).frame(maxWidth: 200)
+                    .accessibilityLabel(L("col.project"))
                 Button(L("policies.dryRun.evaluate")) { run() }
                     .disabled(running || !model.connection.isConnected || !Self.valid(project))
                     .keyboardShortcut(.return, modifiers: .command)

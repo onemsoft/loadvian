@@ -83,7 +83,7 @@ public enum SRMCommandLine {
     public static var helpText: String {
         let n = SRMIdentity.cliName
         return """
-        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) developer harness (M4-A)
+        \(n) \(SRMIdentity.version) — \(SRMIdentity.productName) command-line interface
 
         USAGE:
           \(n) <command> [--json]

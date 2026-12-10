@@ -53,6 +53,7 @@ public final class LeaseAuthority: @unchecked Sendable {
     public let startedAt: MeasurementTimestamp
     public let restart: RestartSummary?
     public let maxSessionsPerPeer: Int
+    let legacyAuthorityCheck: (@Sendable () -> String?)?
     private let log: @Sendable (String) -> Void
 
     private var recoveryState: Recovery?
@@ -104,7 +105,9 @@ public final class LeaseAuthority: @unchecked Sendable {
     public init(store: StateStore?, recovery: Recovery?, clock: any SRMClock, timing: LeaseTiming,
                 namespaceKind: AuthorityNamespaceKind, probe: any WorkloadProbe, instanceId: String,
                 restart: RestartSummary?, probeExecution: ProbeExecution = .inline, maxSessionsPerPeer: Int = 32,
+                legacyAuthorityCheck: (@Sendable () -> String?)? = nil,
                 log: @escaping @Sendable (String) -> Void = { _ in }) {
+        self.legacyAuthorityCheck = legacyAuthorityCheck
         self.store = store
         self.recoveryState = store == nil ? (recovery ?? Recovery(reason: .storeUnavailable, detail: "no store")) : recovery
         self.clock = clock
@@ -120,6 +123,15 @@ public final class LeaseAuthority: @unchecked Sendable {
         startedAt = now
         lastTick = now
         if namespaceKind == .default, let store, let a = try? store.activation() { activationState = a }
+    }
+
+    /// M5-C (C-2): conservative gate. A pre-rename `srmd` cannot be changed retroactively to refuse
+    /// Loadvian, so exclusion is one-sided: while a legacy authority is detected, this authority
+    /// refuses activation and every activated-scope mutation (fail closed); observation continues.
+    func requireNoLegacyAuthority() throws {
+        if let evidence = legacyAuthorityCheck?() {
+            throw LeaseFailure(.legacyAuthorityRunning, ["evidence": evidence])
+        }
     }
 
     public var recovery: Recovery? { lock.withLock { recoveryState } }
@@ -191,6 +203,7 @@ public final class LeaseAuthority: @unchecked Sendable {
         if namespaceKind == .default, let scope, !activationState.allows(scope) {
             throw LeaseFailure(.productionNotActivated, ["scope": scope.rawValue])
         }
+        if namespaceKind == .default, scope != nil { try requireNoLegacyAuthority() }
         return try requireStore()
     }
 

@@ -23,6 +23,7 @@ extension LeaseAuthority {
             if namespaceKind == .default, !activationState.allows(scope) {
                 throw LeaseFailure(.productionNotActivated, ["scope": scope.rawValue])
             }
+            if namespaceKind == .default { try requireNoLegacyAuthority() }
         }
     }
 
@@ -32,6 +33,7 @@ extension LeaseAuthority {
             guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
             if shuttingDown { throw LeaseFailure(.shuttingDown) }
             try requireNormalMode()
+            if enabled { try requireNoLegacyAuthority() }
             let store = try requireStore()
             let a = try guarded {
                 try store.setActivation(enabled: enabled, scopes: scopes, approvalId: approvalId, now: clock.now().wallClock)

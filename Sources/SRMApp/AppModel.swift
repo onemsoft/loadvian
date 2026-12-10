@@ -171,6 +171,13 @@ final class AppModel {
         }
         restartLoops()
         refreshSimulators(force: true)
+        // M5-C: opt-in only. startDaemon() probes the socket first and never starts a second authority.
+        if preferences.startServiceOnLaunch, target == .standard {
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                if self.target == .standard, !self.connection.isConnected { self.startDaemon() }
+            }
+        }
     }
 
     func setVisible(_ visible: Bool) {

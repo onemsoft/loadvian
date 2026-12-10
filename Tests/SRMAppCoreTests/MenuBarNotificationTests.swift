@@ -46,7 +46,9 @@ final class MenuBarStatusTests: XCTestCase {
         let d = try XCTUnwrap(UserDefaults(suiteName: "srm.test.\(UUID().uuidString)"))
         XCTAssertTrue(AppPreferences.load(d).menuBarEnabled)
         XCTAssertFalse(AppPreferences.load(d).notifications.enabled, "notifications are opt-in")
+        XCTAssertFalse(AppPreferences.load(d).startServiceOnLaunch, "service start on launch is opt-in (M5-C)")
         var p = AppPreferences()
+        p.startServiceOnLaunch = true
         p.menuBarEnabled = false
         p.menuBarDisplay = .cpu
         p.notifications.enabled = true
@@ -59,6 +61,7 @@ final class MenuBarStatusTests: XCTestCase {
         XCTAssertTrue(q.notifications.enabled)
         XCTAssertEqual(q.notifications.categories, [.buildFailed])
         XCTAssertEqual(q.notifications.cooldownSeconds, 60)
+        XCTAssertTrue(q.startServiceOnLaunch)
     }
 }
 

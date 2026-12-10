@@ -161,3 +161,15 @@ Final product polish; keep the existing native SwiftUI design system.
 | S-1802 | Signed app identity for notifications and the status item (Developer ID; ad-hoc builds may be auto-denied or reset by macOS) | D-107 | M5 (with S-1602) |
 | S-1803 | Optional launch at login (`SMAppService`, explicit opt-in) and menu bar icon refinement with the brand identity (S-1610, S-1611) | M4-C brief §7 | M5 |
 | S-1804 | **Native macOS widgets (WidgetKit):** System Health, CPU & Memory, Swap & Memory Pressure, Storage Intelligence, AI Workloads & Queue, Simulator Status; Small/Medium/Large where appropriate. Reuse shared resource snapshots (no duplicate collectors, no additional coordination authority); respect WidgetKit refresh limits and show stale data clearly; English and Turkish; low overhead; future brand identity. Evaluated in M5-B: **deferred to v1.1** (D-120: needs an app-extension target, signing with an App Group and a shared snapshot writer) | Product Owner, 2026-12-10 | v1.1 |
+
+## Deferred debt and candidates (M5-C, D-074)
+
+| ID | Item | Origin | Milestone |
+|---|---|---|---|
+| S-1901 | Lower the background service's idle CPU (about 0.8 to 0.9 % of one core at WARN pressure, from periodic host sampling) by adaptive sampling when no client is connected | `docs/benchmarks/m5-c-overhead.md` | v1.x |
+| S-1902 | Energy, wake-up and per-file I/O measurements (need `powermetrics`/`fs_usage` with root) and repeated runs under normal pressure | M5-C §5 | v1.x |
+| S-1903 | Real-client validation of Codex (CLI not installed on the reference Mac) and an end-to-end Cursor tool call (Cursor 3.33.38 discovered the isolated project server; tool listing and calls were not confirmed) | M5-C §7 | before public claims |
+| S-1904 | Notarize and staple the app itself before building the DMG, so an app copied out of the DMG needs no online check on first launch | M5-C review | v1.0.x |
+| S-1905 | Legacy probe: cache the result for about 1 s instead of probing 2–3 times per request under the authority lock; repeated shared locks could make a simultaneously starting legacy `srmd` refuse to start | M5-C review | v1.x |
+| S-1906 | Report a detected legacy authority in `production status` / `get_production_status` (today status shows activated while mutations are refused with `legacy_authority_running`) | M5-C review | v1.x |
+| S-1907 | Queued workloads are admitted on tick without the activation/legacy check (no execution happens: `workloadStart` is gated; only capacity is reserved needlessly); pre-existing | M5-C review | v1.x |

@@ -4,8 +4,9 @@ public enum SRMIdentity {
     public static let cliName = "loadvian"
     /// Product name (provisionally selected brand, D-111; not legally cleared, Q-038).
     public static let productName = "Loadvian"
-    /// Semantic version of the developer harness.
-    public static let version = "0.7.0-beta.dev+phase07"
+    /// Public semantic version (M5-C: v1.0.0 release candidate, subject to final acceptance). Internal
+    /// compatibility identifiers (protocol, JSON schema, bundle id, module names) are versioned separately.
+    public static let version = "1.0.0"
     /// Version of every JSON document the CLI prints. Bump on breaking changes.
     public static let jsonSchemaVersion = 1
 }

@@ -2,6 +2,7 @@ import IPCKit
 import LeaseKit
 import SRMAppCore
 import SRMCore
+import ServiceManagement
 import SwiftUI
 
 extension SessionRecord: Identifiable {}
@@ -38,6 +39,7 @@ struct SettingsView: View {
                 .disabled(!model.preferences.menuBarEnabled)
                 Text(L("settings.menuBar.note")).font(DS.Font.caption).foregroundStyle(.secondary)
             }
+            StartupSettingsSection()
             NotificationSettingsSection()
             Section(L("settings.daemon")) {
                 Toggle(L("settings.stopOnQuit"), isOn: $model.preferences.stopLaunchedDaemonOnQuit)
@@ -165,7 +167,6 @@ struct AboutView: View {
                     VStack(alignment: .leading, spacing: DS.Space.xs) {
                         HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                             Text(SRMIdentity.productName).font(.system(size: 26, weight: .semibold))
-                            StatusPill(level: .info, text: "Beta", showsSymbol: false)
                         }
                         Text(L("about.byline")).font(DS.Font.body.weight(.medium)).foregroundStyle(.secondary)
                         Text(L("about.tagline")).font(DS.Font.body).foregroundStyle(.secondary)
@@ -203,5 +204,49 @@ struct AboutView: View {
                 }
             }
         }
+    }
+}
+
+/// M5-C: optional login startup through `SMAppService.mainApp` (the documented API; the app itself is
+/// the login item, listed in System Settings → General → Login Items). Off unless the user turns it on;
+/// the state shown is always read back from the system, never assumed. Nothing else persists.
+struct StartupSettingsSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var status: SMAppService.Status = SMAppService.mainApp.status
+    @State private var failed = false
+
+    var body: some View {
+        @Bindable var model = model
+        Section(L("settings.startup")) {
+            Toggle(L("settings.startup.login"), isOn: Binding(get: { status == .enabled || status == .requiresApproval },
+                                                                set: { setLogin($0) }))
+            if status == .requiresApproval {
+                HStack {
+                    Text(L("settings.startup.approval")).font(DS.Font.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("settings.notifications.openSystem")) { SMAppService.openSystemSettingsLoginItems() }
+                }
+            }
+            if failed {
+                Text(L("settings.startup.failed")).font(DS.Font.caption).foregroundStyle(.secondary)
+            }
+            Toggle(L("settings.startup.service"), isOn: $model.preferences.startServiceOnLaunch)
+            Text(L("settings.startup.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { status = SMAppService.mainApp.status }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            status = SMAppService.mainApp.status  // the user may have approved it in System Settings
+        }
+    }
+
+    private func setLogin(_ on: Bool) {
+        failed = false
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            failed = true
+        }
+        status = SMAppService.mainApp.status
     }
 }

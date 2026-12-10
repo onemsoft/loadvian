@@ -1,9 +1,10 @@
 #!/bin/zsh
 # Builds the app bundle locally: "build/Loadvian.app" (D-115).
 # Contents/MacOS/SRMApp (SwiftUI app), Contents/Helpers/loadviand (daemon, started only on explicit user
-# action), Contents/Resources/<SwiftPM resource bundle> (String Catalog: en, tr; brand SVGs) and the
+# action), Contents/Helpers/loadvian (CLI and MCP server for agents, M5-C), Contents/Resources/<SwiftPM resource bundle> (String Catalog: en, tr; brand SVGs) and the
 # compiled app icon (Assets.car, AppIcon.icns).
-# Local use only: ad-hoc signed, not notarized (release signing is M5). No install, no LaunchAgent.
+# Local development build: ad-hoc signed, not notarized. Public releases: scripts/release/package-release.sh
+# (Developer ID + Hardened Runtime + notarization). No install, no LaunchAgent.
 set -euo pipefail
 
 CONFIGURATION="${1:-release}"
@@ -15,6 +16,7 @@ JOBS="${SRM_BUILD_JOBS:-2}"   # 16 GB reference host: limited parallelism by def
 
 swift build -c "$CONFIGURATION" -j "$JOBS" --product SRMApp
 swift build -c "$CONFIGURATION" -j "$JOBS" --product loadviand
+swift build -c "$CONFIGURATION" -j "$JOBS" --product loadvian
 BIN="$(swift build -c "$CONFIGURATION" --show-bin-path)"
 
 APP="$ROOT/build/Loadvian.app"
@@ -23,6 +25,7 @@ if [[ -d "$APP" ]]; then rm -rf -- "$APP"; fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
 cp "$BIN/SRMApp" "$APP/Contents/MacOS/SRMApp"
 cp "$BIN/loadviand" "$APP/Contents/Helpers/loadviand"
+cp "$BIN/loadvian" "$APP/Contents/Helpers/loadvian"
 cp -R "$BIN/SimulatorResourceManager_SRMApp.bundle" "$APP/Contents/Resources/"
 
 # App icon (D-118): the Icon Composer document is compiled by Xcode's actool into Assets.car (layered
@@ -59,5 +62,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --sign - --timestamp=none "$APP/Contents/Helpers/loadviand"
+codesign --force --sign - --timestamp=none "$APP/Contents/Helpers/loadvian"
 codesign --force --sign - --timestamp=none "$APP"
 echo "Built: $APP"

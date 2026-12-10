@@ -2,7 +2,7 @@
 
 How cooperating AI coding agents use the resource coordination engine through `loadvian` (CLI) and `loadvian mcp` (MCP server). Nothing in this repository installs or enables an integration or edits a client configuration; the steps below are for the user to apply.
 
-> Status: protocol behaviour verified (`SRMMCPTests`). Real-client compatibility: **Claude Code verified** (2.1.337, 2026-12-10: tool discovery and structured results from `get_host_status`, `list_simulators`, `evaluate_workload`); **Codex and Cursor unverified** until tested. Configuration formats were checked against official docs on 2026-12-10 where marked.
+> Status: protocol behaviour verified (`SRMMCPTests`). Real-client compatibility: **Claude Code verified** (2.1.337, 2026-12-10: tool discovery and structured results from `get_host_status`, `list_simulators`, `evaluate_workload`; re-checked after the rename with server name `loadvian`, v1.0.0, isolated `--strict-mcp-config`). **Cursor partially verified** (3.33.38: the project file `.cursor/mcp.json` is read and the `loadvian` server is registered; a connection, tool listing and tool call were not confirmed). **Codex unverified** (CLI not installed on the reference Mac). Configuration formats were checked against official docs on 2026-12-10 where marked.
 
 ## 1. Installation
 
@@ -18,7 +18,7 @@ The coordination daemon is optional for host, simulator and storage tools. Start
 
 ## 2. Client configuration
 
-Replace `/ABSOLUTE/PATH/TO/loadvian` with the built binary. Add `"--enable-coordination"` to `args` only for test-namespace trials. No environment variables, tokens or secrets are needed.
+Replace `/ABSOLUTE/PATH/TO/loadvian` with the CLI inside the installed app, `/Applications/Loadvian.app/Contents/Helpers/loadvian` (M5-C), or a locally built binary. Add `"--enable-coordination"` to `args` only for test-namespace trials. No environment variables, tokens or secrets are needed.
 
 ### Claude Code (format verified: code.claude.com/docs/en/mcp; client verified)
 
@@ -51,9 +51,9 @@ startup_timeout_sec = 10
 tool_timeout_sec = 60
 ```
 
-### Cursor (unverified)
+### Cursor (configuration file verified; tool calls unverified)
 
-Cursor's official MCP documentation could not be retrieved on 2026-12-10 (its documentation URLs redirected off cursor.com). The commonly used format, to be confirmed before relying on it, is `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
+Cursor 3.33.38 read a project-level `.cursor/mcp.json` in an isolated folder and registered the `loadvian` server (2026-12-10). Project servers may need to be enabled in Cursor's MCP settings before use. The format is `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
 
 ```json
 { "mcpServers": { "loadvian": { "command": "/ABSOLUTE/PATH/TO/loadvian", "args": ["mcp"] } } }

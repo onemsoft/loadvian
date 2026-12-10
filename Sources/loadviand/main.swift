@@ -58,7 +58,7 @@ func fixtureSignals(path: String) -> HostSignals? {
 }
 
 let usage = """
-loadviand \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (M4-B, foreground only)
+loadviand \(SRMIdentity.version) — \(SRMIdentity.productName) background coordination service (runs in the foreground as your user)
 
 USAGE:
   loadviand run [--state-dir <dir>] [--runtime-dir <dir>] [--test-namespace [--fixture <file>]]
@@ -237,6 +237,15 @@ case "run":
             fail("a legacy srmd daemon (Simulator Resource Manager) appears to be running (\(evidence.rawValue)). "
                  + "Stop it first; two authorities must not coordinate the same host. Nothing was changed.", 75)
         }
+        // M5-C (C-1): on a fresh installation the private product folder above the default state
+        // directory does not exist yet. Create exactly that folder (0700, validated); an existing one
+        // is validated, never re-permissioned. Custom --state-dir parents are never created.
+        if stateDir == SRMPaths.defaultStateDirectory() {
+            let parent = (stateDir as NSString).deletingLastPathComponent
+            do { try SecureDirectory.ensure(parent, create: true) } catch {
+                fail("product directory rejected (\(error)): \(parent). Nothing was changed.", 69)
+            }
+        }
         if LegacyAuthorityProbe.legacyStatePresent() {
             logLine("legacy state directory present, not used and not modified: \(LegacyPaths.stateDirectory())")
         }
@@ -275,8 +284,13 @@ case "run":
             }
         }
     }
-    let config = DaemonConfiguration(stateDirectory: stateDir, runtimeDirectory: runtimeDir, namespaceKind: namespace,
+    var config = DaemonConfiguration(stateDirectory: stateDir, runtimeDirectory: runtimeDir, namespaceKind: namespace,
                                      fixture: fixture, timing: timing, tickIntervalMilliseconds: tickMs)
+    if !testNamespace {
+        // M5-C (C-2): an `srmd` started after this daemon is detected at every activation and
+        // activated-scope mutation (read-only probe) and makes them fail closed.
+        config.legacyAuthorityCheck = { LegacyAuthorityProbe.runningLegacyDaemon()?.rawValue }
+    }
     // M4-B: approval decisions only from Loadvian's own surfaces installed next to this executable.
     let trusted = Bundle.main.executablePath.map { TrustedSurfacePolicy.installed(daemonExecutable: $0) } ?? .refuseAll
     let server = DaemonServer(configuration: config, snapshots: sources, log: { logLine($0) },

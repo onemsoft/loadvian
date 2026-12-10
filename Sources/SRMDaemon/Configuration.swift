@@ -85,6 +85,10 @@ public struct DaemonConfiguration: Sendable {
     /// Phase 05 admission policy and coordinator bounds (hypotheses, `docs/build-coordinator.md`).
     public var policy: PolicyConfiguration
     public var coordinatorLimits: CoordinatorLimits
+    /// M5-C (C-2): read-only check for a running pre-rename `srmd`; returns evidence or nil. While it
+    /// reports one, default-namespace activation and every mutation needing an activated scope are
+    /// refused (`legacy_authority_running`). Nil disables the check (tests, test namespaces).
+    public var legacyAuthorityCheck: (@Sendable () -> String?)?
 
     public init(stateDirectory: String, runtimeDirectory: String, namespaceKind: AuthorityNamespaceKind,
                 fixture: PoolFixture? = nil, ipcLimits: IPCLimits = .standard, leaseLimits: LeaseLimits = .standard,

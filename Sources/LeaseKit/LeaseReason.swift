@@ -83,6 +83,8 @@ public enum LeaseReasonCode: String, Codable, Sendable, CaseIterable, Hashable {
     case productionNotActivated = "production_not_activated"
     case productionActivated = "production_activated"
     case productionDeactivated = "production_deactivated"
+    // M5-C (C-2): a pre-rename `srmd` is running; activation and activated-scope mutations are refused.
+    case legacyAuthorityRunning = "legacy_authority_running"
     case untrustedApprovalSurface = "untrusted_approval_surface"
     case approvalNotFound = "approval_not_found"
     case approvalNotGranted = "approval_not_granted"

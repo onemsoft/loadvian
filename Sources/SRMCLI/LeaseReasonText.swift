@@ -91,6 +91,7 @@ public enum LeaseReasonText {
         case .productionNotActivated: "Production coordination is not activated for this scope (disabled by default)"
         case .productionActivated: "Production coordination activated by the user"
         case .productionDeactivated: "Production coordination deactivated by the user"
+        case .legacyAuthorityRunning: "A legacy srmd daemon (Simulator Resource Manager) is running; stop it first"
         case .untrustedApprovalSurface: "Approvals can only be decided on Loadvian's own trusted surface (app or interactive CLI)"
         case .approvalNotFound: "Approval not found"
         case .approvalNotGranted: "No granted approval for this operation"

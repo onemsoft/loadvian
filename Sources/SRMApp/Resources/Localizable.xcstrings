@@ -8762,13 +8762,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reported sizes come from simctl; they are not measured allocations."
+            "value": "Sizes are reported by simctl, not measured on disk."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bildirilen boyutlar simctl’den gelir; ölçülmüş ayırma değildir."
+            "value": "Boyutlar simctl tarafından bildirilir; diskte ölçülmemiştir."
           }
         }
       }
@@ -8819,7 +8819,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önemli kullanım için"
+            "value": "Önemli kullanım için kullanılabilir"
           }
         }
       }
@@ -8847,13 +8847,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detailed allowed"
+            "value": "Detailed (permitted)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ayrıntılı izinli"
+            "value": "Ayrıntılı (izin veriliyor)"
           }
         }
       }
@@ -9170,13 +9170,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Developer storage with logical, allocated, private and estimated reclaimable sizes kept apart."
+            "value": "Developer storage, with file size, disk usage, item-only usage and estimated reclaimable space shown separately."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mantıksal, ayrılmış, özel ve tahmini geri kazanılabilir boyutları ayrı tutan geliştirici depolaması."
+            "value": "Geliştirici depolaması: dosya boyutu, diskte kapladığı alan, yalnızca bu öğeye ait alan ve tahmini geri kazanılabilir alan ayrı gösterilir."
           }
         }
       }
@@ -9748,13 +9748,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Active management is off (the default). Turn it on from the Active Management page; agents cannot turn it on."
+            "value": "Active management is off (the default). Turn it on from the Active Management page or with loadvian production activate in an interactive terminal; agents cannot turn it on."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktif yönetim kapalı (varsayılan). Aktif Yönetim sayfasından açın; ajanlar açamaz."
+            "value": "Aktif yönetim kapalı (varsayılan). Aktif Yönetim sayfasından ya da etkileşimli bir terminalde loadvian production activate ile açabilirsiniz; ajanlar açamaz."
           }
         }
       }
@@ -13709,13 +13709,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Active management is off by default. It starts only after you turn it on in this app; agents can request approvals but never turn it on or approve anything."
+            "value": "Active management is off by default. It starts only after you turn it on, in this app or with loadvian production activate in an interactive terminal; agents can request approvals but never turn it on or approve anything."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktif yönetim varsayılan olarak kapalıdır. Yalnızca siz bu uygulamada açtığınızda başlar; ajanlar onay isteyebilir ama onu asla açamaz ya da bir şeyi onaylayamaz."
+            "value": "Aktif yönetim varsayılan olarak kapalıdır. Yalnızca siz bu uygulamada ya da etkileşimli bir terminalde loadvian production activate ile açtığınızda başlar; ajanlar onay isteyebilir ama onu asla açamaz ya da bir şeyi onaylayamaz."
           }
         }
       }
@@ -14124,6 +14124,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oluşturuluyor"
+          }
+        }
+      }
+    },
+    "lease.reason.legacy_authority_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An older Simulator Resource Manager service (srmd) is running; stop it before Loadvian can manage devices or builds"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski Simulator Resource Manager hizmeti (srmd) çalışıyor; Loadvian’ın cihaz ya da build yönetebilmesi için önce onu durdurun"
+          }
+        }
+      }
+    },
+    "settings.startup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startup"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlangıç"
+          }
+        }
+      }
+    },
+    "settings.startup.login": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Loadvian at login"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum açılışında Loadvian’ı aç"
+          }
+        }
+      }
+    },
+    "settings.startup.approval": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for your approval in System Settings → Login Items."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem Ayarları → Giriş Öğeleri’nde onayınız bekleniyor."
+          }
+        }
+      }
+    },
+    "settings.startup.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not accept the change. Check System Settings → Login Items."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS değişikliği kabul etmedi. Sistem Ayarları → Giriş Öğeleri’ni kontrol edin."
+          }
+        }
+      }
+    },
+    "settings.startup.service": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start the background service when Loadvian opens"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian açıldığında arka plan hizmetini başlat"
+          }
+        }
+      }
+    },
+    "settings.startup.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both are off by default. Loadvian appears in System Settings → Login Items and can be removed there at any time. The background service runs as your user, is stopped on quit as set under Background Service, and is never started twice. Active management stays off until you turn it on."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İkisi de varsayılan olarak kapalıdır. Loadvian Sistem Ayarları → Giriş Öğeleri’nde görünür ve oradan her zaman kaldırılabilir. Arka plan hizmeti sizin kullanıcınızla çalışır, çıkışta Arka Plan Hizmeti bölümündeki ayara göre durdurulur ve asla iki kez başlatılmaz. Aktif yönetim siz açana kadar kapalı kalır."
           }
         }
       }

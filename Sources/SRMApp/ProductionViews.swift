@@ -195,6 +195,7 @@ private struct ManagedDevicesCard: View {
                 if canAct {
                     Text(L("production.devices.pool")).font(DS.Font.caption).foregroundStyle(.secondary)
                     TextField(L("production.devices.pool"), text: $pool).frame(width: 140)
+                        .accessibilityLabel(L("production.devices.pool"))
                 }
             }
             Text(L("production.devices.unmanaged.message")).font(DS.Font.caption).foregroundStyle(.secondary)

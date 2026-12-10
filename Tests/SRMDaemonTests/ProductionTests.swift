@@ -31,11 +31,12 @@ final class ProductionServerTests: XCTestCase {
     static let alwaysCLI = TrustedSurfacePolicy { _ in .trusted(.cli) }
 
     @discardableResult
-    func start(trusted: TrustedSurfacePolicy) throws -> DaemonServer {
+    func start(trusted: TrustedSurfacePolicy, legacy: (@Sendable () -> String?)? = nil) throws -> DaemonServer {
         var timing = LeaseTiming.standard
         timing.reconcileIntervalMilliseconds = 0
-        let cfg = DaemonConfiguration(stateDirectory: dirs.state, runtimeDirectory: dirs.runtime, namespaceKind: .default,
+        var cfg = DaemonConfiguration(stateDirectory: dirs.state, runtimeDirectory: dirs.runtime, namespaceKind: .default,
                                       timing: timing, tickIntervalMilliseconds: 20)
+        cfg.legacyAuthorityCheck = legacy
         let box = inventory!
         let sources = SnapshotSources(observedDevices: { .success(box.current) })
         let s = DaemonServer(configuration: cfg, snapshots: sources, processes: processes, trustedSurface: trusted)
@@ -93,6 +94,29 @@ final class ProductionServerTests: XCTestCase {
         XCTAssertFalse(try ok(c.call(.productionStatus, EmptyParams(), as: ProductionStatusResult.self)).activation.enabled)
         let list = try ok(c.call(.approvalList, ApprovalListParams(), as: ApprovalListResult.self))
         XCTAssertEqual(list.approvals.map(\.state), [.pending])
+    }
+
+    /// M5-C (C-2): a legacy `srmd` detected after start makes activation and activated-scope
+    /// mutations fail closed; once it is gone, the same operations work again. Observation continues.
+    func testLegacyAuthorityBlocksActivationAndActivatedMutations() throws {
+        let legacy = LockedBox<String?>("legacy_lock_held")
+        try start(trusted: Self.alwaysCLI, legacy: { legacy.current })
+        let c = try client()
+        waitForInventory(c)
+        XCTAssertEqual(errorCode(try decide(c, .activateProduction, target: "production",
+                                            scope: ApprovalScope(scopes: [.simulators]))), .legacyAuthorityRunning)
+        XCTAssertFalse(try ok(c.call(.productionStatus, EmptyParams(), as: ProductionStatusResult.self)).activation.enabled)
+        legacy.mutate { $0 = nil }
+        _ = try ok(decide(c, .activateProduction, target: "production", scope: ApprovalScope(scopes: [.simulators])))
+        legacy.mutate { $0 = "legacy_socket_listening" }
+        XCTAssertEqual(errorCode(try decide(c, .enrollDevice, target: udid, scope: ApprovalScope(pool: "p"))),
+                       .legacyAuthorityRunning)
+        try openSession(c)
+        XCTAssertEqual(errorCode(try c.call(.leaseAcquire, AcquireParams(requestId: "a", sequence: 1, pool: "p", project: "p"),
+                                            as: LeaseGrantResult.self)), .legacyAuthorityRunning)
+        // Observation is unaffected and deactivation (giving authority back) is still possible.
+        _ = try ok(c.call(.poolList, EmptyParams(), as: PoolListResult.self))
+        _ = try ok(decide(c, .deactivateProduction, target: "production"))
     }
 
     /// The user activates one scope, enrolls exactly one observed device (never inferred), and an

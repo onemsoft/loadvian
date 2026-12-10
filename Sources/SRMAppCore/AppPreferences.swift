@@ -42,10 +42,13 @@ public struct AppPreferences: Sendable, Hashable {
     public var menuBarEnabled: Bool
     public var menuBarDisplay: MenuBarDisplay
     public var notifications: NotificationSettings
+    /// M5-C: start the standard background service when the app opens (off by default; never the demo).
+    public var startServiceOnLaunch: Bool
 
     public init(language: AppLanguage = .system, appearance: AppAppearance = .system, refreshInterval: Double = 2,
                 stopLaunchedDaemonOnQuit: Bool = true, menuBarEnabled: Bool = true, menuBarDisplay: MenuBarDisplay = .icon,
-                notifications: NotificationSettings = NotificationSettings()) {
+                notifications: NotificationSettings = NotificationSettings(), startServiceOnLaunch: Bool = false) {
+        self.startServiceOnLaunch = startServiceOnLaunch
         self.language = language
         self.appearance = appearance
         self.refreshInterval = refreshInterval
@@ -63,6 +66,7 @@ public struct AppPreferences: Sendable, Hashable {
         static let menuBar = "loadvian.menuBarEnabled"
         static let menuBarDisplay = "loadvian.menuBarDisplay"
         static let notifications = "loadvian.notifications"
+        static let startService = "loadvian.startServiceOnLaunch"
     }
 
     public static func load(_ d: UserDefaults = .standard) -> AppPreferences {
@@ -74,6 +78,7 @@ public struct AppPreferences: Sendable, Hashable {
         if d.object(forKey: Key.stopOnQuit) != nil { p.stopLaunchedDaemonOnQuit = d.bool(forKey: Key.stopOnQuit) }
         if d.object(forKey: Key.menuBar) != nil { p.menuBarEnabled = d.bool(forKey: Key.menuBar) }
         if let m = d.string(forKey: Key.menuBarDisplay).flatMap(MenuBarDisplay.init(rawValue:)) { p.menuBarDisplay = m }
+        if d.object(forKey: Key.startService) != nil { p.startServiceOnLaunch = d.bool(forKey: Key.startService) }
         if let data = d.data(forKey: Key.notifications),
            let n = try? JSONDecoder().decode(NotificationSettings.self, from: data) {
             p.notifications = n.sanitized
@@ -88,6 +93,7 @@ public struct AppPreferences: Sendable, Hashable {
         d.set(stopLaunchedDaemonOnQuit, forKey: Key.stopOnQuit)
         d.set(menuBarEnabled, forKey: Key.menuBar)
         d.set(menuBarDisplay.rawValue, forKey: Key.menuBarDisplay)
+        d.set(startServiceOnLaunch, forKey: Key.startService)
         if let data = try? JSONEncoder().encode(notifications.sanitized) { d.set(data, forKey: Key.notifications) }
     }
 }

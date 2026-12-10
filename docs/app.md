@@ -22,7 +22,8 @@ For development without a bundle: `swift run SRMApp` (the app then looks for `lo
 
 - The app works without a daemon: host metrics, simulators and storage are observed locally and read-only.
 - **Start Daemon** (Overview, Workloads, Settings or the toolbar menu) launches `loadviand run` as a foreground child process, only on that explicit action. No LaunchAgent, no root, no shell. The app probes the socket first; `loadviand`'s instance lock refuses a second authoritative daemon.
-- On a fresh host the launcher creates `~/Library/Application Support/Loadvian` (0700); `loadviand` creates `authority/` itself.
+- On a fresh host `loadviand run` (from the app or a terminal) creates `~/Library/Application Support/Loadvian` and `authority/` (0700, owner-checked) itself (D-121).
+- Settings → Startup (D-122): "Open Loadvian at login" (`SMAppService`, Login Items) and "Start the background service when Loadvian opens"; both off by default.
 - The daemon log is `$TMPDIR/loadvian-app/loadviand.log` (Settings → Show Daemon Log).
 - Quitting the app stops only a daemon the app started (SIGTERM, graceful drain; preference "Stop the daemon this app started when quitting", default on). A daemon started elsewhere (for example `loadviand run` in a terminal) keeps running.
 - Disconnects are retried with bounded backoff (1, 2, 4, 8, 16, 30 s). The last values stay visible with a "Stale" label; nothing is shown as live after its freshness window.
@@ -89,4 +90,4 @@ Kept as developer terms: CPU, RAM, swap, swap-in/out, MCP, CLI, Xcode, Simulator
 
 ## Known limitations
 
-No detailed storage scan from the app, no persistent history, no app icon, ad-hoc signature only, no launch at login (M5). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).
+No detailed storage scan from the app, no persistent history, ad-hoc signature for local builds (release signing: `scripts/release/package-release.sh`, D-123). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).
