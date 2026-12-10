@@ -13,7 +13,7 @@ Phases keep their identifiers and are grouped into milestones. This is a plannin
 | M2 | Coordination & Orchestration | 04–05 | – | **Completed** 2026-12-10 (D-084): Phase 04 FINAL APPROVED, 04-A CLOSED (D-078), Phase 05 APPROVED WITH EXPLICIT LIMITATIONS |
 | M3 | Native Product Experience | 06 | Alpha | **Completed** 2026-12-10 (D-090): Phase 06 APPROVED WITH EXPLICIT LIMITATIONS, Alpha accepted; visual polish deferred to M5 |
 | M4 | AI Agent Ecosystem | 07–08 | Beta | **Completed** 2026-12-10 (D-109): Beta accepted; M4-C APPROVED WITH EXPLICIT LIMITATIONS. GO 2026-12-10 (D-090). Work packages: **M4-A** / Phase 07 CLI and MCP integration (**completed**, D-093); **M4-B** / Phase 07 real workload and simulator activation (**FINAL APPROVED WITH EXPLICIT LIMITATIONS**, D-105); **M4-C** / Phase 08 menu bar and notifications (**APPROVED WITH EXPLICIT LIMITATIONS**, D-109) |
-| M5 | Production & Public Release | 09–10 | v1.0 | Planned; comprehensive benchmarks, stress testing and hardening are reserved here |
+| M5 | Production & Public Release | 09–10 | v1.0 | Planned; baseline `docs/capability-inventory.md`; feature freeze until the brand identity is selected; next work package **M5-A Brand & Product Identity** (not started, D-110); comprehensive benchmarks, stress testing and hardening are reserved here |
 | M6 | Onemsoft Ecosystem Integration | 11 | – | Planned |
 
 Principles (D-074, D-075): product delivery over excessive engineering; keep phase ids; no repeated work; targeted tests for confirmed defects; concise reports; low-risk debt goes to the backlog instead of extra remediation phases; English primary, Turkish secondary. Filesystem safety, exclusive leasing and authorization guarantees are never relaxed.
