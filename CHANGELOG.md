@@ -2,7 +2,7 @@
 
 All notable changes to Loadvian are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] — Unreleased
+## [1.0.0] — 2026-12-10
 
 First public release.
 
