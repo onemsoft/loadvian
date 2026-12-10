@@ -13,7 +13,8 @@ import SRMCore
 import StorageKit
 
 enum Destination: String, CaseIterable, Identifiable, Hashable {
-    case overview, resources, simulators, storage, production, workloads, queue, policies, sessions, settings, about
+    case overview, resources, simulators, storage, production, workloads, queue, policies, sessions, integrations, settings,
+         about
 
     var id: String { rawValue }
 
@@ -28,6 +29,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .queue: "list.number"
         case .policies: "checklist"
         case .sessions: "person.2"
+        case .integrations: "puzzlepiece.extension"
         case .settings: "gearshape"
         case .about: "info.circle"
         }
@@ -37,7 +39,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
 
     static let monitor: [Destination] = [.overview, .resources, .simulators, .storage]
     static let coordinate: [Destination] = [.production, .workloads, .queue, .policies, .sessions]
-    static let app: [Destination] = [.settings, .about]
+    static let app: [Destination] = [.integrations, .settings, .about]
 }
 
 /// Messages about daemon lifecycle actions, rendered by the views.
@@ -55,6 +57,10 @@ enum LaunchMessage: Hashable {
 @MainActor
 @Observable
 final class AppModel {
+    /// The one model of the process: the main window, the menu bar extra, settings and the
+    /// notification delegate all read this instance (no duplicate collectors or pollers).
+    static let shared = AppModel()
+
     // MARK: Preferences and navigation
 
     var preferences: AppPreferences {
@@ -63,13 +69,31 @@ final class AppModel {
             if preferences.language != oldValue.language { applyLanguage() }
             if preferences.appearance != oldValue.appearance { applyAppearance() }
             if preferences.refreshInterval != oldValue.refreshInterval { restartLoops() }
+            if preferences.notifications != oldValue.notifications { notificationsChanged(from: oldValue.notifications) }
         }
     }
     private(set) var languageCode = "en"
     var selection: Destination = .overview {
         didSet { updateAttributionLoop() }
     }
+    /// True while the main window is on screen or the menu bar panel is open (foreground cadence).
     private(set) var isVisible = true
+    private var windowVisible = true
+    private(set) var panelOpen = false
+    /// Opens (or brings forward) the main window; provided by a SwiftUI view's `openWindow`.
+    @ObservationIgnored var openMainWindow: (() -> Void)?
+
+    // MARK: Menu bar (derived; assigned only when changed so the status item redraws rarely)
+
+    private(set) var menuBarLevel: MenuBarLevel = .unavailable
+    private(set) var menuBarMemoryPercent: Int?
+    private(set) var menuBarCPUPercent: Int?
+    private(set) var menuBarPressure: MemoryPressureState?
+
+    // MARK: Notifications
+
+    let notifier = NotificationService()
+    private var notificationEngine = NotificationEngine()
 
     // MARK: Daemon
 
@@ -150,9 +174,28 @@ final class AppModel {
     }
 
     func setVisible(_ visible: Bool) {
+        windowVisible = visible
+        updateVisibility()
+    }
+
+    func setPanelOpen(_ open: Bool) {
+        panelOpen = open
+        updateVisibility()
+    }
+
+    private func updateVisibility() {
+        let visible = windowVisible || panelOpen
         guard visible != isVisible else { return }
         isVisible = visible
         restartLoops()
+    }
+
+    /// Navigates the main window to `destination`, opening and activating it if needed.
+    func show(_ destination: Destination) {
+        selection = destination
+        NSApp.setActivationPolicy(.regular)
+        openMainWindow?()
+        NSApp.activate()
     }
 
     var cadence: RefreshCadence { .make(interval: preferences.refreshInterval, active: isVisible) }
@@ -209,6 +252,8 @@ final class AppModel {
                     self.volume = v
                     lastVolume = Date()
                 }
+                self.updateMenuBar()
+                self.evaluateNotifications()
                 // `simctl list` is a subprocess: refresh it at most once a minute, and only while
                 // a visible page shows simulators (keeps the 120 s stale label honest).
                 if self.isVisible, self.selection == .overview || self.selection == .simulators,
@@ -257,6 +302,7 @@ final class AppModel {
                     backoff.reset()
                     delay = self.cadence.daemonPollSeconds
                 }
+                self.evaluateNotifications()
                 try? await Task.sleep(for: .seconds(delay))
             }
             await transport.disconnect()
@@ -414,6 +460,7 @@ final class AppModel {
     /// Stops only a daemon this app started (SIGTERM, graceful shutdown).
     func stopLaunchedDaemon() {
         guard let l = launchedForTarget else { return }
+        notificationEngine.resetCoordination()
         if target == .demo { stopScenario() }
         Task {
             let stopped = await Task.detached { l.terminate(waitSeconds: 3) }.value
@@ -433,6 +480,7 @@ final class AppModel {
     func enterDemo() {
         guard target != .demo else { return }
         target = .demo
+        notificationEngine.resetCoordination()
         clearDaemonData()
         launchMessage = nil
         startDaemon()
@@ -445,6 +493,7 @@ final class AppModel {
         let demo = launchedDemo
         launchedDemo = nil
         target = .standard
+        notificationEngine.resetCoordination()
         clearDaemonData()
         Task {
             if let demo { _ = await Task.detached { demo.terminate(waitSeconds: 3) }.value }
@@ -583,6 +632,51 @@ final class AppModel {
         switch connection {
         case .notRunning, .unreachable: true
         default: false
+        }
+    }
+
+    /// Counts for the menu bar panel; nil without a successful poll (never shown as zero).
+    var coordinationSummary: CoordinationSummary? {
+        guard connection.isConnected, daemonObservedAt != nil else { return nil }
+        return CoordinationSummary.make(workloads: workloads?.workloads ?? [], leases: leases, approvals: approvals,
+                                        devices: pool?.devices ?? [])
+    }
+
+    // MARK: Menu bar and notifications (M4-C)
+
+    private func updateMenuBar() {
+        let fresh = hostFreshness == .live
+        let level = MenuBarStatus.level(reading: reading, hostFresh: fresh, volume: volume,
+                                        thresholds: policy?.configuration ?? .standard)
+        if level != menuBarLevel { menuBarLevel = level }
+        let mem = fresh ? MenuBarStatus.memoryPercent(reading).map { Int($0.rounded()) } : nil
+        if mem != menuBarMemoryPercent { menuBarMemoryPercent = mem }
+        let cpu = fresh ? reading?.cpuBusyPercent.map { Int($0.rounded()) } : nil
+        if cpu != menuBarCPUPercent { menuBarCPUPercent = cpu }
+        let p = fresh ? reading?.pressure : nil
+        if p != menuBarPressure { menuBarPressure = p }
+    }
+
+    /// Feeds the shared observations to the notification state machine. Stale or unavailable
+    /// values are passed as unknown, so they never count as a change or a recovery.
+    private func evaluateNotifications() {
+        let fresh = hostFreshness == .live
+        let reachable: Bool? = connection.isConnected ? true : (isUnreachable ? false : nil)
+        let coordination: CoordinationObservation? = (connection.isConnected && lastPollSucceeded)
+            ? CoordinationObservation.from(workloads: workloads?.workloads ?? [], devices: pool?.devices ?? [],
+                                           approvals: approvals)
+            : nil
+        let events = notificationEngine.observe(
+            NotificationObservation(now: Date(), pressure: fresh ? reading?.pressure : nil, daemonReachable: reachable,
+                                    coordination: coordination),
+            settings: preferences.notifications)
+        guard !events.isEmpty else { return }
+        notifier.deliver(events, demo: isDemo)
+    }
+
+    private func notificationsChanged(from old: NotificationSettings) {
+        if preferences.notifications.enabled && !old.enabled {
+            Task { await notifier.requestAuthorization() }
         }
     }
 

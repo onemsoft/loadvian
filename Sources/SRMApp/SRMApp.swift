@@ -3,11 +3,12 @@ import SRMAppCore
 import SRMCore
 import SwiftUI
 
-/// Simulator Resource Manager (temporary product name, Q-001), M3 Alpha.
+/// Simulator Resource Manager (temporary product name, Q-001), M4 Beta: main window, menu bar
+/// extra and local notifications over one shared model.
 @main
 struct SimulatorResourceManagerApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model = AppModel()
+    private let model = AppModel.shared
 
     var body: some Scene {
         Window(SRMIdentity.productName, id: "main") {
@@ -16,8 +17,8 @@ struct SimulatorResourceManagerApp: App {
                 .id(model.languageCode)
                 .frame(minWidth: 920, minHeight: 600)
                 .onAppear {
-                    delegate.model = model
                     model.start()
+                    model.setVisible(true)
                 }
         }
         .defaultSize(width: 1180, height: 780)
@@ -26,8 +27,10 @@ struct SimulatorResourceManagerApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandMenu(L("menu.view.navigate")) {
                 ForEach(Array(Destination.allCases.enumerated()), id: \.element) { index, d in
-                    Button(L(d.titleKey)) { model.selection = d }
-                        .keyboardShortcut(index < 9 ? KeyEquivalent(Character("\(index + 1)")) : "0", modifiers: .command)
+                    // ⌘1…⌘9 and ⌘0 for the first ten destinations; no duplicate equivalents.
+                    Button(L(d.titleKey)) { model.show(d) }
+                        .keyboardShortcut(index < 10 ? KeyboardShortcut(KeyEquivalent(Character("\((index + 1) % 10)")),
+                                                                         modifiers: .command) : nil)
                 }
             }
             CommandGroup(after: .toolbar) {
@@ -42,31 +45,79 @@ struct SimulatorResourceManagerApp: App {
                 .frame(width: 520)
                 .padding(DS.Space.l)
         }
+
+        // M4-C: the menu bar extra. Its panel content is built only while it is open.
+        // SwiftUI writes this binding back on every scene update: assign only real changes, or the
+        // preference write re-invalidates the scene and loops.
+        MenuBarExtra(isInserted: Binding(get: { model.preferences.menuBarEnabled },
+                                         set: { if model.preferences.menuBarEnabled != $0 { model.preferences.menuBarEnabled = $0 } })) {
+            MenuBarPanel()
+                .environment(model)
+                .id(model.languageCode)
+        } label: {
+            MenuBarLabel().environment(model)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    weak var model: AppModel?
-    private var observer: NSObjectProtocol?
+    private var model: AppModel { AppModel.shared }
+    private var observers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A SwiftPM executable starts as an accessory process; make it a regular app with a Dock icon.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
-        observer = NotificationCenter.default.addObserver(forName: NSApplication.didChangeOcclusionStateNotification,
-                                                          object: nil, queue: .main) { _ in
+        // Start here, not in a window: the app keeps working from the menu bar with no window open.
+        model.start()
+        Task { await model.notifier.refreshAuthorization() }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSApplication.didChangeOcclusionStateNotification,
+                                            object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppModel.shared.setVisible(Self.mainWindowVisible(excluding: nil)) }
+        })
+        observers.append(center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+            let closing = note.object as? NSWindow
             MainActor.assumeIsolated {
-                let delegate = NSApp.delegate as? AppDelegate
-                delegate?.model?.setVisible(NSApp.occlusionState.contains(.visible))
+                guard let closing, Self.isMainContentWindow(closing) else { return }
+                // Last main window closed: keep running in the menu bar without a Dock icon.
+                if AppModel.shared.preferences.menuBarEnabled, !Self.anyMainWindowVisible(excluding: closing) {
+                    NSApp.setActivationPolicy(.accessory)
+                }
+                AppModel.shared.setVisible(Self.mainWindowVisible(excluding: closing))
             }
-        }
+        })
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Without the menu bar extra the app keeps its Alpha behaviour and quits with its last window.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !model.preferences.menuBarEnabled
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { model.show(model.selection) }
+        return true
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
-        model?.shutdown()
+        model.shutdown()
+    }
+
+    /// Ordinary titled windows (main window, Settings); the status item panel is not one.
+    private static func isMainContentWindow(_ w: NSWindow) -> Bool {
+        w.styleMask.contains(.titled) && !(w is NSPanel) && w.canBecomeMain
+    }
+
+    private static func anyMainWindowVisible(excluding: NSWindow?) -> Bool {
+        NSApp.windows.contains { $0 !== excluding && $0.isVisible && isMainContentWindow($0) }
+    }
+
+    private static func mainWindowVisible(excluding: NSWindow?) -> Bool {
+        NSApp.windows.contains {
+            $0 !== excluding && isMainContentWindow($0) && $0.occlusionState.contains(.visible)
+        }
     }
 }
 
@@ -111,6 +162,7 @@ struct RootView: View {
         case .queue: QueueView()
         case .policies: PoliciesView()
         case .sessions: SessionsView()
+        case .integrations: IntegrationsView()
         case .settings: ScrollView { SettingsView().padding(DS.Space.xl).frame(maxWidth: 720, alignment: .leading) }
         case .about: AboutView()
         }

@@ -1,6 +1,6 @@
-# Native macOS App (Alpha, Phase 06)
+# Native macOS App (Beta: Phase 06 Alpha + Phase 08 menu bar and notifications)
 
-Status: implemented 2026-12-10, awaiting the M3 Alpha acceptance gate. Decisions: D-085–D-089.
+Status: Alpha accepted (D-090). M4-C / Phase 08 (menu bar extra, local notifications, integration status) APPROVED WITH EXPLICIT LIMITATIONS; M4 Beta accepted (D-109). Decisions: D-085–D-089, D-105–D-109.
 
 The app is a read-only observer of the host plus a client of `srmd`. It never mutates simulators, never deletes files and never executes builds. Production-namespace mutations stay disabled.
 
@@ -40,14 +40,34 @@ Settings → Demo mode starts a separate `--test-namespace` daemon in `$TMPDIR/s
 | Process attribution | `HostIntelKit` | Only while the Resources page is visible; slower at WARN pressure |
 | Simulators | `xcrun simctl list -j` (read-only) | On open, then at most once a minute while Overview/Simulators is visible |
 | Storage | Lightweight summary (no recursive traversal) | On demand |
-| Pool, sessions, leases, policy, workloads | `srmd` (protocol v3, v2 fallback) | Settings interval while visible |
+| Pool, sessions, leases, policy, workloads, production, approvals | `srmd` (protocol v4, v2/v3 fallback) | Settings interval while visible, ≥ 30 s otherwise |
+
+"Visible" means the main window is on screen **or** the menu bar panel is open. The menu bar, the main window, Settings and notifications read one shared `AppModel` (one host sampler, one daemon poller); the menu bar adds no collector and no timer.
 
 History is a 300-point in-memory ring buffer; nothing is written to disk.
+
+## Menu bar (M4-C, D-106)
+
+- `MenuBarExtra` (window style), on by default (Settings → Menu bar). The status item shows one template SF Symbol for **normal / warning / critical / unavailable** and, optionally, RAM in use, CPU or memory pressure next to it. The level is derived from a fresh host reading only (`MenuBarStatus`, policy thresholds); a stale or missing reading is *unavailable*, never a remembered state. The daemon is optional, so its connection is shown in the panel, not in the icon.
+- The panel shows memory pressure, RAM, CPU (+ load), swap occupancy and in/out rates, available disk, daemon connection, resource policy, active and waiting workloads, active leases, pending approvals and quarantined simulators. Without a successful daemon poll the coordination counts are hidden (never shown as zero).
+- The panel is read-only: it only navigates (Dashboard, Workloads, Queue, Approvals/Production, Integrations, Settings) and offers Refresh and Quit. No approve, start, stop, boot or cleanup shortcut exists there.
+- Lifecycle: with the menu bar on, closing the main window keeps the app running in the menu bar and removes the Dock icon (accessory policy); opening a screen from the panel or a notification brings the window and Dock icon back. Quit is explicit (panel Quit, ⌘Q). Without the menu bar the app quits with its last window as in the Alpha. Quitting keeps the existing daemon rules: an app-started demo daemon is always stopped, an app-started standard daemon only per preference, an independently started daemon never. No LaunchAgent, no launch at login.
+
+## Notifications (M4-C, D-107)
+
+- Local `UNUserNotificationCenter` notifications only: no remote registration, no telemetry. Off by default; turning them on in Settings requests permission (alert + sound). Requires the bundled app (a `swift run` process has no bundle identity; Settings then says "unavailable").
+- Categories (each switchable): critical memory pressure, prolonged waiting (default 5 min), admission after waiting, build/test completion, build/test failure (incl. expiry), simulator quarantine, pending approval, daemon connection loss (after 20 s, only if it was connected; a user-initiated stop or target switch is not a loss).
+- `NotificationEngine` (pure, `SRMAppCore`) emits transitions only: the first coordination observation is a baseline, unchanged conditions never repeat, stale/unknown values are neither changes nor recoveries, each category + subject has a configurable cooldown (5–60 min, default 15), and more than three events of one category in one observation collapse into one summary.
+- Content: localized title/body with the workload category, an 8-character id prefix, a simulator name or an approval operation; no project paths, labels, PIDs or credentials. Opening a notification only navigates to the matching screen. Demo-namespace notifications are prefixed "Demo ·". Settings has a labeled synthetic test notification.
+
+## Integrations (S-1704, D-108)
+
+Read-only status page: CLI and MCP capabilities (the tool list comes from the MCP server's own table, `MCPCapabilities`), active daemon sessions by declared kind (self-reported, not authenticated; read-only MCP use opens no session), recorded client compatibility (Claude Code verified, D-093; Codex and Cursor not yet verified), production activation, and `srm mcp --print-config <client>` commands to copy. The app never reads or edits any agent configuration file.
 
 ## Localization
 
 English (fallback) and Turkish in `Sources/SRMApp/Resources/Localizable.xcstrings`. The language follows the system by default and can be overridden in Settings without restarting. System-provided menu items follow the system language. `LocalizationCatalogTests` checks completeness, placeholder parity and reason-code coverage.
 
-## Known limitations (Alpha)
+## Known limitations
 
-No approval surface (Q-016/Q-036), no production mutations, no detailed storage scan from the app, no persistent history, no app icon, ad-hoc signature only. See `docs/product-backlog.md` (S-1601–S-1609).
+No detailed storage scan from the app, no persistent history, no app icon, ad-hoc signature only, no launch at login (M5). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).

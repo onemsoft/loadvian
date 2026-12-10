@@ -38,13 +38,21 @@ public struct AppPreferences: Sendable, Hashable {
     public var refreshInterval: Double
     /// Terminate a daemon this app started when the app quits (never one it did not start).
     public var stopLaunchedDaemonOnQuit: Bool
+    /// M4-C: show the menu bar extra (the app keeps running with its main window closed).
+    public var menuBarEnabled: Bool
+    public var menuBarDisplay: MenuBarDisplay
+    public var notifications: NotificationSettings
 
     public init(language: AppLanguage = .system, appearance: AppAppearance = .system, refreshInterval: Double = 2,
-                stopLaunchedDaemonOnQuit: Bool = true) {
+                stopLaunchedDaemonOnQuit: Bool = true, menuBarEnabled: Bool = true, menuBarDisplay: MenuBarDisplay = .icon,
+                notifications: NotificationSettings = NotificationSettings()) {
         self.language = language
         self.appearance = appearance
         self.refreshInterval = refreshInterval
         self.stopLaunchedDaemonOnQuit = stopLaunchedDaemonOnQuit
+        self.menuBarEnabled = menuBarEnabled
+        self.menuBarDisplay = menuBarDisplay
+        self.notifications = notifications
     }
 
     enum Key {
@@ -52,6 +60,9 @@ public struct AppPreferences: Sendable, Hashable {
         static let appearance = "srm.appearance"
         static let refresh = "srm.refreshInterval"
         static let stopOnQuit = "srm.stopLaunchedDaemonOnQuit"
+        static let menuBar = "srm.menuBarEnabled"
+        static let menuBarDisplay = "srm.menuBarDisplay"
+        static let notifications = "srm.notifications"
     }
 
     public static func load(_ d: UserDefaults = .standard) -> AppPreferences {
@@ -61,6 +72,12 @@ public struct AppPreferences: Sendable, Hashable {
         let r = d.double(forKey: Key.refresh)
         if r >= 1 && r <= 10 { p.refreshInterval = r }
         if d.object(forKey: Key.stopOnQuit) != nil { p.stopLaunchedDaemonOnQuit = d.bool(forKey: Key.stopOnQuit) }
+        if d.object(forKey: Key.menuBar) != nil { p.menuBarEnabled = d.bool(forKey: Key.menuBar) }
+        if let m = d.string(forKey: Key.menuBarDisplay).flatMap(MenuBarDisplay.init(rawValue:)) { p.menuBarDisplay = m }
+        if let data = d.data(forKey: Key.notifications),
+           let n = try? JSONDecoder().decode(NotificationSettings.self, from: data) {
+            p.notifications = n.sanitized
+        }
         return p
     }
 
@@ -69,5 +86,8 @@ public struct AppPreferences: Sendable, Hashable {
         d.set(appearance.rawValue, forKey: Key.appearance)
         d.set(min(10, max(1, refreshInterval)), forKey: Key.refresh)
         d.set(stopLaunchedDaemonOnQuit, forKey: Key.stopOnQuit)
+        d.set(menuBarEnabled, forKey: Key.menuBar)
+        d.set(menuBarDisplay.rawValue, forKey: Key.menuBarDisplay)
+        if let data = try? JSONEncoder().encode(notifications.sanitized) { d.set(data, forKey: Key.notifications) }
     }
 }

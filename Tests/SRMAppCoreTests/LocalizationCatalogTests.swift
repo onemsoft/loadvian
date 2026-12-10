@@ -1,6 +1,8 @@
 import Foundation
+import IPCKit
 import LeaseKit
 import PolicyKit
+import SRMAppCore
 import XCTest
 
 /// D-045 completeness: every catalog key has English and Turkish text with matching placeholders,
@@ -47,6 +49,21 @@ final class LocalizationCatalogTests: XCTestCase {
         for a in DeviceAvailability.allCases { XCTAssertNotNil(c["device.availability.\(a.rawValue)"], a.rawValue) }
         for s in SessionState.allCases { XCTAssertNotNil(c["session.state.\(s.rawValue)"], s.rawValue) }
         for w in WorkloadCategory.allCases { XCTAssertNotNil(c["workload.category.\(w.rawValue)"], w.rawValue) }
+    }
+
+    /// M4-C dynamic keys: notification texts and settings, approval operations, menu bar states.
+    func testMenuBarAndNotificationKeysAreLocalized() throws {
+        let c = try catalog()
+        for n in NotificationCategory.allCases {
+            for suffix in ["title", "body", "setting"] { XCTAssertNotNil(c["notify.\(n.rawValue).\(suffix)"], n.rawValue) }
+        }
+        for o in ApprovalOperation.allCases { XCTAssertNotNil(c["approval.operation.\(o.rawValue)"], o.rawValue) }
+        for l in MenuBarLevel.allCases { XCTAssertNotNil(c["menubar.level.\(l.rawValue)"], l.rawValue) }
+        for d in MenuBarDisplay.allCases { XCTAssertNotNil(c["settings.menuBar.display.\(d.rawValue)"], d.rawValue) }
+        for v in ["verified", "not_verified"] { XCTAssertNotNil(c["integrations.verification.\(v)"], v) }
+        for a in ["unsupported", "notDetermined", "denied", "authorized"] {
+            XCTAssertNotNil(c["settings.notifications.permission.\(a)"], a)
+        }
     }
 
     func testEveryLiteralKeyUsedByTheAppExists() throws {

@@ -2,7 +2,7 @@
 // Simulator Resource Manager (working name). Phase 01 read-only foundation, Phase 02 resource intelligence,
 // Phase 03 storage intelligence (read-only), Phase 04 foreground daemon and exclusive leasing foundation,
 // Phase 05 resource policy engine and build/workload coordinator, Phase 06 (M3) native macOS app,
-// Phase 07 (M4-A) native MCP stdio server.
+// Phase 07 (M4-A) native MCP stdio server, Phase 08 (M4-C) menu bar and local notifications.
 // No third-party dependencies by design (no installs without approval).
 import PackageDescription
 
@@ -57,7 +57,7 @@ let package = Package(
                 dependencies: ["SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit", "HostIntelKit",
                                "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"]),
         .executableTarget(name: "SRMApp",
-                          dependencies: ["SRMAppCore", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit",
+                          dependencies: ["SRMAppCore", "SRMMCP", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit",
                                          "HostIntelKit", "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"],
                           resources: [.process("Resources")]),
         .executableTarget(name: "srmd",
