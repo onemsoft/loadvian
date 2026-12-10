@@ -254,10 +254,21 @@ final class ExecutionCoordinatorTests: XCTestCase {
         try coordinator.start(sessionId: s, WorkloadMutationParams(requestId: request, workloadId: id))
     }
 
-    func marker(_ w: WorkloadRecord, pid: Int32 = 7001) -> ObservedProcess {
-        ObservedProcess(pid: pid, startMicroseconds: 42, arguments: ["/usr/bin/xcrun", "xcodebuild"],
-                        markers: [ExecutionMarker.workloadId: w.id, ExecutionMarker.namespaceId: w.execution?.namespaceId ?? "",
-                                  ExecutionMarker.category: w.category.rawValue, ExecutionMarker.project: w.projectId])
+    /// The real launch as the daemon observes it: `xcrun` exec'd into `xcodebuild`, with the managed
+    /// `-derivedDataPath`, and no readable environment (verified in the M4-B pilot).
+    func primary(_ w: WorkloadRecord, pid: Int32 = 7001, parent: Int32? = nil) -> ObservedProcess {
+        ObservedProcess(pid: pid, startMicroseconds: 42,
+                        arguments: ["/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild", "-project", project,
+                                    "-scheme", "App", "-derivedDataPath", w.execution?.derivedDataPath ?? "", "build"],
+                        executablePath: "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild", parentPid: parent)
+    }
+
+    /// An Xcode helper (like `ibtoold`) that inherited and exposes the SRM markers.
+    func helper(_ w: WorkloadRecord, pid: Int32, parent: Int32) -> ObservedProcess {
+        ObservedProcess(pid: pid, startMicroseconds: 50,
+                        arguments: ["/Applications/Xcode.app/Contents/Developer/usr/bin/ibtoold", "--compile"],
+                        markers: [ExecutionMarker.workloadId: w.id],
+                        executablePath: "/Applications/Xcode.app/Contents/Developer/usr/bin/ibtoold", parentPid: parent)
     }
 
     func code(_ body: () throws -> Void) -> LeaseReasonCode? {
@@ -315,11 +326,11 @@ final class ExecutionCoordinatorTests: XCTestCase {
         let s = try session()
         let w = try XCTUnwrap(submit(s).workload)
         let started = try start(s, w.id).workload
-        let wrong = ObservedProcess(pid: 7002, startMicroseconds: 1, arguments: ["/bin/sleep"], markers: [:])
+        let wrong = ObservedProcess(pid: 7002, startMicroseconds: 1, arguments: ["/bin/sleep"], executablePath: "/bin/sleep")
         processes.add(wrong)
         XCTAssertEqual(code { _ = try self.coordinator.attach(sessionId: s, WorkloadAttachParams(
             requestId: "a0", workloadId: w.id, pid: 7002, pidStartMicroseconds: 1)) }, .executionProcessMismatch)
-        processes.add(marker(started))
+        processes.add(primary(started))
         let attached = try coordinator.attach(sessionId: s, WorkloadAttachParams(requestId: "a1", workloadId: w.id, pid: 7001,
                                                                                  pidStartMicroseconds: 42))
         XCTAssertEqual(attached.workload.execution?.phase, .running)
@@ -343,7 +354,7 @@ final class ExecutionCoordinatorTests: XCTestCase {
         try authorizeProject()
         let s = try session()
         let w = try XCTUnwrap(submit(s).workload)
-        processes.add(marker(try start(s, w.id).workload))
+        processes.add(primary(try start(s, w.id).workload))
         _ = try coordinator.attach(sessionId: s, WorkloadAttachParams(requestId: "a", workloadId: w.id, pid: 7001,
                                                                       pidStartMicroseconds: 42))
         _ = try authority.closeSession(sessionId: s)
@@ -391,7 +402,7 @@ final class ExecutionCoordinatorTests: XCTestCase {
 
         let w2 = try XCTUnwrap(submit(s).workload)
         let started = try start(s, w2.id).workload
-        processes.add(marker(started, pid: 7005))
+        processes.add(primary(started, pid: 7005))
         clock.advance(seconds: 61)
         coordinator.tick()
         let adopted = try coordinator.inspect(w2.id)
@@ -400,34 +411,118 @@ final class ExecutionCoordinatorTests: XCTestCase {
         XCTAssertEqual(adopted.execution?.phase, .running)
     }
 
-    /// After a daemon restart, a still-running SRM build of this namespace is found by its markers and
-    /// kept accounted (no session) until it exits; other namespaces' builds are ignored.
+    /// After a daemon restart, a still-running SRM build of this namespace is recognized by its
+    /// executable and managed DerivedData path (markers are not readable for xcodebuild) and kept
+    /// accounted (no session) until it exits; builds of other state directories are ignored.
     func testRestartRecoversSurvivingBuilds() throws {
         try make()
-        let namespace = try authority.read { try $0.authority().namespaceId }
-        let survivor = LeaseIdentifiers.generate(prefix: WorkloadCoordinator.workloadPrefix)
-        let foreign = LeaseIdentifiers.generate(prefix: WorkloadCoordinator.workloadPrefix)
-        processes.set([
-            ObservedProcess(pid: 8001, startMicroseconds: 5, arguments: ["xcodebuild"], markers: [
-                ExecutionMarker.workloadId: survivor, ExecutionMarker.namespaceId: namespace,
-                ExecutionMarker.category: "build", ExecutionMarker.project: "app"]),
-            ObservedProcess(pid: 8002, startMicroseconds: 5, arguments: ["xcodebuild"], markers: [
-                ExecutionMarker.workloadId: foreign, ExecutionMarker.namespaceId: "ns_other",
-                ExecutionMarker.category: "build", ExecutionMarker.project: "app"]),
-        ])
+        let exe = "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild"
+        func build(_ pid: Int32, _ derived: String) -> ObservedProcess {
+            ObservedProcess(pid: pid, startMicroseconds: 5,
+                            arguments: [exe, "-project", project, "-scheme", "App", "-configuration", "Debug",
+                                        "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", derived, "build"],
+                            executablePath: exe, parentPid: 1)
+        }
+        processes.set([build(8001, dirs.state + "/derived-data/bid-0123456789abcdef0123"),
+                       build(8002, "/tmp/other-state/derived-data/bid-0123456789abcdef0123")])
         coordinator = makeCoordinator()
-        let w = try coordinator.inspect(survivor)
+        let all = coordinator.list(state: nil, limit: 10).workloads
+        XCTAssertEqual(all.count, 1, "only this namespace's managed DerivedData root")
+        let w = try XCTUnwrap(all.first)
         XCTAssertEqual(w.state, .running)
+        XCTAssertEqual(w.buildIdentity, "bid-0123456789abcdef0123")
         XCTAssertEqual(w.execution?.recovered, true)
         XCTAssertEqual(w.execution?.phase, .orphaned)
+        XCTAssertEqual(w.execution?.pid, 8001)
+        XCTAssertEqual(w.execution?.request.scheme, "App")
         XCTAssertEqual(reservedBuilds(), 1)
-        XCTAssertEqual(code { _ = try self.coordinator.inspect(foreign) }, .workloadNotFound)
         coordinator.tick()
-        XCTAssertEqual(try coordinator.inspect(survivor).state, .running)
+        XCTAssertEqual(try coordinator.inspect(w.id).state, .running)
         processes.remove(pid: 8001)
         coordinator.tick()
-        XCTAssertEqual(try coordinator.inspect(survivor).endReason, .processExited)
+        XCTAssertEqual(try coordinator.inspect(w.id).endReason, .processExited)
         XCTAssertEqual(reservedBuilds(), 0)
+    }
+
+    // MARK: - M4-B pilot findings
+
+    /// Finding 1: attach registers the actual build by verified identity (pid, start, executable,
+    /// managed DerivedData argument, parent); an unreadable identity is "pending", never success.
+    func testAttachVerifiesTheActualBuildProcess() throws {
+        try make()
+        try authorizeProject()
+        let s = try session()
+        let w = try start(s, try XCTUnwrap(submit(s).workload).id).workload
+        func attach(_ pid: Int32, start: Int64 = 42, caller: Int32? = nil) throws -> WorkloadResult {
+            try coordinator.attach(sessionId: s, WorkloadAttachParams(requestId: UUID().uuidString, workloadId: w.id,
+                                                                      pid: pid, pidStartMicroseconds: start), callerPid: caller)
+        }
+        // Mid-exec: the process exists but its arguments are not readable yet.
+        processes.add(ObservedProcess(pid: 7001, startMicroseconds: 42, arguments: [], executablePath: nil, parentPid: 600))
+        XCTAssertEqual(code { _ = try attach(7001) }, .executionIdentityPending)
+        XCTAssertNil(try coordinator.inspect(w.id).execution?.pid, "nothing is assumed registered")
+        processes.remove(pid: 7001)
+        // A helper carrying the inherited marker is not the build.
+        processes.add(helper(w, pid: 7002, parent: 600))
+        XCTAssertEqual(code { _ = try attach(7002, start: 50) }, .executionProcessMismatch)
+        // The right build, but not the caller's child.
+        processes.add(primary(w, pid: 7001, parent: 999))
+        XCTAssertEqual(code { _ = try attach(7001, caller: 600) }, .executionProcessMismatch)
+        XCTAssertEqual(code { _ = try attach(7001, start: 43, caller: 999) }, .executionProcessMismatch, "start identity")
+        let ok = try attach(7001, caller: 999)
+        XCTAssertEqual(ok.workload.execution?.pid, 7001)
+        XCTAssertEqual(ok.workload.execution?.phase, .running)
+    }
+
+    /// Finding 2 (the pilot scenario): an `ibtoold` helper inherits the marker and outlives the build.
+    /// It is tracked as a descendant, never adopted as the primary; it holds the reservation only for
+    /// the bounded grace, is then reported as a detached helper and is never signalled.
+    func testHelperDescendantNeverBecomesThePrimaryAndHoldsOnlyForTheGrace() throws {
+        try make()
+        try authorizeProject()
+        let s = try session()
+        let w = try start(s, try XCTUnwrap(submit(s).workload).id).workload
+        // Unattached adoption ignores the helper and finds the real build by its arguments.
+        processes.set([helper(w, pid: 7002, parent: 1)])
+        clock.advance(seconds: 61)
+        coordinator.tick()
+        XCTAssertEqual(try coordinator.inspect(w.id).endReason, .launchUnconfirmed,
+                       "a marker-carrying helper is not evidence of the build")
+
+        let w2 = try start(s, try XCTUnwrap(submit(s).workload).id).workload
+        processes.set([primary(w2, pid: 7101, parent: 600), helper(w2, pid: 7102, parent: 7101)])
+        _ = try coordinator.attach(sessionId: s, WorkloadAttachParams(requestId: "a", workloadId: w2.id, pid: 7101,
+                                                                      pidStartMicroseconds: 42), callerPid: 600)
+        clock.advance(seconds: 6)
+        coordinator.tick()
+        XCTAssertEqual(try coordinator.inspect(w2.id).execution?.relatedProcessCount, 1)
+        // The build exits; the helper is reparented to launchd and keeps living.
+        processes.set([helper(w2, pid: 7102, parent: 1)])
+        coordinator.tick()
+        var now = try coordinator.inspect(w2.id)
+        XCTAssertEqual(now.state, .running, "related activity still running: reservation kept")
+        XCTAssertEqual(now.execution?.pid, 7101, "the helper never replaces the primary")
+        XCTAssertEqual(code { _ = try self.coordinator.complete(sessionId: s, WorkloadMutationParams(
+            requestId: "c1", workloadId: w2.id, outcome: .succeeded, exitStatus: 0)) }, .executionStillRunning)
+        XCTAssertEqual(reservedBuilds(), 1)
+        clock.advance(seconds: 31)
+        let done = try coordinator.complete(sessionId: s, WorkloadMutationParams(requestId: "c2", workloadId: w2.id,
+                                                                                 outcome: .succeeded, exitStatus: 0))
+        XCTAssertEqual(done.workload.state, .completed)
+        XCTAssertEqual(done.workload.execution?.detachedHelperCount, 1)
+        XCTAssertEqual(done.workload.execution?.exitStatus, 0)
+        XCTAssertEqual(reservedBuilds(), 0, "not retained indefinitely by the helper")
+        now = done.workload
+        XCTAssertNotNil(processes.inspect(pid: 7102), "the helper was not touched")
+
+        // Without the helper, completion is immediate once the primary is gone.
+        let w3 = try start(s, try XCTUnwrap(submit(s).workload).id).workload
+        processes.set([primary(w3, pid: 7201)])
+        _ = try coordinator.attach(sessionId: s, WorkloadAttachParams(requestId: "b", workloadId: w3.id, pid: 7201,
+                                                                      pidStartMicroseconds: 42))
+        processes.set([])
+        XCTAssertEqual(try coordinator.complete(sessionId: s, WorkloadMutationParams(
+            requestId: "c3", workloadId: w3.id, outcome: .failed, exitStatus: 65)).workload.state, .failed)
     }
 }
 
@@ -465,5 +560,24 @@ final class ProductionRulesTests: XCTestCase {
         let parsed = ProcArgs2.parse(buf)
         XCTAssertEqual(parsed?.arguments, ["xcrun", "xcodebuild"])
         XCTAssertEqual(parsed?.markers, ["SRM_WORKLOAD_ID": "wkl_1", "SRM_DEVICE_UDID": udid], "no other environment is kept")
+        XCTAssertEqual(parsed?.executablePath, "/usr/bin/xcrun")
+    }
+
+    func testExecutionIdentityRules() {
+        let dd = "/s/derived-data/bid-1"
+        func p(_ exe: String?, _ args: [String], pid: Int32 = 1, parent: Int32? = nil) -> ObservedProcess {
+            ObservedProcess(pid: pid, startMicroseconds: 1, arguments: args, executablePath: exe, parentPid: parent)
+        }
+        XCTAssertTrue(ExecutionIdentity.isPrimary(p("/usr/bin/xcrun", ["/usr/bin/xcrun", "xcodebuild", "-derivedDataPath", dd]),
+                                                  derivedDataPath: dd))
+        XCTAssertTrue(ExecutionIdentity.isPrimary(p("/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild",
+                                                    ["xcodebuild", "-derivedDataPath", dd]), derivedDataPath: dd))
+        XCTAssertFalse(ExecutionIdentity.isPrimary(p("/usr/bin/xcrun", ["xcrun", "-derivedDataPath", dd + "x"]), derivedDataPath: dd))
+        XCTAssertFalse(ExecutionIdentity.isPrimary(p("/tmp/xcodebuild-fake", ["-derivedDataPath", dd]), derivedDataPath: dd))
+        XCTAssertFalse(ExecutionIdentity.isPrimary(p(nil, ["xcodebuild", "-derivedDataPath", dd]), derivedDataPath: dd),
+                       "unknown executable is never primary")
+        let tree = [p("/a", [], pid: 10, parent: 1), p("/b", [], pid: 11, parent: 10), p("/c", [], pid: 12, parent: 11),
+                    p("/d", [], pid: 13, parent: 1)]
+        XCTAssertEqual(Set(ExecutionIdentity.descendants(of: 10, in: tree).map(\.pid)), [11, 12])
     }
 }

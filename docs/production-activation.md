@@ -89,20 +89,34 @@ to the admitted client (`srm build run` or the MCP `run_build` tool).
    -derivedDataPath D -jobs 2 -onlyUsePackageVersionsFromResolvedFile -hideShellScriptEnvironment
    [-parallel-testing-enabled NO] build|test`), a minimal environment plus `SRM_*` markers, and a
    private 0600 log file under `<stateDir>/derived-data/logs/`. No shell, no free-form arguments.
-5. **Attach** reports pid + start time; the daemon verifies liveness, uid and the `SRM_WORKLOAD_ID`/
-   `SRM_NAMESPACE_ID` markers (read from `KERN_PROCARGS2`; only `SRM_*` entries are kept).
-6. **Authorization-to-launch race:** a started but unattached build is adopted if a marker scan finds
-   it; it is released (`launch_unconfirmed`) only after 60 s **and** a successful scan that positively
-   finds no such process.
+5. **Attach** reports pid + start time. The daemon verifies the identity itself (D-101): the same pid
+   and start time, the same uid, an executable `/usr/bin/xcrun` (which execs `xcodebuild` in place) or
+   an Xcode `usr/bin/xcodebuild`, the managed `-derivedDataPath` of this execution in its arguments,
+   and the caller as its parent. While the arguments are unreadable (during `exec`) the answer is
+   `execution_identity_pending` and the client retries; a failed attach is reported, never assumed.
+   `SRM_*` environment markers are **not identity**: macOS does not expose the environment of
+   `xcrun`/`xcodebuild` (verified in the pilot), while helpers inherit and expose it.
+6. **Authorization-to-launch race:** a started but unattached build is adopted only if a scan finds a
+   process with that verified identity; it is released (`launch_unconfirmed`) only after 60 s **and**
+   a successful scan that positively finds no such process.
+6a. **Related processes** (D-102): processes in the primary's tree, or carrying its inherited marker,
+   are tracked as descendants, never as the primary. When the primary exits, surviving descendants keep
+   the reservation for at most 30 s; after that they are reported as `detachedHelperCount` and no
+   longer reserved. SRM never signals them. Unrelated processes never affect the workload.
 7. **Completion and cancellation require positive evidence that the process is gone.** Timeout of the
    client, a disconnected MCP client, an ended session, a lost lease or a passed run deadline mark the
    build `orphaned` and keep it **reserved and accounted** until it exits (`process_exited`). A failed
    scan is never evidence.
-8. **Daemon restart:** surviving SRM builds of the same namespace are recovered from their markers
-   (`recovered: true`, phase `orphaned`) and stay accounted until they exit; other namespaces' builds
-   are ignored.
+8. **Daemon restart:** surviving SRM builds of the same namespace are recovered by executable and
+   `-derivedDataPath` under this daemon's `derived-data` root (`recovered: true`, phase `orphaned`, a new
+   workload id) and stay accounted until they exit; builds of other state directories are ignored.
 9. The client's own timeout sends SIGTERM only to **its own child** (30 s grace); if it is still
    running, the client exits with a temporary failure and does **not** complete the workload.
+10. **`srm build run` exit status** (D-103): structured output keeps `buildExitStatus` (xcodebuild),
+    `completion` (`acknowledged` | `pending` | `failed`) and `attach` separately. Exit 0 only when the
+    build succeeded **and** SRM acknowledged; 3 build failed (acknowledged); 75 completion pending
+    (still running, related processes within the grace, or uncertain: inspect the workload); 4 SRM did
+    not record the completion (coordination failure; the daemon still accounts it); 2 refused before launch.
 
 ## 6. Agent workflow
 

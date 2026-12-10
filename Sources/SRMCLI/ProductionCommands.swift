@@ -339,8 +339,15 @@ enum ProductionCLI {
     struct BuildOutput: Codable {
         var submit: WorkloadSubmitResult
         var workload: WorkloadRecord?
+        /// `registered`, or `refused` with `attachError` (never silently assumed).
+        var attach: String?
         var attachError: String?
         var outcome: XcodeBuildRunner.Outcome?
+        /// xcodebuild's own exit status (nil when signalled or still running).
+        var buildExitStatus: Int32?
+        /// SRM lifecycle acknowledgement: acknowledged, pending, failed.
+        var completion: BuildRunStatus.Completion?
+        var completionError: String?
         var note: String?
     }
 
@@ -461,12 +468,25 @@ enum ProductionCLI {
                                     as: WorkloadResult.self)
                 return refused("xcodebuild could not be launched")
             }
-            switch try client.call(.workloadAttach, WorkloadAttachParams(requestId: Phase04CLI.requestId(),
-                                                                         workloadId: workload.id, pid: launched.pid,
-                                                                         pidStartMicroseconds: launched.start),
-                                   as: WorkloadResult.self) {
-            case .success(let r): workload = r.workload
-            case .failure(let e): out.attachError = e.code.rawValue // the daemon's marker scan still finds it
+            // Attach with verified identity; the identity is unreadable for a moment during exec.
+            out.attach = "refused"
+            for attempt in 0..<40 {
+                switch try client.call(.workloadAttach, WorkloadAttachParams(requestId: Phase04CLI.requestId(),
+                                                                             workloadId: workload.id, pid: launched.pid,
+                                                                             pidStartMicroseconds: launched.start),
+                                       as: WorkloadResult.self) {
+                case .success(let r):
+                    workload = r.workload
+                    out.attach = "registered"
+                    out.attachError = nil
+                case .failure(let e):
+                    out.attachError = e.code.rawValue
+                    if e.code == .executionIdentityPending, attempt < 39, runner.isRunning {
+                        try? await deps.sleeper.sleep(nanoseconds: 100_000_000)
+                        continue
+                    }
+                }
+                break
             }
             let timeout = UInt64((p.timeoutSeconds ?? 3_600) * 1e9)
             let begin = deps.clock.now().monotonicNanoseconds
@@ -490,21 +510,55 @@ enum ProductionCLI {
             let outcome = runner.finished(timedOut: timedOut)
             out.outcome = outcome
             if outcome.state == "still_running" {
+                out.completion = .pending
                 out.note = "still running after the timeout; SRM keeps it accounted until it exits"
                 let o = Phase04CLI.success(p4, name, deps, out, Text.build)
                 return CLIOutput(exitCode: .tempFailure, stdout: o.stdout, stderr: o.stderr)
             }
+            out.buildExitStatus = outcome.state == "exited" ? outcome.exitStatus : nil
             let ok = outcome.state == "exited" && outcome.exitStatus == 0
-            switch try client.call(.workloadComplete, WorkloadMutationParams(requestId: Phase04CLI.requestId(),
-                                                                             workloadId: workload.id,
-                                                                             outcome: ok ? .succeeded : .failed,
-                                                                             exitStatus: outcome.exitStatus),
-                                   as: WorkloadResult.self) {
-            case .success(let r): out.workload = r.workload
-            case .failure(let e): out.note = "completion not accepted: \(e.code.rawValue)"
+            // SRM acknowledges only with positive evidence that the build and its related processes are
+            // gone; retry within the descendant grace, then report pending (never success).
+            var completion = BuildRunStatus.Completion.failed
+            for attempt in 0..<25 {
+                let answer: Result<WorkloadResult, IPCErrorBody>
+                do {
+                    answer = try client.call(.workloadComplete, WorkloadMutationParams(
+                        requestId: Phase04CLI.requestId(), workloadId: workload.id, outcome: ok ? .succeeded : .failed,
+                        exitStatus: outcome.exitStatus), as: WorkloadResult.self)
+                } catch {
+                    out.completionError = "transport"
+                    break
+                }
+                switch answer {
+                case .success(let r):
+                    out.workload = r.workload
+                    completion = .acknowledged
+                    out.completionError = nil
+                case .failure(let e):
+                    out.completionError = e.code.rawValue
+                    if BuildRunStatus.isPending(e.code) {
+                        completion = .pending
+                        if attempt < 24 {
+                            _ = try? client.call(.sessionHeartbeat, EmptyParams(), as: SessionResult.self)
+                            try? await deps.sleeper.sleep(nanoseconds: 2_000_000_000)
+                            continue
+                        }
+                    } else {
+                        completion = .failed
+                    }
+                }
+                break
+            }
+            out.completion = completion
+            switch completion {
+            case .acknowledged: break
+            case .pending: out.note = "SRM keeps the workload accounted until the build and related processes are gone; check 'srm workloads inspect \(workload.id)'"
+            case .failed: out.note = "SRM did not record the completion; the daemon still accounts the workload: check 'srm workloads inspect \(workload.id)'"
             }
             let o = Phase04CLI.success(p4, name, deps, out, Text.build)
-            return ok ? o : CLIOutput(exitCode: .refused, stdout: o.stdout, stderr: o.stderr)
+            return CLIOutput(exitCode: BuildRunStatus.exitCode(outcome: outcome, completion: completion),
+                             stdout: o.stdout, stderr: o.stderr)
         } catch {
             let d = Phase04CLI.transport(error)
             return Phase04CLI.failure(p4, name, deps, d, Phase04CLI.exitCode(for: d))
@@ -567,10 +621,15 @@ enum ProductionCLI {
                 if let e = w.execution { out += ", execution \(e.phase.rawValue)" }
                 out += "\n"
             }
-            if let a = o.attachError { out += "  attach refused: \(a) (the daemon's marker scan keeps the process accounted)\n" }
+            if let a = o.attach {
+                out += "  attach: \(a)" + (o.attachError.map { " (\($0); the daemon identifies the build by its executable and DerivedData path)" } ?? "") + "\n"
+            }
             if let r = o.outcome {
                 out += "  xcodebuild: \(r.state)" + (r.exitStatus.map { ", exit \($0)" } ?? "")
                     + ", \(r.durationMilliseconds) ms\(r.timedOut ? ", timed out" : "")\n  log: \(r.logPath)\n"
+            }
+            if let c = o.completion {
+                out += "  SRM completion: \(c.rawValue)" + (o.completionError.map { " (\($0))" } ?? "") + "\n"
             }
             if let n = o.note { out += "  note: \(n)\n" }
             return out

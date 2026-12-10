@@ -64,11 +64,14 @@ command line can become a subprocess argument.
 |---|---|
 | 0 | Success |
 | 1 | Completed with partial data (see `errors` / `isPartial`) |
+| 2 | Refused by the daemon (see the error code) |
+| 3 | `srm build run`: xcodebuild failed (non-zero exit or signal); SRM acknowledged the completion |
+| 4 | `srm build run`: SRM did not record the completion (coordination failure); the workload stays accounted |
 | 64 | Usage error |
 | 65 | Malformed, empty or truncated source data |
 | 69 | Xcode / simctl / CoreSimulator service unavailable |
 | 70 | Internal error |
-| 75 | Timed out (bounded command), or `unsafe_conditions` (detailed storage scan refused because memory pressure is not normal) |
+| 75 | Timed out (bounded command), or `unsafe_conditions` (detailed storage scan refused because memory pressure is not normal); `srm build run`: completion pending (build or related processes still running or uncertain) |
 | 130 | Cancelled (SIGINT) |
 
 ## Side effects to be aware of

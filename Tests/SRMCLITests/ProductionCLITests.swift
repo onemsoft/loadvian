@@ -37,4 +37,20 @@ final class ProductionCLITests: XCTestCase {
         XCTAssertNil(SimctlPowerCommand.spec(udid: "booted", action: .shutdown), "never the 'booted'/'all' aliases")
         XCTAssertNil(SimctlPowerCommand.spec(udid: "all", action: .shutdown))
     }
+
+    /// Pilot finding 3: success only when the build succeeded and SRM acknowledged the completion.
+    func testBuildRunExitSemantics() {
+        func o(_ state: String, _ exit: Int32?) -> XcodeBuildRunner.Outcome {
+            XcodeBuildRunner.Outcome(state: state, exitStatus: exit, durationMilliseconds: 1, logPath: "/l", pid: 1, timedOut: false)
+        }
+        XCTAssertEqual(BuildRunStatus.exitCode(outcome: o("exited", 0), completion: .acknowledged), .success)
+        XCTAssertEqual(BuildRunStatus.exitCode(outcome: o("exited", 65), completion: .acknowledged), .buildFailed)
+        XCTAssertEqual(BuildRunStatus.exitCode(outcome: o("signaled", nil), completion: .acknowledged), .buildFailed)
+        XCTAssertEqual(BuildRunStatus.exitCode(outcome: o("exited", 0), completion: .pending), .tempFailure,
+                       "the pilot case: build succeeded, SRM not yet acknowledged")
+        XCTAssertEqual(BuildRunStatus.exitCode(outcome: o("exited", 0), completion: .failed), .coordinationFailed)
+        XCTAssertEqual(BuildRunStatus.exitCode(outcome: o("still_running", nil), completion: .pending), .tempFailure)
+        XCTAssertTrue(BuildRunStatus.isPending(.executionStillRunning))
+        XCTAssertFalse(BuildRunStatus.isPending(.sessionNotFound))
+    }
 }

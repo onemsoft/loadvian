@@ -61,6 +61,15 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     private var launchDeadline: [String: UInt64] = [:]
     private var lastScanMono: UInt64 = 0
     private var cachedScan: [ObservedProcess]?
+    /// Descendants of a running primary build process (pilot finding 2), per workload.
+    private var related: [String: Set<ProcessKey>] = [:]
+    /// Monotonic time the primary was first observed gone while descendants survived.
+    private var primaryGoneAt: [String: UInt64] = [:]
+
+    struct ProcessKey: Hashable {
+        var pid: Int32
+        var start: Int64
+    }
 
     /// A launched process must be attached within this time, or a marker scan decides.
     public static let launchAttachNanoseconds: UInt64 = 60_000_000_000
@@ -455,6 +464,8 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         startDeadline[id] = nil
         runDeadline[id] = nil
         launchDeadline[id] = nil
+        related[id] = nil
+        primaryGoneAt[id] = nil
         fences[id] = nil
         terminal.append(w)
         if terminal.count > max(limits.terminalRetention, 1) { terminal.removeFirst(terminal.count - limits.terminalRetention) }
@@ -613,9 +624,13 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         }
     }
 
-    /// The client attaches the process it launched. The daemon verifies identity (pid + start time,
-    /// same user) and the workload marker in the process environment before accounting it.
-    public func attach(sessionId: String, _ p: WorkloadAttachParams) throws -> WorkloadResult {
+    /// The client attaches the process it launched. The daemon verifies the identity itself (pilot
+    /// finding 1): same pid and start time, same user, an `xcrun`/`xcodebuild` executable whose
+    /// `-derivedDataPath` is this execution's managed directory, and, when the caller's pid is known,
+    /// that the process is the caller's child. Environment markers are not used: macOS does not expose
+    /// the environment of `xcrun`/`xcodebuild`. While the identity is momentarily unreadable (during
+    /// `exec`), the answer is `execution_identity_pending` (retry), never a silent success.
+    public func attach(sessionId: String, _ p: WorkloadAttachParams, callerPid: Int32? = nil) throws -> WorkloadResult {
         try Self.validateRequestId(p.requestId)
         try Self.validateWorkloadId(p.workloadId)
         guard let processes else { throw LeaseFailure(.executionInvalid, ["reason": "process_observation_unavailable"]) }
@@ -632,11 +647,23 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             guard e.phase == .launching, e.pid == nil else {
                 throw LeaseFailure(.workloadStateConflict, ["phase": e.phase.rawValue])
             }
-            guard processes.liveness(pid: p.pid, startMicroseconds: p.pidStartMicroseconds) == .alive,
-                  processes.owner(pid: p.pid) == getuid(),
-                  let proc = (processes.scan() ?? []).first(where: { $0.pid == p.pid }),
-                  proc.markers[ExecutionMarker.workloadId] == w.id else {
-                throw LeaseFailure(.executionProcessMismatch, ["pid": String(p.pid)])
+            switch processes.liveness(pid: p.pid, startMicroseconds: p.pidStartMicroseconds) {
+            case .gone: throw LeaseFailure(.executionProcessMismatch, ["pid": String(p.pid), "reason": "not_running"])
+            case .unknown: throw LeaseFailure(.executionIdentityPending, ["pid": String(p.pid)])
+            case .alive: break
+            }
+            guard processes.owner(pid: p.pid) == getuid() else {
+                throw LeaseFailure(.executionProcessMismatch, ["pid": String(p.pid), "reason": "owner"])
+            }
+            guard let proc = processes.inspect(pid: p.pid), proc.startMicroseconds == p.pidStartMicroseconds,
+                  proc.executablePath != nil else {
+                throw LeaseFailure(.executionIdentityPending, ["pid": String(p.pid)])
+            }
+            guard ExecutionIdentity.isPrimary(proc, derivedDataPath: e.derivedDataPath) else {
+                throw LeaseFailure(.executionProcessMismatch, ["pid": String(p.pid), "reason": "executable_or_arguments"])
+            }
+            if let callerPid, let parent = proc.parentPid, parent != callerPid {
+                throw LeaseFailure(.executionProcessMismatch, ["pid": String(p.pid), "reason": "not_a_child_of_the_caller"])
             }
             w.execution?.pid = p.pid
             w.execution?.pidStartMicroseconds = p.pidStartMicroseconds
@@ -647,7 +674,7 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         }
     }
 
-    /// Marker scan, rate-limited; nil when enumeration failed (never treated as "no process").
+    /// Process scan, rate-limited; nil when enumeration failed (never treated as "no process").
     private func scanLocked(force: Bool = false) -> [ObservedProcess]? {
         guard let processes else { return nil }
         let mono = clock.now().monotonicNanoseconds
@@ -657,9 +684,52 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         return cachedScan
     }
 
-    private func markerProcess(_ workloadId: String, force: Bool) -> (found: ObservedProcess?, known: Bool) {
+    /// The primary build process of an unattached execution, by verified executable and arguments only.
+    private func primaryProcess(_ e: ExecutionInfo, force: Bool) -> (found: ObservedProcess?, known: Bool) {
         guard let list = scanLocked(force: force) else { return (nil, false) }
-        return (list.first { $0.markers[ExecutionMarker.workloadId] == workloadId }, true)
+        return (list.first { ExecutionIdentity.isPrimary($0, derivedDataPath: e.derivedDataPath) }, true)
+    }
+
+    /// Records descendants of a running primary (process tree, or inherited marker). Pilot finding 2:
+    /// they are related activity, never the primary.
+    private func trackDescendantsLocked(_ w: inout WorkloadRecord, primaryPid: Int32) {
+        guard let e = w.execution, let list = scanLocked() else { return }
+        let tree = Set(ExecutionIdentity.descendants(of: primaryPid, in: list).map(\.pid))
+        var set = related[w.id] ?? []
+        for p in list where p.pid != primaryPid {
+            if ExecutionIdentity.classify(p, primaryPid: primaryPid, derivedDataPath: e.derivedDataPath, workloadId: w.id,
+                                          treeMembers: tree) == .descendant, set.count < 256 {
+                set.insert(ProcessKey(pid: p.pid, start: p.startMicroseconds))
+            }
+        }
+        related[w.id] = set
+    }
+
+    /// Tracked descendants still alive (unknown counts as alive).
+    private func liveDescendantsLocked(_ id: String) -> Set<ProcessKey> {
+        guard let processes else { return related[id] ?? [] }
+        let live = (related[id] ?? []).filter { processes.liveness(pid: $0.pid, startMicroseconds: $0.start) != .gone }
+        related[id] = live
+        return live
+    }
+
+    /// After the primary exited: surviving descendants keep the reservation for a bounded grace; then
+    /// they are reported as detached helpers. Returns true when the execution may end.
+    private func descendantsSettledLocked(_ w: inout WorkloadRecord, mono: UInt64) -> Bool {
+        let live = liveDescendantsLocked(w.id)
+        if live.isEmpty {
+            w.execution?.relatedProcessCount = nil
+            return true
+        }
+        let goneAt = primaryGoneAt[w.id] ?? mono
+        primaryGoneAt[w.id] = goneAt
+        if mono &- goneAt >= ExecutionIdentity.descendantGraceNanoseconds {
+            w.execution?.relatedProcessCount = nil
+            w.execution?.detachedHelperCount = live.count
+            return true
+        }
+        w.execution?.relatedProcessCount = live.count
+        return false
     }
 
     /// Completion and cancellation of a started execution need positive evidence that it is gone.
@@ -669,14 +739,20 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             guard let processes, processes.liveness(pid: pid, startMicroseconds: start) == .gone else {
                 throw LeaseFailure(.executionStillRunning, ["pid": String(pid)])
             }
+            guard descendantsSettledLocked(&w, mono: clock.now().monotonicNanoseconds) else {
+                active[w.id] = w
+                throw LeaseFailure(.executionStillRunning, ["reason": "related_processes_running",
+                                                            "count": String(w.execution?.relatedProcessCount ?? 0)])
+            }
             return
         }
-        // Never attached: the client may have launched it anyway. A fresh scan must find no marker.
-        let (found, known) = markerProcess(w.id, force: true)
+        // Never attached: the client may have launched it anyway. A fresh scan must find no primary.
+        let (found, known) = primaryProcess(e, force: true)
         if let found {
             w.execution?.pid = found.pid
             w.execution?.pidStartMicroseconds = found.startMicroseconds
             w.execution?.phase = .running
+            launchDeadline[w.id] = nil
             active[w.id] = w
             throw LeaseFailure(.executionStillRunning, ["pid": String(found.pid)])
         }
@@ -701,18 +777,27 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         if let pid = e.pid, let start = e.pidStartMicroseconds {
             switch processes?.liveness(pid: pid, startMicroseconds: start) ?? .unknown {
             case .gone:
+                if descendantsSettledLocked(&w, mono: mono) {
+                    w.execution?.phase = .exited
+                    active[w.id] = w
+                    endLocked(w.id, .ended, .processExited, now: now)
+                    return
+                }
                 w.execution?.phase = .exited
                 active[w.id] = w
-                endLocked(w.id, .ended, .processExited, now: now)
                 return
-            case .alive, .unknown:
+            case .alive:
+                trackDescendantsLocked(&w, primaryPid: pid)
+                let live = related[w.id]?.count ?? 0
+                w.execution?.relatedProcessCount = live > 0 ? live : nil
+            case .unknown:
                 break
             }
         } else {
             // Not attached: decide only after the launch deadline (or once the session is gone).
             let due = (launchDeadline[w.id].map { mono >= $0 } ?? true) || orphan != nil
             if due {
-                let (found, known) = markerProcess(w.id, force: false)
+                let (found, known) = primaryProcess(e, force: false)
                 if let found {
                     w.execution?.pid = found.pid
                     w.execution?.pidStartMicroseconds = found.startMicroseconds
@@ -731,32 +816,26 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         active[w.id] = w
     }
 
-    /// After a restart: SRM builds of this namespace that are still running (found by their process
-    /// markers) are accounted again until they exit. They have no session and never get a new one.
+    /// After a restart: SRM builds of this namespace that are still running are recognized by their
+    /// executable and their managed `-derivedDataPath` under this daemon's state directory, and are
+    /// accounted again until they exit. They have no session and never get a new one.
     private func recoverSurvivingExecutions() {
-        guard let processes, let namespaceId = try? authority.read({ try $0.authority().namespaceId }),
-              let list = processes.scan() else { return }
+        guard let processes, let root = derivedDataRoot, let list = processes.scan() else { return }
         let now = clock.now()
         lock.withLock {
-            for proc in list where proc.markers[ExecutionMarker.namespaceId] == namespaceId {
-                guard let id = proc.markers[ExecutionMarker.workloadId],
-                      LeaseIdentifiers.isServerIdentifier(id, prefix: Self.workloadPrefix), active[id] == nil,
-                      let category = proc.markers[ExecutionMarker.category].flatMap(WorkloadCategory.init(rawValue:)),
-                      category.isHeavy else { continue }
-                let project = proc.markers[ExecutionMarker.project].flatMap { LeaseIdentifiers.isSafeToken($0) ? $0 : nil }
-                    ?? "unknown"
-                let identity = proc.markers[ExecutionMarker.buildIdentity].flatMap { LeaseIdentifiers.isSafeToken($0) ? $0 : nil }
-                let device = proc.markers[ExecutionMarker.deviceId].flatMap { ApprovalBook.isUDID($0) ? $0 : nil }
-                let request = ExecutionRequest(containerPath: "", containerKind: .project, scheme: "", configuration: "",
-                                               action: category == .test ? .test : .build,
-                                               destination: device == nil ? .genericSimulator : .leasedDevice)
+            for proc in list {
+                guard let r = ExecutionIdentity.recover(proc, derivedDataRoot: root),
+                      !active.values.contains(where: { $0.execution?.derivedDataPath == r.derivedDataPath }) else { continue }
+                let id = LeaseIdentifiers.generate(prefix: Self.workloadPrefix)
+                let category: WorkloadCategory = r.request.action == .test ? .test : .build
                 let evaluation = PolicyEvaluation(decision: .allow, reasons: [PolicyReason(.survivingWorkload, blocking: false)])
                 let record = WorkloadRecord(
-                    id: id, sessionId: "", requestId: "recovered", category: category, projectId: project,
-                    buildIdentity: identity, leaseId: nil, deviceId: device, label: nil, state: .running,
+                    id: id, sessionId: "", requestId: "recovered", category: category, projectId: "unknown",
+                    buildIdentity: r.buildIdentity, leaseId: nil, deviceId: r.destinationDeviceId, label: nil, state: .running,
                     lastEvaluation: evaluation, createdAt: now.wallClock, startedAt: now.wallClock,
-                    execution: ExecutionInfo(request: request, derivedDataPath: "", destinationDeviceId: device,
-                                             phase: .orphaned, pid: proc.pid, pidStartMicroseconds: proc.startMicroseconds,
+                    execution: ExecutionInfo(request: r.request, derivedDataPath: r.derivedDataPath,
+                                             destinationDeviceId: r.destinationDeviceId, phase: .orphaned, pid: proc.pid,
+                                             pidStartMicroseconds: proc.startMicroseconds,
                                              orphanReason: .survivingWorkload, recovered: true))
                 active[id] = record
             }

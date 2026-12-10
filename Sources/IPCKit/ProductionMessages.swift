@@ -344,6 +344,11 @@ public struct ExecutionInfo: Codable, Sendable, Hashable {
     /// Authority namespace id: the client puts it in the `SRM_NAMESPACE_ID` marker so a restarted
     /// daemon recognizes only its own namespace's builds.
     public var namespaceId: String?
+    /// Descendants of the primary build process (process tree, or inherited marker) observed alive at
+    /// the last check; they keep the reservation for a bounded grace after the primary exits.
+    public var relatedProcessCount: Int?
+    /// Descendants still alive when the grace ended: reported, never signalled, no longer reserved.
+    public var detachedHelperCount: Int?
 
     public init(request: ExecutionRequest, derivedDataPath: String, destinationDeviceId: String?,
                 phase: ExecutionPhase, pid: Int32? = nil, pidStartMicroseconds: Int64? = nil,

@@ -108,6 +108,7 @@ public enum LeaseReasonText {
         case .executionInvalid: "The build request is invalid"
         case .executionStillRunning: "The build process is still running; it stays accounted until it exits"
         case .executionProcessMismatch: "The process does not match the authorized build"
+        case .executionIdentityPending: "The build process identity cannot be verified yet; retry shortly"
         case .unrecognizedReason: "Unrecognized reason code"
         }
     }

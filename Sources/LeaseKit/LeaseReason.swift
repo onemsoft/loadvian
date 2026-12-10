@@ -100,6 +100,8 @@ public enum LeaseReasonCode: String, Codable, Sendable, CaseIterable, Hashable {
     case executionInvalid = "execution_invalid"
     case executionStillRunning = "execution_still_running"
     case executionProcessMismatch = "execution_process_mismatch"
+    /// The process exists but its identity cannot be read yet (e.g. during `exec`); retry the attach.
+    case executionIdentityPending = "execution_identity_pending"
 
     // Recovery / persistence
     case recoveryMode = "recovery_mode"

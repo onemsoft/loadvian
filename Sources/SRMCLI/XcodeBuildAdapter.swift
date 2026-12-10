@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import IPCKit
+import LeaseKit
 import SRMCore
 
 /// M4-B controlled `xcodebuild` adapter (S-1503). The argv is built only from the daemon-validated
@@ -126,5 +127,35 @@ public enum SimctlPowerCommand {
     /// The managed logs directory next to the managed DerivedData directories.
     public static func logDirectory(derivedDataPath: String) -> String {
         ((derivedDataPath as NSString).deletingLastPathComponent as NSString).appendingPathComponent("logs")
+    }
+}
+
+/// Exit semantics of `srm build run` (pilot finding 3). The build result and SRM's lifecycle
+/// acknowledgement are separate facts, both kept in the structured output.
+public enum BuildRunStatus {
+    public enum Completion: String, Codable, Sendable {
+        /// SRM recorded the completion and released the reservation.
+        case acknowledged
+        /// The build process, related processes or their state are still running or uncertain; SRM keeps
+        /// the workload accounted (`srm workloads inspect <id>`).
+        case pending
+        /// SRM refused or could not record the completion for another reason.
+        case failed
+    }
+
+    /// 0 build succeeded and acknowledged · 3 build failed and acknowledged · 75 completion pending ·
+    /// 4 coordination failure (never 0 unless both the build and the acknowledgement succeeded).
+    public static func exitCode(outcome: XcodeBuildRunner.Outcome, completion: Completion) -> ExitCode {
+        switch completion {
+        case .pending: return .tempFailure
+        case .failed: return .coordinationFailed
+        case .acknowledged:
+            return outcome.state == "exited" && outcome.exitStatus == 0 ? .success : .buildFailed
+        }
+    }
+
+    /// Completion answers that mean "not yet": retry within the grace, then report pending.
+    public static func isPending(_ code: LeaseReasonCode) -> Bool {
+        code == .executionStillRunning
     }
 }

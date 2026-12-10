@@ -11679,6 +11679,23 @@
           }
         }
       }
+    },
+    "lease.reason.execution_identity_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The build process identity cannot be verified yet; retry shortly"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build sürecinin kimliği henüz doğrulanamıyor; kısa süre sonra yeniden deneyin"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

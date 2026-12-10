@@ -143,11 +143,18 @@ extension Toolbox {
                                                                           outcome: .failed), as: WorkloadResult.self)
             return .failure("launch_failed", "xcodebuild could not be launched; the reservation is released after the daemon confirms no process")
         }
+        // Verified attach; the identity is unreadable for a moment during exec (retry, never assume).
         var attachError: String?
-        if case .failure(let e) = await link.call(.workloadAttach, WorkloadAttachParams(
-            requestId: Self.requestId(), workloadId: workload.id, pid: launched.pid, pidStartMicroseconds: launched.start),
-                                                  as: WorkloadResult.self) {
+        for attempt in 0..<40 {
+            guard case .failure(let e) = await link.call(.workloadAttach, WorkloadAttachParams(
+                requestId: Self.requestId(), workloadId: workload.id, pid: launched.pid, pidStartMicroseconds: launched.start),
+                                                          as: WorkloadResult.self) else {
+                attachError = nil
+                break
+            }
             attachError = "\(e)"
+            guard case .daemon(let body) = e, body.code == .executionIdentityPending, attempt < 39, runner.isRunning else { break }
+            try? await dependencies.sleeper.sleep(nanoseconds: 100_000_000)
         }
         // Completion is reported in the background; if this server exits first, the daemon keeps the
         // build accounted (orphaned) until it observes the process gone.
@@ -171,10 +178,16 @@ extension Toolbox {
             let result = runner.finished(timedOut: timedOut)
             guard result.state != "still_running" else { return }
             let ok = result.state == "exited" && result.exitStatus == 0
-            _ = await link.call(.workloadComplete, WorkloadMutationParams(requestId: Toolbox.requestId(), workloadId: id,
-                                                                          outcome: ok ? .succeeded : .failed,
-                                                                          exitStatus: result.exitStatus),
-                                as: WorkloadResult.self)
+            // Retry while SRM reports the build or related processes still running (bounded); if it
+            // never acknowledges, the daemon keeps the workload accounted until it observes them gone.
+            for _ in 0..<25 {
+                let r = await link.call(.workloadComplete, WorkloadMutationParams(requestId: Toolbox.requestId(), workloadId: id,
+                                                                                  outcome: ok ? .succeeded : .failed,
+                                                                                  exitStatus: result.exitStatus),
+                                        as: WorkloadResult.self)
+                guard case .failure(.daemon(let body)) = r, BuildRunStatus.isPending(body.code) else { break }
+                try? await sleeper.sleep(nanoseconds: 2_000_000_000)
+            }
         }
         var out: [String: Any] = ["workloadId": workload.id, "state": "running", "pid": launched.pid,
                                   "logPath": runner.logPath, "derivedDataPath": execution.derivedDataPath,

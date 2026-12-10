@@ -294,7 +294,7 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, try requireCoordinator().cancel(sessionId: context.sessionId ?? "", p))
         case .workloadAttach:
             let p = try params(WorkloadAttachParams.self, data)
-            return ok(id, try requireCoordinator().attach(sessionId: context.sessionId ?? "", p))
+            return ok(id, try requireCoordinator().attach(sessionId: context.sessionId ?? "", p, callerPid: context.peer.pid))
         case .productionStatus:
             let counts = approvals?.counts() ?? (pending: 0, granted: 0)
             let executions = coordinator?.executionCounts() ?? (running: 0, orphaned: 0)

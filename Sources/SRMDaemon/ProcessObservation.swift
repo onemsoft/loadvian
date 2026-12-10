@@ -9,14 +9,23 @@ public struct ObservedProcess: Sendable, Hashable {
     public var startMicroseconds: Int64
     public var arguments: [String]
     /// Only `SRM_*` variables (execution markers); every other environment value is discarded
-    /// during parsing and never stored.
+    /// during parsing and never stored. macOS does not expose the environment of every process
+    /// (verified in the M4-B pilot: none for `xcrun`/`xcodebuild`), and children inherit it, so a
+    /// marker is only *related-process* evidence, never the identity of a build.
     public var markers: [String: String]
+    /// Executable path from `KERN_PROCARGS2` (nil when unreadable).
+    public var executablePath: String?
+    /// Parent pid (`pbi_ppid`), for process-tree relationship evidence.
+    public var parentPid: Int32?
 
-    public init(pid: Int32, startMicroseconds: Int64, arguments: [String], markers: [String: String] = [:]) {
+    public init(pid: Int32, startMicroseconds: Int64, arguments: [String], markers: [String: String] = [:],
+                executablePath: String? = nil, parentPid: Int32? = nil) {
         self.pid = pid
         self.startMicroseconds = startMicroseconds
         self.arguments = arguments
         self.markers = markers
+        self.executablePath = executablePath
+        self.parentPid = parentPid
     }
 
     /// Whether any argument mentions the device UDID (case-insensitive), or the process carries it as
@@ -53,6 +62,9 @@ public protocol ProcessObserving: Sendable {
     func scan() -> [ObservedProcess]?
     /// The uid owning `pid`, when readable.
     func owner(pid: Int32) -> UInt32?
+    /// One same-user process with executable, arguments and parent; nil when it does not exist or its
+    /// arguments are momentarily unreadable (e.g. during `exec`): callers treat nil as unknown.
+    func inspect(pid: Int32) -> ObservedProcess?
 }
 
 /// libproc / sysctl implementation. Reads `KERN_PROCARGS2` of same-user processes only.
@@ -101,9 +113,17 @@ public struct DarwinProcessObserver: ProcessObserving {
             guard let info = Self.bsdInfo(pid), info.pbi_uid == uid else { continue }
             guard let parsed = Self.procArgs(pid) else { continue }
             out.append(ObservedProcess(pid: pid, startMicroseconds: Self.start(info), arguments: parsed.arguments,
-                                       markers: parsed.markers))
+                                       markers: parsed.markers, executablePath: parsed.executablePath,
+                                       parentPid: Int32(bitPattern: info.pbi_ppid)))
         }
         return out
+    }
+
+    public func inspect(pid: Int32) -> ObservedProcess? {
+        guard pid > 0, let info = Self.bsdInfo(pid), info.pbi_uid == uid, let parsed = Self.procArgs(pid) else { return nil }
+        return ObservedProcess(pid: pid, startMicroseconds: Self.start(info), arguments: parsed.arguments,
+                               markers: parsed.markers, executablePath: parsed.executablePath,
+                               parentPid: Int32(bitPattern: info.pbi_ppid))
     }
 
     static func procArgs(_ pid: Int32) -> ProcArgs2.Parsed? {
@@ -122,6 +142,7 @@ public enum ProcArgs2 {
     public struct Parsed: Sendable, Hashable {
         public var arguments: [String]
         public var markers: [String: String]
+        public var executablePath: String? = nil
     }
 
     public static func parse(_ buffer: [UInt8]) -> Parsed? {
@@ -130,6 +151,7 @@ public enum ProcArgs2 {
         guard argc >= 0, argc < 65_536 else { return nil }
         var i = 4
         while i < buffer.count, buffer[i] != 0 { i += 1 } // exec path
+        let exec = String(decoding: buffer[4..<i], as: UTF8.self)
         while i < buffer.count, buffer[i] == 0 { i += 1 } // padding
         func next() -> String? {
             guard i < buffer.count else { return nil }
@@ -150,7 +172,7 @@ public enum ProcArgs2 {
             let key = String(entry[..<eq])
             if markers.count < 16 { markers[key] = String(entry[entry.index(after: eq)...].prefix(256)) }
         }
-        return Parsed(arguments: arguments, markers: markers)
+        return Parsed(arguments: arguments, markers: markers, executablePath: exec.isEmpty ? nil : exec)
     }
 }
 
@@ -181,5 +203,9 @@ public final class FixtureProcessObserver: ProcessObserving, @unchecked Sendable
 
     public func owner(pid: Int32) -> UInt32? {
         lock.withLock { processes.contains { $0.pid == pid } ? uid : nil }
+    }
+
+    public func inspect(pid: Int32) -> ObservedProcess? {
+        lock.withLock { scanFails ? nil : processes.first { $0.pid == pid } }
     }
 }
