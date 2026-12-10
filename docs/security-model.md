@@ -135,3 +135,14 @@ No authorization of destructive operations exists; TTY confirmation is not an ap
 - **Filesystem (F-11).** The `0700` runtime directory is the boundary; descriptor-relative checks and identity re-checks narrow but do not close races against a same-user process. The instance lock must be an own, private, single-link regular file.
 - **Restore (F-06).** The authority instance id makes a token from an earlier daemon lifetime (or from before a database restore) invalid. It does not protect against arbitrary same-user modification of the database or the executable.
 - **Lock hierarchy.** `DaemonServer.stateLock` and `RequestRouter.expensiveLock` are leaf locks; `LeaseAuthority.lock` → `StateStore.lock`; `SnapshotCache.lock` is independent and never held while a collector runs; probes run without the authority lock (F-10).
+
+### 7.7 M4-B trusted approval surface
+
+Agents request, users decide: `approval.decide` is accepted only from `SRMApp` or the interactive
+`srm` approval commands next to `srmd`, identified by uid, `LOCAL_PEERPID`, process start time and
+executable path; the CLI also requires a TTY and a typed random code. Approvals are in memory, exact
+(operation, target, scope, validity) and revoked on restart, stop or deactivation. Residual risk
+(accepted, same-user): code running as the user can drive a terminal or the app; pid identity is
+checked at decision time only. The daemon still never spawns or signals processes (D-081); real
+builds and `simctl` power commands run in the client with fixed argv. Details:
+docs/production-activation.md §2–5.

@@ -186,3 +186,11 @@ Checked at startup, every 60 s and after recovery acknowledgement (`InvariantChe
 - Mutations carry a per-session `sequence`; idempotency records commit with the mutation (F-03, F-15); replays report present authority (F-04).
 - `lease.validate` is the operation-boundary check a managed workload calls before starting new work; `srm leases validate` exits 0 only while `authorized`.
 - Still cooperative (§6): fencing protects calls that go through the daemon.
+
+## 10. M4-B: user-enrolled real devices
+
+Real devices are managed only after an explicit, exact-UDID enrollment approved on the trusted
+surface (`user_enrolled`, immutable). They start in reconciliation and become `available` only with
+fresh idle evidence (Shutdown, no host process reference, no tracked activity); `Booted` is unknown.
+Leases of real devices need the `simulators` production scope. Boot/shutdown are single-use approved
+power operations executed by the client. Details: docs/production-activation.md §4.

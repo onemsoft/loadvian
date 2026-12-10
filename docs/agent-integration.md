@@ -82,10 +82,34 @@ CLI equivalents for scripts and agents without MCP: `srm status`, `srm resources
 5. Respect the answer: `admitted` → `update_workload start`, do the work; `queued` → poll `list_workloads {workload_id}` until `admitted`; `rejected` with `wait`/`defer` → retry later, with `deny` → do not run it.
 6. `update_workload {action: "complete", outcome: "succeeded"}` (or `cancel`), then `manage_lease release` and `manage_session close`. If the agent exits first, the daemon releases everything the bound session held.
 
-## 6. Safety boundaries and unavailable actions (M4-A)
+## 6. Safety boundaries and unavailable actions
 
-- Production mutations are disabled: coordination tools refuse unless the daemon runs `--test-namespace` (`production_mutations_disabled`, daemon `not_test_namespace`).
-- Not available: real builds or test runs, simulator boot/shutdown/erase/create, cleanup or deletion, provider optimizations, process termination, arbitrary commands or paths, approvals. Real simulator and build activation belong to M4-B.
+- Production coordination is disabled until the user activates it (`srm production activate` or the app's Production page); before that, coordination tools work only against a `--test-namespace` daemon.
+- Not available to agents: deciding approvals, simulator erase/delete/clone/create/optimize, cleanup or deletion, provider optimizations, process termination, arbitrary commands, executables or `xcodebuild` arguments. Builds run only through `run_build` for a user-authorized project; boot/shutdown only with a user-approved single-use approval.
 - Session tokens never appear in tool output, logs or configuration.
 - Coordination is cooperative: agents that do not call these tools, and builds started outside them, are only visible through host pressure; they are not controlled.
 - The native app's Sessions page shows sessions opened over MCP with client kind `mcp` (evidence from the daemon); no client is shown as connected otherwise.
+
+## 7. Real orchestration workflow (M4-B)
+
+Prerequisites set by the user, never by an agent: production activated with the needed scopes,
+devices enrolled (`srm managed enroll <UDID> --pool <name>`), project authorized
+(`srm managed authorize-project …` or an approved `request_approval`).
+
+1. **Inspect** — `get_host_status`, `get_production_status`, `list_simulators`, `list_managed_devices`.
+2. **Evaluate** — `evaluate_workload {category, project}` (dry run).
+3. **Request admission** — `run_build {project_path, scheme, configuration, action}` submits; if the
+   project is not authorized, `request_approval {operation: "authorize_project", …}` and ask the user.
+4. **Acquire or reuse a simulator** (tests only) — `manage_lease acquire` an enrolled device; boot
+   only with a user-approved `boot_device` through `manage_device`.
+5. **Start through the adapter** — `run_build` (with `lease_id` and `fence` for a leased destination).
+   `queued` → call `run_build {workload_id}` again; `wait`/`defer` → later; `deny` → do not run;
+   `request_user_approval` → `request_approval {operation: "admit_workload"}` and ask the user.
+6. **Maintain validity** — the MCP server keeps the session alive; renew the lease while testing.
+7. **Report** — completion is recorded only after the process is observed gone; a build that may
+   still be running is reported as running/orphaned, never as stopped.
+8. **Release** — `manage_lease release`, `manage_session close`.
+
+Templates for project rules: `docs/templates/CLAUDE.md` and `docs/templates/AGENTS.md`. Copy them
+manually; SRM never edits other projects or global agent configurations and needs no
+provider-specific hooks. Agents and commands that bypass SRM are not controlled.

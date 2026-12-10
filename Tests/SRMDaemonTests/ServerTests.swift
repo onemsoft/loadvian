@@ -56,7 +56,7 @@ final class ServerTests: XCTestCase {
         try start()
         let c = try client()
         let hello = try ok(c.call(.daemonHello, EmptyParams(), as: HelloResult.self))
-        XCTAssertEqual(hello.protocolVersion, 3)
+        XCTAssertEqual(hello.protocolVersion, IPCProtocol.version)
         XCTAssertEqual(hello.namespaceKind, .test)
         let status = try ok(c.call(.daemonStatus, EmptyParams(), as: DaemonStatusResult.self))
         XCTAssertEqual(status.mode, .normal)
@@ -306,7 +306,7 @@ final class ServerTests: XCTestCase {
         _ = try ok(c.call(.sessionOpen, SessionOpenParams(bindToConnection: true, expectedNamespaceKind: .default),
                           as: SessionOpenResult.self))
         XCTAssertEqual(errorCode(try c.call(.leaseAcquire, AcquireParams(requestId: "a", sequence: 1, pool: "p", project: "p"),
-                                            as: LeaseGrantResult.self)), .notTestNamespace)
+                                            as: LeaseGrantResult.self)), .productionNotActivated)
         let pool = try ok(c.call(.poolList, EmptyParams(), as: PoolListResult.self))
         XCTAssertEqual(pool.devices, [])
         XCTAssertEqual(pool.namespaceKind, .default)

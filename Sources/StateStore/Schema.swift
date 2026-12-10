@@ -2,7 +2,7 @@
 /// (no build slots, no admission or scheduling tables). Timestamps are wall-clock milliseconds
 /// since 1970 and are informational; monotonic deadlines are never persisted.
 enum StoreSchema {
-    static let currentVersion: Int64 = 2
+    static let currentVersion: Int64 = 3
     static let applicationTag = "simulator-resource-manager.authority"
 
     /// Applied inside one transaction on a fresh database.
@@ -220,6 +220,56 @@ enum StoreSchema {
         WHEN NEW.last_request_seq < OLD.last_request_seq BEGIN SELECT RAISE(ABORT, 'request_seq_regression'); END
         """,
     ]
+
+    /// v2 → v3 (M4-B), applied in one transaction with foreign-key enforcement switched off around it
+    /// (SQLite's documented table-rebuild procedure; `PRAGMA foreign_key_check` must be empty before
+    /// commit):
+    /// - `managed_devices.ownership` also accepts `user_enrolled` (explicitly enrolled real devices);
+    /// - `production_activation`: the explicit, persisted production activation (disabled by default).
+    static let v3: [String] = [
+        """
+        CREATE TABLE managed_devices_v3 (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          pool TEXT NOT NULL REFERENCES pools(name),
+          ownership TEXT NOT NULL CHECK (ownership IN ('synthetic_fixture', 'user_enrolled')),
+          device_type TEXT,
+          runtime TEXT,
+          fence_generation INTEGER NOT NULL DEFAULT 0 CHECK (fence_generation >= 0),
+          enrolled_at_ms INTEGER NOT NULL
+        ) WITHOUT ROWID
+        """,
+        """
+        INSERT INTO managed_devices_v3 (id, name, pool, ownership, device_type, runtime, fence_generation, enrolled_at_ms)
+        SELECT id, name, pool, ownership, device_type, runtime, fence_generation, enrolled_at_ms FROM managed_devices
+        """,
+        "DROP TABLE managed_devices",
+        "ALTER TABLE managed_devices_v3 RENAME TO managed_devices",
+        """
+        CREATE TRIGGER fence_never_decreases BEFORE UPDATE OF fence_generation ON managed_devices
+        WHEN NEW.fence_generation < OLD.fence_generation BEGIN SELECT RAISE(ABORT, 'fence_regression'); END
+        """,
+        """
+        CREATE TRIGGER managed_devices_ownership_immutable BEFORE UPDATE OF id, ownership ON managed_devices
+        BEGIN SELECT RAISE(ABORT, 'ownership_immutable'); END
+        """,
+        """
+        CREATE TABLE production_activation (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+          scopes TEXT NOT NULL,
+          changed_at_ms INTEGER,
+          approval_id TEXT,
+          CHECK (enabled = 1 OR scopes = '')
+        )
+        """,
+        "INSERT INTO production_activation (id, enabled, scopes, changed_at_ms, approval_id) VALUES (1, 0, '', NULL, NULL)",
+    ]
+
+    /// Tables of a valid store per schema version (used to detect foreign or half-migrated files).
+    static func tables(forVersion version: Int64) -> Set<String> {
+        version >= 3 ? v1Tables.union(["production_activation"]) : v1Tables
+    }
 
     /// Tables that a valid v1 store must contain (used to detect foreign or half-migrated files).
     static let v1Tables: Set<String> = [

@@ -20,6 +20,9 @@ public struct InvariantViolation: Codable, Sendable, Hashable {
         case missingOwnershipEvidence = "missing_ownership_evidence"
         /// I8: a granted queue request whose lease does not exist.
         case grantedQueueWithoutLease = "granted_queue_without_lease"
+        /// I11 (M4-B): test namespaces hold synthetic fixtures only; a default namespace holds only
+        /// explicitly enrolled real devices (UDID ids).
+        case ownershipNamespaceMismatch = "ownership_namespace_mismatch"
     }
 
     public var kind: Kind
@@ -77,6 +80,10 @@ public enum InvariantChecker {
             }
             if !devicesWithEvidence.contains(device.id) {
                 out.append(InvariantViolation(kind: .missingOwnershipEvidence, subject: device.id))
+            }
+            let expected: DeviceOwnership = authority.namespaceKind == .test ? .syntheticFixture : .userEnrolled
+            if device.ownership != expected {
+                out.append(InvariantViolation(kind: .ownershipNamespaceMismatch, subject: device.id))
             }
         }
         for id in grantedQueueWithoutLease.sorted() {

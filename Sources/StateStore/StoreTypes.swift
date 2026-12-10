@@ -27,9 +27,12 @@ public struct AcquireRequest: Sendable, Hashable {
     /// If no device can be granted now, enqueue (FIFO) instead of failing.
     public var wait: Bool
     public var waitMilliseconds: Int64
+    /// M4-B: available real devices without fresh idle evidence; never granted (`device_unverified`).
+    public var unverified: Set<String>
 
     public init(sessionId: String, deviceId: String?, pool: String?, project: String, ttlMilliseconds: Int64,
-                wait: Bool, waitMilliseconds: Int64) {
+                wait: Bool, waitMilliseconds: Int64, unverified: Set<String> = []) {
+        self.unverified = unverified
         self.sessionId = sessionId
         self.deviceId = deviceId
         self.pool = pool

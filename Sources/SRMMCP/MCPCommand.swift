@@ -16,8 +16,9 @@ public enum MCPCommand {
     the 2025-11-25 / 2025-06-18 / 2025-03-26 initialize handshake for older clients).
 
       --socket <path>          Daemon socket (default: per-user temporary directory)
-      --enable-coordination    Also expose session, admission and lease tools. In M4-A they work only
-                               against a daemon in an isolated test namespace.
+      --enable-coordination    Also expose session, admission, lease, approval-request, device and build
+                               tools. They work against a test-namespace daemon, or a production daemon
+                               only after the user activated it (M4-B). No tool can approve anything.
       --print-config <client>  Print an example client configuration; never edits client files
       --list-tools             Print the tool names this server would expose, then exit
 

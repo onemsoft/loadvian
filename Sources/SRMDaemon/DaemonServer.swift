@@ -61,6 +61,10 @@ public final class DaemonServer: @unchecked Sendable {
     private let log: @Sendable (String) -> Void
     /// Peer admission rule; the default accepts only the daemon's own effective UID.
     private let peerAllowed: @Sendable (PeerCredentials) -> Bool
+    /// M4-B: process observation (execution markers, device references) and the trusted approval surface.
+    private let processes: (any ProcessObserving)?
+    private let trustedSurface: TrustedSurfacePolicy
+    private var approvalsRef: ApprovalBook?
 
     /// Lifecycle (F-08): created → running → draining → stopped. Guarded by `stateLock`.
     public enum Lifecycle: String, Sendable { case created, running, draining, stopped }
@@ -91,8 +95,12 @@ public final class DaemonServer: @unchecked Sendable {
 
     public init(configuration: DaemonConfiguration, clock: any SRMClock = SystemClock(), probe: (any WorkloadProbe)? = nil,
                 snapshots: SnapshotSources = .none, log: @escaping @Sendable (String) -> Void = { _ in },
-                peerAllowed: (@Sendable (PeerCredentials) -> Bool)? = nil) {
+                peerAllowed: (@Sendable (PeerCredentials) -> Bool)? = nil,
+                processes: (any ProcessObserving)? = DarwinProcessObserver(),
+                trustedSurface: TrustedSurfacePolicy = .refuseAll) {
         self.configuration = configuration
+        self.processes = processes
+        self.trustedSurface = trustedSurface
         self.clock = clock
         probeOverride = probe
         snapshotSources = snapshots
@@ -186,16 +194,30 @@ public final class DaemonServer: @unchecked Sendable {
                 }
             }
         }
-        let probe: any WorkloadProbe = probeOverride
+        let cache = SnapshotCache(sources: snapshotSources, clock: clock)
+        let activity = ActivityRegistry()
+        let inventory: @Sendable () -> DeviceInventoryView? = { cache.deviceInventory() }
+        // Default namespace: minimum S-01 evidence for enrolled real devices. Test namespaces keep
+        // their synthetic fixture probe.
+        var realProbe: (any WorkloadProbe)?
+        if cfg.namespaceKind == .default, let processes {
+            realProbe = SimulatorWorkloadProbe(inventory: inventory, processes: processes, activity: { activity.isActive($0) })
+        }
+        let probe: any WorkloadProbe = probeOverride ?? realProbe
             ?? (cfg.fixture.map { FixtureWorkloadProbe(fixture: $0) } ?? UnverifiedWorkloadProbe())
         let authority = LeaseAuthority(store: store, recovery: recovery, clock: clock, timing: cfg.timing,
                                        namespaceKind: cfg.namespaceKind, probe: probe, instanceId: instanceId,
                                        restart: restart, probeExecution: .queue(probeQueue),
                                        maxSessionsPerPeer: cfg.maxSessionsPerPeer, log: log)
-        let cache = SnapshotCache(sources: snapshotSources, clock: clock)
+        let approvals = ApprovalBook(clock: clock)
         let coordinator = WorkloadCoordinator(authority: authority, clock: clock, configuration: cfg.policy,
-                                              limits: cfg.coordinatorLimits, observe: { cache.policyObservation() })
+                                              limits: cfg.coordinatorLimits, observe: { cache.policyObservation() },
+                                              approvals: approvals, processes: processes, inventory: inventory,
+                                              derivedDataRoot: cfg.stateDirectory + "/" + Self.derivedDataDirectory)
+        activity.add { [weak coordinator] in coordinator?.isDeviceBusy($0) ?? false }
+        activity.add { [weak authority] in authority?.isPowerInFlight($0) ?? false }
         let router = RequestRouter(authority: authority, snapshots: cache, limits: cfg.ipcLimits, coordinator: coordinator,
+                                   approvals: approvals, trustedSurface: trustedSurface, processes: processes,
                                    status: { [weak self] in self?.statusResult() ?? Self.placeholderStatus() })
         do { try StaleSocket.clear(path: cfg.socketPath) } catch let e as StaleSocketError {
             store?.close()
@@ -222,6 +244,7 @@ public final class DaemonServer: @unchecked Sendable {
             socketIdentity = identity
             instanceLock = lock
             authorityRef = authority
+            approvalsRef = approvals
             routerRef = router
             self.cache = cache
             lifecycle = .running
@@ -235,6 +258,9 @@ public final class DaemonServer: @unchecked Sendable {
         spawn { [self] in acceptLoop(fd, router: router) }
         spawn { [self] in tickLoop(authority, coordinator) }
     }
+
+    /// Managed DerivedData lives under the namespace state directory, one directory per build identity.
+    public static let derivedDataDirectory = "derived-data"
 
     private func spawn(_ body: @escaping @Sendable () -> Void) {
         workers.enter()
@@ -277,7 +303,9 @@ public final class DaemonServer: @unchecked Sendable {
             return true
         }
         guard proceed else { return }
-        let (authority, cache) = stateLock.withLock { (authorityRef, self.cache) }
+        let (authority, cache, approvals) = stateLock.withLock { (authorityRef, self.cache, approvalsRef) }
+        // Approvals are in memory and never survive the daemon (nothing granted outlives a restart).
+        approvals?.revokeAll(reason: .shuttingDown)
         authority?.beginShutdown()
         cache?.shutdown()
         let grace = max(configuration.shutdownGraceMilliseconds, 2)

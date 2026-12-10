@@ -13,7 +13,7 @@ import SRMCore
 import StorageKit
 
 enum Destination: String, CaseIterable, Identifiable, Hashable {
-    case overview, resources, simulators, storage, workloads, queue, policies, sessions, settings, about
+    case overview, resources, simulators, storage, production, workloads, queue, policies, sessions, settings, about
 
     var id: String { rawValue }
 
@@ -23,6 +23,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .resources: "memorychip"
         case .simulators: "iphone"
         case .storage: "internaldrive"
+        case .production: "checkmark.shield"
         case .workloads: "hammer"
         case .queue: "list.number"
         case .policies: "checklist"
@@ -35,7 +36,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
     var titleKey: String { "nav.\(rawValue)" }
 
     static let monitor: [Destination] = [.overview, .resources, .simulators, .storage]
-    static let coordinate: [Destination] = [.workloads, .queue, .policies, .sessions]
+    static let coordinate: [Destination] = [.production, .workloads, .queue, .policies, .sessions]
     static let app: [Destination] = [.settings, .about]
 }
 
@@ -80,6 +81,11 @@ final class AppModel {
     private(set) var leases: [LeaseRecord] = []
     private(set) var policy: PolicyStatusResult?
     private(set) var workloads: WorkloadsListResult?
+    /// M4-B: production activation and approvals (protocol v4).
+    private(set) var production: ProductionStatusResult?
+    private(set) var approvals: [ApprovalRecord] = []
+    private(set) var approvalMessage: String?
+    private(set) var deciding = false
     private(set) var daemonObservedAt: Date?
     private(set) var lastPollSucceeded = false
     private(set) var launchedStandard: LaunchedDaemon?
@@ -287,6 +293,17 @@ final class AppModel {
             policy = nil
             workloads = nil
         }
+        if negotiated.supportsProduction {
+            if case .success(let p) = await t.call(.productionStatus, EmptyParams(), as: ProductionStatusResult.self) {
+                production = p
+            }
+            if case .success(let a) = await t.call(.approvalList, ApprovalListParams(limit: 100), as: ApprovalListResult.self) {
+                approvals = a.approvals
+            }
+        } else {
+            production = nil
+            approvals = []
+        }
         daemonObservedAt = Date()
         lastPollSucceeded = true
         return nil
@@ -304,7 +321,39 @@ final class AppModel {
                                     as: PolicyEvaluateResult.self)
     }
 
+    // MARK: Approvals (trusted surface: an explicit user action in this app)
+
+    /// Decides a pending approval, or creates and decides a user-initiated one (activation,
+    /// enrollment, quarantine release). The daemon verifies that this request comes from SRMApp.
+    func decide(approvalId: String? = nil, request: ApprovalRequestParams? = nil, approve: Bool) {
+        guard let transport, !deciding else { return }
+        deciding = true
+        approvalMessage = nil
+        Task { @MainActor in
+            let params = ApprovalDecideParams(approvalId: approvalId, request: request,
+                                              decision: approve ? .approve : .deny, surface: .app)
+            switch await transport.call(.approvalDecide, params, as: ApprovalResult.self) {
+            case .success(let r):
+                approvalMessage = L("approvals.result", r.approval.operation.rawValue, L("approval.state.\(r.approval.state.rawValue)"))
+            case .failure(.protocolError(let body)):
+                approvalMessage = ReasonText.lease(body.code)
+            case .failure:
+                approvalMessage = L("approvals.failed")
+            }
+            deciding = false
+            startDaemonLoop()
+        }
+    }
+
+    func userRequest(_ operation: ApprovalOperation, target: String, scope: ApprovalScope = ApprovalScope())
+        -> ApprovalRequestParams {
+        ApprovalRequestParams(requestId: "app-" + UUID().uuidString.lowercased(), operation: operation, target: target,
+                              scope: scope)
+    }
+
     private func clearDaemonData() {
+        production = nil
+        approvals = []
         daemonStatus = nil
         pool = nil
         sessions = []

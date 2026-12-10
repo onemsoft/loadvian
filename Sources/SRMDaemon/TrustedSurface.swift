@@ -1,0 +1,70 @@
+import Darwin
+import Foundation
+import IPCKit
+
+/// The trusted local user authorization surface (M4-B, Q-036).
+///
+/// `approval.decide` is accepted only from a peer process whose executable is one of SRM's own
+/// approval surfaces installed next to this daemon: the native app (`SRMApp`) or the `srm` CLI running
+/// an interactive approval command (`srm approvals …` / `srm production …` / `srm managed …`).
+/// `srm mcp` (the MCP server, same binary) is refused, so no MCP tool call can ever decide an
+/// approval. The CLI additionally requires an interactive terminal confirmation of a code it shows.
+///
+/// Boundary (documented, `docs/production-activation.md`): this binds decisions to deliberate user
+/// action on SRM's own surfaces; it is not a security boundary against hostile code already running
+/// as the same user (which could drive those surfaces), consistent with the same-user model of
+/// `security-model.md`.
+public struct TrustedSurfacePolicy: Sendable {
+    public enum Verdict: Sendable, Hashable {
+        case trusted(ApprovalSurface)
+        case refused(String)
+    }
+
+    private let check: @Sendable (PeerCredentials) -> Verdict
+
+    public init(check: @escaping @Sendable (PeerCredentials) -> Verdict) { self.check = check }
+
+    public func verify(_ peer: PeerCredentials) -> Verdict { check(peer) }
+
+    /// CLI command groups that may decide approvals (each confirms interactively on a terminal).
+    public static let cliApprovalCommands: Set<String> = ["approvals", "production", "managed"]
+
+    /// Refuses everything (tests of the refusal path; daemons without a known install location).
+    public static let refuseAll = TrustedSurfacePolicy { _ in .refused("no_trusted_surface") }
+
+    /// Trusts SRM's own executables next to `daemonExecutable`.
+    public static func installed(daemonExecutable: String) -> TrustedSurfacePolicy {
+        let dir = (daemonExecutable as NSString).deletingLastPathComponent
+        let cli = canonical(dir + "/srm")
+        let apps = [dir + "/SRMApp", dir + "/../MacOS/SRMApp"].compactMap(canonical)
+        return TrustedSurfacePolicy { peer in
+            guard peer.uid == getuid(), let pid = peer.pid, let start = peer.pidStartMicroseconds else {
+                return .refused("peer_identity_unknown")
+            }
+            guard DarwinProcessObserver.startMicroseconds(pid: pid) == start, let path = executablePath(pid),
+                  let exe = canonical(path) else { return .refused("peer_executable_unknown") }
+            if apps.contains(exe) { return .trusted(.app) }
+            if exe == cli {
+                guard let args = DarwinProcessObserver.procArgs(pid)?.arguments,
+                      let command = args.dropFirst().first(where: { !$0.hasPrefix("-") }),
+                      cliApprovalCommands.contains(command), !args.contains("mcp") else {
+                    return .refused("cli_command_not_an_approval_surface")
+                }
+                return .trusted(.cli)
+            }
+            return .refused("peer_not_an_approval_surface")
+        }
+    }
+
+    static func canonical(_ path: String) -> String? {
+        guard let r = realpath(path, nil) else { return nil }
+        defer { free(r) }
+        return String(cString: r)
+    }
+
+    static func executablePath(_ pid: Int32) -> String? {
+        var buf = [UInt8](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return nil }
+        return String(decoding: buf.prefix(while: { $0 != 0 }), as: UTF8.self)
+    }
+}

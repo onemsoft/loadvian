@@ -1,0 +1,40 @@
+import Foundation
+import IPCKit
+import SRMCore
+@testable import SRMCLI
+import XCTest
+
+/// M4-B: the real build adapter builds a fixed argv (no shell, no free-form arguments) and power
+/// commands accept only a canonical UDID. Nothing is executed here.
+final class ProductionCLITests: XCTestCase {
+    let udid = "0F4E2A1C-1111-4222-8333-944455556666"
+
+    func info(scheme: String = "App", action: BuildAction = .build, destination: BuildDestination = .genericSimulator,
+              device: String? = nil, derived: String = "/s/derived-data/bid-1") -> ExecutionInfo {
+        ExecutionInfo(request: ExecutionRequest(containerPath: "/p/App.xcodeproj", containerKind: .project, scheme: scheme,
+                                                configuration: "Debug", action: action, destination: destination),
+                      derivedDataPath: derived, destinationDeviceId: device, phase: .launching)
+    }
+
+    func testBuildArgumentsAreFixedAndBounded() {
+        XCTAssertEqual(XcodeBuildPlan.arguments(info()), [
+            "xcodebuild", "-project", "/p/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
+            "-destination", "generic/platform=iOS Simulator", "-derivedDataPath", "/s/derived-data/bid-1", "-jobs", "2",
+            "-onlyUsePackageVersionsFromResolvedFile", "-hideShellScriptEnvironment", "build"])
+        let test = XcodeBuildPlan.arguments(info(action: .test, destination: .leasedDevice, device: udid))
+        XCTAssertEqual(test.map { Array($0.suffix(3)) }, ["-parallel-testing-enabled", "NO", "test"])
+        XCTAssertTrue(test?.contains("id=\(udid)") ?? false)
+        XCTAssertNil(XcodeBuildPlan.arguments(info(scheme: "-showBuildSettings")))
+        XCTAssertNil(XcodeBuildPlan.arguments(info(destination: .leasedDevice, device: nil)))
+        XCTAssertNil(XcodeBuildPlan.arguments(info(destination: .leasedDevice, device: udid.lowercased())))
+        XCTAssertNil(XcodeBuildPlan.arguments(info(derived: "/s/../etc")))
+        XCTAssertEqual(XcodeBuildPlan.executable, "/usr/bin/xcrun")
+    }
+
+    func testPowerCommandNeedsCanonicalUDID() {
+        XCTAssertEqual(SimctlPowerCommand.spec(udid: udid, action: .shutdown)?.arguments, ["simctl", "shutdown", udid])
+        XCTAssertNil(SimctlPowerCommand.spec(udid: udid.lowercased(), action: .boot))
+        XCTAssertNil(SimctlPowerCommand.spec(udid: "booted", action: .shutdown), "never the 'booted'/'all' aliases")
+        XCTAssertNil(SimctlPowerCommand.spec(udid: "all", action: .shutdown))
+    }
+}

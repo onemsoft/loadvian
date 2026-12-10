@@ -25,6 +25,9 @@ public final class RequestRouter: @unchecked Sendable {
     let snapshots: SnapshotCache
     let limits: IPCLimits
     let coordinator: WorkloadCoordinator?
+    let approvals: ApprovalBook?
+    let trustedSurface: TrustedSurfacePolicy
+    let processes: (any ProcessObserving)?
     let status: @Sendable () -> DaemonStatusResult
     private let expensiveLock = NSLock()
     private var expensiveInFlight = 0
@@ -33,11 +36,16 @@ public final class RequestRouter: @unchecked Sendable {
     public var serverBusyCount: Int { expensiveLock.withLock { expensiveRejected } }
 
     public init(authority: LeaseAuthority, snapshots: SnapshotCache, limits: IPCLimits,
-                coordinator: WorkloadCoordinator? = nil, status: @escaping @Sendable () -> DaemonStatusResult) {
+                coordinator: WorkloadCoordinator? = nil, approvals: ApprovalBook? = nil,
+                trustedSurface: TrustedSurfacePolicy = .refuseAll, processes: (any ProcessObserving)? = nil,
+                status: @escaping @Sendable () -> DaemonStatusResult) {
         self.authority = authority
         self.snapshots = snapshots
         self.limits = limits
         self.coordinator = coordinator
+        self.approvals = approvals
+        self.trustedSurface = trustedSurface
+        self.processes = processes
         self.status = status
     }
 
@@ -129,8 +137,15 @@ public final class RequestRouter: @unchecked Sendable {
                 return fail(id, IPCErrorBody(code: .sessionNotActive))
             }
         }
-        if method.isLeaseMutation || method.isWorkloadMutation, authority.namespaceKind != .test {
+        // Synthetic quarantine resolution stays test-only; production uses an approval (M4-B).
+        if method == .poolResolveQuarantine, authority.namespaceKind != .test {
             return fail(id, IPCErrorBody(code: .notTestNamespace))
+        }
+        // Default namespace: mutations need the activated production scope (disabled by default).
+        if let scope = method.productionScope {
+            do { try authority.requireScope(scope) } catch let f as LeaseFailure { return fail(id, IPCErrorBody(f)) } catch {
+                return fail(id, IPCErrorBody(code: .internalError))
+            }
         }
         if let sid = context.sessionId { authority.noteActivity(sessionId: sid) }
         do {
@@ -189,8 +204,12 @@ public final class RequestRouter: @unchecked Sendable {
         case .poolList:
             let (pools, devices) = try authority.poolDevices()
             let mode: AuthorityMode = authority.recovery == nil ? .normal : .recovery
+            // Enrolled real devices are managed: they are never also listed as unmanaged.
+            var observed = snapshots.observedDevicesView()
+            let managed = Set(devices.map(\.device.id))
+            observed.devices.removeAll { managed.contains($0.udid) }
             return ok(id, PoolListResult(namespaceKind: authority.namespaceKind, mode: mode, pools: pools, devices: devices,
-                                         observedUnmanaged: snapshots.observedDevicesView()))
+                                         observedUnmanaged: observed))
         case .leasesList:
             let p = try params(ListParams.self, data)
             var state: LeaseState?
@@ -273,7 +292,127 @@ public final class RequestRouter: @unchecked Sendable {
         case .workloadCancel:
             let p = try params(WorkloadMutationParams.self, data)
             return ok(id, try requireCoordinator().cancel(sessionId: context.sessionId ?? "", p))
+        case .workloadAttach:
+            let p = try params(WorkloadAttachParams.self, data)
+            return ok(id, try requireCoordinator().attach(sessionId: context.sessionId ?? "", p))
+        case .productionStatus:
+            let counts = approvals?.counts() ?? (pending: 0, granted: 0)
+            let executions = coordinator?.executionCounts() ?? (running: 0, orphaned: 0)
+            return ok(id, ProductionStatusResult(
+                namespaceKind: authority.namespaceKind, activation: authority.activation(), pendingApprovals: counts.pending,
+                grantedApprovals: counts.granted, bootedDeviceIdleAttribution: DeviceEvidenceRules.bootedIdleAttributionEnabled,
+                managedDevices: authority.managedDeviceIds().count, runningExecutions: executions.running,
+                orphanedExecutions: executions.orphaned))
+        case .approvalRequest:
+            let sid = context.sessionId ?? ""
+            var p = try params(ApprovalRequestParams.self, data)
+            try canonicalizeTarget(&p)
+            if p.operation == .admitWorkload {
+                guard try requireCoordinator().inspect(p.target).sessionId == sid else {
+                    throw LeaseFailure(.approvalMismatch, ["field": "workload_session"])
+                }
+            }
+            let kind = try? read { try $0.session(sid)?.clientKind }
+            return ok(id, ApprovalResult(approval: try requireApprovals().request(p, sessionId: sid, requesterKind: kind ?? nil)))
+        case .approvalList:
+            let p = try params(ApprovalListParams.self, data)
+            var state: ApprovalState?
+            if let raw = p.state {
+                guard let s = ApprovalState(rawValue: raw) else { throw LeaseFailure(.invalidParams, ["field": "state"]) }
+                state = s
+            }
+            return ok(id, ApprovalListResult(approvals: try requireApprovals().list(state: state, limit: clampedLimit(p.limit))))
+        case .approvalDecide:
+            return ok(id, try decide(try params(ApprovalDecideParams.self, data), peer: context.peer))
+        case .devicePower:
+            let p = try params(DevicePowerParams.self, data)
+            let sid = context.sessionId ?? ""
+            let book = try requireApprovals()
+            var trusted = false
+            if case .trusted = trustedSurface.verify(context.peer) { trusted = true }
+            var observation = LeaseAuthority.PowerObservation(bootState: nil, hostReferences: nil, trackedExecution: false)
+            if p.phase == .authorize {
+                // Observed outside every lock; unknown values never authorize anything.
+                if let inv = snapshots.deviceInventory(), inv.fresh { observation.bootState = inv.states[p.deviceId] }
+                observation.hostReferences = processes?.scan().map {
+                    DeviceEvidenceRules.hostReferences(udid: p.deviceId, processes: $0, excludingPID: context.peer.pid)
+                }
+                observation.trackedExecution = coordinator?.isDeviceBusy(p.deviceId) ?? false
+            }
+            return ok(id, try authority.power(sessionId: sid, p, trusted: trusted, observation: observation) { approvalId in
+                _ = try book.consume(approvalId, operation: p.action.approvalOperation, target: p.deviceId, sessionId: sid)
+            })
         }
+    }
+
+    // MARK: - Approvals (M4-B)
+
+    /// Project authorizations name the canonical container path (symlinks resolved, must exist).
+    private func canonicalizeTarget(_ p: inout ApprovalRequestParams) throws {
+        guard p.operation == .authorizeProject else { return }
+        let kind: BuildContainerKind = p.target.hasSuffix(".xcworkspace") ? .workspace : .project
+        guard let canonical = ExecutionValidation.canonicalContainer(p.target, kind: kind) else {
+            throw LeaseFailure(.executionInvalid, ["field": "target"])
+        }
+        p.target = canonical
+    }
+
+    /// A decision is accepted only from the trusted local surface (the SRM CLI's approval commands or
+    /// SRMApp, verified by executable path and process identity). An MCP or agent connection is never
+    /// trusted, whatever it claims. Activation, enrollment and quarantine resolution are applied here;
+    /// the other operations are granted for a later, exactly matching use.
+    private func decide(_ p0: ApprovalDecideParams, peer: PeerCredentials) throws -> ApprovalResult {
+        guard case .trusted(let surface) = trustedSurface.verify(peer), surface == p0.surface else {
+            throw LeaseFailure(.untrustedApprovalSurface)
+        }
+        let book = try requireApprovals()
+        var p = p0
+        if var r = p.request {
+            try canonicalizeTarget(&r)
+            p.request = r
+        }
+        let record = try book.beginDecision(p)
+        if p.decision == .deny {
+            return ApprovalResult(approval: book.finish(record.id, state: .denied, surface: surface) ?? record)
+        }
+        guard record.operation.appliesOnDecision else {
+            return ApprovalResult(approval: book.finish(record.id, state: .granted, surface: surface) ?? record)
+        }
+        var device: ManagedDevice?
+        var activation: ProductionActivation?
+        do {
+            switch record.operation {
+            case .activateProduction:
+                activation = try authority.setActivation(enabled: true, scopes: record.scope.scopes ?? [], approvalId: record.id)
+            case .deactivateProduction:
+                activation = try authority.setActivation(enabled: false, scopes: [], approvalId: record.id)
+            case .enrollDevice:
+                // Name and runtime come from the fresh inventory by exact UDID, never from the request.
+                let view = snapshots.observedDevicesView()
+                guard view.status == .fresh, let observed = view.devices.first(where: { $0.udid == record.target }) else {
+                    throw LeaseFailure(.deviceNotObserved, ["device_id": record.target])
+                }
+                device = try authority.enrollDevice(udid: observed.udid, name: observed.name, pool: record.scope.pool ?? "",
+                                                    deviceType: nil, runtime: observed.runtime, approvalId: record.id)
+            case .unenrollDevice:
+                device = try authority.unenrollDevice(udid: record.target, approvalId: record.id)
+            case .resolveQuarantine:
+                device = try authority.resolveQuarantineUser(udid: record.target, approvalId: record.id)
+            default:
+                throw LeaseFailure(.internalError, ["component": "approval"])
+            }
+        } catch let f as LeaseFailure {
+            book.finish(record.id, state: .revoked, surface: surface, reason: f.code)
+            throw f
+        }
+        let applied = book.finish(record.id, state: .applied, surface: surface) ?? record
+        if record.operation == .deactivateProduction { book.revokeAll(reason: .productionDeactivated) }
+        return ApprovalResult(approval: applied, device: device, activation: activation)
+    }
+
+    private func requireApprovals() throws -> ApprovalBook {
+        guard let approvals else { throw LeaseFailure(.internalError, ["component": "approvals"]) }
+        return approvals
     }
 
     private func requireCoordinator() throws -> WorkloadCoordinator {

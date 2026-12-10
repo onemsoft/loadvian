@@ -16,8 +16,14 @@ import SRMCore
 /// - Execution is the client's: no command crosses the socket, nothing is ever terminated. A
 ///   released reservation never stops the work itself.
 /// - State is in memory only. A daemon restart ends all authority (D-051), so no reservation can
-///   survive a crash or restart.
-/// Lock order: coordinator → authority. The authority never calls the coordinator.
+///   survive a crash or restart — except that real builds still running after a restart are found
+///   again from their process markers and stay accounted until they exit (M4-B).
+/// - M4-B real execution (`ExecutionRequest`): the client launches `xcodebuild` itself (D-081) after a
+///   one-time start authorization and attaches the process (pid + start time + `SRM_WORKLOAD_ID`
+///   marker). A reservation of a real execution is released only on positive evidence that the
+///   process is gone; session loss, lease loss, run deadline or a disconnected client mark it
+///   `orphaned` instead, and it stays accounted. Nothing is ever signalled or terminated.
+/// Lock order: coordinator → authority → store; the approval book and process observer are leaves.
 public final class WorkloadCoordinator: @unchecked Sendable {
     public static let workloadPrefix = "wkl_"
 
@@ -47,15 +53,35 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     private var idempotency: [String: [IdempotencyEntry]] = [:]
     private var lastConstrainedMilliseconds: Int64?
     private var lastHeavyAdmissionMilliseconds: Int64?
+    // M4-B real execution support.
+    private let approvals: ApprovalBook?
+    private let processes: (any ProcessObserving)?
+    private let inventory: @Sendable () -> DeviceInventoryView?
+    private let derivedDataRoot: String?
+    private var launchDeadline: [String: UInt64] = [:]
+    private var lastScanMono: UInt64 = 0
+    private var cachedScan: [ObservedProcess]?
+
+    /// A launched process must be attached within this time, or a marker scan decides.
+    public static let launchAttachNanoseconds: UInt64 = 60_000_000_000
+    /// Marker scans (process enumeration) at most this often.
+    static let scanIntervalNanoseconds: UInt64 = 5_000_000_000
 
     public init(authority: LeaseAuthority, clock: any SRMClock, configuration: PolicyConfiguration = .standard,
-                limits: CoordinatorLimits = .standard, observe: @escaping @Sendable () -> PolicyObservation) {
+                limits: CoordinatorLimits = .standard, observe: @escaping @Sendable () -> PolicyObservation,
+                approvals: ApprovalBook? = nil, processes: (any ProcessObserving)? = nil,
+                inventory: @escaping @Sendable () -> DeviceInventoryView? = { nil }, derivedDataRoot: String? = nil) {
         self.authority = authority
         self.clock = clock
         self.configuration = configuration
         self.limits = limits
         self.observe = observe
+        self.approvals = approvals
+        self.processes = processes
+        self.inventory = inventory
+        self.derivedDataRoot = derivedDataRoot
         startedMilliseconds = Self.ms(clock.now().monotonicNanoseconds)
+        recoverSurvivingExecutions()
     }
 
     static func ms(_ nanoseconds: UInt64) -> Int64 { Int64(nanoseconds / 1_000_000) }
@@ -68,10 +94,12 @@ public final class WorkloadCoordinator: @unchecked Sendable {
 
     // MARK: - Validation helpers
 
+    /// New work: no shutdown, no recovery, and in the default namespace an activated `workloads`
+    /// scope (M4-B; Phase 05 accepted the test namespace only).
     private func requireMutableLocked() throws {
         if authority.isShuttingDown { throw LeaseFailure(.shuttingDown) }
         if let r = authority.recovery { throw LeaseFailure(.recoveryMode, ["reason": r.reason.rawValue]) }
-        guard authority.namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
+        try authority.requireScope(.workloads)
     }
 
     private func requireSession(_ sessionId: String) throws {
@@ -194,7 +222,8 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             var reserved: [String: Int] = [:]
             for w in active.values where w.state.holdsReservation { reserved[w.category.rawValue, default: 0] += 1 }
             return PolicyStatusResult(
-                namespaceKind: authority.namespaceKind, health: health, mutationsEnabled: authority.namespaceKind == .test,
+                namespaceKind: authority.namespaceKind, health: health,
+                mutationsEnabled: authority.namespaceKind == .test || authority.activation().allows(.workloads),
                 observation: observation,
                 constrained: PolicyEngine.isConstrained(signals: usable ? observation.signals : nil, state: state,
                                                         configuration: configuration),
@@ -237,7 +266,7 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         guard (p.leaseId == nil) == (p.fence == nil) else {
             throw LeaseFailure(.invalidParams, ["reason": "lease_id_and_fence_together"])
         }
-        if p.leaseId != nil, !p.category.requiresDeviceLease {
+        if p.leaseId != nil, !p.category.requiresDeviceLease, p.execution?.destination != .leasedDevice {
             throw LeaseFailure(.invalidParams, ["reason": "lease_only_for_simulator_dependent"])
         }
         let wait = p.waitMilliseconds ?? 0
@@ -256,8 +285,15 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             let now = clock.now()
             let nowMs = Self.ms(now.monotonicNanoseconds)
             let lease = leaseState(sessionId: sessionId, leaseId: p.leaseId, fence: p.fence)
-            let request = WorkloadRequest(category: p.category, projectId: p.project, buildIdentity: p.buildIdentity,
-                                          lease: lease)
+            var execution: ExecutionInfo?
+            var buildIdentity = p.buildIdentity
+            if let e = p.execution {
+                execution = try validateExecutionLocked(e, category: p.category, lease: lease, buildIdentity: p.buildIdentity)
+                buildIdentity = (execution?.derivedDataPath as NSString?)?.lastPathComponent
+            }
+            // Policy sees the lease only for simulator-dependent work; a build's lease is checked above.
+            let request = WorkloadRequest(category: p.category, projectId: p.project, buildIdentity: buildIdentity,
+                                          lease: p.category.requiresDeviceLease ? lease : .none)
             let load = loadLocked(sessionId: sessionId, excluding: nil, queuedAhead: queue.count,
                                   needsDeviceCount: p.category.requiresDeviceLease && p.leaseId == nil)
             let evaluation = evaluateLocked(request, load: load, nowMs: nowMs)
@@ -268,8 +304,9 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             }
             var record = WorkloadRecord(id: LeaseIdentifiers.generate(prefix: Self.workloadPrefix), sessionId: sessionId,
                                         requestId: p.requestId, category: p.category, projectId: p.project,
-                                        buildIdentity: p.buildIdentity, leaseId: p.leaseId, deviceId: deviceId,
-                                        label: p.label, state: .queued, lastEvaluation: evaluation, createdAt: now.wallClock)
+                                        buildIdentity: buildIdentity, leaseId: p.leaseId, deviceId: deviceId,
+                                        label: p.label, state: .queued, lastEvaluation: evaluation, createdAt: now.wallClock,
+                                        execution: execution)
             let status: WorkloadSubmitStatus
             if evaluation.decision.admits {
                 admitLocked(&record, now: now)
@@ -310,11 +347,16 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     /// `admitted → running`. A new-work boundary: refused during shutdown and recovery; simulator work
     /// needs its lease in the active phase now (grace keeps the reservation but authorizes nothing).
     public func start(sessionId: String, _ p: WorkloadMutationParams) throws -> WorkloadResult {
-        try mutate(sessionId: sessionId, p, method: .workloadStart, newWork: true) { w, now in
+        var fresh = false
+        var result = try mutate(sessionId: sessionId, p, method: .workloadStart, newWork: true) { w, now in
             guard w.state == .admitted else {
                 throw LeaseFailure(.workloadStateConflict, ["state": w.state.rawValue])
             }
-            if w.category.requiresDeviceLease {
+            if let e = w.execution {
+                // Validated again immediately before launch: authorization, observed device state.
+                try self.revalidateExecutionLocked(e)
+            }
+            if w.category.requiresDeviceLease || w.leaseId != nil {
                 switch self.leaseState(sessionId: sessionId, leaseId: w.leaseId, fence: self.fences[w.id]) {
                 case .active:
                     break
@@ -329,9 +371,16 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             w.startedAt = now.wallClock
             self.startDeadline[w.id] = nil
             self.runDeadline[w.id] = now.monotonicNanoseconds &+ UInt64(max(self.limits.maxRunMilliseconds, 1)) &* 1_000_000
+            if w.execution != nil {
+                w.execution?.phase = .launching
+                self.launchDeadline[w.id] = now.monotonicNanoseconds &+ Self.launchAttachNanoseconds
+            }
             self.active[w.id] = w
+            fresh = true
             return w
         }
+        if result.workload.execution != nil { result.launchAuthorized = fresh && !result.replayed }
+        return result
     }
 
     /// Completion report: releases the reservation. Allowed while draining or in recovery (it only
@@ -340,6 +389,13 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         guard let outcome = p.outcome else { throw LeaseFailure(.invalidParams, ["field": "outcome"]) }
         return try mutate(sessionId: sessionId, p, method: .workloadComplete, newWork: false) { w, now in
             guard w.state.holdsReservation else { throw LeaseFailure(.workloadStateConflict, ["state": w.state.rawValue]) }
+            if w.execution != nil, w.state == .running {
+                // Positive evidence only: the attached process must be gone (or never have started).
+                try self.requireExecutionGoneLocked(&w)
+                w.execution?.phase = .exited
+                w.execution?.exitStatus = p.exitStatus
+                self.active[w.id] = w
+            }
             return self.endLocked(w.id, outcome == .succeeded ? .completed : .failed,
                                   outcome == .succeeded ? .workloadCompleted : .workloadFailed, now: now) ?? w
         }
@@ -348,6 +404,12 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     public func cancel(sessionId: String, _ p: WorkloadMutationParams) throws -> WorkloadResult {
         try mutate(sessionId: sessionId, p, method: .workloadCancel, newWork: false) { w, now in
             guard !w.state.isTerminal else { throw LeaseFailure(.workloadStateConflict, ["state": w.state.rawValue]) }
+            if w.execution != nil, w.state == .running {
+                // A started build is never assumed stopped by a cancellation.
+                try self.requireExecutionGoneLocked(&w)
+                w.execution?.phase = .exited
+                self.active[w.id] = w
+            }
             return self.endLocked(w.id, .cancelled, .workloadCancelled, now: now) ?? w
         }
     }
@@ -361,9 +423,8 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         return try lock.withLock {
             if newWork {
                 try requireMutableLocked()
-            } else {
-                guard authority.namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
             }
+            // Completion and cancellation only give authority back: allowed without activation.
             try requireSession(sessionId)
             if let replay = try replayLocked(sessionId, p.requestId, method, digest) {
                 guard let id = replay.workloadId, let w = lookupLocked(id) else { throw LeaseFailure(.workloadNotFound) }
@@ -393,6 +454,7 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         queueDeadline[id] = nil
         startDeadline[id] = nil
         runDeadline[id] = nil
+        launchDeadline[id] = nil
         fences[id] = nil
         terminal.append(w)
         if terminal.count > max(limits.terminalRetention, 1) { terminal.removeFirst(terminal.count - limits.terminalRetention) }
@@ -416,6 +478,11 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             // wait) and the hysteresis memory current even while nothing is queued.
             noteObservationLocked(observe(), nowMs: Self.ms(mono))
             for w in active.values.sorted(by: { $0.id < $1.id }) {
+                // M4-B: a started real execution ends only on positive evidence that it is gone.
+                if w.execution != nil, w.state == .running {
+                    superviseExecutionLocked(w, now: now)
+                    continue
+                }
                 // Session ended (closed, expired, holder lost, restart): its workloads end.
                 if !authority.isSessionActive(w.sessionId) {
                     endLocked(w.id, .ended, .sessionEnded, now: now)
@@ -460,6 +527,16 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             let evaluation = evaluateLocked(request, load: load, nowMs: nowMs)
             w.lastEvaluation = evaluation
             w.evaluationCount += 1
+            // Q-036: an explicit user approval admits exactly this workload when policy asks for one.
+            if evaluation.decision == .requestUserApproval, let approvals,
+               let approvalId = approvals.admissionGranted(workloadId: w.id),
+               (try? approvals.consume(approvalId, operation: .admitWorkload, target: w.id, sessionId: w.sessionId)) != nil {
+                queue.removeFirst()
+                w.lastEvaluation.reasons.append(PolicyReason(.userApproved, ["approval_id": approvalId], blocking: false))
+                admitLocked(&w, now: now)
+                active[head] = w
+                continue
+            }
             if evaluation.decision.admits {
                 queue.removeFirst()
                 admitLocked(&w, now: now)
@@ -474,6 +551,233 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             break
         }
         renumberQueueLocked()
+    }
+
+    // MARK: - Real execution (M4-B)
+
+    /// Submit-time validation of a real execution. Returns the execution with the canonical container
+    /// path and the managed DerivedData path of its build identity.
+    private func validateExecutionLocked(_ e: ExecutionRequest, category: WorkloadCategory, lease: DeviceLeaseState,
+                                         buildIdentity: String?) throws -> ExecutionInfo {
+        guard category == (e.action == .build ? .build : .test) else {
+            throw LeaseFailure(.executionInvalid, ["field": "category"])
+        }
+        guard ExecutionValidation.isSafeName(e.scheme), ExecutionValidation.isSafeName(e.configuration) else {
+            throw LeaseFailure(.executionInvalid, ["field": "scheme_or_configuration"])
+        }
+        guard let container = ExecutionValidation.canonicalContainer(e.containerPath, kind: e.containerKind) else {
+            throw LeaseFailure(.executionInvalid, ["field": "container_path"])
+        }
+        guard ExecutionValidation.schemeExists(container: container, scheme: e.scheme) else {
+            throw LeaseFailure(.executionInvalid, ["field": "scheme"])
+        }
+        guard approvals?.projectAuthorization(container: container, scheme: e.scheme, configuration: e.configuration,
+                                              action: e.action) != nil else {
+            throw LeaseFailure(.projectNotAuthorized, ["action": e.action.rawValue])
+        }
+        var deviceId: String?
+        switch e.destination {
+        case .genericSimulator:
+            guard e.action == .build else { throw LeaseFailure(.executionInvalid, ["field": "destination"]) }
+            if case .none = lease {} else { throw LeaseFailure(.executionInvalid, ["field": "lease"]) }
+        case .leasedDevice:
+            guard case .active(let d) = lease else {
+                throw LeaseFailure(.leaseNotActive, ["reason": "leased_destination_requires_active_lease"])
+            }
+            deviceId = d
+        }
+        guard let root = derivedDataRoot else { throw LeaseFailure(.executionInvalid, ["field": "derived_data_root"]) }
+        let identity = ExecutionValidation.buildIdentity(container: container, scheme: e.scheme,
+                                                         configuration: e.configuration)
+        if let b = buildIdentity, b != identity { throw LeaseFailure(.executionInvalid, ["field": "build_identity"]) }
+        var canonical = e
+        canonical.containerPath = container
+        let namespaceId = try authority.read { try $0.authority().namespaceId }
+        return ExecutionInfo(request: canonical, derivedDataPath: root + "/" + identity, destinationDeviceId: deviceId,
+                             phase: .launching, namespaceId: namespaceId)
+    }
+
+    /// Start-time checks: the project authorization still covers the request, and a test destination
+    /// is observed booted (xcodebuild would otherwise boot it implicitly; booting needs its own approval).
+    private func revalidateExecutionLocked(_ e: ExecutionInfo) throws {
+        let r = e.request
+        guard approvals?.projectAuthorization(container: r.containerPath, scheme: r.scheme, configuration: r.configuration,
+                                              action: r.action) != nil else {
+            throw LeaseFailure(.projectNotAuthorized, ["action": r.action.rawValue])
+        }
+        if r.action == .test, let device = e.destinationDeviceId {
+            guard let inv = inventory(), inv.fresh, let state = inv.states[device] else {
+                throw LeaseFailure(.deviceNotObserved, ["device_id": device])
+            }
+            guard state == "Booted" else { throw LeaseFailure(.deviceStateConflict, ["boot_state": state]) }
+        }
+    }
+
+    /// The client attaches the process it launched. The daemon verifies identity (pid + start time,
+    /// same user) and the workload marker in the process environment before accounting it.
+    public func attach(sessionId: String, _ p: WorkloadAttachParams) throws -> WorkloadResult {
+        try Self.validateRequestId(p.requestId)
+        try Self.validateWorkloadId(p.workloadId)
+        guard let processes else { throw LeaseFailure(.executionInvalid, ["reason": "process_observation_unavailable"]) }
+        return try lock.withLock {
+            try requireSession(sessionId)
+            guard var w = active[p.workloadId] else { throw LeaseFailure(.workloadNotFound) }
+            guard w.sessionId == sessionId else { throw LeaseFailure(.workloadSessionMismatch) }
+            guard w.state == .running, let e = w.execution else {
+                throw LeaseFailure(.workloadStateConflict, ["state": w.state.rawValue])
+            }
+            if e.pid == p.pid, e.pidStartMicroseconds == p.pidStartMicroseconds {
+                return WorkloadResult(workload: w, replayed: true)
+            }
+            guard e.phase == .launching, e.pid == nil else {
+                throw LeaseFailure(.workloadStateConflict, ["phase": e.phase.rawValue])
+            }
+            guard processes.liveness(pid: p.pid, startMicroseconds: p.pidStartMicroseconds) == .alive,
+                  processes.owner(pid: p.pid) == getuid(),
+                  let proc = (processes.scan() ?? []).first(where: { $0.pid == p.pid }),
+                  proc.markers[ExecutionMarker.workloadId] == w.id else {
+                throw LeaseFailure(.executionProcessMismatch, ["pid": String(p.pid)])
+            }
+            w.execution?.pid = p.pid
+            w.execution?.pidStartMicroseconds = p.pidStartMicroseconds
+            w.execution?.phase = .running
+            launchDeadline[w.id] = nil
+            active[w.id] = w
+            return WorkloadResult(workload: w, replayed: false)
+        }
+    }
+
+    /// Marker scan, rate-limited; nil when enumeration failed (never treated as "no process").
+    private func scanLocked(force: Bool = false) -> [ObservedProcess]? {
+        guard let processes else { return nil }
+        let mono = clock.now().monotonicNanoseconds
+        if !force, mono &- lastScanMono < Self.scanIntervalNanoseconds, lastScanMono != 0 { return cachedScan }
+        lastScanMono = mono
+        cachedScan = processes.scan()
+        return cachedScan
+    }
+
+    private func markerProcess(_ workloadId: String, force: Bool) -> (found: ObservedProcess?, known: Bool) {
+        guard let list = scanLocked(force: force) else { return (nil, false) }
+        return (list.first { $0.markers[ExecutionMarker.workloadId] == workloadId }, true)
+    }
+
+    /// Completion and cancellation of a started execution need positive evidence that it is gone.
+    private func requireExecutionGoneLocked(_ w: inout WorkloadRecord) throws {
+        guard let e = w.execution else { return }
+        if let pid = e.pid, let start = e.pidStartMicroseconds {
+            guard let processes, processes.liveness(pid: pid, startMicroseconds: start) == .gone else {
+                throw LeaseFailure(.executionStillRunning, ["pid": String(pid)])
+            }
+            return
+        }
+        // Never attached: the client may have launched it anyway. A fresh scan must find no marker.
+        let (found, known) = markerProcess(w.id, force: true)
+        if let found {
+            w.execution?.pid = found.pid
+            w.execution?.pidStartMicroseconds = found.startMicroseconds
+            w.execution?.phase = .running
+            active[w.id] = w
+            throw LeaseFailure(.executionStillRunning, ["pid": String(found.pid)])
+        }
+        guard known else { throw LeaseFailure(.executionStillRunning, ["reason": "process_scan_unavailable"]) }
+    }
+
+    /// Tick supervision of one started execution. Positive "gone" evidence ends it; anything else keeps
+    /// it accounted (orphaned when its session, lease or run deadline ended).
+    private func superviseExecutionLocked(_ w0: WorkloadRecord, now: MeasurementTimestamp) {
+        var w = w0
+        guard let e = w.execution else { return }
+        let mono = now.monotonicNanoseconds
+        var orphan: PolicyReasonCode?
+        if !authority.isSessionActive(w.sessionId) {
+            orphan = e.recovered ? .survivingWorkload : .sessionEnded
+        } else if let leaseId = w.leaseId,
+                  authority.recovery != nil || (try? authority.read { try $0.lease(leaseId) })?.state != .active {
+            orphan = .leaseLost
+        } else if let d = runDeadline[w.id], mono >= d {
+            orphan = .runDeadlineExceeded
+        }
+        if let pid = e.pid, let start = e.pidStartMicroseconds {
+            switch processes?.liveness(pid: pid, startMicroseconds: start) ?? .unknown {
+            case .gone:
+                w.execution?.phase = .exited
+                active[w.id] = w
+                endLocked(w.id, .ended, .processExited, now: now)
+                return
+            case .alive, .unknown:
+                break
+            }
+        } else {
+            // Not attached: decide only after the launch deadline (or once the session is gone).
+            let due = (launchDeadline[w.id].map { mono >= $0 } ?? true) || orphan != nil
+            if due {
+                let (found, known) = markerProcess(w.id, force: false)
+                if let found {
+                    w.execution?.pid = found.pid
+                    w.execution?.pidStartMicroseconds = found.startMicroseconds
+                    w.execution?.phase = orphan == nil ? .running : .orphaned
+                    launchDeadline[w.id] = nil
+                } else if known {
+                    endLocked(w.id, .ended, .launchUnconfirmed, now: now)
+                    return
+                }
+            }
+        }
+        if let orphan, w.execution?.phase != .orphaned || w.execution?.orphanReason != orphan {
+            w.execution?.phase = .orphaned
+            w.execution?.orphanReason = orphan
+        }
+        active[w.id] = w
+    }
+
+    /// After a restart: SRM builds of this namespace that are still running (found by their process
+    /// markers) are accounted again until they exit. They have no session and never get a new one.
+    private func recoverSurvivingExecutions() {
+        guard let processes, let namespaceId = try? authority.read({ try $0.authority().namespaceId }),
+              let list = processes.scan() else { return }
+        let now = clock.now()
+        lock.withLock {
+            for proc in list where proc.markers[ExecutionMarker.namespaceId] == namespaceId {
+                guard let id = proc.markers[ExecutionMarker.workloadId],
+                      LeaseIdentifiers.isServerIdentifier(id, prefix: Self.workloadPrefix), active[id] == nil,
+                      let category = proc.markers[ExecutionMarker.category].flatMap(WorkloadCategory.init(rawValue:)),
+                      category.isHeavy else { continue }
+                let project = proc.markers[ExecutionMarker.project].flatMap { LeaseIdentifiers.isSafeToken($0) ? $0 : nil }
+                    ?? "unknown"
+                let identity = proc.markers[ExecutionMarker.buildIdentity].flatMap { LeaseIdentifiers.isSafeToken($0) ? $0 : nil }
+                let device = proc.markers[ExecutionMarker.deviceId].flatMap { ApprovalBook.isUDID($0) ? $0 : nil }
+                let request = ExecutionRequest(containerPath: "", containerKind: .project, scheme: "", configuration: "",
+                                               action: category == .test ? .test : .build,
+                                               destination: device == nil ? .genericSimulator : .leasedDevice)
+                let evaluation = PolicyEvaluation(decision: .allow, reasons: [PolicyReason(.survivingWorkload, blocking: false)])
+                let record = WorkloadRecord(
+                    id: id, sessionId: "", requestId: "recovered", category: category, projectId: project,
+                    buildIdentity: identity, leaseId: nil, deviceId: device, label: nil, state: .running,
+                    lastEvaluation: evaluation, createdAt: now.wallClock, startedAt: now.wallClock,
+                    execution: ExecutionInfo(request: request, derivedDataPath: "", destinationDeviceId: device,
+                                             phase: .orphaned, pid: proc.pid, pidStartMicroseconds: proc.startMicroseconds,
+                                             orphanReason: .survivingWorkload, recovered: true))
+                active[id] = record
+            }
+        }
+    }
+
+    /// Probe activity source: a started or admitted execution targets the device.
+    public func isDeviceBusy(_ deviceId: String) -> Bool {
+        lock.withLock {
+            active.values.contains {
+                $0.state.holdsReservation && ($0.execution?.destinationDeviceId == deviceId || $0.deviceId == deviceId)
+                    && ($0.execution != nil || $0.state == .running)
+            }
+        }
+    }
+
+    public func executionCounts() -> (running: Int, orphaned: Int) {
+        lock.withLock {
+            let started = active.values.compactMap { $0.state == .running ? $0.execution : nil }
+            return (started.filter { $0.phase != .orphaned }.count, started.filter { $0.phase == .orphaned }.count)
+        }
     }
 
     /// Test support: counts of reserved and queued workloads.

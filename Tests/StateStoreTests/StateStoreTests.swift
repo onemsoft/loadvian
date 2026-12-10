@@ -84,10 +84,10 @@ final class StateStoreTests: XCTestCase {
 
     // MARK: - Opening and migration
 
-    func testFreshStoreIsWALSchemaV2WithFullSync() throws {
+    func testFreshStoreIsWALCurrentSchemaWithFullSync() throws {
         let s = try openReady()
         let stats = try s.statistics()
-        XCTAssertEqual(stats.schemaVersion, 2)
+        XCTAssertEqual(stats.schemaVersion, StoreSchema.currentVersion)
         XCTAssertEqual(stats.journalMode, "wal")
         let a = try s.authority()
         XCTAssertEqual(a.epoch, 1)
@@ -211,7 +211,7 @@ final class StateStoreTests: XCTestCase {
         _ = try s.registerInstance(id: "ins_1", pid: 1, bootSession: nil, now: now)
         XCTAssertEqual(code { _ = try s.enrollFixture(self.specs, now: self.now) }, .notTestNamespace)
         let session = try openSession(s)
-        XCTAssertEqual(code { _ = try self.acquire(s, session) }, .notTestNamespace)
+        XCTAssertEqual(code { _ = try self.acquire(s, session) }, .productionNotActivated)
         XCTAssertEqual(try s.devices(), [])
     }
 
@@ -500,10 +500,10 @@ final class StateStoreTests: XCTestCase {
         c.close()
     }
 
-    func testV1StoreMigratesToV2InOneTransaction() throws {
+    func testV1StoreMigratesToCurrentInOneTransaction() throws {
         try makeV1Store()
         let s = try openReady()
-        XCTAssertEqual(try s.statistics().schemaVersion, 2)
+        XCTAssertEqual(try s.statistics().schemaVersion, StoreSchema.currentVersion)
         XCTAssertEqual(try s.authority().namespaceId, "ns_v1store", "migration keeps the namespace")
         _ = try s.registerInstance(id: "ins_1", pid: 1, bootSession: nil, now: now)
         XCTAssertEqual(try s.enrollFixture(specs, now: now), 2)
@@ -585,7 +585,7 @@ final class StateStoreTests: XCTestCase {
         XCTAssertEqual(try c.scalarInt("PRAGMA user_version"), 1)
         XCTAssertEqual(try c.scalarInt("SELECT COUNT(*) FROM pragma_table_info('leases') WHERE name = 'authority_instance_id'"), 0)
         c.close()
-        XCTAssertEqual(try openReady().statistics().schemaVersion, 2)
+        XCTAssertEqual(try openReady().statistics().schemaVersion, StoreSchema.currentVersion)
     }
 
     /// F-06: restoring an older copy of the database repeats (namespace, epoch, device, generation).

@@ -1,0 +1,215 @@
+import Foundation
+import IPCKit
+import LeaseKit
+import SRMCore
+import StateStore
+
+/// M4-B production activation, enrolled real devices and client-executed power operations.
+/// Everything here runs under `LeaseAuthority.lock` and calls no other component (lock order
+/// coordinator → authority → store; the approval book is a separate leaf lock never held here).
+extension LeaseAuthority {
+    // MARK: - Activation
+
+    /// Test namespaces are always active for their synthetic fixtures.
+    public func activation() -> ProductionActivation {
+        lock.withLock {
+            namespaceKind == .test ? ProductionActivation(enabled: true, scopes: ProductionScope.allCases) : activationState
+        }
+    }
+
+    /// Refuses a default-namespace mutation whose production scope is not activated.
+    public func requireScope(_ scope: ProductionScope) throws {
+        try lock.withLock {
+            if namespaceKind == .default, !activationState.allows(scope) {
+                throw LeaseFailure(.productionNotActivated, ["scope": scope.rawValue])
+            }
+        }
+    }
+
+    /// Applies an approved activation change (trusted surface only; the router verifies the peer).
+    public func setActivation(enabled: Bool, scopes: [ProductionScope], approvalId: String) throws -> ProductionActivation {
+        try lock.withLock {
+            guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
+            if shuttingDown { throw LeaseFailure(.shuttingDown) }
+            try requireNormalMode()
+            let store = try requireStore()
+            let a = try guarded {
+                try store.setActivation(enabled: enabled, scopes: scopes, approvalId: approvalId, now: clock.now().wallClock)
+            }
+            activationState = a
+            if !a.allows(.simulators) { verifiedIdle.removeAll() }
+            return a
+        }
+    }
+
+    // MARK: - Enrolled real devices
+
+    public func enrollDevice(udid: String, name: String, pool: String, deviceType: String?, runtime: String?,
+                             approvalId: String) throws -> ManagedDevice {
+        try lock.withLock {
+            guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
+            let store = try requireMutable(scope: .simulators)
+            let d = try guarded {
+                try store.enrollUserDevice(udid: udid, name: name, pool: pool, deviceType: deviceType, runtime: runtime,
+                                           approvalId: approvalId, now: clock.now().wallClock)
+            }
+            clearReconcile(udid)
+            verifiedIdle[udid] = nil
+            return d
+        }
+    }
+
+    public func unenrollDevice(udid: String, approvalId: String) throws -> ManagedDevice {
+        try lock.withLock {
+            guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
+            let store = try requireMutable(scope: nil)
+            let d = try guarded { try store.unenrollUserDevice(udid: udid, approvalId: approvalId, now: clock.now().wallClock) }
+            clearReconcile(udid)
+            verifiedIdle[udid] = nil
+            lastVerifyCheck[udid] = nil
+            return d
+        }
+    }
+
+    public func resolveQuarantineUser(udid: String, approvalId: String) throws -> ManagedDevice {
+        try lock.withLock {
+            guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
+            let store = try requireMutable(scope: .simulators)
+            let d = try guarded { try store.resolveQuarantineUser(udid: udid, approvalId: approvalId, now: clock.now().wallClock) }
+            clearReconcile(udid)
+            return d
+        }
+    }
+
+    /// Available real devices without idle evidence younger than `verificationMaxAge`: excluded
+    /// from every grant (`device_unverified`). Synthetic fixtures need no re-verification.
+    func unverifiedLocked(_ store: StateStore, _ mono: UInt64) -> Set<String> {
+        guard namespaceKind == .default, let available = try? store.devices(in: .available) else { return [] }
+        return Set(available.filter { d in
+            guard d.ownership == .userEnrolled else { return false }
+            guard let at = verifiedIdle[d.id] else { return true }
+            return mono &- at > Self.verificationMaxAgeNanoseconds
+        }.map(\.id))
+    }
+
+    // MARK: - Power operations (executed by the client, D-081)
+
+    /// What the router observed just before the call (outside every lock, F-10 style).
+    public struct PowerObservation: Sendable {
+        /// simctl state of the device; nil when not observed or the inventory is not fresh.
+        public var bootState: String?
+        /// Same-user processes other than the caller that reference the UDID; nil = scan failed.
+        public var hostReferences: Int?
+        /// An SRM execution is attributed to the device.
+        public var trackedExecution: Bool
+
+        public init(bootState: String?, hostReferences: Int?, trackedExecution: Bool) {
+            self.bootState = bootState
+            self.hostReferences = hostReferences
+            self.trackedExecution = trackedExecution
+        }
+    }
+
+    /// `device.power` authorize/report. Authorization consumes the exact single-use approval only
+    /// after every other check passed, and marks the device busy until the client reports (or the
+    /// deadline passes). The daemon itself never runs `simctl`.
+    public func power(sessionId: String, _ p: DevicePowerParams, trusted: Bool, observation: PowerObservation,
+                      consume: (String) throws -> Void) throws -> DevicePowerResult {
+        guard LeaseIdentifiers.isSafeToken(p.requestId) else { throw LeaseFailure(.invalidIdentifier, ["field": "request_id"]) }
+        guard LeaseIdentifiers.isSafeToken(p.deviceId) else { throw LeaseFailure(.invalidIdentifier, ["field": "device_id"]) }
+        return try lock.withLock {
+            let store = try requireMutable(scope: p.phase == .authorize ? .simulators : nil)
+            let mono = clock.now().monotonicNanoseconds
+            try requireLiveSessionLocked(sessionId, mono)
+            let replayKey = sessionId + "|" + p.requestId
+            if var replay = powerReplies[replayKey] {
+                replay.authorized = false
+                return replay
+            }
+            if p.phase == .report {
+                guard let inflight = powerInFlight[p.deviceId], inflight.sessionId == sessionId,
+                      inflight.action == p.action else {
+                    throw LeaseFailure(.deviceStateConflict, ["reason": "no_power_operation"])
+                }
+                powerInFlight[p.deviceId] = nil
+                try? store.appendAudit(kind: "device.power_reported", subject: p.deviceId, reason: nil,
+                                       detail: "action=\(p.action.rawValue) ok=\(p.succeeded == true)", now: clock.now().wallClock)
+                let r = DevicePowerResult(deviceId: p.deviceId, action: p.action, phase: .report, authorized: false,
+                                          approvalId: p.approvalId)
+                rememberPowerReply(replayKey, r)
+                return r
+            }
+            guard let approvalId = p.approvalId, LeaseIdentifiers.isServerIdentifier(approvalId, prefix: ApprovalBook.prefix)
+            else { throw LeaseFailure(.approvalNotGranted, ["reason": "approval_required"]) }
+            guard let device = try guarded({ try store.device(p.deviceId) }) else {
+                throw LeaseFailure(.deviceNotManaged, ["device_id": p.deviceId])
+            }
+            if namespaceKind == .default, device.ownership != .userEnrolled {
+                throw LeaseFailure(.deviceNotManaged, ["device_id": p.deviceId])
+            }
+            if let inflight = powerInFlight[p.deviceId], mono < inflight.deadline {
+                throw LeaseFailure(.deviceBusy, ["reason": "power_operation_in_flight"])
+            }
+            if let leaseId = p.leaseId {
+                guard let fence = p.fence else { throw LeaseFailure(.invalidParams, ["reason": "lease_id_and_fence_together"]) }
+                let lease = try guarded { try store.validateLease(sessionId: sessionId, leaseId: leaseId, token: fence) }
+                guard lease.deviceId == p.deviceId else { throw LeaseFailure(.leaseSessionMismatch, ["lease_id": leaseId]) }
+                guard viewLocked(lease, mono).phase == .active else {
+                    throw LeaseFailure(.leaseNotActive, ["phase": viewLocked(lease, mono).phase.rawValue])
+                }
+            } else {
+                // Without a lease only the user (trusted surface) may power a managed device, and
+                // never one that another session holds.
+                guard trusted else { throw LeaseFailure(.leaseNotActive, ["reason": "lease_required"]) }
+                guard [.available, .reconciling, .quarantined].contains(device.availability) else {
+                    throw LeaseFailure(.deviceStateConflict, ["availability": device.availability.rawValue])
+                }
+            }
+            // Observed state must match the operation; unknown state never authorizes anything.
+            guard let state = observation.bootState else { throw LeaseFailure(.deviceNotObserved, ["device_id": p.deviceId]) }
+            switch p.action {
+            case .boot:
+                guard state == "Shutdown" else { throw LeaseFailure(.deviceStateConflict, ["boot_state": state]) }
+            case .shutdown:
+                guard state == "Booted" else { throw LeaseFailure(.deviceStateConflict, ["boot_state": state]) }
+                guard !observation.trackedExecution else { throw LeaseFailure(.deviceBusy, ["reason": "srm_execution"]) }
+                guard let refs = observation.hostReferences else {
+                    throw LeaseFailure(.deviceBusy, ["reason": "process_scan_unavailable"])
+                }
+                guard refs == 0 else { throw LeaseFailure(.deviceBusy, ["reason": "host_process", "count": String(refs)]) }
+            }
+            try consume(approvalId)
+            powerInFlight[p.deviceId] = (mono &+ Self.powerDeadlineNanoseconds, sessionId, p.action)
+            verifiedIdle[p.deviceId] = nil
+            try? store.appendAudit(kind: "device.power_authorized", subject: p.deviceId, reason: .devicePowerAuthorized,
+                                   detail: "action=\(p.action.rawValue) approval=\(approvalId)", now: clock.now().wallClock)
+            try touchLocked(sessionId, force: false)
+            let r = DevicePowerResult(deviceId: p.deviceId, action: p.action, phase: .authorize, authorized: true,
+                                      approvalId: approvalId)
+            rememberPowerReply(replayKey, r)
+            return r
+        }
+    }
+
+    private func rememberPowerReply(_ key: String, _ r: DevicePowerResult) {
+        if powerReplies.count > 256 { powerReplies.removeAll() }
+        powerReplies[key] = r
+    }
+
+    /// True while a power operation is in flight for the device (probe activity source).
+    public func isPowerInFlight(_ deviceId: String) -> Bool {
+        lock.withLock {
+            guard let inflight = powerInFlight[deviceId] else { return false }
+            if clock.now().monotonicNanoseconds >= inflight.deadline {
+                powerInFlight[deviceId] = nil
+                return false
+            }
+            return true
+        }
+    }
+
+    /// Ids of every managed device (used to separate managed from unmanaged observed devices).
+    public func managedDeviceIds() -> Set<String> {
+        lock.withLock { Set(((try? store?.devices()) ?? []).map(\.id)) }
+    }
+}

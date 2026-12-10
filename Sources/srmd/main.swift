@@ -10,9 +10,9 @@ import SRMDaemon
 import StateStore
 import StorageKit
 
-// srmd: foreground per-user coordination daemon (Phase 04, Phase 05 admission). Never installs itself,
-// never runs as root, never listens on TCP, never restarts itself, never touches a real simulator,
-// never runs a workload (execution stays with the client).
+// srmd: foreground per-user coordination daemon (Phase 04 leases, Phase 05 admission, M4-B production
+// activation). Never installs itself, never runs as root, never listens on TCP, never restarts itself,
+// never runs simctl or a workload and never signals a process (execution stays with the client, D-081).
 
 /// Admission signals from two consecutive host samples (swap-out and CPU rates need an interval).
 /// Read-only: sysctl/Mach/IOKit and the home volume's capacity; no subprocess, no traversal.
@@ -58,7 +58,7 @@ func fixtureSignals(path: String) -> HostSignals? {
 }
 
 let usage = """
-srmd \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (Phase 05, foreground only)
+srmd \(SRMIdentity.version) — \(SRMIdentity.productName) coordination daemon (M4-B, foreground only)
 
 USAGE:
   srmd run [--state-dir <dir>] [--runtime-dir <dir>] [--test-namespace [--fixture <file>]]
@@ -266,7 +266,10 @@ case "run":
     }
     let config = DaemonConfiguration(stateDirectory: stateDir, runtimeDirectory: runtimeDir, namespaceKind: namespace,
                                      fixture: fixture, timing: timing, tickIntervalMilliseconds: tickMs)
-    let server = DaemonServer(configuration: config, snapshots: sources, log: { logLine($0) })
+    // M4-B: approval decisions only from SRM's own surfaces installed next to this executable.
+    let trusted = Bundle.main.executablePath.map { TrustedSurfacePolicy.installed(daemonExecutable: $0) } ?? .refuseAll
+    let server = DaemonServer(configuration: config, snapshots: sources, log: { logLine($0) },
+                              processes: DarwinProcessObserver(), trustedSurface: trusted)
     signal(SIGPIPE, SIG_IGN)
     signal(SIGINT, SIG_IGN)
     signal(SIGTERM, SIG_IGN)

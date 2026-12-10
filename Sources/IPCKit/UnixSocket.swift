@@ -25,7 +25,8 @@ public struct SocketError: Error, Sendable, Hashable, CustomStringConvertible {
 public struct PeerCredentials: Sendable, Hashable, Codable {
     public var uid: UInt32
     public var gid: UInt32
-    /// From `LOCAL_PEERPID`; nil if unavailable. Attribution only, never authentication.
+    /// From `LOCAL_PEERPID`; nil if unavailable. Attribution only, except for the M4-B trusted approval
+    /// surface, which additionally binds it to the process start time and executable path.
     public var pid: Int32?
     /// Process start time (µs since 1970) for PID-reuse protection; nil if unreadable.
     public var pidStartMicroseconds: Int64?

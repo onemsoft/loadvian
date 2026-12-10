@@ -7,10 +7,13 @@ public enum AuthorityNamespaceKind: String, Codable, Sendable, CaseIterable {
     case test
 }
 
-/// How the tool knows that it may manage a device. Phase 04 enrolls synthetic fixture devices only;
-/// real devices are never managed (a name match never makes a device managed).
+/// How the tool knows that it may manage a device. A name match never makes a device managed.
+/// - `synthetic_fixture`: test namespace only (Phase 04).
+/// - `user_enrolled` (M4-B): an existing real device the user explicitly enrolled by UDID through the
+///   trusted approval surface; the approval id is recorded as append-only ownership evidence.
 public enum DeviceOwnership: String, Codable, Sendable, CaseIterable {
     case syntheticFixture = "synthetic_fixture"
+    case userEnrolled = "user_enrolled"
 }
 
 /// Device availability (pool state). Kept separate from the boot state and from lease state (R-013).

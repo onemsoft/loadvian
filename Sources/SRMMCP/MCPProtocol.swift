@@ -34,9 +34,11 @@ public enum MCPProtocol {
     static let instructions = """
     Local resource coordination for iOS development on this Mac. Query host resources and simulator \
     inventory before heavy work; ask the daemon's policy with evaluate_workload and respect its decision \
-    (allow, reuse, wait, defer, deny). The daemon is the only coordination authority; this server never runs \
-    builds, shell commands or simulator mutations. Coordination tools, when enabled, work only in an \
-    isolated test namespace during M4-A.
+    (allow, reuse, wait, defer, deny). The daemon is the only coordination authority. This server never runs \
+    shell commands; with coordination enabled it runs only the controlled xcodebuild adapter (run_build) and \
+    simctl boot/shutdown of a leased, user-approved device (manage_device). Production coordination is \
+    disabled until the user activates it; approvals are decided only by the user (request_approval asks). \
+    SRM coordinates only work that goes through it; it does not control other commands or agents.
     """
 }
 

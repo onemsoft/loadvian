@@ -6,7 +6,8 @@ import LeaseKit
 enum LinkError: Error, Sendable {
     case noSession
     case sessionAlreadyOpen
-    /// M4-A: the daemon is not in an isolated test namespace (production mutations disabled).
+    /// The daemon is a default-namespace daemon whose production coordination the user has not
+    /// activated (M4-B; disabled by default).
     case productionMutationsDisabled
     case daemonNotRunning
     /// The connection carrying the bound session broke; the daemon ended the session and released
@@ -55,22 +56,28 @@ actor CoordinationLink {
             case .success(let h): hello = h
             case .failure(let e): c.close(); return .failure(.daemon(e))
             }
-            guard hello.namespaceKind == .test else {
-                c.close()
-                return .failure(.productionMutationsDisabled)
+            let kind = hello.namespaceKind ?? .default
+            if kind != .test {
+                // M4-B: a default-namespace daemon accepts coordination only after the user activated
+                // production on a trusted surface. The MCP server can never activate it.
+                guard case .success(let s) = try c.call(.productionStatus, EmptyParams(), as: ProductionStatusResult.self),
+                      s.activation.enabled else {
+                    c.close()
+                    return .failure(.productionMutationsDisabled)
+                }
             }
             let params = SessionOpenParams(label: label ?? "srm-mcp", clientKind: "mcp", bindToConnection: true,
-                                           expectedNamespaceKind: .test)
+                                           expectedNamespaceKind: kind)
             switch try c.call(.sessionOpen, params, as: SessionOpenResult.self) {
             case .success(let r):
                 // The token is intentionally dropped here (bound session, F-07).
                 client = c
                 sessionId = r.session.id
-                namespaceKind = AuthorityNamespaceKind.test.rawValue
+                namespaceKind = kind.rawValue
                 sequence = r.session.lastRequestSequence
                 lastLoss = nil
                 startHeartbeat(intervalMs: r.heartbeatIntervalMilliseconds)
-                return .success((r.session.id, AuthorityNamespaceKind.test.rawValue, r.heartbeatIntervalMilliseconds))
+                return .success((r.session.id, kind.rawValue, r.heartbeatIntervalMilliseconds))
             case .failure(let e):
                 c.close()
                 return .failure(.daemon(e))

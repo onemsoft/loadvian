@@ -118,3 +118,21 @@ Additive fields may be added within v2; removing or retyping a field, changing s
 | `workload.cancel` | ✓ | ✓ | owner only; releases the reservation; allowed while draining |
 
 Submit/start/complete/cancel carry `requestId` (per-session idempotency, 64 records). New error codes: `method_requires_newer_protocol`, `workload_not_found`, `workload_session_mismatch`, `workload_state_conflict`, `workload_queue_full` (retryable). No method carries a command, path or argument vector: execution is client-side (D-081). State is in memory (D-080). Details: `build-coordinator.md`.
+
+## 9. Protocol v4 additions (M4-B)
+
+Additive: the daemon accepts v2, v3 and v4; existing methods keep their semantics.
+
+| Method | Session | Notes |
+|---|---|---|
+| `production.status` | no | Activation, managed real devices, approval and execution counts, `bootedDeviceIdleAttribution` |
+| `approval.request` | yes | Creates a pending approval; `admit_workload` only for the caller's own workload |
+| `approval.list` | no | Bounded, filtered by state |
+| `approval.decide` | no | Trusted surface only (`untrusted_approval_surface`); decides a pending id or creates and decides a request |
+| `device.power` | yes | `authorize` (one-time, idempotent per `requestId`) and `report` phases for boot/shutdown |
+| `workload.attach` | yes | pid + start time of the launched build; verified by markers |
+
+`productionScope` gates `lease.acquire`/`lease.renew` (`simulators`) and `workload.submit`/`workload.start`
+(`workloads`) in the default namespace (`production_not_activated`); give-backs are never gated.
+`workload.submit` accepts an optional `execution` request; `workload.start` returns `launchAuthorized`.
+See docs/production-activation.md.

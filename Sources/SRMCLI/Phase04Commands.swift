@@ -233,12 +233,13 @@ enum Phase04CLI {
     /// the file exists, otherwise (acquire only) opens a new unbound session and writes the file
     /// (0600, created exclusively, never through a symlink). Returns the session id and the next
     /// mutation sequence number. Same-user processes can still read the file: cooperative only.
-    static func attachSession(_ client: IPCClient, file: String, allowOpen: Bool)
+    static func attachSession(_ client: IPCClient, file: String, allowOpen: Bool,
+                              expected: AuthorityNamespaceKind = .test)
         throws(IPCClientError) -> Result<(String, Int64), DiagnosticError> {
         switch SessionCredentialFile.read(path: file) {
         case .success(let creds):
             switch try client.call(.sessionResume, SessionResumeParams(sessionId: creds.sessionId, token: creds.token,
-                                                                       expectedNamespaceKind: .test),
+                                                                       expectedNamespaceKind: expected),
                                    as: SessionResult.self) {
             case .success(let s): return .success((s.session.id, s.session.lastRequestSequence + 1))
             case .failure(let e): return .failure(diagnostic(e))
@@ -249,7 +250,7 @@ enum Phase04CLI {
             return .failure(usage(e.message))
         }
         switch try client.call(.sessionOpen, SessionOpenParams(label: "srm-cli", clientKind: "cli", bindToConnection: false,
-                                                               expectedNamespaceKind: .test),
+                                                               expectedNamespaceKind: expected),
                                as: SessionOpenResult.self) {
         case .success(let r):
             if case .failure(let e) = SessionCredentialFile.create(

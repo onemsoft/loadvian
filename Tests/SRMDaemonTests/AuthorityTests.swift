@@ -308,7 +308,8 @@ final class AuthorityTests: XCTestCase {
     func testDefaultNamespaceRefusesLeaseMutations() throws {
         let a = try makeAuthority(kind: .default)
         let s = try session(a).session.id
-        XCTAssertEqual(code { _ = try self.acquire(a, s) }, .notTestNamespace)
+        // M4-B: refused until the user activates production (disabled by default).
+        XCTAssertEqual(code { _ = try self.acquire(a, s) }, .productionNotActivated)
         let (_, views) = try a.poolDevices()
         XCTAssertEqual(views, [])
     }

@@ -65,21 +65,29 @@ final class FramingTests: XCTestCase {
 
     func testProtocolMethodSurface() {
         // Phase 05 (v3, D-078): 8 additive policy/workload methods on top of the 18 v2 methods.
-        XCTAssertEqual(IPCMethod.allCases.count, 26)
+        // M4-B (v4): 6 additive production methods.
+        XCTAssertEqual(IPCMethod.allCases.count, 32)
         XCTAssertTrue(IPCMethod.allCases.allSatisfy { !$0.rawValue.contains("exec") && !$0.rawValue.contains("delete") })
         XCTAssertEqual(Set(IPCMethod.allCases.filter(\.isLeaseMutation)),
                        [.leaseAcquire, .leaseRenew, .leaseRelease, .queueCancel, .poolResolveQuarantine])
         XCTAssertEqual(Set(IPCMethod.allCases.filter(\.isWorkloadMutation)),
-                       [.workloadSubmit, .workloadStart, .workloadComplete, .workloadCancel])
+                       [.workloadSubmit, .workloadStart, .workloadComplete, .workloadCancel, .workloadAttach])
         XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.minimumVersion == 3 }),
                        [.policyStatus, .policyEvaluate, .workloadsList, .workloadInspect, .workloadSubmit, .workloadStart,
                         .workloadComplete, .workloadCancel])
         XCTAssertTrue(IPCMethod.allCases.filter(\.isWorkloadMutation).allSatisfy(\.requiresSession))
+        XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.minimumVersion == 4 }),
+                       [.productionStatus, .approvalRequest, .approvalList, .approvalDecide, .devicePower, .workloadAttach])
+        // Only new-work methods are gated on production activation; give-backs never are.
+        XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.productionScope != nil }),
+                       [.leaseAcquire, .leaseRenew, .workloadSubmit, .workloadStart])
+        XCTAssertFalse(IPCMethod.approvalDecide.requiresSession, "decisions are bound to the peer, not a session")
         // v1 clients are refused, never half-served; v2 clients keep the v2 method set.
         XCTAssertTrue(IPCProtocol.supports(2))
         XCTAssertTrue(IPCProtocol.supports(3))
+        XCTAssertTrue(IPCProtocol.supports(4))
         XCTAssertFalse(IPCProtocol.supports(1))
-        XCTAssertFalse(IPCProtocol.supports(4))
+        XCTAssertFalse(IPCProtocol.supports(5))
         XCTAssertFalse(IPCProtocol.supports(0))
         XCTAssertFalse(IPCMethod.leaseValidate.isLeaseMutation)
         XCTAssertTrue(IPCMethod.leaseValidate.requiresSession)

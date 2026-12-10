@@ -49,6 +49,10 @@ enum PolicyReasonText {
         case .sessionEnded: "The owning session ended"
         case .leaseLost: "The device lease ended"
         case .deniedOnReevaluation: "Denied when the queue was re-evaluated"
+        case .launchUnconfirmed: "Start was authorized but no launched process was found; reservation released"
+        case .processExited: "The build process exited (observed)"
+        case .survivingWorkload: "A build still running from before a daemon restart; kept accounted until it exits"
+        case .userApproved: "Admitted by an explicit user approval"
         case .unrecognized: "Unrecognized reason"
         }
     }

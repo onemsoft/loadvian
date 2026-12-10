@@ -66,7 +66,11 @@ No command crosses the socket and the daemon never runs, signals or terminates a
 | Swap-out warn / critical | 3.2 MB/s / 16 MB/s (200 / 1,000 pages/s at 16 KiB) |
 | Disk floor / CPU defer | 10 GiB / 95 % |
 
-## 7. Production activation requirements (not met in Phase 05)
+## 7. Production activation requirements (Phase 05 list; status after M4-B)
+
+M4-B implements items 1 (minimum, D-097), 2 (D-095), 4 (D-096) and 5 (D-098); items 3 and 6 stay open.
+The execution ownership model is in docs/production-activation.md §5.
+
 
 1. S-01 workload attribution verified (Q-034) before any real simulator is managed; until then production devices quarantine.
 2. Default-namespace workload mutations need an approval (Q-035); today they return `not_test_namespace`.

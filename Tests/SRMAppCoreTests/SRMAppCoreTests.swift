@@ -13,7 +13,8 @@ final class ConnectionLogicTests: XCTestCase {
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 3), 3)
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 2), 2)
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 9), IPCProtocol.maximumSupportedVersion)
-        XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 4, daemonMaximum: 5))
+        XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 4), 4)
+        XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 5, daemonMaximum: 6))
         XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 1, daemonMaximum: 1))
     }
 
@@ -194,11 +195,11 @@ final class DemoAndTransportTests: XCTestCase {
         return (server, run + "/" + SRMPaths.socketFileName)
     }
 
-    func testTransportNegotiatesV3AndDetectsLoss() async throws {
+    func testTransportNegotiatesCurrentVersionAndDetectsLoss() async throws {
         let (server, socket) = try startServer(.default)
         let t = DaemonTransport(socketPath: socket)
         guard case .success(let n) = await t.connect() else { return XCTFail("connect failed") }
-        XCTAssertEqual(n.requestVersion, 3)
+        XCTAssertEqual(n.requestVersion, IPCProtocol.version)
         XCTAssertTrue(n.supportsCoordination)
         guard case .success(let s) = await t.call(.daemonStatus, EmptyParams(), as: DaemonStatusResult.self) else {
             return XCTFail("status failed")

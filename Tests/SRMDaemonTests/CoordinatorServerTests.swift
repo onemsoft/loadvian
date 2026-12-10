@@ -69,7 +69,7 @@ final class CoordinatorServerTests: XCTestCase {
         try openSession(c, kind: .default)
         XCTAssertEqual(errorCode(try c.call(.workloadSubmit, WorkloadSubmitParams(requestId: "r1", category: .build,
                                                                                   project: "proj"),
-                                            as: WorkloadSubmitResult.self)), .notTestNamespace)
+                                            as: WorkloadSubmitResult.self)), .productionNotActivated)
         let status = try ok(c.call(.policyStatus, EmptyParams(), as: PolicyStatusResult.self))
         XCTAssertFalse(status.mutationsEnabled)
         XCTAssertEqual(try ok(c.call(.workloadsList, WorkloadsListParams(), as: WorkloadsListResult.self)).workloads.count, 0)

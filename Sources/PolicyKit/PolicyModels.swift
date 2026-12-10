@@ -97,6 +97,15 @@ public enum PolicyReasonCode: String, Codable, Sendable, CaseIterable, Hashable 
     case sessionEnded = "session_ended"
     case leaseLost = "lease_lost"
     case deniedOnReevaluation = "denied_on_reevaluation"
+    // M4-B: real execution accounting (positive completion evidence only).
+    /// No process with the workload's marker appeared before the launch deadline (positive absence).
+    case launchUnconfirmed = "launch_unconfirmed"
+    /// The tracked process exited without a completion report (observed by the daemon).
+    case processExited = "process_exited"
+    /// A still-running SRM build found after a daemon restart; accounted until it exits.
+    case survivingWorkload = "surviving_workload"
+    /// A user approval admitted a `request_user_approval` workload (Q-036).
+    case userApproved = "user_approved"
     case unrecognized = "unrecognized"
 
     public init(stored raw: String) { self = PolicyReasonCode(rawValue: raw) ?? .unrecognized }

@@ -28,8 +28,13 @@ enum Hints {
     static let text: [String: String] = [
         "daemon_not_running": "Start the coordination daemon with 'srmd run' (or 'Start Daemon' in the app). Host, simulator and storage tools work without it.",
         "socket_error": "Check that the daemon socket path is correct ('srm mcp --socket <path>').",
-        "not_test_namespace": "Production mutations are disabled in M4-A; coordination works only against a daemon started with --test-namespace.",
-        "production_mutations_disabled": "Production mutations are disabled in M4-A; start an isolated daemon with 'srmd run --test-namespace --state-dir <dir> --runtime-dir <dir>'.",
+        "not_test_namespace": "This operation exists only in an isolated test namespace.",
+        "production_mutations_disabled": "Production coordination is not activated. Only the user can activate it ('srm production activate' in a terminal, or the SRM app); an agent cannot.",
+        "production_not_activated": "Production coordination is not activated for this scope. Only the user can activate it ('srm production activate' or the SRM app).",
+        "approval_not_granted": "Ask the user: request_approval, then wait until list_approvals shows it granted (approve in the SRM app or 'srm approvals approve <id>' in a terminal).",
+        "project_not_authorized": "The user must authorize SRM builds for this project, scheme, configuration and action first (request_approval operation authorize_project).",
+        "device_unverified": "The device has no recent idle evidence yet; retry in a few seconds.",
+        "execution_still_running": "The build process is still running; SRM keeps it accounted. Wait for it to exit.",
         "no_session": "Open a coordination session first: manage_session with action 'open'.",
         "session_lost": "The daemon connection broke; the daemon ended the session and released its reservations and leases. Open a new session and re-evaluate.",
         "recovery_mode": "The daemon is in recovery mode; only observation is available until it is restarted normally.",
@@ -40,7 +45,10 @@ enum Hints {
 
 /// Tool registry and handlers. Read-only tools reuse the CLI command implementations (same data,
 /// same validation, same daemon calls); coordination tools go through the one bound daemon session
-/// in `CoordinationLink`. Nothing here executes commands, accepts paths or touches simulators.
+/// in `CoordinationLink`. M4-B: `run_build` launches only the controlled `xcodebuild` adapter (typed
+/// fields, argv only, after the daemon's one-time start authorization) and `manage_device` runs only
+/// `simctl boot|shutdown <UDID>` after the daemon consumed a user approval. No tool accepts an
+/// executable, a shell string or free-form build arguments, and no tool can decide an approval.
 final class Toolbox {
     let socketPath: String
     let coordinationEnabled: Bool
@@ -108,19 +116,27 @@ final class Toolbox {
                           ToolParam(name: "state", kind: .string, description: "Filter by state",
                                     allowed: WorkloadState.allCases.map(\.rawValue)),
                           limit(20, 100)]),
+        ToolSpec(name: "get_production_status", title: "Production status",
+                 description: "Whether the user activated production coordination (disabled by default), managed device count, pending/granted approvals and running/orphaned SRM builds.",
+                 params: []),
+        ToolSpec(name: "list_approvals", title: "Approvals",
+                 description: "Approval requests and their state (pending, granted, denied, applied, consumed, expired, revoked). Approvals are decided only by the user in the SRM app or an interactive terminal.",
+                 params: [ToolParam(name: "state", kind: .string, description: "Filter by state",
+                                    allowed: ["pending", "granted", "denied", "applied", "consumed", "expired", "revoked"]),
+                          limit(20, 100)]),
         ToolSpec(name: "get_queue_status", title: "Admission queue",
                  description: "Queued workloads in FIFO admission order with positions and blocking reasons.",
                  params: [limit(20, 100)]),
-        // Coordination contracts (M4-A: test namespace only).
+        // Coordination contracts (test namespace; production only after user activation, M4-B).
         ToolSpec(name: "manage_session", title: "Coordination session",
-                 description: "Open, inspect or close this agent's coordination session. The session is bound to this MCP server's daemon connection: if the agent exits, the daemon releases everything it held. Test namespace only in M4-A.",
+                 description: "Open, inspect or close this agent's coordination session. The session is bound to this MCP server's daemon connection: if the agent exits, the daemon releases everything it held. Test namespace, or a production daemon the user activated (M4-B).",
                  params: [ToolParam(name: "action", kind: .string, description: "open, status or close",
                                     allowed: ["open", "status", "close"]),
                           ToolParam(name: "label", kind: .string, description: "Descriptive label (not authenticated)",
                                     identifier: true)],
                  required: ["action"], readOnly: false, idempotent: false, coordination: true),
         ToolSpec(name: "submit_workload", title: "Request admission",
-                 description: "Atomically evaluate and reserve admission for a workload, or queue it (wait_seconds > 0), or get a rejection. Status admitted means a reservation is held until update_workload complete/cancel. Nothing is executed. Test namespace only in M4-A.",
+                 description: "Atomically evaluate and reserve admission for a workload, or queue it (wait_seconds > 0), or get a rejection. Status admitted means a reservation is held until update_workload complete/cancel. Nothing is executed. Test namespace, or a production daemon the user activated (M4-B).",
                  params: [ToolParam(name: "category", kind: .string, description: "Workload category", allowed: categories),
                           ToolParam(name: "project", kind: .string, description: "Project identifier", identifier: true),
                           ToolParam(name: "build_identity", kind: .string, description: "Optional build identity", identifier: true),
@@ -140,7 +156,7 @@ final class Toolbox {
                                     allowed: ["succeeded", "failed"])],
                  required: ["workload_id", "action"], readOnly: false, idempotent: false, coordination: true),
         ToolSpec(name: "manage_lease", title: "Device lease",
-                 description: "acquire (by pool or device), renew, release or validate an exclusive device lease for this session. Decide on current.authorized, never on a historical status. Test namespace only (synthetic devices) in M4-A.",
+                 description: "acquire (by pool or device), renew, release or validate an exclusive device lease for this session. Decide on current.authorized, never on a historical status. Test namespace (synthetic devices) or user-enrolled devices of an activated production daemon (M4-B).",
                  params: [ToolParam(name: "action", kind: .string, description: "acquire, renew, release or validate",
                                     allowed: ["acquire", "renew", "release", "validate"]),
                           ToolParam(name: "project", kind: .string, description: "acquire: project identifier", identifier: true),
@@ -154,6 +170,52 @@ final class Toolbox {
                           ToolParam(name: "wait_seconds", kind: .integer, description: "acquire: wait in the device queue",
                                     range: 0...3_600)],
                  required: ["action"], readOnly: false, idempotent: false, coordination: true),
+        ToolSpec(name: "request_approval", title: "Request user approval",
+                 description: "Ask the user to approve one exact operation. Creates a pending request only; this tool can never approve. The user decides in the SRM app or with 'srm approvals approve <id>' in a terminal. Poll list_approvals for the decision.",
+                 params: [ToolParam(name: "operation", kind: .string, description: "Operation to approve",
+                                    allowed: ["authorize_project", "admit_workload", "boot_device", "shutdown_device",
+                                              "enroll_device", "resolve_quarantine"]),
+                          ToolParam(name: "target", kind: .string,
+                                    description: "authorize_project: absolute .xcodeproj/.xcworkspace path; admit_workload: workload id; device operations: exact device UDID",
+                                    maxLength: 1_024),
+                          ToolParam(name: "pool", kind: .string, description: "enroll_device: pool name", identifier: true),
+                          ToolParam(name: "schemes", kind: .string, description: "authorize_project: comma-separated scheme names",
+                                    maxLength: 512),
+                          ToolParam(name: "configurations", kind: .string,
+                                    description: "authorize_project: comma-separated configurations", maxLength: 256),
+                          ToolParam(name: "actions", kind: .string, description: "authorize_project: build, test or build,test",
+                                    allowed: ["build", "test", "build,test"]),
+                          ToolParam(name: "validity_minutes", kind: .integer, description: "Requested validity once granted",
+                                    range: 1...1_440)],
+                 required: ["operation", "target"], readOnly: false, idempotent: false, coordination: true),
+        ToolSpec(name: "manage_device", title: "Boot or shut down a leased device",
+                 description: "Boot or shut down an SRM-managed simulator this session holds an active lease on, using a user-granted single-use approval (request_approval boot_device/shutdown_device). The daemon checks the observed state; shutdown is refused while a build or any host process uses the device.",
+                 params: [ToolParam(name: "action", kind: .string, description: "boot or shutdown", allowed: ["boot", "shutdown"]),
+                          ToolParam(name: "device_id", kind: .string, description: "Device UDID", identifier: true),
+                          ToolParam(name: "approval_id", kind: .string, description: "Granted approval id", identifier: true),
+                          ToolParam(name: "lease_id", kind: .string, description: "Active lease on the device", identifier: true),
+                          ToolParam(name: "fence", kind: .string, description: "Fence token of that lease", maxLength: 256)],
+                 required: ["action", "device_id", "approval_id", "lease_id", "fence"], readOnly: false, idempotent: false,
+                 coordination: true),
+        ToolSpec(name: "run_build", title: "Run a coordinated build",
+                 description: "Request admission for and start one controlled xcodebuild build or test of a user-authorized project (typed fields only; managed DerivedData; -jobs 2; tests without parallel testing). Returns once the process is launched (or not admitted); poll list_workloads for completion. Respect WAIT/DEFER/DENY. To continue a queued build, call again with workload_id.",
+                 params: [ToolParam(name: "workload_id", kind: .string, description: "Continue a previously queued build",
+                                    identifier: true),
+                          ToolParam(name: "project_path", kind: .string, description: "Absolute .xcodeproj path", maxLength: 1_024),
+                          ToolParam(name: "workspace_path", kind: .string, description: "Absolute .xcworkspace path", maxLength: 1_024),
+                          ToolParam(name: "scheme", kind: .string, description: "Shared or user scheme name", maxLength: 64),
+                          ToolParam(name: "configuration", kind: .string, description: "Build configuration (default Debug)",
+                                    maxLength: 64),
+                          ToolParam(name: "action", kind: .string, description: "build or test", allowed: ["build", "test"]),
+                          ToolParam(name: "project", kind: .string, description: "Project identifier for policy accounting",
+                                    identifier: true),
+                          ToolParam(name: "lease_id", kind: .string, description: "Leased destination: lease id", identifier: true),
+                          ToolParam(name: "fence", kind: .string, description: "Leased destination: fence token", maxLength: 256),
+                          ToolParam(name: "wait_seconds", kind: .integer, description: "Wait for admission (0 = no queue)",
+                                    range: 0...600),
+                          ToolParam(name: "timeout_seconds", kind: .integer, description: "Build timeout (default 3600)",
+                                    range: 60...14_400)],
+                 readOnly: false, idempotent: false, coordination: true),
     ]
 
     var specs: [ToolSpec] { Self.all.filter { coordinationEnabled || !$0.coordination } }
@@ -199,6 +261,15 @@ final class Toolbox {
         case "submit_workload": return await submitWorkload(a)
         case "update_workload": return await updateWorkload(a)
         case "manage_lease": return await manageLease(a)
+        case "get_production_status":
+            return shape(await cli(["production", "status"], daemon: true)) { $0 }
+        case "list_approvals":
+            var w = ["approvals", "list", "--limit", String(a.int("limit") ?? 20)]
+            if let st = a.string("state") { w += ["--state", st] }
+            return shape(await cli(w, daemon: true)) { $0 }
+        case "request_approval": return await requestApproval(a)
+        case "manage_device": return await manageDevice(a)
+        case "run_build": return await runBuild(a)
         default: return .failure("unknown_tool", "Unknown tool")
         }
     }

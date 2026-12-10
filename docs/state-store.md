@@ -53,6 +53,13 @@ Migration failure rolls back completely (fixture-verified: a new file stays at `
 
 Timestamps are wall-clock milliseconds and **informational**. Expiry is driven by in-memory monotonic deadlines; after a restart all authority ends anyway (D-051), so no persisted timestamp is ever used as a deadline (D-052).
 
+## 3b. Schema v3 (M4-B)
+
+One-transaction v2→v3 migration: `managed_devices.ownership` accepts `user_enrolled`, protected by the
+`managed_devices_ownership_immutable` trigger; new single-row table `production_activation`
+(`enabled`, `scopes`, `changed_at_ms`, `approval_id`; `enabled = 0` ⇒ empty scopes), created disabled.
+Approvals and executions are not persisted (in memory, D-080/D-096).
+
 ## 4. Transactions
 
 | Operation | Writes (one transaction) |

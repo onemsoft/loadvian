@@ -1,0 +1,123 @@
+import Foundation
+import IPCKit
+import LeaseKit
+
+/// M4-B minimum S-01 workload attribution for explicitly enrolled real devices.
+///
+/// Evidence sources (documented Apple interfaces only):
+/// - device state from `xcrun simctl list -j` (authoritative for Shutdown/Booted);
+/// - same-user process arguments and `SRM_*` markers via `KERN_PROCARGS2` (host-side work that
+///   names the UDID: `xcodebuild -destination id=…`, `xctest`, `simctl … <UDID>`);
+/// - SRM's own tracked executions and in-flight power operations.
+///
+/// Only a **Shutdown** device with no referencing process and no tracked activity is idle. A booted
+/// device's in-device activity (S-01 `launchd_sim` mapping) is not live-verified on the reference
+/// host, so a booted device is never idle: reuse across leases requires an approved shutdown first.
+public enum DeviceEvidence: String, Sendable, Hashable, Codable {
+    case idle
+    case busy
+    case unknown
+    /// Inventory not fresh yet: retry (reconciliation keeps waiting within its bound).
+    case pending
+
+    public var observation: WorkloadObservation {
+        switch self {
+        case .idle: .idle
+        case .busy, .pending: .busy
+        case .unknown: .unknown
+        }
+    }
+}
+
+public enum DeviceEvidenceRules {
+    /// Booted-device idle attribution stays disabled until S-01 is live-verified (pilot step).
+    public static let bootedIdleAttributionEnabled = false
+
+    /// - Parameters:
+    ///   - bootState: simctl state of the device; nil when the device is not in the inventory.
+    ///   - inventoryFresh: the inventory is recent enough to decide.
+    ///   - processes: same-user processes; nil when enumeration failed.
+    ///   - trackedActivity: an SRM execution or power operation is in flight for the device.
+    public static func decide(udid: String, bootState: String?, inventoryFresh: Bool, processes: [ObservedProcess]?,
+                              trackedActivity: Bool) -> DeviceEvidence {
+        if trackedActivity { return .busy }
+        guard inventoryFresh else { return .pending }
+        guard let bootState else { return .unknown }
+        guard let processes else { return .unknown }
+        if processes.contains(where: { $0.references(udid: udid) }) { return .busy }
+        switch bootState {
+        case "Shutdown": return .idle
+        case "Booted": return .unknown
+        default: return .busy // Booting, Shutting Down, Creating: transitional
+        }
+    }
+
+    /// Host-side processes (other than the asking client) that reference the device, such as
+    /// `xcodebuild`, `xctest` or `simctl`: any → not safe to shut down. The device's own processes
+    /// (runtime root, installed apps) are not host work and are not counted (assumption until the
+    /// pilot live-verifies a booted device's process tree).
+    public static func hostReferences(udid: String, processes: [ObservedProcess], excludingPID: Int32?) -> Int {
+        processes.filter { $0.pid != excludingPID && !$0.isInDevice(udid: udid) && $0.references(udid: udid) }.count
+    }
+}
+
+/// Inventory view for evidence: simctl state per UDID with its freshness.
+public struct DeviceInventoryView: Sendable {
+    public var fresh: Bool
+    public var states: [String: String]
+
+    public init(fresh: Bool, states: [String: String]) {
+        self.fresh = fresh
+        self.states = states
+    }
+}
+
+/// The production reconciliation probe for `user_enrolled` devices. Synthetic test-namespace
+/// devices keep their fixture probe.
+public final class SimulatorWorkloadProbe: WorkloadProbe, @unchecked Sendable {
+    private let inventory: @Sendable () -> DeviceInventoryView?
+    private let processes: any ProcessObserving
+    private let activity: @Sendable (String) -> Bool
+
+    public init(inventory: @escaping @Sendable () -> DeviceInventoryView?, processes: any ProcessObserving,
+                activity: @escaping @Sendable (String) -> Bool) {
+        self.inventory = inventory
+        self.processes = processes
+        self.activity = activity
+    }
+
+    public func evidence(deviceId: String) -> DeviceEvidence {
+        if activity(deviceId) { return .busy }
+        let inv = inventory()
+        return DeviceEvidenceRules.decide(udid: deviceId, bootState: inv?.states[deviceId], inventoryFresh: inv?.fresh ?? false,
+                                          processes: processes.scan(), trackedActivity: false)
+    }
+
+    public func observe(deviceId: String) -> WorkloadObservation { evidence(deviceId: deviceId).observation }
+}
+
+/// Late-bound activity source: the coordinator is created after the authority and its probe.
+public final class ActivityRegistry: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sources: [@Sendable (String) -> Bool] = []
+
+    public init() {}
+
+    public func add(_ source: @escaping @Sendable (String) -> Bool) { lock.withLock { sources.append(source) } }
+
+    public func isActive(_ deviceId: String) -> Bool {
+        let list = lock.withLock { sources }
+        return list.contains { $0(deviceId) }
+    }
+}
+
+extension SnapshotCache {
+    /// simctl state per UDID for evidence decisions; nil when the inventory is unavailable.
+    public func deviceInventory() -> DeviceInventoryView? {
+        let v = observedDevicesView()
+        guard v.status == .fresh || v.status == .stale else { return nil }
+        var states: [String: String] = [:]
+        for d in v.devices where states[d.udid] == nil { states[d.udid] = d.bootState }
+        return DeviceInventoryView(fresh: v.status == .fresh, states: states)
+    }
+}

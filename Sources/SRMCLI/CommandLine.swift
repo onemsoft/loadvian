@@ -134,6 +134,25 @@ public enum SRMCommandLine {
           workloads run        Test namespace only: submit, wait, start, run a harmless fixture command
                                (--fixture succeed|fail|sleep) in this process, then complete
 
+        PRODUCTION COORDINATION (M4-B; disabled by default, see docs/production-activation.md):
+          production status    Activation, managed devices, approvals and running/orphaned builds
+          production activate --scopes simulators,workloads
+          production deactivate
+                               User decisions: interactive terminal + typed code (agents cannot approve)
+          approvals list       Pending and decided approvals (--state <s>)
+          approvals approve|deny <apr_id>
+          managed enroll <UDID> --pool <name>
+                               Put one existing simulator under SRM management (never adopted automatically)
+          managed unenroll|resolve <UDID>
+          managed boot|shutdown <UDID>
+                               One-time power operation of an enrolled, unleased simulator
+          managed authorize-project --project <.xcodeproj>|--workspace <.xcworkspace> --scheme <s>
+                               --configuration <c> [--action build|test] [--hours <h, max 24>]
+          build run            Controlled xcodebuild: --project|--workspace <path> --scheme <s>
+                               [--configuration <c>] [--action build|test] [--destination generic|leased
+                               --lease-id <id> --fence <token> --session-file <path>] [--wait-seconds <s>]
+                               [--timeout-seconds <s>] (managed DerivedData, -jobs 2, argv only)
+
         AGENT INTEGRATION (M4-A):
           mcp                  Local MCP server on stdio for AI agents (Claude Code, Codex, Cursor);
                                read-only tools by default; see docs/mcp.md
@@ -306,6 +325,10 @@ public enum SRMCommandLine {
         if let first = arguments.first(where: { !$0.hasPrefix("-") }), Phase05CLI.groups.contains(first),
            !arguments.contains("-h"), !arguments.contains("--help") {
             return await Phase05CLI.run(arguments, dependencies)
+        }
+        if let first = arguments.first(where: { !$0.hasPrefix("-") }), ProductionCLI.groups.contains(first),
+           !arguments.contains("-h"), !arguments.contains("--help") {
+            return await ProductionCLI.run(arguments, dependencies)
         }
         let invocation: Invocation
         switch parse(arguments) {

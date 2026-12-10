@@ -1,0 +1,185 @@
+import Darwin
+import Foundation
+import IPCKit
+
+/// One same-user process as the daemon observes it (M4-B). Observation only: the daemon never
+/// signals, suspends or terminates any process.
+public struct ObservedProcess: Sendable, Hashable {
+    public var pid: Int32
+    public var startMicroseconds: Int64
+    public var arguments: [String]
+    /// Only `SRM_*` variables (execution markers); every other environment value is discarded
+    /// during parsing and never stored.
+    public var markers: [String: String]
+
+    public init(pid: Int32, startMicroseconds: Int64, arguments: [String], markers: [String: String] = [:]) {
+        self.pid = pid
+        self.startMicroseconds = startMicroseconds
+        self.arguments = arguments
+        self.markers = markers
+    }
+
+    /// Whether any argument mentions the device UDID (case-insensitive), or the process carries it as
+    /// its execution marker.
+    public func references(udid: String) -> Bool {
+        if markers[ExecutionMarker.deviceId]?.caseInsensitiveCompare(udid) == .orderedSame { return true }
+        let needle = udid.uppercased()
+        return arguments.contains { $0.uppercased().contains(needle) }
+    }
+
+    /// A process of the simulated device itself (its `launchd_sim` tree from the runtime root, or an
+    /// app installed in the device's data container). These are the device, not host-side work.
+    public func isInDevice(udid: String) -> Bool {
+        guard let exe = arguments.first else { return false }
+        if exe.contains("/RuntimeRoot/") { return true }
+        return exe.uppercased().contains("/CORESIMULATOR/DEVICES/" + udid.uppercased() + "/")
+    }
+}
+
+public enum ProcessLiveness: Sendable, Hashable {
+    /// The pid exists with the expected start time.
+    case alive
+    /// Positive evidence: no process with this pid and start time exists.
+    case gone
+    /// Could not be determined (treated as alive by every caller).
+    case unknown
+}
+
+public protocol ProcessObserving: Sendable {
+    /// Liveness of one exact process identity (pid + start time guards against pid reuse).
+    func liveness(pid: Int32, startMicroseconds: Int64) -> ProcessLiveness
+    /// Same-user processes with their arguments and `SRM_*` markers. Nil when enumeration failed:
+    /// callers must then treat workload state as unknown, never as idle.
+    func scan() -> [ObservedProcess]?
+    /// The uid owning `pid`, when readable.
+    func owner(pid: Int32) -> UInt32?
+}
+
+/// libproc / sysctl implementation. Reads `KERN_PROCARGS2` of same-user processes only.
+public struct DarwinProcessObserver: ProcessObserving {
+    public let uid: UInt32
+    private let selfPID: Int32
+
+    public init() {
+        uid = getuid()
+        selfPID = getpid()
+    }
+
+    static func bsdInfo(_ pid: Int32) -> proc_bsdinfo? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return info
+    }
+
+    static func start(_ info: proc_bsdinfo) -> Int64 {
+        Int64(clamping: info.pbi_start_tvsec) &* 1_000_000 &+ Int64(clamping: info.pbi_start_tvusec)
+    }
+
+    /// Start time of a pid in microseconds (for clients attaching their own child process).
+    public static func startMicroseconds(pid: Int32) -> Int64? { bsdInfo(pid).map(start) }
+
+    public func liveness(pid: Int32, startMicroseconds: Int64) -> ProcessLiveness {
+        guard pid > 0 else { return .gone }
+        guard let info = Self.bsdInfo(pid) else {
+            if kill(pid, 0) == -1, errno == ESRCH { return .gone }
+            return .unknown
+        }
+        return Self.start(info) == startMicroseconds ? .alive : .gone
+    }
+
+    public func owner(pid: Int32) -> UInt32? { Self.bsdInfo(pid)?.pbi_uid }
+
+    public func scan() -> [ObservedProcess]? {
+        let n = proc_listallpids(nil, 0)
+        guard n > 0 else { return nil }
+        var pids = [pid_t](repeating: 0, count: Int(n) + 64)
+        let got = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+        guard got > 0 else { return nil }
+        var out: [ObservedProcess] = []
+        for pid in pids.prefix(Int(got)) where pid > 0 && pid != selfPID {
+            guard let info = Self.bsdInfo(pid), info.pbi_uid == uid else { continue }
+            guard let parsed = Self.procArgs(pid) else { continue }
+            out.append(ObservedProcess(pid: pid, startMicroseconds: Self.start(info), arguments: parsed.arguments,
+                                       markers: parsed.markers))
+        }
+        return out
+    }
+
+    static func procArgs(_ pid: Int32) -> ProcArgs2.Parsed? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size, size <= 1 << 20 else { return nil }
+        var buf = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0 else { return nil }
+        return ProcArgs2.parse(Array(buf.prefix(size)))
+    }
+}
+
+/// `KERN_PROCARGS2` layout: `argc` (Int32), exec path, NUL padding, `argc` NUL-terminated arguments,
+/// then NUL-terminated `KEY=value` environment strings. Only `SRM_*` environment entries are kept.
+public enum ProcArgs2 {
+    public struct Parsed: Sendable, Hashable {
+        public var arguments: [String]
+        public var markers: [String: String]
+    }
+
+    public static func parse(_ buffer: [UInt8]) -> Parsed? {
+        guard buffer.count > 4 else { return nil }
+        let argc = Int(buffer.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        guard argc >= 0, argc < 65_536 else { return nil }
+        var i = 4
+        while i < buffer.count, buffer[i] != 0 { i += 1 } // exec path
+        while i < buffer.count, buffer[i] == 0 { i += 1 } // padding
+        func next() -> String? {
+            guard i < buffer.count else { return nil }
+            let start = i
+            while i < buffer.count, buffer[i] != 0 { i += 1 }
+            let s = String(decoding: buffer[start..<i], as: UTF8.self)
+            i += 1
+            return s
+        }
+        var arguments: [String] = []
+        for _ in 0..<argc {
+            guard let a = next() else { break }
+            arguments.append(a)
+        }
+        var markers: [String: String] = [:]
+        while let entry = next(), !entry.isEmpty {
+            guard entry.hasPrefix(ExecutionMarker.prefix), let eq = entry.firstIndex(of: "=") else { continue }
+            let key = String(entry[..<eq])
+            if markers.count < 16 { markers[key] = String(entry[entry.index(after: eq)...].prefix(256)) }
+        }
+        return Parsed(arguments: arguments, markers: markers)
+    }
+}
+
+/// Deterministic observer for tests and test-namespace fixtures.
+public final class FixtureProcessObserver: ProcessObserving, @unchecked Sendable {
+    private let lock = NSLock()
+    private var processes: [ObservedProcess]
+    private var scanFails = false
+    public let uid: UInt32
+
+    public init(_ processes: [ObservedProcess] = [], uid: UInt32 = getuid()) {
+        self.processes = processes
+        self.uid = uid
+    }
+
+    public func set(_ list: [ObservedProcess]) { lock.withLock { processes = list } }
+    public func add(_ p: ObservedProcess) { lock.withLock { processes.append(p) } }
+    public func remove(pid: Int32) { lock.withLock { processes.removeAll { $0.pid == pid } } }
+    public func failScans(_ fail: Bool) { lock.withLock { scanFails = fail } }
+
+    public func liveness(pid: Int32, startMicroseconds: Int64) -> ProcessLiveness {
+        lock.withLock {
+            processes.contains { $0.pid == pid && $0.startMicroseconds == startMicroseconds } ? .alive : .gone
+        }
+    }
+
+    public func scan() -> [ObservedProcess]? { lock.withLock { scanFails ? nil : processes } }
+
+    public func owner(pid: Int32) -> UInt32? {
+        lock.withLock { processes.contains { $0.pid == pid } ? uid : nil }
+    }
+}

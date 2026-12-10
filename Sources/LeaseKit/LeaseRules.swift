@@ -120,8 +120,9 @@ public enum AvailabilityTransitions {
         // A lease never returns a device straight to `available`: it must be reconciled first.
         .leased: [.reconciling, .quarantined],
         .reconciling: [.available, .quarantined, .unavailable],
-        // Leaving quarantine needs an explicit action (test namespace only in Phase 04).
-        .quarantined: [.reconciling, .available],
+        // Leaving quarantine needs an explicit action: test-only resolution to `available` (synthetic),
+        // user-approved resolution to `reconciling` or unenrollment to `unavailable` (M4-B).
+        .quarantined: [.reconciling, .available, .unavailable],
         .unavailable: [.reconciling, .quarantined],
         // Unmanaged devices are observed only; no transition into or out of the pool exists in Phase 04.
         .unmanaged: [],

@@ -92,7 +92,7 @@ public final class StateStore: @unchecked Sendable {
                 return .unavailable(.unsupportedSchema, detail: "unversioned database with \(tables.count) tables")
             }
             if version >= 1 {
-                if tables != StoreSchema.v1Tables {
+                if tables != StoreSchema.tables(forVersion: version) {
                     conn.close()
                     return .unavailable(.unsupportedSchema, detail: "table set mismatch")
                 }
@@ -178,6 +178,11 @@ public final class StateStore: @unchecked Sendable {
     /// rolls everything back; the file keeps its previous version.
     private static func migrate(_ conn: SQLiteConnection, from version: Int64, namespaceKind: AuthorityNamespaceKind,
                                 now: Date, faults: StoreFaults?) throws {
+        // v3 rebuilds `managed_devices` (SQLite table-rebuild procedure): foreign-key enforcement is
+        // switched off outside the transaction and restored afterwards; integrity is checked with
+        // `foreign_key_check` before commit.
+        try conn.execute("PRAGMA foreign_keys = OFF", operation: "migrate.fk_off")
+        defer { try? conn.execute("PRAGMA foreign_keys = ON", operation: "migrate.fk_on") }
         try conn.execute("BEGIN IMMEDIATE", operation: "migrate.begin")
         do {
             let ms = now.milliseconds
@@ -194,6 +199,14 @@ public final class StateStore: @unchecked Sendable {
             }
             if version < 2 {
                 for statement in StoreSchema.v2 { try conn.execute(statement, operation: "migrate.v2") }
+            }
+            if version < 3 {
+                for statement in StoreSchema.v3 { try conn.execute(statement, operation: "migrate.v3") }
+                let dangling = try conn.query("PRAGMA foreign_key_check", operation: "migrate.fk_check") { $0.text(0) }
+                guard dangling.isEmpty else {
+                    throw SQLiteError(kind: .constraint, code: 19, extendedCode: 787, operation: "migrate.v3",
+                                      message: "foreign key check failed")
+                }
             }
             try conn.run("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'",
                          [.text(String(StoreSchema.currentVersion))], operation: "migrate.meta_version")
@@ -412,11 +425,44 @@ public final class StateStore: @unchecked Sendable {
         Int(try connection.scalarInt(sql, values, operation: "count") ?? 0)
     }
 
-    private func requireWritableAuthority(test: Bool) throws -> AuthorityRecord {
+    /// Test namespace only (synthetic fixtures and their test-only resolution).
+    private func requireTestAuthority() throws -> AuthorityRecord {
         let auth = try authorityLocked()
         if auth.recoveryReason != nil { throw LeaseFailure(.recoveryMode, ["reason": auth.recoveryReason?.rawValue ?? ""]) }
-        if test, auth.namespaceKind != .test { throw LeaseFailure(.notTestNamespace) }
+        if auth.namespaceKind != .test { throw LeaseFailure(.notTestNamespace) }
         return auth
+    }
+
+    /// Mutations of the lease authority: any test namespace, or a default namespace whose persisted
+    /// production activation includes `scope` (M4-B, checked inside the same transaction).
+    private func requireWritableAuthority(scope: ProductionScope) throws -> AuthorityRecord {
+        let auth = try authorityLocked()
+        if auth.recoveryReason != nil { throw LeaseFailure(.recoveryMode, ["reason": auth.recoveryReason?.rawValue ?? ""]) }
+        if auth.namespaceKind == .test { return auth }
+        guard try activationLocked().allows(scope) else {
+            throw LeaseFailure(.productionNotActivated, ["scope": scope.rawValue])
+        }
+        return auth
+    }
+
+    /// Default namespace only; never mutated through a test namespace.
+    private func requireDefaultAuthority() throws -> AuthorityRecord {
+        let auth = try authorityLocked()
+        if auth.recoveryReason != nil { throw LeaseFailure(.recoveryMode, ["reason": auth.recoveryReason?.rawValue ?? ""]) }
+        guard auth.namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
+        return auth
+    }
+
+    private func activationLocked() throws -> ProductionActivation {
+        guard let row = try connection.query(
+            "SELECT enabled, scopes, changed_at_ms, approval_id FROM production_activation WHERE id = 1",
+            operation: "activation", { r in
+                ProductionActivation(enabled: r.int(0) == 1,
+                                     scopes: r.text(1).split(separator: ",").compactMap { ProductionScope(rawValue: String($0)) },
+                                     changedAt: r.optionalInt(2).map { Date(milliseconds: $0) },
+                                     approvalId: r.optionalText(3))
+            }).first else { return .disabled }
+        return row
     }
 
     // MARK: - Public reads
@@ -739,7 +785,7 @@ public final class StateStore: @unchecked Sendable {
     public func enrollFixture(_ specs: [FixtureDeviceSpec], now: Date) throws -> Int {
         try lock.withLock {
             try write("fixture.enroll") {
-                _ = try requireWritableAuthority(test: true)
+                _ = try requireTestAuthority()
                 var added = 0
                 let ms = now.milliseconds
                 for spec in specs {
@@ -921,9 +967,10 @@ public final class StateStore: @unchecked Sendable {
                                     epoch: authority.epoch, deviceId: device.id, generation: fence))
     }
 
-    private func firstAvailableLocked(pool: String) throws -> ManagedDevice? {
-        try connection.query(Self.deviceSelect + " WHERE d.pool = ? AND a.state = 'available' ORDER BY d.id LIMIT 1",
-                             [.text(pool)], operation: "available", Self.mapDevice).first
+    /// `excluding`: available devices without fresh idle evidence (M4-B real devices); never granted.
+    private func firstAvailableLocked(pool: String, excluding: Set<String> = []) throws -> ManagedDevice? {
+        try connection.query(Self.deviceSelect + " WHERE d.pool = ? AND a.state = 'available' ORDER BY d.id",
+                             [.text(pool)], operation: "available", Self.mapDevice).first { !excluding.contains($0.id) }
     }
 
     private func requireActiveSessionLocked(_ id: String) throws -> SessionRecord {
@@ -941,7 +988,7 @@ public final class StateStore: @unchecked Sendable {
         try lock.withLock {
             try idempotentWrite("lease.acquire", sessionId: request.sessionId, idempotency, encode: encode,
                                 now: now) { () -> AcquireOutcome in
-                let authority = try requireWritableAuthority(test: true)
+                let authority = try requireWritableAuthority(scope: .simulators)
                 _ = try requireActiveSessionLocked(request.sessionId)
                 let held = try count("SELECT COUNT(*) FROM leases WHERE session_id = ? AND state = 'active'",
                                      [.text(request.sessionId)])
@@ -961,6 +1008,9 @@ public final class StateStore: @unchecked Sendable {
                         throw LeaseFailure(.deviceNotAvailable, ["device_id": deviceId,
                                                                   "availability": device.availability.rawValue])
                     }
+                    guard !request.unverified.contains(deviceId) else {
+                        throw LeaseFailure(.deviceUnverified, ["device_id": deviceId])
+                    }
                     let (lease, token) = try grantLocked(device: device, sessionId: request.sessionId,
                                                          project: request.project, ttlMilliseconds: request.ttlMilliseconds,
                                                          authority: authority, queueRequestId: nil, now: now)
@@ -978,7 +1028,7 @@ public final class StateStore: @unchecked Sendable {
                     }
                     return .queued(try enqueueLocked(request, pool: pool, now: now))
                 }
-                guard let device = try firstAvailableLocked(pool: pool) else {
+                guard let device = try firstAvailableLocked(pool: pool, excluding: request.unverified) else {
                     guard request.wait else { throw LeaseFailure(.noDeviceAvailable, ["pool": pool]) }
                     return .queued(try enqueueLocked(request, pool: pool, now: now))
                 }
@@ -1024,12 +1074,14 @@ public final class StateStore: @unchecked Sendable {
     /// transaction, immediately before a device is taken. `.end` ends that request (no lease, no fence)
     /// and moves on to the next head; `.stop` grants nothing and leaves every request untouched.
     /// There is no default: a caller cannot grant from the queue without deciding per request.
-    public func grantNextQueued(pool: String, now: Date, authorize: (QueueRecord) -> QueueGrantDecision)
+    public func grantNextQueued(pool: String, now: Date, excluding unverified: Set<String> = [],
+                                authorize: (QueueRecord) -> QueueGrantDecision)
         throws -> (QueueRecord, LeaseRecord, FencingToken)? {
         try lock.withLock {
             try write("queue.grant") { () -> (QueueRecord, LeaseRecord, FencingToken)? in
                 let authority = try authorityLocked()
-                guard authority.recoveryReason == nil, authority.namespaceKind == .test else { return nil }
+                let activated = authority.namespaceKind == .test ? true : try activationLocked().allows(.simulators)
+                guard authority.recoveryReason == nil, activated else { return nil }
                 for _ in 0..<(options.limits.maxQueueLengthPerPool + 1) {
                     guard let head = try connection.query(Self.queueSelect + " WHERE pool = ? AND state = 'waiting' ORDER BY seq LIMIT 1",
                                                           [.text(pool)], operation: "queue.head", Self.mapQueue).first
@@ -1062,7 +1114,7 @@ public final class StateStore: @unchecked Sendable {
                         try audit("queue.cancelled", subject: head.id, reason: reason, detail: nil, now: now)
                         continue
                     }
-                    guard let device = try firstAvailableLocked(pool: pool) else { return nil }
+                    guard let device = try firstAvailableLocked(pool: pool, excluding: unverified) else { return nil }
                     let (lease, token) = try grantLocked(device: device, sessionId: head.sessionId, project: head.project,
                                                          ttlMilliseconds: head.ttlMilliseconds, authority: authority,
                                                          queueRequestId: head.id, now: now)
@@ -1100,9 +1152,17 @@ public final class StateStore: @unchecked Sendable {
         }
     }
 
-    private func validatedLeaseLocked(sessionId: String, leaseId: String, token: FencingToken)
+    /// Renewal needs the production scope; a surrender (`requireScope: false`) only gives authority
+    /// back and stays possible after a deactivation.
+    private func validatedLeaseLocked(sessionId: String, leaseId: String, token: FencingToken, requireScope: Bool = true)
         throws -> (LeaseRecord, AuthorityRecord) {
-        let authority = try requireWritableAuthority(test: true)
+        let authority: AuthorityRecord
+        if requireScope {
+            authority = try requireWritableAuthority(scope: .simulators)
+        } else {
+            authority = try authorityLocked()
+            if authority.recoveryReason != nil { throw LeaseFailure(.recoveryMode) }
+        }
         guard let lease = try leaseLocked(leaseId) else { throw LeaseFailure(.leaseNotFound) }
         guard let device = try deviceLocked(lease.deviceId) else {
             throw LeaseFailure(.invariantViolation, ["device_id": lease.deviceId])
@@ -1159,7 +1219,8 @@ public final class StateStore: @unchecked Sendable {
                         encode: (LeaseRecord) throws -> String = { _ in "" }, now: Date) throws -> LeaseRecord {
         try lock.withLock {
             try idempotentWrite("lease.release", sessionId: sessionId, idempotency, encode: encode, now: now) {
-                let (lease, _) = try validatedLeaseLocked(sessionId: sessionId, leaseId: leaseId, token: token)
+                let (lease, _) = try validatedLeaseLocked(sessionId: sessionId, leaseId: leaseId, token: token,
+                                                          requireScope: false)
                 try endLeaseLocked(lease, reason: .leaseReleased, now: now)
                 guard let updated = try leaseLocked(lease.id) else { throw LeaseFailure(.internalError) }
                 return updated
@@ -1222,7 +1283,7 @@ public final class StateStore: @unchecked Sendable {
     public func resolveQuarantineForTest(deviceId: String, now: Date) throws -> ManagedDevice {
         try lock.withLock {
             try write("quarantine.resolve_test") {
-                _ = try requireWritableAuthority(test: true)
+                _ = try requireTestAuthority()
                 guard let device = try deviceLocked(deviceId) else { throw LeaseFailure(.deviceNotManaged) }
                 guard device.availability == .quarantined else {
                     throw LeaseFailure(.deviceNotAvailable, ["availability": device.availability.rawValue])
@@ -1234,6 +1295,131 @@ public final class StateStore: @unchecked Sendable {
                 try audit("device.quarantine_resolved", subject: deviceId, reason: .quarantineResolvedTest, detail: nil,
                           now: now)
                 guard let updated = try deviceLocked(deviceId) else { throw LeaseFailure(.internalError) }
+                return updated
+            }
+        }
+    }
+
+    // MARK: - Production activation and enrolled real devices (M4-B, default namespace)
+
+    public func activation() throws -> ProductionActivation {
+        try lock.withLock {
+            guard try authorityLocked().namespaceKind == .default else { return .disabled }
+            return try activationLocked()
+        }
+    }
+
+    /// Persists the activation decided through the trusted approval surface. Deactivation stops new
+    /// grants and admissions; held leases can still be surrendered and expire normally.
+    public func setActivation(enabled: Bool, scopes: [ProductionScope], approvalId: String, now: Date) throws
+        -> ProductionActivation {
+        try lock.withLock {
+            try write("production.activation") {
+                _ = try requireDefaultAuthority()
+                let list = enabled ? Array(Set(scopes)).sorted() : []
+                try connection.run("""
+                    UPDATE production_activation SET enabled = ?, scopes = ?, changed_at_ms = ?, approval_id = ? WHERE id = 1
+                    """, [.int(enabled ? 1 : 0), .text(list.map(\.rawValue).joined(separator: ",")), .int(now.milliseconds),
+                          .text(approvalId)], operation: "production.activation")
+                try audit("production.activation", subject: approvalId,
+                          reason: enabled ? .productionActivated : .productionDeactivated,
+                          detail: "scopes=\(list.map(\.rawValue).joined(separator: "+"))", now: now)
+                return try activationLocked()
+            }
+        }
+    }
+
+    /// Enrolls an existing real device by its exact UDID after an explicit user approval. Never
+    /// infers ownership from names. The device starts `reconciling`: it becomes `available` only
+    /// after positive idle evidence. A previously unenrolled device is re-enrolled the same way.
+    public func enrollUserDevice(udid: String, name: String, pool: String, deviceType: String?, runtime: String?,
+                                 approvalId: String, now: Date) throws -> ManagedDevice {
+        try lock.withLock {
+            try write("device.enroll_user") {
+                _ = try requireDefaultAuthority()
+                _ = try requireWritableAuthority(scope: .simulators)
+                guard let uuid = UUID(uuidString: udid), uuid.uuidString == udid,
+                      LeaseIdentifiers.isSafeToken(pool), LeaseIdentifiers.isSafeDisplayName(name) else {
+                    throw LeaseFailure(.invalidIdentifier, ["field": "device_id"])
+                }
+                let ms = now.milliseconds
+                if let existing = try deviceLocked(udid) {
+                    guard existing.ownership == .userEnrolled, existing.availability == .unavailable,
+                          existing.pool == pool else {
+                        throw LeaseFailure(.deviceStateConflict, ["availability": existing.availability.rawValue])
+                    }
+                    try connection.run("""
+                        UPDATE device_availability SET state = 'reconciling', reason = 'user_enrolled', since_ms = ?,
+                          reconcile_attempts = 0 WHERE device_id = ? AND state = 'unavailable'
+                        """, [.int(ms), .text(udid)], operation: "device.reenroll")
+                } else {
+                    try connection.run("INSERT OR IGNORE INTO pools (name, created_at_ms) VALUES (?, ?)",
+                                       [.text(pool), .int(ms)], operation: "device.pool")
+                    try connection.run("""
+                        INSERT INTO managed_devices (id, name, pool, ownership, device_type, runtime, fence_generation, enrolled_at_ms)
+                        VALUES (?, ?, ?, 'user_enrolled', ?, ?, 0, ?)
+                        """, [.text(udid), .text(name), .text(pool), .optional(deviceType), .optional(runtime), .int(ms)],
+                                       operation: "device.insert")
+                    try connection.run("""
+                        INSERT INTO device_availability (device_id, state, reason, since_ms, reconcile_attempts)
+                        VALUES (?, 'reconciling', 'user_enrolled', ?, 0)
+                        """, [.text(udid), .int(ms)], operation: "device.availability")
+                }
+                try connection.run("""
+                    INSERT INTO ownership_evidence (device_id, kind, detail, recorded_at_ms) VALUES (?, 'user_approval', ?, ?)
+                    """, [.text(udid), .text(approvalId), .int(ms)], operation: "device.evidence")
+                try audit("device.enrolled", subject: udid, reason: .userEnrolled, detail: "pool=\(pool) approval=\(approvalId)",
+                          now: now)
+                guard let device = try deviceLocked(udid) else { throw LeaseFailure(.internalError) }
+                return device
+            }
+        }
+    }
+
+    /// Ends management of an enrolled device that holds no lease (`unavailable`, never granted again
+    /// until re-enrolled). Rows and evidence are kept (append-only history).
+    public func unenrollUserDevice(udid: String, approvalId: String, now: Date) throws -> ManagedDevice {
+        try lock.withLock {
+            try write("device.unenroll_user") {
+                _ = try requireDefaultAuthority()
+                guard let device = try deviceLocked(udid), device.ownership == .userEnrolled else {
+                    throw LeaseFailure(.deviceNotManaged, ["device_id": udid])
+                }
+                guard [.available, .reconciling, .quarantined].contains(device.availability) else {
+                    throw LeaseFailure(.deviceStateConflict, ["availability": device.availability.rawValue])
+                }
+                try connection.run("""
+                    UPDATE device_availability SET state = 'unavailable', reason = 'device_unenrolled', since_ms = ?,
+                      reconcile_attempts = 0 WHERE device_id = ? AND state = ?
+                    """, [.int(now.milliseconds), .text(udid), .text(device.availability.rawValue)], operation: "device.unenroll")
+                try audit("device.unenrolled", subject: udid, reason: .deviceUnenrolled, detail: "approval=\(approvalId)",
+                          now: now)
+                guard let updated = try deviceLocked(udid) else { throw LeaseFailure(.internalError) }
+                return updated
+            }
+        }
+    }
+
+    /// User-approved quarantine resolution for an enrolled device: back to `reconciling`, so it is
+    /// granted again only after positive idle evidence (never straight to `available`).
+    public func resolveQuarantineUser(udid: String, approvalId: String, now: Date) throws -> ManagedDevice {
+        try lock.withLock {
+            try write("quarantine.resolve_user") {
+                _ = try requireDefaultAuthority()
+                _ = try requireWritableAuthority(scope: .simulators)
+                guard let device = try deviceLocked(udid), device.ownership == .userEnrolled else {
+                    throw LeaseFailure(.deviceNotManaged, ["device_id": udid])
+                }
+                guard device.availability == .quarantined else {
+                    throw LeaseFailure(.deviceStateConflict, ["availability": device.availability.rawValue])
+                }
+                try connection.run("""
+                    UPDATE device_availability SET state = 'reconciling', reason = 'quarantine_resolved_user', since_ms = ?,
+                      reconcile_attempts = 0 WHERE device_id = ? AND state = 'quarantined'
+                    """, [.int(now.milliseconds), .text(udid)], operation: "quarantine.resolve_user")
+                try audit("device.quarantine_resolved", subject: udid, reason: .quarantineResolvedUser,
+                          detail: "approval=\(approvalId)", now: now)
+                guard let updated = try deviceLocked(udid) else { throw LeaseFailure(.internalError) }
                 return updated
             }
         }

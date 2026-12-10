@@ -137,7 +137,7 @@ final class MCPServerTests: XCTestCase {
         XCTAssertNil(none)
         let list = try await send(s, "tools/list", modern: false)
         let tools = try XCTUnwrap((list["result"] as? [String: Any])?["tools"] as? [[String: Any]])
-        XCTAssertEqual(tools.count, 11, "read-only surface only by default")
+        XCTAssertEqual(tools.count, 13, "read-only surface only by default")
         for t in tools {
             XCTAssertEqual((t["inputSchema"] as? [String: Any])?["type"] as? String, "object")
             XCTAssertEqual((t["annotations"] as? [String: Any])?["readOnlyHint"] as? Bool, true)
@@ -225,7 +225,7 @@ final class MCPServerTests: XCTestCase {
         try startDaemon()
         let s = server(coordination: true)
         let list = try await send(s, "tools/list")
-        XCTAssertEqual(((list["result"] as? [String: Any])?["tools"] as? [Any])?.count, 15)
+        XCTAssertEqual(((list["result"] as? [String: Any])?["tools"] as? [Any])?.count, 20)
 
         var (isError, out) = try await tool(s, "submit_workload", ["category": "build", "project": "demo"])
         XCTAssertEqual((out["error"] as? [String: Any])?["code"] as? String, "no_session")

@@ -30,6 +30,8 @@ public struct NegotiatedProtocol: Sendable, Hashable {
     public var requestVersion: Int
     /// Protocol v3 (Phase 05) adds policy and workload observation.
     public var supportsCoordination: Bool { requestVersion >= 3 }
+    /// Protocol v4 (M4-B) adds production activation, approvals and real executions.
+    public var supportsProduction: Bool { requestVersion >= 4 }
 }
 
 /// Pure protocol negotiation: the highest version both sides support, or nil.

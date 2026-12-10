@@ -8,10 +8,12 @@ import SRMCore
 /// sequence numbers and namespace expectations, and adds `lease.validate`. Version 1 is refused:
 /// no released client speaks it. Version 3 (Phase 05, D-078) is additive: it adds the policy and
 /// workload methods, which require `v: 3`; every v2 method keeps its v2 semantics for v2 and v3.
+/// Version 4 (M4-B) is additive: production activation, approvals, device power and workload
+/// attachment require `v: 4`; earlier methods keep their semantics.
 public enum IPCProtocol {
-    public static let version = 3
+    public static let version = 4
     public static let minimumSupportedVersion = 2
-    public static let maximumSupportedVersion = 3
+    public static let maximumSupportedVersion = 4
     public static let headerBytes = 4
     /// Requests are small (identifiers and numbers); 64 KiB leaves wide headroom.
     public static let defaultMaxRequestFrameBytes = 64 * 1024
@@ -101,20 +103,41 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     case workloadStart = "workload.start"
     case workloadComplete = "workload.complete"
     case workloadCancel = "workload.cancel"
+    // Protocol v4 (M4-B): production activation, approvals, managed device power, execution attach.
+    case productionStatus = "production.status"
+    case approvalRequest = "approval.request"
+    case approvalList = "approval.list"
+    /// Trusted local approval surface only (verified peer executable); never an MCP tool.
+    case approvalDecide = "approval.decide"
+    case devicePower = "device.power"
+    case workloadAttach = "workload.attach"
 
     /// Lowest request version that may call this method.
     public var minimumVersion: Int {
         switch self {
         case .policyStatus, .policyEvaluate, .workloadsList, .workloadInspect, .workloadSubmit, .workloadStart,
              .workloadComplete, .workloadCancel: 3
+        case .productionStatus, .approvalRequest, .approvalList, .approvalDecide, .devicePower, .workloadAttach: 4
         default: 2
+        }
+    }
+
+    /// Production scope a default-namespace daemon must have activated for this method (M4-B).
+    public var productionScope: ProductionScope? {
+        switch self {
+        // Give-backs and accounting (release, queue cancel, complete, cancel, attach, power report)
+        // are never gated: deactivation must not strand a running workload. `device.power`
+        // authorization checks its scope inside the authority.
+        case .leaseAcquire, .leaseRenew: .simulators
+        case .workloadSubmit, .workloadStart: .workloads
+        default: nil
         }
     }
 
     /// Changes coordinator state. Accepted only by a test-namespace daemon in Phase 05.
     public var isWorkloadMutation: Bool {
         switch self {
-        case .workloadSubmit, .workloadStart, .workloadComplete, .workloadCancel: true
+        case .workloadSubmit, .workloadStart, .workloadComplete, .workloadCancel, .workloadAttach: true
         default: false
         }
     }
@@ -123,7 +146,8 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     public var requiresSession: Bool {
         switch self {
         case .sessionHeartbeat, .sessionClose, .leaseAcquire, .leaseRenew, .leaseRelease, .leaseValidate, .queueStatus,
-             .queueCancel, .poolResolveQuarantine, .workloadSubmit, .workloadStart, .workloadComplete, .workloadCancel: true
+             .queueCancel, .poolResolveQuarantine, .workloadSubmit, .workloadStart, .workloadComplete, .workloadCancel,
+             .approvalRequest, .devicePower, .workloadAttach: true
         default: false
         }
     }
@@ -139,7 +163,8 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     /// Reads that scan tables or collect statistics. Bounded by a daemon-wide concurrency limit (F-09).
     public var isExpensiveRead: Bool {
         switch self {
-        case .daemonStatus, .sessionsList, .poolList, .leasesList, .leasesInspect, .workloadsList, .policyStatus: true
+        case .daemonStatus, .sessionsList, .poolList, .leasesList, .leasesInspect, .workloadsList, .policyStatus,
+             .approvalList, .productionStatus: true
         default: false
         }
     }
@@ -190,7 +215,8 @@ public struct IPCErrorBody: Codable, Sendable, Hashable, Error {
     public static func isRetryable(_ code: LeaseReasonCode) -> Bool {
         switch code {
         case .storeBusy, .rateLimited, .connectionLimit, .noDeviceAvailable, .queueHasWaiters, .queueFull, .requestTimeout,
-             .serverBusy, .peerConnectionLimit, .shuttingDown, .workloadQueueFull:
+             .serverBusy, .peerConnectionLimit, .shuttingDown, .workloadQueueFull, .deviceUnverified, .deviceBusy,
+             .executionStillRunning:
             true
         default: false
         }

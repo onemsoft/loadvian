@@ -37,13 +37,17 @@ struct DaemonGate<Content: View>: View {
     }
 }
 
-/// Production mutation controls stay disabled (Q-035); the demo namespace explains its own controls.
+/// Production coordination is disabled until the user activates it (M4-B, Q-035); the demo
+/// namespace explains its own controls.
 struct MutationBoundaryNotice: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if model.isDemo {
             DemoControls()
+        } else if model.production?.activation.enabled == true {
+            NoticeView(level: .info, title: L("production.active"), message: L("workloads.production.message"),
+                       symbol: "checkmark.shield")
         } else {
             LockedFeatureView(title: L("workloads.locked.title"), message: L("workloads.locked.message"))
         }
@@ -167,6 +171,18 @@ struct WorkloadDetail: View {
                     KeyValueRow(key: L("workload.started"), value: Fmt.dateTime(workload.startedAt))
                     KeyValueRow(key: L("workload.ended"), value: Fmt.dateTime(workload.endedAt))
                     if let e = workload.endReason { KeyValueRow(key: L("workload.endReason"), value: ReasonText.policy(e)) }
+                }
+            }
+            if let e = workload.execution {
+                VStack(spacing: DS.Space.xs) {
+                    KeyValueRow(key: L("execution.container"), value: e.request.containerPath, mono: true)
+                    KeyValueRow(key: L("execution.target"),
+                                value: "\(e.request.scheme) · \(e.request.configuration) · \(e.request.action.rawValue)")
+                    KeyValueRow(key: L("execution.phase"), value: L("execution.phase.\(e.phase.rawValue)"))
+                    KeyValueRow(key: L("execution.pid"), value: e.pid.map { String($0) } ?? "—", mono: true)
+                    KeyValueRow(key: L("execution.derivedData"), value: e.derivedDataPath, mono: true)
+                    if let r = e.orphanReason { KeyValueRow(key: L("execution.orphanReason"), value: ReasonText.policy(r)) }
+                    if let x = e.exitStatus { KeyValueRow(key: L("execution.exitStatus"), value: String(x), mono: true) }
                 }
             }
             EvaluationView(evaluation: workload.lastEvaluation)

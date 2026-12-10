@@ -52,23 +52,28 @@ Read-only tools (always listed; annotations `readOnlyHint: true`, `destructiveHi
 | `evaluate_workload` | `srm policy evaluate` (dry run, reserves nothing) | `category`*, `project`*, `build_identity` |
 | `list_workloads` | `srm workloads list` / `inspect` | `workload_id`, `state`, `limit` |
 | `get_queue_status` | `srm queue status` | `limit` |
+| `get_production_status` | `production.status` (M4-B) | – |
+| `list_approvals` | `approval.list` (M4-B) | `state`, `limit` |
 
 Memory pressure, swap occupancy/activity and CPU utilization are consolidated into `get_host_status` (D-092).
 
-Coordination tools (listed only with `srm mcp --enable-coordination`; M4-A: **test namespace only**):
+Coordination tools (listed only with `srm mcp --enable-coordination`; against a `--test-namespace` daemon, or since M4-B against the default namespace **only when the user activated production**, docs/production-activation.md):
 
 | Tool | Daemon methods | Notes |
 |---|---|---|
 | `manage_session` (`open`/`status`/`close`) | `daemon.hello`, `session.open` (bound), `session.close` | Refused with `production_mutations_disabled` unless the daemon runs `--test-namespace`; one session per server process |
 | `submit_workload` | `workload.submit` | Atomic evaluate + reserve (`admitted`), queue (`wait_seconds` > 0) or `rejected`; result carries `guidance` |
 | `update_workload` (`start`/`complete`/`cancel`) | `workload.start/complete/cancel` | `complete` needs `outcome` |
-| `manage_lease` (`acquire`/`renew`/`release`/`validate`) | `lease.*` | Synthetic devices only; returns the compact `fenceToken`; decide on `current.authorized` |
+| `manage_lease` (`acquire`/`renew`/`release`/`validate`) | `lease.*` | Synthetic or user-enrolled devices; returns the compact `fenceToken`; decide on `current.authorized` |
+| `request_approval` (M4-B) | `approval.request` | Creates a **pending** request only (`authorize_project`, `admit_workload`, `boot_device`, `shutdown_device`, `enroll_device`, `resolve_quarantine`); the user decides in the app or the interactive CLI. There is no decide tool |
+| `manage_device` (M4-B) | `device.power` | `boot`/`shutdown` of a leased, enrolled device with a granted single-use approval; runs `xcrun simctl boot|shutdown <UDID>` (argv) and reports the result |
+| `run_build` (M4-B) | `workload.submit/start/attach/complete` | Coordinated `xcodebuild` of an authorized project (fixed argv, managed DerivedData); `workload_id` continues a queued build; completion is reported in the background, and an unreported build stays accounted by the daemon |
 
 **Sessions and credentials.** The session is opened with `bindToConnection: true` on the server's own daemon connection. The token returned by `session.open` is dropped immediately: it is never stored, logged, printed or returned (a bound session needs no resume). A heartbeat every ≤ 10 s keeps the connection inside the daemon's 30 s idle limit. If the agent exits, stdin closes and the server closes the session; if the process or the daemon dies, the daemon ends the session (`holder_lost`) and releases its reservations and leases. A broken connection is reported as `session_lost`, never silently replaced.
 
 ## 4. Safety boundaries
 
-No tool runs a command, a build or a script; no tool accepts a path; identifiers are constrained to `[A-Za-z0-9._:-]{1,64}`; nothing boots, shuts down, erases or creates simulators; nothing deletes files; nothing signals processes; production-namespace mutations are refused by the server and by the daemon (`not_test_namespace`); policy admission cannot be bypassed (the server only forwards to `srmd`). Unmanaged agents are not controlled: only clients that call these tools take part in coordination.
+No tool runs an arbitrary command or script; only `run_build` (fixed `xcodebuild` argv for an authorized project) and `manage_device` (`simctl boot|shutdown` of an approved UDID) execute anything, and only `run_build` accepts a path (an absolute `.xcodeproj`/`.xcworkspace`, validated by the daemon); identifiers are constrained to `[A-Za-z0-9._:-]{1,64}`; nothing erases, deletes, clones or creates simulators; boot/shutdown needs a user approval; nothing deletes files; nothing signals processes; production-namespace mutations are refused unless the user activated the matching scope (`production_not_activated`); no tool can approve anything; policy admission cannot be bypassed (the server only forwards to `srmd`). Unmanaged agents are not controlled: only clients that call these tools take part in coordination.
 
 ## 5. Options
 

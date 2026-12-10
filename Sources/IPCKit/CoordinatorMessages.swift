@@ -54,12 +54,15 @@ public struct WorkloadRecord: Codable, Sendable, Hashable {
     public var endedAt: Date?
     /// 1-based FIFO position while queued.
     public var queuePosition: Int?
+    /// M4-B: real execution through the controlled adapter (nil for fixture/cooperative work).
+    public var execution: ExecutionInfo?
 
     public init(id: String, sessionId: String, requestId: String, category: WorkloadCategory, projectId: String,
                 buildIdentity: String?, leaseId: String?, deviceId: String?, label: String?, state: WorkloadState,
                 endReason: PolicyReasonCode? = nil, lastEvaluation: PolicyEvaluation, evaluationCount: Int = 1,
                 createdAt: Date, admittedAt: Date? = nil, startedAt: Date? = nil, endedAt: Date? = nil,
-                queuePosition: Int? = nil) {
+                queuePosition: Int? = nil, execution: ExecutionInfo? = nil) {
+        self.execution = execution
         self.id = id
         self.sessionId = sessionId
         self.requestId = requestId
@@ -94,9 +97,14 @@ public struct WorkloadSubmitParams: Codable, Sendable, Hashable {
     public var waitMilliseconds: Int64?
     /// Descriptive label; not authenticated.
     public var label: String?
+    /// M4-B (v4): a real build through the controlled adapter. The daemon derives the build
+    /// identity and the managed DerivedData path; the project must be user-authorized.
+    public var execution: ExecutionRequest?
 
     public init(requestId: String, category: WorkloadCategory, project: String, buildIdentity: String? = nil,
-                leaseId: String? = nil, fence: FencingToken? = nil, waitMilliseconds: Int64? = nil, label: String? = nil) {
+                leaseId: String? = nil, fence: FencingToken? = nil, waitMilliseconds: Int64? = nil, label: String? = nil,
+                execution: ExecutionRequest? = nil) {
+        self.execution = execution
         self.requestId = requestId
         self.category = category
         self.project = project
@@ -137,8 +145,11 @@ public struct WorkloadMutationParams: Codable, Sendable, Hashable {
     public var workloadId: String
     /// `workload.complete` only.
     public var outcome: WorkloadOutcome?
+    /// `workload.complete` of a real execution: the exit status the client observed.
+    public var exitStatus: Int32?
 
-    public init(requestId: String, workloadId: String, outcome: WorkloadOutcome? = nil) {
+    public init(requestId: String, workloadId: String, outcome: WorkloadOutcome? = nil, exitStatus: Int32? = nil) {
+        self.exitStatus = exitStatus
         self.requestId = requestId
         self.workloadId = workloadId
         self.outcome = outcome
@@ -148,10 +159,14 @@ public struct WorkloadMutationParams: Codable, Sendable, Hashable {
 public struct WorkloadResult: Codable, Sendable, Hashable {
     public var workload: WorkloadRecord
     public var replayed: Bool
+    /// `workload.start` of a real execution: true only on the first, non-replayed start. A client
+    /// must launch only then; a replayed start never authorizes a second launch.
+    public var launchAuthorized: Bool?
 
-    public init(workload: WorkloadRecord, replayed: Bool) {
+    public init(workload: WorkloadRecord, replayed: Bool, launchAuthorized: Bool? = nil) {
         self.workload = workload
         self.replayed = replayed
+        self.launchAuthorized = launchAuthorized
     }
 }
 
