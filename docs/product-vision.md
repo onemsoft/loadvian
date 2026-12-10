@@ -1,6 +1,6 @@
 # Product Vision
 
-Working title: **Simulator Resource Manager** (permanent name pending). Organization: Onemsoft Labs. License (proposed): MIT. Platform: macOS 26+, Apple silicon first.
+Product: **Loadvian** — "The resource manager for AI-powered development." (provisionally selected 2026-12-10, D-111; formerly the working title Simulator Resource Manager; see [brand-identity.md](brand-identity.md)). Organization: Onemsoft Labs. License (proposed): MIT. Platform: macOS 26+, Apple silicon first.
 Status: Phase 00-A revision (host-wide scope clarification).
 
 ## Problem (observed at Onemsoft)

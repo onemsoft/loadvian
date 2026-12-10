@@ -1,6 +1,10 @@
-# Simulator Resource Manager (working title)
+# Loadvian
 
-> Status: **M4-A / Phase 07 — CLI and MCP integration** **completed** (D-093; report: `docs/phases/phase-07-report.md`); next: M4-B gate. M0–M3 completed (Phase 06 / Alpha approved with explicit limitations). Read-only resource, simulator and storage intelligence, a foreground coordination daemon `srmd` (leases and workloads mutate only in an isolated test namespace) and a SwiftUI app over it. No LaunchAgent, no simulator mutations, no cleanup. Private repository, not public.
+**Build smarter. Run lighter.** The resource manager for AI-powered development, by Onemsoft Labs.
+
+> Brand: **Loadvian** was provisionally selected on 2026-12-10 (D-111; not yet legally cleared). The code, binaries (`srm`, `srmd`) and app bundle still use the former working title *Simulator Resource Manager* until the approved rename steps in [docs/rename-plan.md](docs/rename-plan.md) land.
+
+> Status: **M4 completed, Beta accepted** (D-109). **M5-A Brand & Product Identity** in review (D-111–D-113). Read-only resource, simulator and storage intelligence, a coordination daemon `srmd` with exclusive leases and workload admission (production activation off by default), a SwiftUI app with menu bar extra, and a local MCP server. No LaunchAgent, no cleanup execution. Private repository, not public.
 
 ## AI agents (MCP, M4-A)
 

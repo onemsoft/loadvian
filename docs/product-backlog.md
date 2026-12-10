@@ -117,7 +117,7 @@ These proposals extend existing stories and depend on separate phase approval. T
 
 | ID | Item | Origin | Milestone |
 |---|---|---|---|
-| S-1601 | App icon, About credits and final product name (Q-001) | Phase 06 | M5 |
+| S-1601 | App icon, About credits and final product name (Q-001; name: Loadvian, D-111) | Phase 06 | M5 |
 | S-1602 | Xcode project or `xcodebuild` archive path, Developer ID signing and notarized DMG (today: SwiftPM + `scripts/build-app.sh`, ad-hoc signature, local use only) | D-089 | M5 |
 | S-1603 | Trusted approval surface in the app (Q-016/Q-036) before any production mutation, cleanup or `request_user_approval` resolution | D-083, D-087 | M4/M5 |
 | S-1604 | Detailed storage scan from the app (today only the lightweight summary; detailed scans stay CLI-only at normal pressure) | D-086 | M4 |
@@ -133,7 +133,7 @@ Final product polish; keep the existing native SwiftUI design system.
 
 | ID | Item | Milestone |
 |---|---|---|
-| S-1610 | Permanent brand identity (with Q-001) | M5 |
+| S-1610 | Permanent brand identity (with Q-001) — **name selected: Loadvian (D-111)**; spec `brand-identity.md`, rename `rename-plan.md`, checklist `release-identity-checklist.md` | M5 |
 | S-1611 | Application icon (supersedes the icon part of S-1601) | M5 |
 | S-1612 | More distinctive Overview design | M5 |
 | S-1613 | Improved chart axes and time formatting (includes S-1609) | M5 |

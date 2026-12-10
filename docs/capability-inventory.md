@@ -63,10 +63,10 @@ Every row is taken from the code, `srm --help`, the protocol definition or an ac
 | EN/TR localization (runtime switch), Light/Dark/System | verified |
 
 ## 3. Deliberately absent or disabled
-No cleanup/delete executor, no provider mutations (optimize/restore/disk-clean), no LaunchAgent or launch at login, no XPC/TCP, no telemetry or remote notifications, no automatic production activation, no automatic simulator adoption, no process termination or signalling of foreign processes, no Developer ID signing/notarization, no persistent metric history, no app icon or final brand, no global installation (Homebrew/DMG).
+No cleanup/delete executor, no provider mutations (optimize/restore/disk-clean), no LaunchAgent or launch at login, no XPC/TCP, no telemetry or remote notifications, no automatic production activation, no automatic simulator adoption, no process termination or signalling of foreign processes, no Developer ID signing/notarization, no persistent metric history, no app icon; brand name selected (Loadvian, D-111) but not yet applied to the product, no global installation (Homebrew/DMG).
 
 ## 4. Open questions that gate M5 work
-Q-001 brand name; Q-006/Q-011/Q-020/Q-023/Q-025 benchmark windows and sample app; Q-009/Q-031 launchd/LaunchAgent; Q-012 signing identity; Q-015 macOS 26 test host; Q-016/Q-028 cleanup executor and deletion semantics; Q-019 threshold calibration; Q-022 argument parser; Q-026 real-host storage scan window; Q-032 retention (see `docs/open-questions.md` for the full list).
+Q-001 brand name (provisionally answered: Loadvian, D-111; Q-038–Q-041 follow-ups); Q-006/Q-011/Q-020/Q-023/Q-025 benchmark windows and sample app; Q-009/Q-031 launchd/LaunchAgent; Q-012 signing identity; Q-015 macOS 26 test host; Q-016/Q-028 cleanup executor and deletion semantics; Q-019 threshold calibration; Q-022 argument parser; Q-026 real-host storage scan window; Q-032 retention (see `docs/open-questions.md` for the full list).
 
 ## 5. M5 backlog already recorded (by theme)
 - **Hardening and measurement:** S-1401 retention, S-1402 benchmarks/stress/fuzzing, S-1403 and S-1608 overhead measurement, S-1506 policy calibration, S-1501 workload history; M4-B carry-overs (stale simulator inventory and safe refresh, admission threshold calibration, build waiting time, helper-process retention threshold, S-01 booted idle attribution, real-world confirmation of the latest CLI completion and shutdown corrections, D-105).

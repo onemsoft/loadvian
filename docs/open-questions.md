@@ -2,7 +2,7 @@
 
 | ID | Question | Owner | Needed by |
 |---|---|---|---|
-| Q-001 | **Pending.** Permanent brand name (affects binary names `srm`/`srmd`, bundle IDs, Homebrew names). Check trademark/name collisions (e.g. "SRM" is generic) | Onur | Phase 01 start (bundle ID) |
+| Q-001 | ~~Permanent brand name~~ — **provisionally answered 2026-12-10 (D-111): Loadvian** by Onemsoft Labs (`loadvian.com`). Approved by the PO; not legally cleared (Q-038). Identifier decisions continue in Q-039/Q-040 | — | Provisionally closed 2026-12-10 |
 | Q-002 | ~~Build new vs contribute~~ — answered: independent product, checkpoint at end of Phase 02 | — | Closed 2026-12-09 |
 | Q-003 | ~~Minimum macOS / Xcode~~ — direction: macOS 26+ deployment target, Xcode 26/27 compatibility target (D-014) | — | Closed 2026-12-09 |
 | Q-004 | ~~Apple silicon or Intel~~ — Apple silicon first (D-014) | — | Closed 2026-12-09 |
@@ -39,3 +39,7 @@
 | Q-035 | ~~Production activation of workload coordination~~ — **implemented in M4-B (D-095), not activated.** Persisted, default-off, scoped; activation is a user decision on the reference Mac at the pilot gate. Still open: LaunchAgent (Q-031) and calibrated thresholds (M5) | Onur | Pilot gate |
 | Q-036 | ~~Approval surface for `request_user_approval`~~ — **implemented in M4-B (D-096)**: single-use `admit_workload` approval decided in the app or the interactive CLI; menu bar and notifications remain M4-C | — | Closed for M4-B scope |
 | Q-037 | First real execution adapter: **implemented in M4-B (D-098), not executed.** Proposed pilot: Chessaro (`Chessaro.xcodeproj`, scheme `Chessaro`, Debug, generic simulator build), one managed iPhone 17 Pro iOS 26.5; needs explicit pilot approval (phase-07-b-report §6). HayırMatik is the alternative | Onur | Pilot gate |
+| Q-038 | Legal trademark / name-conflict check for "Loadvian" (USPTO, EUIPO, TÜRKPATENT, App Store, Homebrew, GitHub) before public release; until then no ® / ™ and no claim of legal finality | Onur | Before Phase 10 |
+| Q-039 | Confirm CLI and daemon names `loadvian` / `loadviand` (proposal) and whether dev builds keep temporary `srm`/`srmd` symlinks for one Beta iteration | Onur | Before rename step R2 |
+| Q-040 | Final bundle identifier: `com.onemsoft.loadvian` (proposal) or `com.onemsoft.labs.loadvian`; permanent after the first signed release | Onur | Before rename step R2 |
+| Q-041 | Copyright holder line for LICENSE/About: "Onemsoft Labs" or the registered legal entity name | Onur | Phase 10 |

@@ -1,0 +1,105 @@
+# Brand Identity: Loadvian
+
+Status: **provisionally selected** by the Product Owner on 2026-12-10 (D-111). Approved by the Product Owner only; **no legal trademark clearance has been performed** (Q-038). Everything below marked *proposal* needs design work and review before it ships.
+
+## 1. Name and organization
+
+| Item | Value | Status |
+|---|---|---|
+| Product name | **Loadvian** | Approved (PO, provisional) |
+| Organization / publisher | **Onemsoft Labs** | Approved |
+| Domain | `loadvian.com` (acquired by Onemsoft) | Verified by PO statement |
+| Former working title | Simulator Resource Manager (`srm`, `srmd`) | Retired for user-facing use once the rename lands (see [rename-plan.md](rename-plan.md)) |
+
+Usage rules:
+
+- Always written **Loadvian**: one word, capital L only. Never `LoadVian`, `Load-vian`, `LV` or `LOADVIAN` in running text. A lowercase wordmark is allowed only inside the logo artwork.
+- Lowercase `loadvian` only where a technical identifier requires it (CLI, Homebrew, URLs, bundle id segments).
+- Publisher line: "Loadvian by Onemsoft Labs". Short form in About and footers: "Onemsoft Labs".
+- Do not abbreviate the product as "SRM" in any user-facing text after the rename.
+- Do not describe the name as a registered trademark; use no ® or ™ until Q-038 is resolved.
+
+## 2. Positioning
+
+| Item | Text | Status |
+|---|---|---|
+| Tagline (recommended) | **Build smarter. Run lighter.** | Recommended; candidate until PO final review |
+| Tagline alternatives | "Your Mac, shared fairly between agents." · "Headroom for every build." | Proposal |
+| Short description | **The resource manager for AI-powered development.** | Approved baseline |
+| Platform line | Native for macOS. Local-first. Open source. | Proposal |
+
+**Long description (proposal):**
+
+> Loadvian is a native macOS app, CLI and MCP server that keeps AI-assisted development running smoothly on one Mac. It shows what is really consuming memory, CPU, swap and disk, admits new builds and simulators only when the machine can afford them, and gives every agent exclusive, fenced access to the simulators it uses. Claude Code, Codex and Cursor coordinate through one local daemon instead of competing for the same resources. Loadvian runs entirely on your Mac: no account, no telemetry, no cloud. Storage insights are read-only and every risky action needs your explicit approval.
+
+Rules for product copy:
+
+- Claims must match `docs/capability-inventory.md`. Unverified items (Codex/Cursor clients, benchmarks, "faster builds") are not claimed until verified.
+- Lead with coordination and predictability, not with cleaning or freeing space.
+- The product is **not simulator-only**: name resources, builds, agents and simulators together.
+
+## 3. Tone of voice
+
+Precise, calm, evidence-based. A senior engineer explaining what the machine is doing.
+
+| Do | Don't |
+|---|---|
+| "Memory pressure is WARN; new builds wait until it returns to normal." | "Your Mac is struggling! Free up RAM now!" |
+| Name the source and freshness of a number (live / stale / estimated / demo) | Present estimates or partial sums as totals |
+| Explain why a request waits or is refused | Blame other apps or the user |
+| Short, active sentences; technical terms where they are correct | Hype words: "blazing", "turbo", "boost", "magic", "AI-powered" as decoration |
+| Turkish copy as natural Turkish, not literal translation | Mixed-language UI strings |
+
+## 4. Naming conventions
+
+| Surface | Convention | Example |
+|---|---|---|
+| App | Product name only | Loadvian |
+| Menu bar extra | Product name in accessibility label | "Loadvian — Normal" |
+| CLI | `loadvian` (proposal, Q-039) | `loadvian status --json` |
+| Daemon | `loadviand` (proposal, Q-039) | `loadviand run` |
+| MCP server name / title | `loadvian` / "Loadvian" | `claude mcp add loadvian -- …` |
+| Feature areas | Plain English nouns, no brand prefix | Resources, Simulators, Storage, Workloads, Leases, Policies |
+| Internal code | `SRM*` module and type prefixes stay (internal, see rename plan §4) | `SRMCore`, `SRMDaemon` |
+| Release artifacts | `Loadvian-<version>[-arm64].dmg`, tag `v<version>` | `Loadvian-1.0.0.dmg` |
+
+## 5. Visual direction (proposal)
+
+Must feel premium, modern, technical, lightweight and trustworthy, like a native macOS developer tool. Must **not** feel cartoonish, like a generic cleaner app, gaming-oriented, or simulator-only.
+
+### 5.1 Semantic color
+
+- **Status colors stay system semantic colors** and are never replaced by brand colors: normal = `systemGreen`, warning = `systemOrange`, critical = `systemRed`, unavailable/unknown = `systemGray`, demo = `systemPurple` (current `DS.Palette`). Status is never conveyed by color alone (symbol or text accompanies it).
+- **Brand accent (proposal):** a deep cobalt-indigo in the blue-violet range, clearly distinct from the status hues (no green, orange or red brand color, so the brand never reads as a status). Candidate starting point for design exploration: `#3D4FD8` (light) / `#7C8BFF` (dark), to be tuned so text and focus usage meets WCAG AA (4.5:1) in both appearances.
+- **Secondary (icon and website only, proposal):** a cool teal used in gradients to suggest headroom/flow; never used for status.
+- In the app, the brand accent replaces `Color.accentColor` only through the asset catalog `AccentColor`; the user's system accent setting must still be respected where macOS applies it.
+
+### 5.2 App icon
+
+- macOS 26 icon language (layered, Liquid Glass; authored in Icon Composer), rounded-rect system shape, Light/Dark/tinted variants.
+- Concept directions (proposal, pick one in design): (a) **balanced lanes**: three parallel streams merging into one calm lane, suggesting coordinated load; (b) **headroom gauge**: an abstract arc with a clear safe zone; (c) **stacked layers** forming an implicit "L".
+- Avoid: phone or simulator device outlines, brooms/sparkles/trash (cleaner), flames/lightning/speedometers in red (gaming, alarm), robots or mascots, literal chips.
+- Must remain recognizable at 16 px (Finder list, Dock at minimum size).
+
+### 5.3 Menu bar icon
+
+- Monochrome **template image** (custom SF Symbol exported from the SF Symbols app) so macOS handles light/dark, tinting and the highlighted state.
+- Simplified mark from the app icon concept, optically sized for the 16–18 pt menu bar.
+- State variants keep today's four levels (normal/warning/critical/unavailable, D-106) through **shape changes** (fill level, slash, badge), not color, matching `MenuBarPresentation`.
+- Must not look like Activity Monitor, a battery or a CPU meter clone.
+
+### 5.4 Typography
+
+- App UI: **SF Pro** (system font) only; no bundled fonts in the app.
+- Numbers, IDs, paths, CLI: **SF Mono** / `.monospacedDigit()`; tabular figures for all metrics.
+- Wordmark: SF Pro Display Semibold with tightened tracking as a starting point (system font usage in a logo must be checked against Apple's font license before publishing; alternative: a licensed or OFL geometric sans).
+- Website: system font stack, or an OFL font (for example Inter) if a web font is needed.
+
+### 5.5 UI identity constraints
+
+- Native macOS first: standard controls, sidebar navigation, system materials, Light/Dark. No custom window chrome, splash screens or skins.
+- Brand presence is limited to the app icon, menu bar glyph, About window, first-run/empty states, website and release assets. Dashboards stay data-first.
+- Every value keeps its freshness label (live/stale/unavailable/demo); demo data stays visibly labelled.
+- English primary, Turkish secondary (D-045); the product name is never translated.
+- Accessibility: VoiceOver labels on every status, sufficient contrast in both appearances, no information by color alone.
+- No telemetry, no account prompts, no upsell surfaces (D-089).

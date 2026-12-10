@@ -1,0 +1,24 @@
+# Release Identity Checklist (M5)
+
+Status: **proposal** (M5-A, 2026-12-10). Tracks the brand-dependent items needed before the public v1.0 release. Nothing here is started. Spec: [brand-identity.md](brand-identity.md); sequencing: [rename-plan.md](rename-plan.md).
+
+| # | Item | Requirement | Depends on | Target | Status |
+|---|---|---|---|---|---|
+| 1 | Trademark / name check | Basic conflict search (USPTO, EUIPO, TÜRKPATENT, App Store, Homebrew, GitHub, npm) before public use; no ® / ™ until cleared | Q-038 | Before Phase 10 | Open |
+| 2 | App icon | macOS 26 layered icon (Icon Composer), Light/Dark/tinted, legible at 16 px, per brand spec §5.2 | Concept selection | M5 | Open (S-1611) |
+| 3 | Menu bar icon | Template custom SF Symbol, four state variants by shape, per §5.3 | Item 2 | M5 | Open (S-1803) |
+| 4 | Brand accent | Final accent hex for Light/Dark, contrast-checked; `AccentColor` asset | Item 2 | M5 | Open |
+| 5 | App display identity | `Loadvian.app`, display name, About window credits "Loadvian by Onemsoft Labs" | Rename R1 | M5 | Open |
+| 6 | Technical identifiers | Bundle id, CLI/daemon names, MCP server name, paths | Rename R2, Q-039, Q-040 | M5 | Open |
+| 7 | README branding | Title, tagline, short description, icon, install (Homebrew/DMG), EN + TR (D-045); claims match `capability-inventory.md` | Items 2, 5, 6 | Phase 10 | Open |
+| 8 | Website branding | `loadvian.com` (M5-D, D-114: Astro/TS/Tailwind on Netlify, repo `loadvian-web`, see `release-plan.md`): hero (tagline + description), screenshots, download links, privacy statement (no telemetry), EN + TR | Items 2, 7, 9 | Phase 10 | Open |
+| 9 | Screenshots | Light and Dark; demo namespace with "Demo data" label visible or real data without personal paths/names; menu bar panel; EN and TR sets | Item 5 | Phase 10 | Open |
+| 10 | GitHub social preview | 1280×640 image: icon, wordmark, tagline; repository description = short description; topics | Items 2, repo rename | Phase 10 | Open |
+| 11 | Repository rename | `onemsoft/simulator-resource-manager` → `onemsoft/loadvian`, PO action, together with visibility change | PO approval | Phase 10 | Open |
+| 12 | Release notes naming | Title `Loadvian <version>`; tag `v<version>`; first public notes mention "formerly Simulator Resource Manager (private Beta)" once | Item 6 | Phase 10 | Open |
+| 13 | Homebrew naming | Cask `loadvian` (app), formula `loadvian` (CLI + `loadviand`); check name availability in homebrew-core / homebrew-cask; start in `onemsoft/tap` if needed | Items 6, 15 | Phase 10 | Open |
+| 14 | DMG naming | Distributed via GitHub Releases (D-114); `Loadvian-<version>.dmg` (add `-arm64` only if an Intel build ever exists); volume name "Loadvian"; background with icon | Items 2, 15 | Phase 10 | Open |
+| 15 | Signing & notarization | Developer ID team (Onemsoft), hardened runtime, notarized DMG; signed identity for notifications/status item | Q-012, S-1602, S-1802 | Phase 10 | Open |
+| 16 | License & copyright | Add MIT `LICENSE` ("Copyright (c) 2026 Onemsoft Labs", legal holder name to confirm, Q-041); no per-file headers exist today, so none to update; About window and README show the same line | Q-041 | Phase 10 | Open |
+| 17 | Version string | `SRMIdentity.version` → `1.0.0` scheme, `CFBundleShortVersionString`/`CFBundleVersion` aligned | Item 6 | Phase 10 | Open |
+| 18 | Agent integration docs | `--print-config` output, `docs/agent-integration.md` and MCP examples use `loadvian`; Codex/Cursor marked unverified until verified | Item 6 | M5 | Open |
