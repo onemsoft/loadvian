@@ -222,6 +222,1026 @@
         }
       }
     },
+    "apps.about": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About these values"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu değerler hakkında"
+          }
+        }
+      }
+    },
+    "apps.busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another storage measurement is running. Try again when it finishes."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir depolama ölçümü sürüyor. Bittiğinde yeniden deneyin."
+          }
+        }
+      }
+    },
+    "apps.collected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okundu: %@"
+          }
+        }
+      }
+    },
+    "apps.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ apps"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ uygulama"
+          }
+        }
+      }
+    },
+    "apps.count.runners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ probable test runners"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ olası test çalıştırıcı"
+          }
+        }
+      }
+    },
+    "apps.deferred": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deferred: memory pressure is not normal or the system is constrained. Try again later."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ertelendi: bellek baskısı normal değil ya da sistem kısıtlı. Daha sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "apps.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode does not read real simulator data."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo modu gerçek simülatör verisini okumaz."
+          }
+        }
+      }
+    },
+    "apps.empty.empty_bundle_directory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No user-installed apps. System apps are part of the runtime and are not listed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanıcının yüklediği uygulama yok. Sistem uygulamaları runtime’ın parçasıdır ve listelenmez."
+          }
+        }
+      }
+    },
+    "apps.empty.no_bundle_directory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No user-installed apps. System apps are part of the runtime and are not listed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanıcının yüklediği uygulama yok. Sistem uygulamaları runtime’ın parçasıdır ve listelenmez."
+          }
+        }
+      }
+    },
+    "apps.empty.onlyRunners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No regular apps; only probable UI test runners were found."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal uygulama yok; yalnızca olası UI test çalıştırıcıları bulundu."
+          }
+        }
+      }
+    },
+    "apps.freshness.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from the device's files without starting it. Refreshed only when you ask."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz başlatılmadan dosyalarından okundu. Yalnızca siz istediğinizde yenilenir."
+          }
+        }
+      }
+    },
+    "apps.layout.unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read with an app container layout verified only on iOS 26.5. On this runtime the list may be incomplete."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca iOS 26.5’te doğrulanmış bir kapsayıcı düzeniyle okundu. Bu runtime’da liste eksik olabilir."
+          }
+        }
+      }
+    },
+    "apps.measure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure App Storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama Depolamasını Ölç"
+          }
+        }
+      }
+    },
+    "apps.measure.again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure Again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Ölç"
+          }
+        }
+      }
+    },
+    "apps.measure.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measures this device's app containers once: bounded, cancellable, read-only. Refused while memory pressure is not normal."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihazın uygulama kapsayıcılarını bir kez ölçer: sınırlı, iptal edilebilir, salt okunur. Bellek baskısı normal değilken reddedilir."
+          }
+        }
+      }
+    },
+    "apps.measure.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülüyor…"
+          }
+        }
+      }
+    },
+    "apps.notMeasured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App storage not measured. “Package (reported)” is the size the installer reported, not a measurement on disk."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama depolaması ölçülmedi. “Paket (bildirilen)” yükleyicinin bildirdiği boyuttur, diskte ölçülmemiştir."
+          }
+        }
+      }
+    },
+    "apps.problem": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metadata problem"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meta veri sorunu"
+          }
+        }
+      }
+    },
+    "apps.problem.container_metadata_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container metadata could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapsayıcı meta verisi okunamadı."
+          }
+        }
+      }
+    },
+    "apps.problem.identifier_mismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info.plist and container metadata name different bundle identifiers."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info.plist ile kapsayıcı meta verisi farklı paket kimlikleri bildiriyor."
+          }
+        }
+      }
+    },
+    "apps.problem.info_plist_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info.plist is missing or malformed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info.plist eksik ya da bozuk."
+          }
+        }
+      }
+    },
+    "apps.problem.multiple_app_bundles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one app bundle in the container."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapsayıcıda birden fazla uygulama paketi var."
+          }
+        }
+      }
+    },
+    "apps.problem.no_app_bundle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No app bundle found in the container."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapsayıcıda uygulama paketi bulunamadı."
+          }
+        }
+      }
+    },
+    "apps.refresh": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read Apps Again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamaları Yeniden Oku"
+          }
+        }
+      }
+    },
+    "apps.runners.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized only by a bundle identifier ending in .xctrunner (Xcode naming; heuristic). Shown separately from regular apps."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca .xctrunner ile biten paket kimliğinden tanındı (Xcode adlandırması; sezgisel). Normal uygulamalardan ayrı gösterilir."
+          }
+        }
+      }
+    },
+    "apps.runners.section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probable UI test runners (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olası UI test çalıştırıcıları (%@)"
+          }
+        }
+      }
+    },
+    "apps.semantics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps are read from the device's files, so the device is never started. Only user-installed apps are listed; system apps are part of the shared runtime. Package (reported): the size the installer recorded, not measured. Package (measured): the app's bundle container, allocated on disk. Data (measured): the app's own data container. Shared app groups and extension data are shared between apps and extensions, so they are shown once and never added to an app. Matching data to apps uses identifiers recorded in container metadata; “probably system” uses the com.apple. identifier prefix, which is a heuristic and not proof of ownership. The container layout is verified on iOS 26.5 only. Measured sizes are allocated bytes; APFS clones and shared blocks mean they are not exact reclaimable space."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamalar cihazın dosyalarından okunur; cihaz hiç başlatılmaz. Yalnızca kullanıcının yüklediği uygulamalar listelenir; sistem uygulamaları paylaşılan runtime’ın parçasıdır. Paket (bildirilen): yükleyicinin kaydettiği boyut, ölçülmemiştir. Paket (ölçülen): uygulamanın paket kapsayıcısı, diskte ayrılmış alan. Veri (ölçülen): uygulamanın kendi veri kapsayıcısı. Paylaşılan uygulama grupları ve uzantı verileri uygulamalar ile uzantılar arasında paylaşılır; bu yüzden bir kez gösterilir ve hiçbir uygulamaya eklenmez. Verilerin uygulamalarla eşleştirilmesi kapsayıcı meta verisindeki kimliklere dayanır; “muhtemelen sistem” com.apple. kimlik önekine dayanır, sezgiseldir ve sahiplik kanıtı değildir. Kapsayıcı düzeni yalnızca iOS 26.5’te doğrulandı. Ölçülen boyutlar ayrılmış baytlardır; APFS klonları ve paylaşılan bloklar nedeniyle kesin geri kazanılabilir alan değildir."
+          }
+        }
+      }
+    },
+    "apps.shared.appGroups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared app groups (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paylaşılan uygulama grupları (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.appGroups.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-group containers are shared by apps and extensions. Counted once, not attributed to an app."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama grubu kapsayıcıları uygulamalar ve uzantılar arasında paylaşılır. Bir kez sayılır, bir uygulamaya atfedilmez."
+          }
+        }
+      }
+    },
+    "apps.shared.extensions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extension data (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uzantı verileri (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.extensions.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data containers of app extensions and system plug-ins. Not attributed to an app."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama uzantılarının ve sistem eklentilerinin veri kapsayıcıları. Bir uygulamaya atfedilmez."
+          }
+        }
+      }
+    },
+    "apps.shared.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other system containers (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer sistem kapsayıcıları (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.other.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System groups, daemons and staging below the container directory."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapsayıcı klasörü altındaki sistem grupları, servisler ve hazırlık alanları."
+          }
+        }
+      }
+    },
+    "apps.shared.systemData": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probably system app data (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muhtemelen sistem uygulaması verileri (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.systemData.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data containers whose identifier starts with com.apple. and that match no installed app. The prefix is a heuristic, not proof of ownership."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kimliği com.apple. ile başlayan ve hiçbir yüklü uygulamayla eşleşmeyen veri kapsayıcıları. Önek sezgiseldir, sahiplik kanıtı değildir."
+          }
+        }
+      }
+    },
+    "apps.shared.unmatched": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data without an installed app (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulaması olmayan veriler (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.unmatched.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data containers whose recorded identifier matches no installed app. Not removed or changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıtlı kimliği hiçbir yüklü uygulamayla eşleşmeyen veri kapsayıcıları. Silinmez, değiştirilmez."
+          }
+        }
+      }
+    },
+    "apps.size.data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veri"
+          }
+        }
+      }
+    },
+    "apps.size.data.measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data (measured)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veri (ölçülen)"
+          }
+        }
+      }
+    },
+    "apps.size.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yok"
+          }
+        }
+      }
+    },
+    "apps.size.none.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data container was found for this app (for example, it has never run)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu uygulama için veri kapsayıcısı bulunamadı (örneğin hiç çalıştırılmamış)."
+          }
+        }
+      }
+    },
+    "apps.size.package": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket"
+          }
+        }
+      }
+    },
+    "apps.size.package.measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package (measured)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket (ölçülen)"
+          }
+        }
+      }
+    },
+    "apps.size.package.reported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package (reported)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket (bildirilen)"
+          }
+        }
+      }
+    },
+    "apps.size.reported.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reported by the installer at install time. Not measured on disk."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yükleme sırasında yükleyicinin bildirdiği değer. Diskte ölçülmemiştir."
+          }
+        }
+      }
+    },
+    "apps.size.soFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ so far"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "şimdiye kadar %@"
+          }
+        }
+      }
+    },
+    "apps.sort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sırala"
+          }
+        }
+      }
+    },
+    "apps.sort.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By name"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ada göre"
+          }
+        }
+      }
+    },
+    "apps.sort.storage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depolamaya göre"
+          }
+        }
+      }
+    },
+    "apps.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed Applications"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü Uygulamalar"
+          }
+        }
+      }
+    },
+    "apps.total.apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured app storage (package + data): %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülen uygulama depolaması (paket + veri): %@"
+          }
+        }
+      }
+    },
+    "apps.total.apps.soFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured app storage so far (package + data): %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdiye kadar ölçülen uygulama depolaması (paket + veri): %@"
+          }
+        }
+      }
+    },
+    "apps.total.containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All app containers on this device, including shared: %@ · measured %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihazdaki tüm uygulama kapsayıcıları, paylaşılanlar dahil: %@ · ölçüm %@"
+          }
+        }
+      }
+    },
+    "apps.total.containers.soFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured so far: %@ · %@ · some containers were not measured completely and are not included"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdiye kadar ölçülen: %@ · %@ · bazı kapsayıcılar tam ölçülemedi ve dahil edilmedi"
+          }
+        }
+      }
+    },
+    "apps.truncated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list reached its limit; some containers are not shown."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste sınırına ulaştı; bazı kapsayıcılar gösterilmiyor."
+          }
+        }
+      }
+    },
+    "apps.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed apps are unknown: the device's files could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulamalar bilinmiyor: cihazın dosyaları okunamadı."
+          }
+        }
+      }
+    },
+    "apps.unknown.layout_unrecognized": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed apps are unknown: the app container layout was not recognized."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulamalar bilinmiyor: uygulama kapsayıcı düzeni tanınmadı."
+          }
+        }
+      }
+    },
+    "apps.unknown.layout_unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed apps are unknown: the app container layout is verified only on iOS 26.5, so an empty result on this runtime is not treated as proof."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulamalar bilinmiyor: uygulama kapsayıcı düzeni yalnızca iOS 26.5’te doğrulandı; bu runtime’da boş sonuç kanıt sayılmaz."
+          }
+        }
+      }
+    },
+    "apps.unknown.no_container_directory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed apps are unknown: this device has no app container directory. That alone does not show that the device is empty or was never started."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulamalar bilinmiyor: bu cihazda uygulama kapsayıcı klasörü yok. Bu tek başına cihazın boş olduğunu ya da hiç başlatılmadığını göstermez."
+          }
+        }
+      }
+    },
+    "apps.version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@)"
+          }
+        }
+      }
+    },
     "cfg.cooldown": {
       "extractionState": "manual",
       "localizations": {
@@ -7719,6 +8739,40 @@
         }
       }
     },
+    "sim.detail.reveal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder’da Göster"
+          }
+        }
+      }
+    },
+    "sim.detail.reveal.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selects this device's data folder in Finder. Nothing is changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihazın veri klasörünü Finder’da seçer. Hiçbir şey değiştirilmez."
+          }
+        }
+      }
+    },
     "sim.devices": {
       "extractionState": "manual",
       "localizations": {
@@ -7800,6 +8854,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Simülatör cihazları"
+          }
+        }
+      }
+    },
+    "sim.empty.refine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulators: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör yok: %@"
+          }
+        }
+      }
+    },
+    "sim.empty.refine.appsUnknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App presence has not been read yet. Devices whose apps are unknown are never shown as without apps."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama durumu henüz okunmadı. Uygulamaları bilinmeyen cihazlar hiçbir zaman uygulama bulunmayan olarak gösterilmez."
+          }
+        }
+      }
+    },
+    "sim.empty.refine.clones": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No device in this list is named like a test clone (naming heuristic). Xcode keeps parallel-testing clones in a separate device set (devices there: %@), which Loadvian counts but does not list."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu listede test kopyası gibi adlandırılmış cihaz yok (ad sezgisi). Xcode paralel test kopyalarını ayrı bir cihaz kümesinde tutar (oradaki cihazlar: %@); Loadvian bu kümeyi sayar ama listelemez."
+          }
+        }
+      }
+    },
+    "sim.empty.refine.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulator matches this filter together with the main filter."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu filtreye ana filtreyle birlikte uyan simülatör yok."
+          }
+        }
+      }
+    },
+    "sim.empty.refine.recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulator was used in the last 7 days according to simctl. Devices without a reported last use are not included."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simctl’e göre son 7 günde kullanılan simülatör yok. Son kullanımı bildirilmeyen cihazlar dahil edilmez."
           }
         }
       }
@@ -8042,6 +9181,176 @@
         }
       }
     },
+    "sim.refine.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without Apps"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama Bulunmayanlar"
+          }
+        }
+      }
+    },
+    "sim.refine.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More filters, applied together with the main filter."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana filtreyle birlikte uygulanan ek filtreler."
+          }
+        }
+      }
+    },
+    "sim.refine.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More Filters"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer Filtreler"
+          }
+        }
+      }
+    },
+    "sim.refine.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Additional Filter"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ek Filtre Yok"
+          }
+        }
+      }
+    },
+    "sim.refine.recently_used": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used in the Last 7 Days"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son 7 Günde Kullanılanlar"
+          }
+        }
+      }
+    },
+    "sim.refine.sets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate device sets (counted, not listed)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrı cihaz kümeleri (sayılır, listelenmez)"
+          }
+        }
+      }
+    },
+    "sim.refine.sets.preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode preview devices: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode önizleme cihazları: %@"
+          }
+        }
+      }
+    },
+    "sim.refine.sets.tests": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode test devices: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode test cihazları: %@"
+          }
+        }
+      }
+    },
+    "sim.refine.test_clones": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probable Test Clones"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olası Test Kopyaları"
+          }
+        }
+      }
+    },
+    "sim.refine.with_apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With Apps"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama İçerenler"
+          }
+        }
+      }
+    },
     "sim.runtimes": {
       "extractionState": "manual",
       "localizations": {
@@ -8174,6 +9483,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yönetilen sayıları sentetik demo havuzundan gelir."
+          }
+        }
+      }
+    },
+    "sim.summary.measuredSoFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured so far: %@ of %@ · %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdiye kadar ölçülen: %@/%@ · %@"
           }
         }
       }
@@ -8769,6 +10095,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Boyutlar simctl tarafından bildirilir; diskte ölçülmemiştir."
+          }
+        }
+      }
+    },
+    "storage.distribution.captionSoFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured so far: %@. Items not measured completely are not included. Runtimes are reported separately."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdiye kadar ölçülen: %@. Tam ölçülemeyen öğeler dahil edilmez. Runtime’lar ayrıca bildirilir."
           }
         }
       }

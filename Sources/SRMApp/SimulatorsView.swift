@@ -32,6 +32,7 @@ struct SimulatorsView: View {
 @MainActor
 enum SimText {
     static func filter(_ f: SimulatorFilter) -> String { L("sim.filter.\(f.rawValue)") }
+    static func refinement(_ r: SimulatorRefinement) -> String { L("sim.refine.\(r.rawValue)") }
 
     static func availability(_ a: AvailabilityState) -> String {
         switch a {
@@ -129,7 +130,9 @@ private struct SimulatorSummaryCard: View {
 
     @MainActor private func deviceDetail(_ s: SimulatorSummary) -> String? {
         guard let at = s.deviceStorageAt else { return nil }
-        let base = L("sim.summary.measuredDetail", Fmt.count(s.measuredDevices), Fmt.count(s.total), Fmt.relative(at))
+        let base = s.deviceStorageScope.isPartial
+            ? L("sim.summary.measuredSoFar", Fmt.count(s.measuredDevices), Fmt.count(s.total), Fmt.relative(at))
+            : L("sim.summary.measuredDetail", Fmt.count(s.measuredDevices), Fmt.count(s.total), Fmt.relative(at))
         return s.deviceStorageStale ? base + " · " + L("sim.storage.stale") : base
     }
 
@@ -189,7 +192,14 @@ private struct DevicesCard: View {
     @ViewBuilder private var emptyState: some View {
         let q = model.simulatorQuery
         let narrowed = !model.simulatorSearch.isEmpty || q.runtime != nil || q.deviceType != nil
-        if narrowed {
+        if let r = q.refinement {
+            EmptyStateView(symbol: "line.3.horizontal.decrease.circle",
+                           title: L("sim.empty.refine", SimText.refinement(r)), message: refinementMessage(r),
+                           actionTitle: L("sim.action.clearFilters")) {
+                model.simulatorQuery = SimulatorBrowser.selecting(nil, in: model.simulatorQuery)
+                model.simulatorSearch = ""
+            }
+        } else if narrowed {
             EmptyStateView(symbol: "magnifyingglass", title: L("sim.empty.noMatch"), message: L("sim.empty.noMatch.message"),
                            actionTitle: L("sim.action.clearFilters")) {
                 model.simulatorSearch = ""
@@ -207,6 +217,20 @@ private struct DevicesCard: View {
             EmptyStateView(symbol: "iphone.slash", title: L("sim.empty.filter", SimText.filter(q.filter)),
                            message: L("sim.empty.filter.message"),
                            actionTitle: L("sim.action.showAll")) { model.simulatorQuery.filter = .all }
+        }
+    }
+}
+
+extension DevicesCard {
+    @MainActor func refinementMessage(_ r: SimulatorRefinement) -> String {
+        switch r {
+        case .testClones:
+            let n = model.appPresence?.census.testDevices
+            return L("sim.empty.refine.clones", n.map { Fmt.count($0) } ?? L("state.unknown"))
+        case .withApps, .empty:
+            return model.appPresence == nil ? L("sim.empty.refine.appsUnknown") : L("sim.empty.refine.message")
+        case .recentlyUsed:
+            return L("sim.empty.refine.recent")
         }
     }
 }
@@ -249,9 +273,47 @@ private struct FilterBar: View {
                     ForEach(SimulatorBrowser.deviceTypeOptions(rows), id: \.id) { Text($0.name).tag(String?.some($0.id)) }
                 }
                 .controlSize(.small).frame(maxWidth: 220)
+                refinementMenu
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    /// Compact secondary filters (M7-C); one at a time, on top of the main filter.
+    private var refinementMenu: some View {
+        let current = model.simulatorQuery.refinement
+        return Menu {
+            Button { model.simulatorQuery = SimulatorBrowser.selecting(nil, in: model.simulatorQuery) } label: {
+                if current == nil { Label(L("sim.refine.none"), systemImage: "checkmark") } else { Text(L("sim.refine.none")) }
+            }
+            Divider()
+            ForEach(SimulatorRefinement.allCases, id: \.self) { r in
+                Button { model.simulatorQuery = SimulatorBrowser.selecting(r, in: model.simulatorQuery) } label: {
+                    let title = SimText.refinement(r) + refinementCount(r)
+                    if current == r { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            }
+            // Separate Xcode device sets are only counted: informational, not selectable, never rows.
+            Divider()
+            Section(L("sim.refine.sets")) {
+                Text(L("sim.refine.sets.preview", censusText(model.appPresence?.census.previewDevices)))
+                Text(L("sim.refine.sets.tests", censusText(model.appPresence?.census.testDevices)))
+            }
+            .disabled(true)
+        } label: {
+            Label(current.map(SimText.refinement) ?? L("sim.refine.more"),
+                  systemImage: current == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
+        .help(L("sim.refine.help"))
+    }
+
+    private func censusText(_ n: Int?) -> String { n.map { Fmt.count($0) } ?? L("state.unknown") }
+
+    private func refinementCount(_ r: SimulatorRefinement) -> String {
+        if (r == .withApps || r == .empty) && model.appPresence == nil { return "" }
+        let now = Date()
+        return " (\(rows.filter { SimulatorBrowser.matches($0, refinement: r, now: now) }.count))"
     }
 
     private func count(_ f: SimulatorFilter) -> String {
@@ -423,6 +485,10 @@ private struct DeviceDetailCard: View {
                     NSPasteboard.general.setString(row.udid, forType: .string)
                 } label: { Label(L("sim.detail.copyUDID"), systemImage: "doc.on.doc") }
                     .controlSize(.small).help(L("sim.detail.copyUDID"))
+                Button { model.revealDeviceDirectory(udid: row.udid) } label: {
+                    Label(L("sim.detail.reveal"), systemImage: "folder")
+                }
+                .controlSize(.small).disabled(model.isDemo).help(L("sim.detail.reveal.help"))
             }
             Grid(alignment: .leading, horizontalSpacing: DS.Space.xl, verticalSpacing: DS.Space.m) {
                 GridRow(alignment: .top) {
@@ -445,6 +511,8 @@ private struct DeviceDetailCard: View {
                     section(L("sim.detail.lease")) { leaseRows }
                 }
             }
+            Divider()
+            InstalledAppsSection(row: row)
             Divider()
             cleanupSection
         }

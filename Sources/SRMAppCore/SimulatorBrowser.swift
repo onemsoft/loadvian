@@ -31,10 +31,13 @@ public struct SimulatorQuery: Sendable, Hashable, Codable {
     public var deviceType: String?
     public var sort: SimulatorSortKey = .state
     public var ascending = true
+    /// M7-C secondary filter (optional; older saved queries decode without it).
+    public var refinement: SimulatorRefinement?
 
     public init(filter: SimulatorFilter = .running, runtime: String? = nil, deviceType: String? = nil,
-                sort: SimulatorSortKey = .state, ascending: Bool = true) {
+                sort: SimulatorSortKey = .state, ascending: Bool = true, refinement: SimulatorRefinement? = nil) {
         self.filter = filter
+        self.refinement = refinement
         self.runtime = runtime
         self.deviceType = deviceType
         self.sort = sort
@@ -256,6 +259,8 @@ public struct SimulatorRow: Identifiable, Sendable, Hashable {
     public var lastUsedDate: Date? { SimctlDate.parse(lastUsedAt) }
     /// Storage protection rule of the device directory (StorageKit); restricts only.
     public var protection: Protection
+    /// M7-C: installed-app presence from the lightweight probe; unknown until probed (never empty).
+    public var apps: AppPresence = .unknown("not_probed")
 
     /// Boot state, not runtime availability.
     public var isRunning: Bool { Self.isRunning(state) }
@@ -283,7 +288,7 @@ public enum SimulatorBrowser {
     /// not observed (`daemonObserved == false`) management is `unknown`, never `unmanaged`.
     public static func rows(inventory: SimulatorInventory, pool: [PoolDeviceView], daemonObserved: Bool,
                             leases: [LeaseRecord], sessions: [SessionRecord], cache: DeviceStorageCache?,
-                            now: Date) -> [SimulatorRow] {
+                            now: Date, appPresence: [String: AppPresence] = [:]) -> [SimulatorRow] {
         let runtimes = Dictionary(inventory.runtimes.map { ($0.identifier, $0) }, uniquingKeysWith: { a, _ in a })
         let types = Dictionary(inventory.deviceTypes.map { ($0.identifier, $0.name) }, uniquingKeysWith: { a, _ in a })
         let managed = Dictionary(pool.map { ($0.device.id.uppercased(), $0.effectiveAvailability) },
@@ -306,7 +311,9 @@ public enum SimulatorBrowser {
                 runtimeIdentifier: d.runtimeIdentifier, runtimeName: rt?.name ?? d.runtimeIdentifier,
                 runtimeVersion: rt?.version, state: d.state, availability: d.availability, management: management,
                 storage: DeviceStorageValue.make(device: d, cache: cache, now: now), lease: lease,
-                lastUsedAt: d.lastUsedAt, protection: ProtectionRules.forDevice(d))
+                lastUsedAt: d.lastUsedAt, protection: ProtectionRules.forDevice(d),
+                apps: AppLayoutSupport.qualified(appPresence[key] ?? .unknown("not_probed"),
+                                                 runtimeIdentifier: d.runtimeIdentifier))
         }
     }
 
@@ -332,9 +339,11 @@ public enum SimulatorBrowser {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
-    public static func apply(_ query: SimulatorQuery, search: String, to rows: [SimulatorRow]) -> [SimulatorRow] {
+    public static func apply(_ query: SimulatorQuery, search: String, to rows: [SimulatorRow],
+                             now: Date = Date()) -> [SimulatorRow] {
         rows.filter {
             matches($0, filter: query.filter) && matches($0, search: search)
+                && matches($0, refinement: query.refinement, now: now)
                 && (query.runtime == nil || $0.runtimeIdentifier == query.runtime)
                 && (query.deviceType == nil || $0.deviceTypeIdentifier == query.deviceType)
         }

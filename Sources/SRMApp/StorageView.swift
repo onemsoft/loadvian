@@ -174,7 +174,8 @@ private struct DashboardCard: View {
                     .init(id: $0.group.rawValue, label: L("storage.group.\($0.group.rawValue)"),
                           value: Double($0.allocatedBytes ?? 0), color: Self.colors[$0.group] ?? DS.Palette.seriesFree)
                 }, total: Double(total), valueText: { Fmt.diskBytes(UInt64($0)) })
-                Text(L("storage.distribution.caption", Fmt.diskBytes(total)))
+                Text(L(dashboard.distributionScope.isPartial ? "storage.distribution.captionSoFar" : "storage.distribution.caption",
+                       Fmt.diskBytes(total)))
                     .font(DS.Font.caption).foregroundStyle(.secondary)
             }
         }

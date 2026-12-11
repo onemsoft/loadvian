@@ -325,3 +325,15 @@ Final product polish; keep the existing native SwiftUI design system.
 | S-1905 | Legacy probe: cache the result for about 1 s instead of probing 2–3 times per request under the authority lock; repeated shared locks could make a simultaneously starting legacy `srmd` refuse to start | M5-C review | v1.x |
 | S-1906 | **Done in M5-C (D-126).** Report a detected legacy authority in `production status` / `get_production_status` (today status shows activated while mutations are refused with `legacy_authority_running`) | M5-C review | v1.x |
 | S-1907 | **Done in M5-C (D-126).** Queued workloads are admitted on tick without the activation/legacy check (no execution happens: `workloadStart` is gated; only capacity is reserved needlessly); pre-existing | M5-C review | v1.x |
+
+## M7-C status (2026-12-11, D-143…D-148)
+
+| Item | Status after M7-C | Remaining / deferred |
+|---|---|---|
+| S-110 Installed application inventory | Implemented (read-only, no boot; name, bundle id, version, icon, user vs system) | Icons stored only in `Assets.car` (no loose PNG) show the native generic app icon; decoding asset catalogs is out of scope (no private framework). Layout verified on iOS 26.5 only; verifying other runtimes/platforms is deferred (D-148) |
+| S-111 Per-application storage | Implemented (bundle and data containers from complete scans; shared groups once, unattributed) | Attributing app groups to apps (needs entitlements from the code signature) deferred |
+| S-112 Preview / test clone identification | Partial: census of the Previews and XCTestDevices sets; name heuristic for clones in the standard set (labelled heuristic, D-145) | Listing those device sets as rows with their own measurement/management semantics |
+| S-113 Reveal in Finder | Implemented for the device data directory | Runtime and storage-category folders |
+| S-114 Device Hub integration | Unchanged: candidate; no supported interface established | Revisit per Xcode release |
+| New: app inventory in CLI/MCP | Candidate (`loadvian simulators apps <udid>`) | Not started |
+| New: real-world app size measurement | Deferred at closure: memory pressure stayed WARN | One bounded read-only measurement on an iOS 26.5 device at normal pressure |

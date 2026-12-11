@@ -157,6 +157,17 @@ final class AppModel {
     private(set) var lastDeviceStorageScan: SRMCommandLine.DeviceStorageScan?
     @ObservationIgnored private var deviceStorageTask: Task<Void, Never>?
 
+    // M7-C installed applications (D-144, D-146): lazy, on demand, in memory only.
+    /// Lightweight app presence of every device and the separate device-set census.
+    var appPresence: AppPresenceSnapshot?
+    var appPresenceProbing = false
+    var appInventories = AppInventoryCache()
+    /// UDID whose metadata is being read, or whose sizes are being measured.
+    var appInventoryLoading: String?
+    var appInventoryMeasuring: String?
+    var appInventoryProblem: (udid: String, gate: AppInventoryGate?, error: DiagnosticError?)?
+    @ObservationIgnored var appInventoryTask: Task<Void, Never>?
+
     // M7-B: developer storage scan, cleanup review, pins and limited execution.
     /// Last on-demand detailed scan (persisted in Caches; never refreshed automatically).
     var developerStorage: StorageInventory? = StorageScanCache.load(StorageScanCache.url())
@@ -634,6 +645,7 @@ final class AppModel {
             }
             self.simulatorsAt = Date()
             self.simulatorsLoading = false
+            if self.selection == .simulators { self.probeAppPresence(force: force) }
             if self.provider == nil {
                 self.provider = await Task.detached(priority: .utility) {
                     await SimSlimProvider(runner: ProcessCommandRunner()).status(includeCatalog: false)
@@ -648,13 +660,15 @@ final class AppModel {
     var simulatorRows: [SimulatorRow] {
         guard let inv = simulators else { return [] }
         return SimulatorBrowser.rows(inventory: inv, pool: pool?.devices ?? [], daemonObserved: daemonObserved,
-                                     leases: leases, sessions: sessions, cache: deviceStorage, now: Date())
+                                     leases: leases, sessions: sessions, cache: deviceStorage, now: Date(),
+                                     appPresence: appPresence?.devices ?? [:])
     }
 
     /// Opens the Simulators page data: simctl inventory (20 s debounce) and, once, the lightweight
     /// storage summary for runtime image sizes. Never a detailed scan.
     func openSimulators() {
         refreshSimulators()
+        if simulators != nil { probeAppPresence(force: false) }
         if storage == nil { refreshStorage() }
     }
 
@@ -662,7 +676,7 @@ final class AppModel {
     /// refused while memory pressure is not normal or the host is constrained. Devices completed before a
     /// stop or cancellation keep their measurement; incomplete devices never replace an earlier complete one.
     func measureDeviceStorage() {
-        guard !deviceStorageMeasuring else { return }
+        guard !deviceStorageMeasuring, appInventoryMeasuring == nil else { return }
         if let gate = DeviceMeasurementGate.refusal(isDemo: isDemo, hostCondition: hostCondition,
                                                     policyConstrained: policy?.constrained) {
             deviceStorageProblem = DiagnosticError(code: gate == .demo ? .operationDisabled : .unsafeConditions,

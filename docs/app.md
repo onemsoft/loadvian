@@ -97,6 +97,15 @@ Kept as developer terms: CPU, RAM, swap, swap-in/out, MCP, CLI, Xcode, Simulator
 
 Summary strip, filters (All, Running, Shut down, Managed, Unavailable; Running on first use), search, runtime and device-type filters, sortable table, device detail card and read-only cleanup preparation. Filter, runtime, device type and sort persist in `UserDefaults` (`loadvian.simulators.query`); search text does not. Boot state, runtime availability and management state are separate columns and filters. Measurement semantics, resource cost and the M7-B input: [simulator-intelligence.md](simulator-intelligence.md).
 
+
+### Installed applications and filters (M7-C, D-143…D-147)
+
+- Device details include a compact **Installed Applications** section: icon (when a loose PNG exists), name, bundle identifier, version, UI-test-runner tag, installer-reported (`≈`) or measured App/Data sizes, count and read time. Metadata is read when a device is selected (no boot, cached in memory); "Measure App Storage" runs one bounded scan of that device's containers on request; refresh re-reads metadata. No removal, launch or install.
+- **More Filters** menu next to the device-type picker: Used in the Last 7 Days, With Apps, Without Apps, Probable Test Clones (name heuristic); TR: Son 7 Günde Kullanılanlar, Uygulama İçerenler, Uygulama Bulunmayanlar, Olası Test Kopyaları. Preview and Xcode test device sets appear only as a disabled, informational count section, never as selectable rows. Unknown app presence is never "without apps"; empty is claimed only on the verified layout (iOS 26.5, D-148). The default main filter stays Running.
+- **Show in Finder** selects the validated device data folder.
+- Sums over incomplete measurements read "Measured so far" (Simulators summary, app containers, Storage page bar).
+- Details and semantics: `docs/simulator-intelligence.md` §5.
+
 ## Storage page (M7-B, D-138–D-141)
 
 Scan Storage (one bounded, cancellable detailed scan; refused in demo mode and under constrained conditions), free space, measured groups ("—" when unknown), largest complete items, Review Cleanup (five classes, no default selection, per-item reasons, impact, data-loss, rebuild cost, reversibility and measurement time), confirmation sheet with irreversible/Trash/race warnings and an explicit acknowledgement, progress, cancellation, per-item results and local history. The dashboard shows a distribution bar of measured groups (runtimes are reported, not measured, and stay out of it), clickable category tiles with contextual details (size kinds, largest complete items), a visible Review Cleanup Opportunities entry and an "About these measurements" disclosure. In demo mode the page shows only the synthetic `DemoStorageFixture` (inventory, volume, coordination facts) with a demo notice and badge; cleanup can never run there (D-142). Device pinning lives in the Simulators device detail. Execution is available only in development builds with `LOADVIAN_DEV_CLEANUP_EXECUTION=1`; release builds show read-only plans. See docs/storage-cleanup.md.

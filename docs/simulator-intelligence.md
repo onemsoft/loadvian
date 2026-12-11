@@ -1,4 +1,4 @@
-# Simulator Intelligence (M7-A)
+# Simulator Intelligence (M7-A, M7-C)
 
 Status: implemented on branch `v1.1/m7-a-simulator-intelligence` (D-134, D-135), awaiting Product Owner acceptance. Read-only: nothing on this page can boot, shut down, erase, delete or change a simulator, a runtime or a file.
 
@@ -56,3 +56,75 @@ SimSlim stays an optional, status-only provider; M7-A does not need it and insta
 Existing capabilities that reduce M7-B scope: `StorageKit` protection rules and reason codes, `CleanupPlanner` (plans with `executable: false`), `RuntimeDependencyResolver` (runtime ↔ device references, runtime removal disabled), bounded `StorageScanner` with cancellation and pressure stops, per-device measurements and cache from M7-A, daemon lease/pool state, and the trusted approval records of M4-B.
 
 Not established and required before any M7-B mutation: a trusted per-item approval surface (Q-016), revalidation immediately before execution (boot state, lease, Xcode/xcodebuild activity), and a verified before/after free-space delta (S-412).
+
+## 5. Installed applications (M7-C, D-143…D-148)
+
+Status: implemented on branch `v1.1/m7-c-simulator-app-intelligence`, awaiting Product Owner acceptance. Read-only.
+
+### 5.1 Discovery mechanism (verified on iOS 26.5, Xcode 27 host)
+
+- `xcrun simctl listapps <udid>` **requires a booted device** (verified: shut-down device → `SimError 405 "Unable to lookup in current state: Shutdown"`). It is not used.
+- Instead the device's on-disk layout is read (`StorageKit.SimulatorAppInventoryCollector`):
+
+| Path below `~/Library/Developer/CoreSimulator/Devices/<UDID>/data/Containers` | Read | Used for |
+|---|---|---|
+| `Bundle/Application/<UUID>/.com.apple.mobile_container_manager.metadata.plist` | ≤ 256 KB plist | `MCMMetadataIdentifier` (bundle id), `MCMMetadataInfo.StaticDiskUsage` (installer-reported size, shown with `≈`) |
+| `Bundle/Application/<UUID>/<Name>.app/Info.plist` | ≤ 1 MB plist | display name (`CFBundleDisplayName` → `CFBundleName`), version, build, icon names |
+| `Bundle/Application/<UUID>/<Name>.app/<icon>.png` | ≤ 512 KB, lazily, PNG only | icon thumbnail (≤ 64 px) |
+| `Data/Application/<UUID>/…metadata.plist` | identifier only | matches the app's own data container |
+| `Shared/AppGroup/<UUID>`, `Data/PluginKitPlugin/<UUID>` | listing only | counted as shared app groups / extension data |
+
+- Never read: databases, documents, preferences or any other container content; application binaries are never opened or executed. Assets.car is not decoded and no private framework is used: an app without loose PNG artwork shows the native macOS generic application icon (`NSWorkspace.icon(for: .applicationBundle)`), the same for every such app.
+- Every open uses `O_NOFOLLOW_ANY | O_NONBLOCK`, regular files only, size caps; directory types come from `fstatat(AT_SYMLINK_NOFOLLOW)`; every appended component is validated (`SafeRead.isSafeComponent`); listings are bounded (4,000 containers per kind, `truncated` reported).
+- User-installed vs system: everything in `Bundle/Application` is user-installed (confirmed by location; system apps live in the runtime image and are never listed). `*.xctrunner` bundles are "probable UI test runners" (Xcode naming; heuristic), listed in a separate section that is collapsed by default, with their own count. Data containers without an installed bundle are split by identifier namespace: `com.apple.*` → "Probably system app data" (prefix heuristic; never presented as authoritative ownership), others → "Data without an installed app".
+- Missing or malformed metadata stays unknown and is reported per app (`container_metadata_unreadable`, `no_app_bundle`, `multiple_app_bundles`, `info_plist_unreadable`, `identifier_mismatch`); nothing is guessed.
+
+### 5.2 Presence (filters)
+
+`AppPresence` from one-level listings only: `apps(n)` (n UUID directories in `Bundle/Application`), `none(evidence)` with positive evidence inside a recognized layout (`no_bundle_directory` while `Data/Application` exists; `empty_bundle_directory`), or `unknown(reason)` (device folder missing or unreadable, symlinked, listing truncated, `no_container_directory`, `layout_unrecognized`, `layout_unverified`). **Unknown is never Empty.**
+
+**Layout compatibility (D-148).** The container layout above was validated on **iOS 26.5 only**. Limitations:
+
+- A missing `data/Containers` is `unknown("no_container_directory")`: it is not taken as proof that the device is empty or was never started (on this host 11 of 20 devices have no `Containers`, and simctl reports no `lastBootedAt` to corroborate).
+- `Containers` without `Bundle/Application` and without `Data/Application` is `unknown("layout_unrecognized")`.
+- On any runtime other than iOS 26.5 (`AppLayoutSupport.verifiedRuntimeIdentifiers`) an empty result is downgraded to `unknown("layout_unverified")`; found apps are still shown (positive evidence) with a note that the list may be incomplete. Other platforms (watchOS, tvOS, visionOS) and future runtimes are unverified until checked.
+- Apple does not document this layout; a future Xcode or runtime may change it. The read stays bounded and read-only either way, and an unrecognized layout degrades to unknown, never to empty.
+
+### 5.3 Storage semantics
+
+| Shown as | Meaning |
+|---|---|
+| Package (reported) `≈` | `StaticDiskUsage` reported by the installer; not measured, never summed |
+| Package (measured) | Allocated bytes of the app's bundle container (`Bundle/Application/<UUID>`, includes installer metadata) from a complete scan |
+| Data (measured) | Allocated bytes of the app's own `Data/Application` container(s); "None" when no container exists (e.g. never launched) |
+| Measured app storage (package + data) | Sum over listed apps with both values measured completely; "so far" when not all were |
+| Shared app groups / Extension data | Counted once each, never attributed to an app (attribution would need entitlements from the code signature; deferred) |
+| System app data / Data without an installed app / Other system containers | Unattributed, shown separately |
+| "All app containers" vs "Measured so far" | Sum of every completely measured group below `data/Containers`; "Measured so far" when any group or the scan was incomplete |
+
+- One bounded scan of `data/Containers` with the existing `StorageScanner` (group depth 3 = one group per container): 45 s, 400,000 entries, private size off, `.utility`, cancellable, refused unless memory pressure is normal and the host is not constrained, and while another device or developer-storage scan runs. A group is complete only when the scan finished and the group had no unreadable, vanished, replaced, mount-boundary or depth-skipped entries; incomplete groups are never shown as values. Hard links are counted once, in the first group that reached them.
+- Apps + shared + other = container total (tested); the device total (§2) additionally includes everything outside `data/Containers`.
+
+### 5.4 Resource use
+
+- Presence probe: one listing per device (≈ 4 `open`+`readdir` calls), on opening the Simulators page and on refresh, at most once a minute; skipped at critical/unknown pressure and in demo mode. Plus one listing each of the Previews and XCTestDevices sets (census).
+- Probe reuse (closure review): apps can be installed or removed only on a booted device, so a device that is shut down now and was shut down at the previous probe keeps its known result without a listing. Booted, new, changed-state and unknown devices are listed again; the whole set is listed again after 10 minutes or on an explicit refresh. A metadata read of the selected device also updates its presence.
+- Metadata: only for the selected device, cached in memory (≤ 8 devices, LRU, not persisted; stale label after 30 min, no automatic refresh). Allowed at normal and warning pressure (lightweight level).
+- Icons: decoded lazily per visible row through `AppIconCache` (≤ 96 entries incl. cached failures, thumbnails ≤ 64 px).
+- No subprocess, no polling, no main-thread filesystem work (detached `.utility` tasks), cancellation on device change or Cancel.
+
+### 5.5 Filters (D-146)
+
+| Filter | Rule |
+|---|---|
+| Used in the Last 7 Days (TR: Son 7 Günde Kullanılanlar) | simctl `lastUsedAt` within **7 days**; missing/unparseable → not recent |
+| With Apps / Without Apps (TR: Uygulama İçerenler / Uygulama Bulunmayanlar) | `AppPresence` after layout qualification only; unknown matches neither |
+| Probable Test Clones (TR: Olası Test Kopyaları) | Name heuristic only: `Clone <n> of …` (Xcode) or `SRM-Bench-*` (Loadvian benchmark clones) |
+
+Preview devices and Xcode test devices are **not filters**: Xcode keeps them in separate device sets (`~/Library/Developer/Xcode/UserData/Previews/Simulator Devices`, `~/Library/Developer/XCTestDevices`) that are counted and shown as a disabled, informational "Separate device sets (counted, not listed)" section of the menu, never as selectable rows.
+
+Secondary filters sit in one compact "More Filters" menu and combine with the main filter; choosing one while the main filter is Running switches it to All. The default stays Running. Classification never affects cleanup.
+
+### 5.6 Reveal in Finder
+
+"Show in Finder" selects `~/Library/Developer/CoreSimulator/Devices/<UDID>` after `StorageRootResolver.resolve` (UUID-shaped, canonical, real directory, no symlink). Disabled in demo mode. Nothing is created or modified.
