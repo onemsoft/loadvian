@@ -151,4 +151,8 @@ Tüm görüntüler **yalnızca sentetik demo envanteriyle** alındı (`DemoStora
   - `CleanupExecutorTests` 9/9: demo kapısı ve demo hedefi reddi.
   - `LocalizationCatalogTests` 4/4.
   - Tam regresyon ve benchmark çalıştırılmadı. iOS 27.2 runtime testi yapılmadı. Hiç simülatör açılmadı.
-- **Commit'ler ve entegrasyon:** bkz. kapanış mesajı ve `docs/reviews/m7-b-security-review-scope.md`.
+- **Commit'ler (yerel, push yok):**
+  - `be96da3`: M7-B kodu, testler ve belgeler.
+  - `d86c8ad`: `docs/v1.4-premium-ux-backlog` (`75745ab`) birleştirmesi. Karar günlüğünde D-135…D-142 sayısal sırada, tüm backlog girdileri korundu, public `ROADMAP.md` değişmedi.
+  - Bu belgeleri içeren commit: kapanış mesajında.
+- **Codex güvenlik incelemesi:** kapsam ve açık sorular `docs/reviews/m7-b-security-review-scope.md` dosyasında. Kod tabanı `be96da3`.
