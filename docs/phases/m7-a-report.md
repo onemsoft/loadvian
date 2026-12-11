@@ -48,7 +48,7 @@ Tarih: 2026-12-11 · Karar kayıtları: D-134 (M7-A GO, WidgetKit yerleşimi), D
 
 Görsel kontrol geçici bir önizleme paketiyle yapıldı. Paketin kimliği `com.onemsoft.labs.loadvian.m7apreview`, scratchpad'de duruyordu ve kurulmadı. Çalışan üretim servisine yalnızca okuma amaçlı bağlandı. Kontrolden sonra paket ve tercihleri silindi. Simülatör başlatılmadı, kapatılmadı. Önceden çalışan iPhone 17 Pro'ya dokunulmadı. Ölç düğmesine basılmadı, gerçek bir tarama da yapılmadı.
 
-Not: İlk görüntü sırasında bir yenilemede 0 çalışan görüldü. simctl'in `lastUsedAt` değeri 12:34:20Z'de güncellenmişti; bu, cihazın o sırada dışarıdan yeniden başlatıldığını gösteriyor. Bunu yapan ben değildim. Sonraki 15 ardışık okuma tutarlıydı.
+Not: İlk görüntü sırasında bir yenilemede 0 çalışan görüldü. Nedeni kesin olarak bilinmiyor; `lastUsedAt` değişimi tek başına yeniden başlatma kanıtı sayılmaz (PO geri bildirimi). Simülatörü ben açıp kapatmadım. Sonraki 15 ardışık okuma tutarlıydı.
 
 ## 6. Depolama ölçüm anlamı
 
@@ -134,3 +134,22 @@ Hepsi gerçekten çalıştırıldı; `swift build -j 2`, `swift test -j 2`, sim�
   - bu rapor ve ekran görüntüleri
 
 M7-A kabul kapısında durdum. PO kabulünü bekliyorum.
+
+## Kapanış (2026-12-11, PO geri bildirimi sonrası)
+
+M7-A, PO onayıyla yerel olarak commit'lendi (commit `29dfe28`; push yok). Hedefli düzeltmeler ayrı bir commit'te:
+
+1. **Son kullanım:** `lastUsedAt` ISO 8601 olarak ayrıştırılıyor ve uygulama dili ile yerel saat diliminde gösteriliyor; ham değer gösterilmiyor, ayrıştırılamazsa "Bilinmiyor".
+2. **Sade detay:** Mantıksal/özel boyut ve semantik açıklamalar kapalı "Teknik ayrıntılar" grubuna ve yardım etiketlerine taşındı.
+3. **Üç ayrı boyut:** "Yaklaşık boyut (simctl)", "Diskte ölçülen" ve "Tahmini geri kazanılabilir (en fazla …)" ayrı satırlar; tahmin yalnızca tam ölçümden türetilir.
+4. **Demo izolasyonu:** Demo modunda ölçüm düğmesi devre dışı ve `DeviceMeasurementGate` dosya sistemine dokunmadan reddediyor (test edildi).
+5. **Yeniden başlatma çıkarımı:** Rapordaki `lastUsedAt` temelli yorum geri alındı; dokümana bu değerin tek başına kanıt sayılmadığı yazıldı.
+6. **Kısmi sonuç:** Her cihaz klasörü ayrı tarama isteği; durdurmadan önce biten cihazlar tam ölçümünü korur, yarım kalan "Eksik" olur, hiç başlanmayanlar eski kaydını korur; eksik sonuç önceki tam ölçümün yerine geçmez. Özet yalnızca tam cihazları toplar ve "x/y ölçüldü" der. Sembolik bağlantılı cihaz klasörleri atlanır.
+7. **6 saat:** Ürün varsayılanı olarak gerekçesiyle belgelendi (`docs/simulator-intelligence.md`); yalnızca etiketi değiştirir, otomatik ölçüm yoktur.
+
+### Gerçek Mac ölçümü (PO yetkili, salt okunur)
+
+- Koşullar: bellek baskısı normal (seviye 1) ölçüm öncesi ve sonrası; swap kullanımı yüksekti (6,2/7,2 GB); açık simülatör yoktu; hiçbir simülatör açılıp kapatılmadı, veri değiştirilmedi.
+- Sonuç: 20/20 cihaz tam ölçüldü, durma yok, hata yok; 236.445 girdi; toplam ayrılmış alan 38,16 GB.
+- Süre: 8,45 s duvar saati. CPU: 0,33 s kullanıcı + 4,18 s sistem (G/Ç ağırlıklı meta veri taraması). Test sürecinin tepe RSS'i 26 MB.
+- **Dürüst not:** Çıktı filtremdeki bir hata nedeniyle ölçüm iki kez çalıştı (ilk çalıştırmanın sayıları ekrana düşmedi). Her ikisi de salt okunurdu; raporlanan sayılar ikinci (sıcak önbellekli) çalıştırmaya ait, soğuk önbellek süresi bu yüzden daha uzun olabilir.

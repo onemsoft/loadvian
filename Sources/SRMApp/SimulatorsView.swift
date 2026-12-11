@@ -88,6 +88,7 @@ enum SimText {
 
     static func problem(_ e: DiagnosticError) -> String {
         switch e.code {
+        case .operationDisabled: L("sim.measure.demo")
         case .unsafeConditions: L("sim.measure.deferred")
         case .commandCancelled: L("sim.measure.cancelled")
         case .partialData: L("sim.measure.partial", e.context["reason"] ?? "—")
@@ -103,8 +104,7 @@ private struct SimulatorSummaryCard: View {
     let rows: [SimulatorRow]
 
     var body: some View {
-        let s = SimulatorSummary.make(rows: rows, daemonObserved: model.daemonObserved, runtimes: model.storage?.runtimes,
-                                      cache: model.deviceStorage, now: Date())
+        let s = SimulatorSummary.make(rows: rows, daemonObserved: model.daemonObserved, runtimes: model.storage?.runtimes)
         let known = model.simulators != nil
         Card(padding: DS.Space.m) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: DS.Space.m, alignment: .topLeading)],
@@ -388,11 +388,14 @@ private struct MeasureBar: View {
                           systemImage: "internaldrive")
                 }
                 .controlSize(.small)
+                .disabled(model.isDemo)
                 .help(L("sim.measure.help"))
                 if let e = model.deviceStorageProblem {
                     Text(SimText.problem(e)).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
+                } else if model.isDemo {
+                    Text(L("sim.measure.demo")).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
                 } else if let c = model.deviceStorage {
-                    Text(L("sim.measure.last", Fmt.dateTime(c.measuredAt)))
+                    Text(L("sim.measure.last", Fmt.dateTime(c.lastRunAt)))
                         .font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -428,8 +431,8 @@ private struct DeviceDetailCard: View {
                         KeyValueRow(key: L("sim.detail.bootState"), value: DeviceStateText.text(row.state.rawValue))
                         KeyValueRow(key: L("sim.detail.runtimeAvailability"), value: availabilityText)
                         KeyValueRow(key: L("col.management"), value: SimText.management(row.management))
-                        KeyValueRow(key: L("sim.detail.lastUsed"), value: row.lastUsedAt.map { L("sim.detail.lastUsed.simctl", lastUsed($0)) }
-                            ?? L("state.unknown"))
+                        KeyValueRow(key: L("sim.detail.lastUsed"), value: row.lastUsedDate.map { Fmt.dateTime($0) } ?? L("state.unknown"))
+                            .help(L("sim.detail.lastUsed.help"))
                     }
                 }
                 GridRow(alignment: .top) {
@@ -440,12 +443,6 @@ private struct DeviceDetailCard: View {
             Divider()
             cleanupSection
         }
-    }
-
-    /// simctl's value, shown as a local date when it parses as ISO 8601, otherwise verbatim.
-    private func lastUsed(_ raw: String) -> String {
-        if let d = ISO8601DateFormatter().date(from: raw) { return Fmt.dateTime(d) }
-        return raw
     }
 
     private var availabilityText: String {
@@ -467,24 +464,42 @@ private struct DeviceDetailCard: View {
     @ViewBuilder private var storageRows: some View {
         switch row.storage {
         case .measured(let a, let l, let p, let at, let stale):
-            KeyValueRow(key: L("col.allocated"), value: Fmt.diskBytes(a))
-            KeyValueRow(key: L("sim.storage.logical"), value: l.map { Fmt.diskBytes($0) } ?? L("state.unknown"))
-            KeyValueRow(key: L("sim.storage.private"), value: p.map { Fmt.diskBytes($0) } ?? L("state.unknown"))
+            KeyValueRow(key: L("sim.storage.measuredAllocated"), value: Fmt.diskBytes(a))
+                .help(L("sim.storage.measuredAllocated.help"))
+            KeyValueRow(key: L("sim.storage.reclaimable"), value: L("sim.storage.reclaimable.value", Fmt.diskBytes(a)))
+                .help(L("sim.storage.reclaimable.help"))
             KeyValueRow(key: L("sim.storage.measuredAt"),
                         value: Fmt.relative(at) + (stale ? " · " + L("sim.storage.stale") : ""))
+            technical(logical: l, privateBytes: p)
         case .incomplete(let at, let reasons):
-            KeyValueRow(key: L("col.allocated"), value: L("sim.storage.incomplete"))
+            KeyValueRow(key: L("sim.storage.measuredAllocated"), value: L("sim.storage.incomplete"))
+                .help(reasons.joined(separator: ", "))
             KeyValueRow(key: L("sim.storage.measuredAt"), value: Fmt.relative(at))
-            if !reasons.isEmpty { KeyValueRow(key: L("col.reason"), value: reasons.joined(separator: ", ")) }
+            technical(logical: nil, privateBytes: nil)
         case .reported(let l):
-            KeyValueRow(key: L("col.allocated"), value: L("storage.notMeasured"))
-            KeyValueRow(key: L("sim.storage.reportedLogical"), value: Fmt.diskBytes(l))
+            KeyValueRow(key: L("sim.storage.approximate"), value: L("sim.storage.reportedValue", Fmt.diskBytes(l)))
+                .help(L("sim.storage.help.reported"))
+            KeyValueRow(key: L("sim.storage.measuredAllocated"), value: L("storage.notMeasured"))
+            technical(logical: nil, privateBytes: nil)
         case .unknown:
-            KeyValueRow(key: L("col.allocated"), value: L("storage.notMeasured"))
+            KeyValueRow(key: L("sim.storage.measuredAllocated"), value: L("storage.notMeasured"))
+            technical(logical: nil, privateBytes: nil)
         }
         KeyValueRow(key: L("col.protection"), value: L("storage.protection.\(row.protection.status.rawValue)"))
-        Text(L("sim.storage.semantics")).font(DS.Font.caption).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Secondary measurements and semantics, collapsed by default.
+    private func technical(logical: UInt64?, privateBytes: UInt64?) -> some View {
+        DisclosureGroup(L("sim.detail.technical")) {
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                if let logical { KeyValueRow(key: L("sim.storage.logical"), value: Fmt.diskBytes(logical)) }
+                if let privateBytes { KeyValueRow(key: L("sim.storage.private"), value: Fmt.diskBytes(privateBytes)) }
+                Text(L("sim.storage.semantics")).font(DS.Font.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, DS.Space.xs)
+        }
+        .font(DS.Font.caption)
     }
 
     @ViewBuilder private var leaseRows: some View {
@@ -492,9 +507,8 @@ private struct DeviceDetailCard: View {
             KeyValueRow(key: L("col.lease"), value: l.leaseId)
             KeyValueRow(key: L("col.project"), value: l.project)
             KeyValueRow(key: L("sim.detail.participant"), value: participant(l))
+                .help(L("sim.detail.participant.note"))
             KeyValueRow(key: L("col.expires"), value: Fmt.relative(l.expiresAt))
-            Text(L("sim.detail.participant.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         } else {
             switch row.management {
             case .unknown:
@@ -520,9 +534,8 @@ private struct DeviceDetailCard: View {
             HStack(spacing: DS.Space.xs) {
                 Text(L("sim.cleanup.title")).font(DS.Font.sectionTitle)
                 StatusPill(level: .neutral, text: L("sim.cleanup.notEvaluated"), showsSymbol: false)
+                    .help(L("sim.cleanup.note"))
             }
-            Text(L("sim.cleanup.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             if !c.signals.isEmpty {
                 line(L("sim.cleanup.signals"), c.signals.map { L("sim.cleanup.signal.\($0.rawValue)") })
             }

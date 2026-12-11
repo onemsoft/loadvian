@@ -81,7 +81,7 @@ public struct DeviceLeaseInfo: Sendable, Hashable {
 
 // MARK: - Storage cache
 
-/// One device's cached measurement from a bounded detailed scan of the device set root.
+/// One device's cached measurement from a bounded per-device scan.
 public struct DeviceStorageRecord: Sendable, Hashable, Codable {
     /// `st_blocks * 512`; APFS clones count fully for every reference.
     public var allocatedBytes: UInt64?
@@ -91,56 +91,74 @@ public struct DeviceStorageRecord: Sendable, Hashable, Codable {
     public var privateBytes: UInt64?
     public var complete: Bool
     public var incompleteReasons: [String]
+    /// When this device was measured (each device keeps its own time).
+    public var measuredAt: Date
 
     public init(allocatedBytes: UInt64?, logicalBytes: UInt64?, privateBytes: UInt64?, complete: Bool,
-                incompleteReasons: [String]) {
+                incompleteReasons: [String], measuredAt: Date) {
         self.allocatedBytes = allocatedBytes
         self.logicalBytes = logicalBytes
         self.privateBytes = privateBytes
         self.complete = complete
         self.incompleteReasons = incompleteReasons
+        self.measuredAt = measuredAt
+    }
+
+    /// Only a complete measurement carries values (a partial total is never reported as a total).
+    public static func from(_ m: StorageMeasurement, at: Date) -> DeviceStorageRecord {
+        let complete = m.completeness.status == .complete && m.allocatedBytes.isValid
+        return DeviceStorageRecord(
+            allocatedBytes: complete ? m.allocatedBytes.value : nil,
+            logicalBytes: complete ? m.logicalBytes.value : nil,
+            privateBytes: complete && m.privateBytes.isValid ? m.privateBytes.value : nil,
+            complete: complete, incompleteReasons: complete ? [] : m.completeness.reasons, measuredAt: at)
     }
 }
 
-/// Cached per-device storage (one scan). Reused across views and launches; refreshed only on request.
+/// Cached per-device storage. Reused across views and launches; refreshed only on request.
 public struct DeviceStorageCache: Sendable, Hashable, Codable {
-    public var measuredAt: Date
+    /// Time of the last measurement run (complete, partial or cancelled with results).
+    public var lastRunAt: Date
     /// Keyed by upper-case UDID.
     public var devices: [String: DeviceStorageRecord]
-    /// Scanner stop reason (cancelled, time/entry budget, pressure), if the scan stopped early.
+    /// Stop reason of the last run (cancelled, time/entry budget, pressure), if it stopped early.
     public var stopReason: String?
-    /// Measurements older than this are shown as stale (storage changes slowly; no automatic rescan).
+    /// Product default (D-135): a measurement older than 6 hours is shown as stale. Simulator data changes
+    /// with builds, tests and app installs, but rarely by gigabytes within an hour; 6 h keeps a morning
+    /// measurement useful through a work session while marking it old by the next one. There is no
+    /// automatic re-measurement; stale values stay visible with their age.
     public static let staleAfter: TimeInterval = 6 * 3600
     /// Upper bound on persisted records.
     public static let maxRecords = 2_000
 
-    public init(measuredAt: Date, devices: [String: DeviceStorageRecord], stopReason: String?) {
-        self.measuredAt = measuredAt
+    public init(lastRunAt: Date, devices: [String: DeviceStorageRecord], stopReason: String?) {
+        self.lastRunAt = lastRunAt
         self.devices = devices
         self.stopReason = stopReason
     }
 
-    public func isStale(now: Date) -> Bool { now.timeIntervalSince(measuredAt) >= Self.staleAfter }
+    public static func isStale(_ measuredAt: Date, now: Date) -> Bool { now.timeIntervalSince(measuredAt) >= staleAfter }
 
-    /// Builds the cache from a detailed inventory. Only complete measurements carry values (a partial
-    /// total is never reported as a total).
-    public static func from(_ inventory: StorageInventory, measuredAt: Date) -> DeviceStorageCache {
-        var out: [String: DeviceStorageRecord] = [:]
-        for d in inventory.devices.prefix(maxRecords) {
-            let m = d.measurement
-            guard m.completeness.status != .notScanned else { continue }
-            let complete = m.completeness.status == .complete && m.allocatedBytes.isValid
-            out[d.udid.uppercased()] = DeviceStorageRecord(
-                allocatedBytes: complete ? m.allocatedBytes.value : nil,
-                logicalBytes: complete ? m.logicalBytes.value : nil,
-                privateBytes: complete && m.privateBytes.isValid ? m.privateBytes.value : nil,
-                complete: complete, incompleteReasons: complete ? [] : m.completeness.reasons)
+    /// Merges a run into the cache. A new complete measurement replaces the old one; a new incomplete
+    /// result never replaces an earlier complete one (that keeps its own, older timestamp). Devices that
+    /// were not started keep their previous record.
+    public func merging(_ measurements: [String: StorageMeasurement], at: Date, stopReason: String?) -> DeviceStorageCache {
+        var out = devices
+        for (udid, m) in measurements {
+            let key = udid.uppercased()
+            let r = DeviceStorageRecord.from(m, at: at)
+            if r.complete || !(out[key]?.complete ?? false) { out[key] = r }
         }
-        let stop = inventory.scans.first { $0.rootID == StorageRoot.simulatorDevices.id }?.stopReason?.rawValue
-        return DeviceStorageCache(measuredAt: measuredAt, devices: out, stopReason: stop)
+        if out.count > Self.maxRecords {
+            out = Dictionary(uniqueKeysWithValues: out.sorted { $0.value.measuredAt > $1.value.measuredAt }
+                .prefix(Self.maxRecords).map { ($0.key, $0.value) })
+        }
+        return DeviceStorageCache(lastRunAt: at, devices: out, stopReason: stopReason)
     }
 
-    static let key = "loadvian.simulators.storageCache"
+    public static func empty(at: Date) -> DeviceStorageCache { DeviceStorageCache(lastRunAt: at, devices: [:], stopReason: nil) }
+
+    static let key = "loadvian.simulators.deviceStorage.v2"
 
     public static func load(_ d: UserDefaults = .standard) -> DeviceStorageCache? {
         d.data(forKey: key).flatMap { try? JSONDecoder().decode(DeviceStorageCache.self, from: $0) }
@@ -148,6 +166,20 @@ public struct DeviceStorageCache: Sendable, Hashable, Codable {
 
     public func save(_ d: UserDefaults = .standard) {
         if let data = try? JSONEncoder().encode(self) { d.set(data, forKey: Self.key) }
+    }
+}
+
+/// Why a device measurement may not start (checked before any filesystem access).
+public enum DeviceMeasurementGate: String, Sendable, Hashable {
+    /// Demo mode never scans the real file system.
+    case demo
+    /// Host condition warning/critical or a constrained resource policy.
+    case constrained
+
+    public static func refusal(isDemo: Bool, hostCondition: HostCondition, policyConstrained: Bool?) -> DeviceMeasurementGate? {
+        if isDemo { return .demo }
+        if [.warning, .critical, .policyConstrained].contains(hostCondition) || policyConstrained == true { return .constrained }
+        return nil
     }
 }
 
@@ -170,16 +202,35 @@ public enum DeviceStorageValue: Sendable, Hashable {
         }
     }
 
+    /// Estimated reclaimable space: an upper bound only (R-015). Deleting a device can free less because
+    /// APFS clones, snapshots and hard links share blocks; Trash frees nothing until it is emptied.
+    public var reclaimableUpperBound: UInt64? {
+        if case .measured(let a, _, _, _, _) = self { return a }
+        return nil
+    }
+
     public static func make(device: SimulatorDevice, cache: DeviceStorageCache?, now: Date) -> DeviceStorageValue {
-        if let c = cache, let r = c.devices[device.udid.uppercased()] {
+        if let r = cache?.devices[device.udid.uppercased()] {
             if r.complete, let a = r.allocatedBytes {
-                return .measured(allocated: a, logical: r.logicalBytes, privateBytes: r.privateBytes, at: c.measuredAt,
-                                 stale: c.isStale(now: now))
+                return .measured(allocated: a, logical: r.logicalBytes, privateBytes: r.privateBytes, at: r.measuredAt,
+                                 stale: DeviceStorageCache.isStale(r.measuredAt, now: now))
             }
-            return .incomplete(at: c.measuredAt, reasons: r.incompleteReasons)
+            return .incomplete(at: r.measuredAt, reasons: r.incompleteReasons)
         }
         if let b = device.reportedDataSizeBytes, b >= 0 { return .reported(logical: UInt64(b)) }
         return .unknown
+    }
+}
+
+/// simctl `lastUsedAt` as a date (ISO 8601 with or without fractional seconds); nil when absent or in an
+/// unknown format. Never derived from file times, and never evidence of a restart by itself.
+public enum SimctlDate {
+    public static func parse(_ raw: String?) -> Date? {
+        guard let raw, !raw.isEmpty else { return nil }
+        let f = ISO8601DateFormatter()
+        if let d = f.date(from: raw) { return d }
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: raw)
     }
 }
 
@@ -201,6 +252,8 @@ public struct SimulatorRow: Identifiable, Sendable, Hashable {
     public var lease: DeviceLeaseInfo?
     /// `lastUsedAt` as reported by simctl (verbatim); nil = unknown. Never derived from file times.
     public var lastUsedAt: String?
+    /// Parsed `lastUsedAt`; nil when absent or not ISO 8601 (shown as Unknown).
+    public var lastUsedDate: Date? { SimctlDate.parse(lastUsedAt) }
     /// Storage protection rule of the device directory (StorageKit); restricts only.
     public var protection: Protection
 
@@ -346,21 +399,26 @@ public struct SimulatorSummary: Sendable, Hashable {
     /// Sum of complete per-device allocated measurements; nil when none was measured.
     public var deviceAllocatedBytes: UInt64?
     public var measuredDevices: Int
+    /// Oldest measurement included in the device total.
     public var deviceStorageAt: Date?
+    /// True when any included measurement is stale.
     public var deviceStorageStale: Bool
     /// Sum of simctl-reported runtime image sizes, each runtime counted once; nil when unavailable.
     public var runtimeReportedBytes: UInt64?
     public var runtimesWithSize: Int
     public var runtimeCount: Int
 
-    public static func make(rows: [SimulatorRow], daemonObserved: Bool, runtimes: RuntimeDependencyModel?,
-                            cache: DeviceStorageCache?, now: Date) -> SimulatorSummary {
+    public static func make(rows: [SimulatorRow], daemonObserved: Bool, runtimes: RuntimeDependencyModel?) -> SimulatorSummary {
         var sum: UInt64 = 0
         var measured = 0
+        var oldest: Date?
+        var stale = false
         for r in rows {
-            if case .measured(let a, _, _, _, _) = r.storage {
+            if case .measured(let a, _, _, let at, let st) = r.storage {
                 sum = sum.addingReportingOverflow(a).overflow ? .max : sum + a
                 measured += 1
+                oldest = min(oldest ?? at, at)
+                stale = stale || st
             }
         }
         var rtSum: UInt64 = 0
@@ -376,7 +434,7 @@ public struct SimulatorSummary: Sendable, Hashable {
             managed: daemonObserved ? rows.filter { $0.management.isManaged }.count : nil,
             unavailable: rows.filter(\.isUnavailable).count,
             deviceAllocatedBytes: measured > 0 ? sum : nil, measuredDevices: measured,
-            deviceStorageAt: cache?.measuredAt, deviceStorageStale: cache.map { $0.isStale(now: now) } ?? false,
+            deviceStorageAt: oldest, deviceStorageStale: stale,
             runtimeReportedBytes: rtSized > 0 ? rtSum : nil, runtimesWithSize: rtSized,
             runtimeCount: runtimes?.runtimes.count ?? 0)
     }

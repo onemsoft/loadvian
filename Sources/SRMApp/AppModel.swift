@@ -153,6 +153,8 @@ final class AppModel {
     private(set) var deviceStorage: DeviceStorageCache? = DeviceStorageCache.load()
     private(set) var deviceStorageMeasuring = false
     private(set) var deviceStorageProblem: DiagnosticError?
+    /// Last run's statistics (duration, entries), for diagnostics only.
+    private(set) var lastDeviceStorageScan: SRMCommandLine.DeviceStorageScan?
     @ObservationIgnored private var deviceStorageTask: Task<Void, Never>?
 
     // MARK: Private
@@ -637,12 +639,15 @@ final class AppModel {
         if storage == nil { refreshStorage() }
     }
 
-    /// One bounded, cancellable scan of the simulator device set (D-135). Refused while memory pressure
-    /// is not normal or the host is constrained; the cache is replaced only by a completed run.
+    /// One bounded, cancellable per-device scan of the simulator device set (D-135). Never in demo mode;
+    /// refused while memory pressure is not normal or the host is constrained. Devices completed before a
+    /// stop or cancellation keep their measurement; incomplete devices never replace an earlier complete one.
     func measureDeviceStorage() {
         guard !deviceStorageMeasuring else { return }
-        if hostCondition == .warning || hostCondition == .critical || policy?.constrained == true {
-            deviceStorageProblem = DiagnosticError(code: .unsafeConditions, message: "host resources are constrained")
+        if let gate = DeviceMeasurementGate.refusal(isDemo: isDemo, hostCondition: hostCondition,
+                                                    policyConstrained: policy?.constrained) {
+            deviceStorageProblem = DiagnosticError(code: gate == .demo ? .operationDisabled : .unsafeConditions,
+                                                   message: "device measurement not started", context: ["gate": gate.rawValue])
             return
         }
         deviceStorageMeasuring = true
@@ -654,21 +659,21 @@ final class AppModel {
             let result = await withTaskCancellationHandler { await inner.value } onCancel: { inner.cancel() }
             self.deviceStorageMeasuring = false
             self.deviceStorageTask = nil
+            self.lastDeviceStorageScan = result
             if let refusal = result.refusal {
                 self.deviceStorageProblem = refusal
                 return
             }
-            let stop = result.inventory.scans.first { $0.rootID == StorageRoot.simulatorDevices.id }?.stopReason
-            if Task.isCancelled || stop == .cancelled {
-                self.deviceStorageProblem = DiagnosticError(code: .commandCancelled, message: "measurement cancelled")
-                return
+            if !result.measurements.isEmpty || result.stopReason == nil {
+                let cache = (self.deviceStorage ?? .empty(at: Date()))
+                    .merging(result.measurements, at: Date(), stopReason: result.stopReason?.rawValue)
+                self.deviceStorage = cache
+                cache.save()
             }
-            let cache = DeviceStorageCache.from(result.inventory, measuredAt: Date())
-            self.deviceStorage = cache
-            cache.save()
-            if stop != nil {
-                self.deviceStorageProblem = DiagnosticError(code: .partialData, message: "scan stopped early",
-                                                            context: ["reason": stop?.rawValue ?? ""])
+            if let stop = result.stopReason {
+                self.deviceStorageProblem = stop == .cancelled
+                    ? DiagnosticError(code: .commandCancelled, message: "measurement cancelled")
+                    : DiagnosticError(code: .partialData, message: "scan stopped early", context: ["reason": stop.rawValue])
             }
         }
     }

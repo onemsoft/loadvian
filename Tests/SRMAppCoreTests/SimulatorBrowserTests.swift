@@ -103,7 +103,7 @@ final class SimulatorBrowserTests: XCTestCase {
         let offline = rows(daemon: false, pool: pool([2]))
         XCTAssertTrue(offline.allSatisfy { $0.management == .unknown }, "no service observation is unknown, not unmanaged")
         XCTAssertTrue(offline.filter { SimulatorBrowser.matches($0, filter: .managed) }.isEmpty)
-        let s = SimulatorSummary.make(rows: offline, daemonObserved: false, runtimes: nil, cache: nil, now: now)
+        let s = SimulatorSummary.make(rows: offline, daemonObserved: false, runtimes: nil)
         XCTAssertNil(s.managed, "managed count is never shown as zero without the service")
     }
 
@@ -169,29 +169,31 @@ final class SimulatorBrowserTests: XCTestCase {
         XCTAssertEqual(byID[udid(2)], .reported(logical: 9_000))
         XCTAssertEqual(byID[udid(3)], .unknown)
         XCTAssertNil(DeviceStorageValue.unknown.sortBytes)
-        let s = SimulatorSummary.make(rows: r, daemonObserved: true, runtimes: nil, cache: nil, now: now)
+        let s = SimulatorSummary.make(rows: r, daemonObserved: true, runtimes: nil)
         XCTAssertNil(s.deviceAllocatedBytes, "reported logical sizes are not summed as measured storage")
         XCTAssertNil(s.runtimeReportedBytes)
         XCTAssertEqual(s.measuredDevices, 0)
     }
 
     func testCachedMeasurementsStaleAndIncomplete() {
-        let cache = DeviceStorageCache(measuredAt: now.addingTimeInterval(-60), devices: [
+        let at = now.addingTimeInterval(-60)
+        let cache = DeviceStorageCache(lastRunAt: at, devices: [
             udid(2): DeviceStorageRecord(allocatedBytes: 5_000_000_000, logicalBytes: 6_000_000_000, privateBytes: nil,
-                                         complete: true, incompleteReasons: []),
+                                         complete: true, incompleteReasons: [], measuredAt: at),
             udid(3): DeviceStorageRecord(allocatedBytes: nil, logicalBytes: nil, privateBytes: nil, complete: false,
-                                         incompleteReasons: ["entry_budget"]),
+                                         incompleteReasons: ["entry_budget"], measuredAt: at),
         ], stopReason: "entry_budget")
         var r = rows(cache: cache)
         let byID = Dictionary(uniqueKeysWithValues: r.map { ($0.udid, $0.storage) })
         XCTAssertEqual(byID[udid(2)], .measured(allocated: 5_000_000_000, logical: 6_000_000_000, privateBytes: nil,
-                                               at: cache.measuredAt, stale: false))
-        XCTAssertEqual(byID[udid(3)], .incomplete(at: cache.measuredAt, reasons: ["entry_budget"]))
+                                               at: at, stale: false))
+        XCTAssertEqual(byID[udid(3)], .incomplete(at: at, reasons: ["entry_budget"]))
         XCTAssertEqual(byID[udid(1)], .reported(logical: 2_000), "a device outside the cache falls back to simctl")
-        var s = SimulatorSummary.make(rows: r, daemonObserved: true, runtimes: nil, cache: cache, now: now)
+        var s = SimulatorSummary.make(rows: r, daemonObserved: true, runtimes: nil)
         XCTAssertEqual(s.deviceAllocatedBytes, 5_000_000_000)
         XCTAssertEqual(s.measuredDevices, 1)
         XCTAssertFalse(s.deviceStorageStale)
+        XCTAssertEqual(s.deviceStorageAt, at)
 
         let later = now.addingTimeInterval(DeviceStorageCache.staleAfter)
         r = SimulatorBrowser.rows(inventory: inventory(fixture), pool: [], daemonObserved: true, leases: [], sessions: [],
@@ -201,7 +203,7 @@ final class SimulatorBrowserTests: XCTestCase {
         } else {
             XCTFail("expected a measured value")
         }
-        s = SimulatorSummary.make(rows: r, daemonObserved: true, runtimes: nil, cache: cache, now: later)
+        s = SimulatorSummary.make(rows: r, daemonObserved: true, runtimes: nil)
         XCTAssertTrue(s.deviceStorageStale)
 
         let d = UserDefaults(suiteName: "m7a-\(UUID().uuidString)")!
@@ -209,31 +211,53 @@ final class SimulatorBrowserTests: XCTestCase {
         XCTAssertEqual(DeviceStorageCache.load(d), cache, "measurements are reused across launches")
     }
 
-    func testCacheFromInventoryKeepsOnlyCompleteMeasurements() {
-        let inputs = InventoryInputs(now: FixedClock().now(), pressure: .normal, simulators: inventory(fixture),
-                                     runtimeImages: [], volume: nil, roots: [], deviceDirectories: nil,
-                                     derivedDataDirectories: nil, derivedDataAttribution: [],
-                                     activity: ActivityObservation(observedAt: nil, xcodeRunning: nil, xcodebuildRunning: nil,
-                                                                   xctestRunning: nil, simulatorAppRunning: nil,
-                                                                   bootedDeviceCount: nil, source: "fixture"))
-        var inv = StorageInventoryBuilder.build(inputs)
-        XCTAssertTrue(DeviceStorageCache.from(inv, measuredAt: now).devices.isEmpty, "not scanned is not cached")
+    private func measurement(_ alloc: UInt64, complete: Bool, reasons: [String] = []) -> StorageMeasurement {
         var t = GroupTally()
-        t.logicalBytes = 3_000
-        t.allocatedBytes = 4_096
-        let i2 = inv.devices.firstIndex { $0.udid == udid(2) }!
-        let i3 = inv.devices.firstIndex { $0.udid == udid(3) }!
-        inv.devices[i2].measurement = StorageInventoryBuilder.measurement(t, completeness: .init(status: .complete, reasons: []),
-                                                                         privateMeasured: false)
-        inv.devices[i3].measurement = StorageInventoryBuilder.measurement(t, completeness: .init(status: .partial,
-                                                                                                reasons: ["cancelled"]),
-                                                                         privateMeasured: false)
-        let c = DeviceStorageCache.from(inv, measuredAt: now)
+        t.logicalBytes = alloc - 1_096
+        t.allocatedBytes = alloc
+        return StorageInventoryBuilder.measurement(t, completeness: .init(status: complete ? .complete : .partial,
+                                                                          reasons: reasons), privateMeasured: false)
+    }
+
+    func testMergeKeepsCompleteDevicesAndNeverReportsPartialTotals() {
+        let t0 = now.addingTimeInterval(-3_600)
+        var c = DeviceStorageCache.empty(at: t0).merging([udid(2): measurement(4_096, complete: true),
+                                                          udid(3): measurement(8_192, complete: false, reasons: ["cancelled"])],
+                                                         at: t0, stopReason: "cancelled")
         XCTAssertEqual(c.devices[udid(2)]?.allocatedBytes, 4_096)
         XCTAssertEqual(c.devices[udid(2)]?.logicalBytes, 3_000)
         XCTAssertNil(c.devices[udid(2)]?.privateBytes)
         XCTAssertEqual(c.devices[udid(3)]?.complete, false)
         XCTAssertNil(c.devices[udid(3)]?.allocatedBytes, "a partial total is never reported")
+
+        // A later cancelled run: device 2 incomplete (keeps its earlier complete value and timestamp),
+        // device 3 now complete, device 1 not started (absent, so untouched).
+        c = c.merging([udid(2): measurement(9_000, complete: false, reasons: ["cancelled"]),
+                       udid(3): measurement(12_288, complete: true)], at: now, stopReason: "cancelled")
+        XCTAssertEqual(c.devices[udid(2)]?.allocatedBytes, 4_096)
+        XCTAssertEqual(c.devices[udid(2)]?.measuredAt, t0)
+        XCTAssertEqual(c.devices[udid(3)]?.allocatedBytes, 12_288)
+        XCTAssertNil(c.devices[udid(1)])
+        XCTAssertEqual(c.lastRunAt, now)
+        let s = SimulatorSummary.make(rows: rows(cache: c), daemonObserved: true, runtimes: nil)
+        XCTAssertEqual(s.deviceAllocatedBytes, 4_096 + 12_288, "sum of complete devices only")
+        XCTAssertEqual(s.deviceStorageAt, t0, "oldest included measurement")
+    }
+
+    func testReclaimableIsOnlyAnUpperBoundOfMeasuredStorage() {
+        XCTAssertEqual(DeviceStorageValue.measured(allocated: 10, logical: 9, privateBytes: nil, at: now, stale: false)
+            .reclaimableUpperBound, 10)
+        XCTAssertNil(DeviceStorageValue.reported(logical: 10).reclaimableUpperBound, "simctl size is not an estimate")
+        XCTAssertNil(DeviceStorageValue.incomplete(at: now, reasons: []).reclaimableUpperBound)
+        XCTAssertNil(DeviceStorageValue.unknown.reclaimableUpperBound)
+    }
+
+    func testDemoAndConstrainedHostsNeverStartAMeasurement() {
+        XCTAssertEqual(DeviceMeasurementGate.refusal(isDemo: true, hostCondition: .headroom, policyConstrained: false), .demo)
+        XCTAssertEqual(DeviceMeasurementGate.refusal(isDemo: false, hostCondition: .warning, policyConstrained: nil), .constrained)
+        XCTAssertEqual(DeviceMeasurementGate.refusal(isDemo: false, hostCondition: .critical, policyConstrained: nil), .constrained)
+        XCTAssertEqual(DeviceMeasurementGate.refusal(isDemo: false, hostCondition: .headroom, policyConstrained: true), .constrained)
+        XCTAssertNil(DeviceMeasurementGate.refusal(isDemo: false, hostCondition: .headroom, policyConstrained: false))
     }
 
     func testRuntimeStorageCountedOncePerRuntime() {
@@ -242,7 +266,7 @@ final class SimulatorBrowserTests: XCTestCase {
                                  reportedBytes: .valid(8_000_000_000, unit: "bytes", source: "t"), deletable: nil,
                                  mounted: true, lastUsedAt: nil)
         let model = RuntimeDependencyResolver.resolve(inventory: inventory(fixture), images: [image])
-        let s = SimulatorSummary.make(rows: rows(), daemonObserved: true, runtimes: model, cache: nil, now: now)
+        let s = SimulatorSummary.make(rows: rows(), daemonObserved: true, runtimes: model)
         XCTAssertEqual(s.runtimeReportedBytes, 8_000_000_000, "four devices share one runtime; counted once")
         XCTAssertEqual(s.runtimesWithSize, 1)
         XCTAssertEqual(s.runtimeCount, 2)
@@ -274,9 +298,9 @@ final class SimulatorBrowserTests: XCTestCase {
     }
 
     func testCleanupReadinessIsNeverAnEligibilityDecision() {
-        let cache = DeviceStorageCache(measuredAt: now, devices: [
+        let cache = DeviceStorageCache(lastRunAt: now, devices: [
             udid(4): DeviceStorageRecord(allocatedBytes: 3_000_000_000, logicalBytes: nil, privateBytes: nil, complete: true,
-                                         incompleteReasons: []),
+                                         incompleteReasons: [], measuredAt: now),
         ], stopReason: nil)
         let r = rows(cache: cache)
         for row in r {
@@ -301,5 +325,8 @@ final class SimulatorBrowserTests: XCTestCase {
         let r = rows(devices: [device(1, "a", .shutdown, lastUsed: "2026-12-01T10:00:00Z"), device(2, "b", .shutdown)])
         XCTAssertEqual(r[0].lastUsedAt, "2026-12-01T10:00:00Z")
         XCTAssertNil(r[1].lastUsedAt, "unknown, never estimated")
+        XCTAssertEqual(r[0].lastUsedDate, Date(timeIntervalSince1970: 1_796_119_200))
+        XCTAssertNotNil(SimctlDate.parse("2026-12-01T10:00:00.123Z"))
+        XCTAssertNil(SimctlDate.parse("yesterday"), "unparseable values are shown as Unknown")
     }
 }

@@ -41,7 +41,7 @@ extension SRMCommandLine {
 
     static func collectStorage(_ env: StorageEnvironment, _ deps: CLIDependencies, detailed: Bool,
                                categories: Set<StorageCategory>, budget: ScanBudget,
-                               interactive: Bool, attributeDerivedData: Bool = true) async -> StorageCollection {
+                               interactive: Bool) async -> StorageCollection {
         let now = deps.clock.now()
         let pressure = env.pressure()
         let level = ScanPolicy.level(for: pressure)
@@ -77,7 +77,7 @@ extension SRMCommandLine {
         var attribution: [DerivedDataAttribution] = []
         if list {
             if case .success(let names) = env.resolver.childNames(of: .simulatorDevices) { deviceDirs = names }
-            if attributeDerivedData, case .success(let names) = env.resolver.childNames(of: .derivedData) {
+            if case .success(let names) = env.resolver.childNames(of: .derivedData) {
                 ddDirs = names
                 let rootPath = env.resolver.path(for: .derivedData)
                 let projects = names.filter { DerivedDataLayout.projectDirectory($0) != nil }
@@ -171,15 +171,72 @@ extension SRMCommandLine {
         return (c.inventory, c.errors)
     }
 
-    /// M7-A (D-135): on-demand per-device storage for the app. One bounded detailed scan of the
-    /// simulator device set root only (no DerivedData attribution, no other roots), refused unless
-    /// memory pressure is normal, stopped by task cancellation or a pressure change. Read-only.
+    /// Result of an on-demand per-device measurement (M7-A, D-135).
+    public struct DeviceStorageScan: Sendable {
+        public var collectedAt: MeasurementTimestamp
+        /// Complete or incomplete measurement per scanned device (upper-case UDID). Devices that were not
+        /// started (budget, cancellation) are absent, so earlier valid measurements can be kept.
+        public var measurements: [String: StorageMeasurement]
+        /// First stop reason (cancelled, time/entry budget, pressure), if any.
+        public var stopReason: ScanStopReason?
+        public var refusal: DiagnosticError?
+        public var errors: [DiagnosticError]
+        public var durationSeconds: Double
+        public var entries: Int
+    }
+
+    /// M7-A (D-135): on-demand per-device storage for the app. Each listed device directory is its own
+    /// bounded scan request (canonical path, no symlinks, `O_NOFOLLOW_ANY`), so a device that finished
+    /// before a stop keeps a complete measurement. Refused unless memory pressure is normal; stopped by
+    /// task cancellation or a pressure change. Read-only; never DerivedData or any other root.
     public static func measureDeviceStorage(_ env: StorageEnvironment, _ deps: CLIDependencies,
                                             budget: ScanBudget = ScanBudget(maxDurationSeconds: 90, maxEntries: 1_000_000))
-        async -> (inventory: StorageInventory, errors: [DiagnosticError], refusal: DiagnosticError?) {
-        let c = await collectStorage(env, deps, detailed: true, categories: [.simulatorDeviceData], budget: budget,
-                                     interactive: false, attributeDerivedData: false)
-        return (c.inventory, c.errors, c.refusal)
+        async -> DeviceStorageScan {
+        let now = deps.clock.now()
+        func done(_ m: [String: StorageMeasurement] = [:], stop: ScanStopReason? = nil, refusal: DiagnosticError? = nil,
+                  errors: [DiagnosticError] = [], duration: Double = 0, entries: Int = 0) -> DeviceStorageScan {
+            DeviceStorageScan(collectedAt: now, measurements: m, stopReason: stop, refusal: refusal, errors: errors,
+                              durationSeconds: duration, entries: entries)
+        }
+        if let r = ScanPolicy.detailedScanRefusal(env.pressure()) { return done(refusal: r) }
+        let inventory: SimulatorInventory
+        do throws(DiagnosticError) { inventory = try await deps.inventory() } catch { return done(refusal: error) }
+        guard case .success(let names) = env.resolver.childNames(of: .simulatorDevices) else {
+            return done(refusal: DiagnosticError(code: .measurementUnavailable, message: "device set is not readable"))
+        }
+        let present = Set(names.filter(StorageInventoryBuilder.isUUIDLike).map { $0.uppercased() })
+        let byUpper = Dictionary(names.map { ($0.uppercased(), $0) }, uniquingKeysWith: { a, _ in a })
+        var errors: [DiagnosticError] = []
+        let requests = inventory.devices.compactMap { d -> ScanRequest? in
+            let key = d.udid.uppercased()
+            guard present.contains(key), let dir = byUpper[key] else { return nil }
+            let root = StorageRoot(id: "device:" + key,
+                                   homeRelativePath: StorageRoot.simulatorDevices.homeRelativePath + "/" + dir,
+                                   category: .simulatorDeviceData, ownership: .user, groupDepth: 0)
+            switch env.resolver.resolve(root) {
+            case .success(let path): return ScanRequest(root: root, path: path)
+            case .failure(let p):
+                errors.append(DiagnosticError(code: .measurementUnavailable, message: "device directory skipped",
+                                              context: ["problem": p.rawValue]))
+                return nil
+            }
+        }
+        let scanner = StorageScanner(pressure: env.pressure, monotonicNanoseconds: env.monotonicNanoseconds)
+        let results: [TreeScanResult]
+        do throws(DiagnosticError) { results = try await scanner.scan(requests, budget: budget) } catch {
+            return done(refusal: error)
+        }
+        var out: [String: StorageMeasurement] = [:]
+        var stop: ScanStopReason?
+        for r in results {
+            if stop == nil { stop = r.stopReason }
+            if r.incompleteReasons == ["not_started"] { continue }
+            out[String(r.rootID.dropFirst("device:".count))] =
+                StorageInventoryBuilder.measurement(r.total, completeness: StorageInventoryBuilder.completeness(of: r),
+                                                    privateMeasured: budget.measurePrivateSize)
+        }
+        return done(out, stop: stop, errors: errors, duration: results.map(\.durationSeconds).max() ?? 0,
+                    entries: results.map(\.total.stats.entries).reduce(0, +))
     }
 
     static func storageSummary(_ inv: Invocation, _ deps: CLIDependencies) async -> CLIOutput {

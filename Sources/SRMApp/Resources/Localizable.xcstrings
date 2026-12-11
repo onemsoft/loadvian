@@ -14876,23 +14876,6 @@
         }
       }
     },
-    "sim.storage.reportedLogical": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reported by simctl (logical)"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "simctl’in bildirdiği (mantıksal)"
-          }
-        }
-      }
-    },
     "sim.storage.help.measured": {
       "extractionState": "manual",
       "localizations": {
@@ -15437,23 +15420,6 @@
         }
       }
     },
-    "sim.detail.lastUsed.simctl": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (simctl)"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (simctl)"
-          }
-        }
-      }
-    },
     "sim.detail.storage": {
       "extractionState": "manual",
       "localizations": {
@@ -15892,6 +15858,159 @@
           "stringUnit": {
             "state": "translated",
             "value": "Runtime boyutları simctl tarafından bildirilir, runtime başına bir kez sayılır ve onu kullanan tüm cihazlarca paylaşılır."
+          }
+        }
+      }
+    },
+    "sim.measure.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available in the demo environment: demo mode never scans this Mac’s files."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo ortamında kullanılamaz: demo modu bu Mac’in dosyalarını asla taramaz."
+          }
+        }
+      }
+    },
+    "sim.detail.lastUsed.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As reported by simctl, in your local time. A change in this value alone does not show that the simulator was restarted."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simctl’in bildirdiği değer, yerel saatinizle. Bu değerin değişmesi tek başına simülatörün yeniden başlatıldığını göstermez."
+          }
+        }
+      }
+    },
+    "sim.storage.measuredAllocated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured on disk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskte ölçülen"
+          }
+        }
+      }
+    },
+    "sim.storage.measuredAllocated.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocated blocks measured by Loadvian for this device folder. APFS clones count fully."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian’ın bu cihaz klasörü için ölçtüğü ayrılmış bloklar. APFS klonları tam sayılır."
+          }
+        }
+      }
+    },
+    "sim.storage.reclaimable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated reclaimable"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tahmini geri kazanılabilir"
+          }
+        }
+      }
+    },
+    "sim.storage.reclaimable.value": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "up to %@ (estimate)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en fazla %@ (tahmin)"
+          }
+        }
+      }
+    },
+    "sim.storage.reclaimable.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An upper bound, not a promise. Removing the device can free less because APFS clones and snapshots share blocks. Moving files to Trash frees nothing until Trash is emptied."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir üst sınırdır, söz değildir. APFS klonları ve anlık görüntüler blok paylaştığı için cihazı kaldırmak daha az alan açabilir. Dosyaları Çöp Sepeti’ne taşımak, sepet boşaltılana kadar alan açmaz."
+          }
+        }
+      }
+    },
+    "sim.storage.approximate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approximate size (simctl)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yaklaşık boyut (simctl)"
+          }
+        }
+      }
+    },
+    "sim.detail.technical": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technical details"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teknik ayrıntılar"
           }
         }
       }

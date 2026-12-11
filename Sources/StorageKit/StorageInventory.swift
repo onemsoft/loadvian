@@ -170,6 +170,9 @@ public enum StorageInventoryBuilder {
                                   reclaimable: reclaimable, stats: t.stats, completeness: c)
     }
 
+    /// Completeness of one scan result (root error, stop reason and incomplete reasons).
+    public static func completeness(of r: TreeScanResult) -> ScanCompleteness { rootCompleteness(r) }
+
     static func rootCompleteness(_ r: TreeScanResult) -> ScanCompleteness {
         var reasons = r.incompleteReasons
         if let s = r.stopReason { reasons.append(s.rawValue) }
