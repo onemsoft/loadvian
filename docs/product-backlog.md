@@ -144,7 +144,7 @@ Product Owner feedback after the v1.0.0 release. **Recorded only: no implementat
 | S-409 *expanded* | Storage growth warnings | S-409, S-1801 | Warnings only from sparse samples; no continuous scanning. |
 | S-216 | Simulator reuse recommendations | S-603, S-106 | Suggests reusing an existing compatible device and points out duplicate devices per type/runtime; read-only, never creates or deletes. |
 | S-411 | Spotlight Advisor | — (existing) | Unchanged. |
-| S-1804 | WidgetKit | — (existing) | PO feedback lists it in this group; D-120 deferred it to v1.1. Placement to be confirmed by the PO; S-1804 itself is unchanged. |
+| S-1804 | WidgetKit | — (existing) | Placement resolved (D-134): stays a **v1.1 candidate, P1**, as in D-120; not a v1.1 release gate; not moved to v1.3 and not implemented in M7-A. Listed here only because the PO feedback names it. |
 
 ### Mandatory safety and efficiency guardrails (apply to all items above)
 
