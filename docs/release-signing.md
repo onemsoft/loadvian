@@ -156,3 +156,20 @@ Status: signed, notarized and stapled locally; **not installed, not published** 
 | Migration gate | `defaultNamespaceUpgradeAuthorized = true` (RB-F1-01, D-209); verified on isolated v1.0.0/v1.1.0 fixtures only |
 
 A first signing attempt failed with "timestamps differ by 3106 seconds" because the keychain approval prompt kept `codesign` waiting for about 52 minutes; the system clock was in sync (`sntp time.apple.com` offset +0.0002 s). The script was rerun on the same exported source; nothing was uploaded from the failed attempt. The v1.0.0 and v1.1.0 artifacts were not touched.
+
+## 8. v1.2.0 final local release candidate rc2 (M8-F.2D, 2026-12-12, D-212, D-213)
+
+Status: signed, notarized and stapled; installed locally on the reference Mac; **not published**. Supersedes rc1 (§7), which is preserved unchanged at `build/release/v1.2.0/rc1-c3dbe8c/` and was installed as `~/Applications/Loadvian-1.2.0-rc1.app` for rollback.
+
+| Item | Value |
+|---|---|
+| Source commit | `be978f57e62bbf3737bc2377dca6e9facfeef6b4` (code in `e2412b6`), exported with `git archive`, built with `scripts/release/package-release.sh` |
+| Pre-notarization DMG | SHA-256 `c593b033f80c4bb2f6b3f73986bfd4ac079d47f2cd6878ae2037eaf6f72c2909`, 16,745,402 bytes |
+| Notarization | submission `e5b720b6-9048-470a-aab2-e1ebf2b972c0`: `Accepted`, "Ready for distribution", 0 issues |
+| Final artifact | `build/release/v1.2.0/rc2-be978f5/Loadvian-1.2.0.dmg` (git-ignored), stapled |
+| Final SHA-256 / size | `c35f0183439025cfb0e42d83a203e4c96a8b8e2e60efd51c4d94e5b53fbb96a1` · 16,747,176 bytes (`release/v1.2.0/Loadvian-1.2.0.dmg.sha256`) |
+| Gatekeeper | DMG and the app inside it: accepted, `source=Notarized Developer ID` |
+| Signature | `codesign --verify --deep --strict` OK; Developer ID Application (V8UM4MK8DB); secure timestamp; Hardened Runtime on app, `loadviand`, `loadvian`; no entitlements |
+| Versions | app/CLI/service 1.2.0, protocol 6, schema 6, arm64, minos 26.0; EN/TR resources; 0 `DerivedDataStager` / executor symbols; development features compiled out |
+
+The rc1 artifact remains at `build/release/v1.2.0/Loadvian-1.2.0.dmg` (SHA-256 `3b9e4346…5488c`) and in `rc1-c3dbe8c/`; it is no longer the release candidate.
