@@ -47,12 +47,15 @@ The measurement and advisory features remain local and read-only. Cleanup stays 
 
 | Proposed release | Focus | Product backlog |
 |---|---|---|
-| v1.1 | Simulator & Storage Intelligence | S-106–S-109, S-413–S-415, expanded S-202/S-210, S-402, S-403, S-406, S-1604; S-412; cleanup execution still depends on Q-016 |
-| v1.2 | AI Workspace Intelligence | S-407 (expanded), S-408, S-409, S-410, S-416; cache/log cleanup via the S-406 follow-up |
+| v1.1 | Simulator & Storage Intelligence | S-106–S-109, S-413–S-415, expanded S-202/S-210, S-402, S-403, S-406, S-1604; S-412; cleanup execution still depends on Q-016. Competitive candidates (D-136, ranked): expanded S-106/S-107 filters and relative times, S-113 Reveal in Finder, S-112 preview/test clone labels, S-110 app inventory, S-1604 storage distribution bar, expanded S-415 Xcode cache intelligence, S-417 Smart Cleanup recommendations, S-111 per-app storage, S-114 Device Hub (feasibility open) |
+| v1.2 | AI Workspace Intelligence | S-407 (expanded), S-408, S-409, S-410, S-416; cache/log cleanup via the S-406 follow-up; developer cache and artifact management (S-406 follow-up, S-415); S-418 approved removal of an individual simulator app (D-136) |
 | v1.3 | Intelligent Resource Advisor | S-211–S-216, S-409 warnings, S-411 (S-1804 WidgetKit stays in v1.1, D-134) |
+| v1.4 | Premium UI/UX & Product Polish (milestone candidate, P0 for the final product experience, D-137) | S-2001–S-2009, expanded S-1612, S-1604, S-1607, S-1615, S-1803; S-1804 visual consistency only if implemented |
 | – | Onemsoft HQ integration | Remains deferred until HQ is ready (D-132) |
 
-**v1.1 development cycle (D-134):** M7-A Simulator Intelligence & Everyday Usability is GO (S-106–S-109 read-only parts, app-side per-device storage, read-only cleanup preparation). M7-B Storage Intelligence & Safe Cleanup is not started and needs a separate decision. M6 remains the deferred HQ integration.
+**v1.1 development cycle (D-134):** M7-A Simulator Intelligence & Everyday Usability is GO (S-106–S-109 read-only parts, app-side per-device storage, read-only cleanup preparation). M7-B Storage Intelligence & Safe Cleanup is implemented and conditionally accepted (D-138–D-142); cleanup execution exists only behind a debug-only development gate and stays disabled for production until an independent security review and PO acceptance. M6 remains the deferred HQ integration.
+
+**Competitive feature expansion and v1.4 candidate (D-136, D-137):** recorded only; M7-B is not interrupted and its scope is unchanged. The v1.1 scope of the D-136 items is evaluated after M7-B acceptance. https://simcleaner.com/ is a competitive reference only; nothing is copied. v1.4 is a holistic refinement and does not defer current usability defects: each milestone keeps its own UI quality bar. Public `ROADMAP.md` is unchanged.
 
 Mandatory safety and efficiency guardrails for all groups: [Product Backlog](product-backlog.md#mandatory-safety-and-efficiency-guardrails-apply-to-all-items-above).
 
