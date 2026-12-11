@@ -22,6 +22,7 @@ struct OverviewView: View {
                 WorkloadSummaryCard()
             }
             InsightsCard()
+            if !model.isDemo { AIOverviewSummaryCard() }
             TrendCard()
             HardwareCard()
         }

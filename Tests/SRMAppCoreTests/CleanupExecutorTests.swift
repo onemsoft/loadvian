@@ -266,6 +266,24 @@ final class CleanupExecutorTests: XCTestCase {
         }
     }
 
+    /// M8-D (D-186): an AI provider scope has no executable representation. The only way to name it is the
+    /// review-only `.item` target, which the executor refuses before any reservation, even with the
+    /// development gate on, an approval and a Trash operation.
+    func testAIScopeIsNeverExecutable() async throws {
+        let ai = candidate(.item(id: "ai:claude-home:claude.debug-logs"), op: .trashDerivedData)
+        // No approval can be granted for it: no cleanup identity matches a review-only target.
+        XCTAssertThrowsError(try book.grant(ai, planID: "aiplan_x", reviewed: Self.approved, identity: Self.approved,
+                                            surface: .appConfirmation)) { XCTAssertEqual($0 as? CleanupApprovalError, .identityMismatch) }
+        // A forged approval re-targeted at the AI scope is refused before any reservation or filesystem effect.
+        var forged = try ddItem().approval
+        forged.target = ai.target
+        let r = await run([CleanupWorkItem(candidate: ai, approval: forged)])
+        XCTAssertEqual(r.results.first?.outcome, .refused)
+        XCTAssertEqual(r.results.first?.errorCode, "not_executable")
+        XCTAssertTrue(coordination.reserved.isEmpty)
+        XCTAssertTrue(system.staged.isEmpty)
+    }
+
     /// H5: irreversible simulator deletion is deferred: refused without any reservation or command.
     func testSimulatorDeletionIsDeferred() async throws {
         let c = candidate(.simulator(udid: Self.udid), op: .deleteUnavailableSimulator)

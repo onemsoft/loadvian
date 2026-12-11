@@ -1,0 +1,25 @@
+import Foundation
+import XCTest
+import LeaseKit
+@testable import StateStore
+
+/// M8-F.1: the v1.1.0 StateStore code opening a schema v6 store written by the v1.2 development build.
+final class M8F1OpenV6Check: XCTestCase {
+    func testV110RefusesV6WithoutMutation() throws {
+        guard let src = ProcessInfo.processInfo.environment["M8F1_V6_STORE"] else { throw XCTSkip("no M8F1_V6_STORE") }
+        let dir = NSTemporaryDirectory() + "m8f1-v6-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = dir + "/authority.sqlite3"
+        try FileManager.default.copyItem(atPath: src, toPath: path)
+        let before = try Data(contentsOf: URL(fileURLWithPath: path))
+        let r = StateStore.open(path: path, namespaceKind: .test, now: Date())
+        guard case .unavailable(let reason, let detail) = r else { return XCTFail("v1.1.0 must refuse v6: \(r)") }
+        print("M8F1 v1.1.0 open of v6:", reason, detail)
+        XCTAssertEqual(reason, .unsupportedSchema)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), before, "byte-for-byte unchanged")
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir).sorted()
+        print("M8F1 files after:", files)
+        XCTAssertFalse(files.contains { $0.hasPrefix("authority.pre-") }, "no backup, no migration")
+    }
+}

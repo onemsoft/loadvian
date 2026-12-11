@@ -55,6 +55,9 @@ public struct GroupTally: Sendable, Hashable, Codable {
     public var stats = ScanStatistics()
     /// Newest `st_mtime` seen (seconds since 1970).
     public var newestModification: Double?
+    /// M8-C (D-179): modification-age histogram of regular files, only when the scan was given an age
+    /// reference (nil otherwise, so existing outputs are unchanged).
+    public var age: ModificationAgeHistogram?
 
     public init() {}
 
@@ -82,6 +85,20 @@ public struct GroupTally: Sendable, Hashable, Codable {
         overflow = overflow || o.overflow
         stats.add(o.stats)
         if let m = o.newestModification { noteModification(m) }
+        if let a = o.age {
+            var h = age ?? ModificationAgeHistogram()
+            h.merge(a)
+            age = h
+        }
+    }
+
+    mutating func noteAge(modification: Double?, reference: Double?, logical: UInt64, allocated: UInt64,
+                          thresholdDays: Int? = nil) {
+        guard let reference else { return }
+        var h = age ?? ModificationAgeHistogram()
+        h.add(modification: modification, reference: reference, logical: logical, allocated: allocated,
+              thresholdDays: thresholdDays)
+        age = h
     }
 }
 
@@ -151,17 +168,35 @@ public struct FileTreeScanner: Sendable {
     ///   - entriesAlreadyUsed: entries consumed by earlier roots of the same request (shared budget).
     ///   - elapsedNanoseconds: monotonic time source (injected for tests).
     ///   - shouldStop: polled every `checkInterval` entries (and before starting).
+    ///   - identities: optional context shared by several roots of one request (M8-B): hard-link
+    ///     identities are de-duplicated across those roots, and entries whose identity belongs to another
+    ///     root of the request (a nested root) are skipped instead of being counted twice. Nil keeps the
+    ///     original per-root behaviour.
+    ///   - rootFilesAsGroups: when true and `groupDepth > 0`, each non-directory entry directly in the
+    ///     root forms its own group (keyed by its name) instead of joining the root group `""`.
+    ///   - expandedGroupKeys: M8-C (D-180): group keys whose child directories form groups one level deeper
+    ///     than `groupDepth` (per-project containers). Keys stay in memory; they are never reported.
+    ///   - ageReference: M8-C (D-179): fixed reference (seconds since 1970) for the modification-age
+    ///     histogram of regular files, collected in this same traversal. Nil collects nothing.
+    ///   - ageThresholdDays: M8-D (D-184): exact per-file split at this minimum age (needs `ageReference`).
     public func scan(rootID: String, rootPath: String, groupDepth: Int, budget: ScanBudget,
                      entriesAlreadyUsed: Int = 0, startNanoseconds: UInt64,
                      monotonicNanoseconds: () -> UInt64,
                      shouldStop: () -> ScanStopReason?,
-                     progress: ((ScanProgress) -> Void)? = nil) -> TreeScanResult {
+                     progress: ((ScanProgress) -> Void)? = nil,
+                     identities: ScanIdentityContext? = nil,
+                     rootFilesAsGroups: Bool = false,
+                     expandedGroupKeys: Set<String> = [],
+                     ageReference: Double? = nil,
+                     ageThresholdDays: Int? = nil) -> TreeScanResult {
         var result = TreeScanResult(rootID: rootID, groups: [:], total: GroupTally(), stopReason: nil,
                                     incompleteReasons: [], rootError: nil, durationSeconds: 0,
                                     peakOpenDirectories: 0, hardLinkIdentitiesRetained: 0)
         walk(into: &result, rootPath: rootPath, groupDepth: groupDepth, budget: budget,
              entriesAlreadyUsed: entriesAlreadyUsed, startNanoseconds: startNanoseconds,
-             monotonicNanoseconds: monotonicNanoseconds, shouldStop: shouldStop, progress: progress)
+             monotonicNanoseconds: monotonicNanoseconds, shouldStop: shouldStop, progress: progress,
+             identities: identities, rootFilesAsGroups: rootFilesAsGroups, expandedGroupKeys: expandedGroupKeys,
+             ageReference: ageReference, ageThresholdDays: ageThresholdDays)
         let now = monotonicNanoseconds()
         result.durationSeconds = now >= startNanoseconds ? Double(now - startNanoseconds) / 1e9 : 0
         return result
@@ -169,7 +204,9 @@ public struct FileTreeScanner: Sendable {
 
     private func walk(into result: inout TreeScanResult, rootPath: String, groupDepth: Int, budget: ScanBudget,
                       entriesAlreadyUsed: Int, startNanoseconds: UInt64, monotonicNanoseconds: () -> UInt64,
-                      shouldStop: () -> ScanStopReason?, progress: ((ScanProgress) -> Void)?) {
+                      shouldStop: () -> ScanStopReason?, progress: ((ScanProgress) -> Void)?,
+                      identities: ScanIdentityContext?, rootFilesAsGroups: Bool, expandedGroupKeys: Set<String>,
+                      ageReference: Double?, ageThresholdDays: Int?) {
         let rootID = result.rootID
         func elapsed() -> Double {
             let now = monotonicNanoseconds()
@@ -200,6 +237,11 @@ public struct FileTreeScanner: Sendable {
         var stack: [Frame] = [Frame(dir: rootDir, key: "", depth: 0)]
         var groups: [String: GroupTally] = [:]
         var hardLinks = Set<FileID>()
+        func excluded(_ st: stat) -> Bool {
+            guard let identities, identities.isExcluded(device: st.st_dev, inode: st.st_ino) else { return false }
+            identities.noteExcluded()
+            return true
+        }
         var entries = 0
         var sinceCheck = 0
         var lastCheckNanoseconds = monotonicNanoseconds()
@@ -292,8 +334,11 @@ public struct FileTreeScanner: Sendable {
             let logical = UInt64(max(st.st_size, 0))
             let mtime = Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9
 
+            if excluded(st) { continue }
             if type == S_IFDIR {
-                let childKey = frame.depth < groupDepth ? (frame.key.isEmpty ? name : frame.key + "/" + name) : frame.key
+                let deeper = frame.depth < groupDepth
+                    || (frame.depth == groupDepth && expandedGroupKeys.contains(frame.key))
+                let childKey = deeper ? (frame.key.isEmpty ? name : frame.key + "/" + name) : frame.key
                 let key = groupKey(childKey)
                 var t = groups[key, default: GroupTally()]
                 if st.st_dev != rootDevice {
@@ -342,23 +387,29 @@ public struct FileTreeScanner: Sendable {
                 continue
             }
 
-            let key = groupKey(frame.key)
+            let key = groupKey(frame.depth == 0 && rootFilesAsGroups && groupDepth > 0 ? name : frame.key)
             var t = groups[key, default: GroupTally()]
             t.noteModification(mtime)
             switch type {
             case S_IFREG:
                 if st.st_nlink > 1 {
                     let id = FileID(device: st.st_dev, inode: st.st_ino)
-                    if hardLinks.contains(id) {
+                    let seen: Bool
+                    let full: Bool
+                    if let identities {
+                        (seen, full) = identities.recordHardLink(device: st.st_dev, inode: st.st_ino,
+                                                                 capacity: budget.maxHardLinkIdentities)
+                    } else {
+                        seen = hardLinks.contains(id)
+                        full = !seen && hardLinks.count >= budget.maxHardLinkIdentities
+                        if !seen && !full { hardLinks.insert(id) }
+                    }
+                    if seen {
                         t.stats.duplicateHardLinks += 1
                         groups[key] = t
                         continue
                     }
-                    if hardLinks.count < budget.maxHardLinkIdentities {
-                        hardLinks.insert(id)
-                    } else {
-                        reasons.insert("hardlink_table_full")
-                    }
+                    if full { reasons.insert("hardlink_table_full") }
                     t.stats.hardLinkedFiles += 1
                     // Blocks shared with another link: private size is not attributable.
                     t.privateUnknownFiles += 1
@@ -375,6 +426,8 @@ public struct FileTreeScanner: Sendable {
                 if allocated < logical { t.stats.sparseFiles += 1 }
                 t.addLogical(logical)
                 t.addAllocated(allocated)
+                t.noteAge(modification: st.st_mtimespec.tv_sec > 0 ? mtime : nil, reference: ageReference,
+                          logical: logical, allocated: allocated, thresholdDays: ageThresholdDays)
             case S_IFLNK:
                 // Never followed. The link's own inode is counted; its target is not.
                 t.stats.symlinks += 1
@@ -392,7 +445,7 @@ public struct FileTreeScanner: Sendable {
         if total.overflow { reasons.insert("overflow") }
         result.groups = groups
         result.total = total
-        result.hardLinkIdentitiesRetained = hardLinks.count
+        result.hardLinkIdentitiesRetained = identities?.hardLinkCount ?? hardLinks.count
         result.incompleteReasons = reasons.sorted()
     }
 
@@ -415,6 +468,53 @@ public struct FileTreeScanner: Sendable {
         case ENOTDIR: "not_directory"
         default: "errno_\(e)"
         }
+    }
+}
+
+/// Identity state shared by the roots of one multi-root request (M8-B, TD-M8A-01).
+///
+/// - `excluded`: `(st_dev, st_ino)` of the other roots of the request. A traversal that meets one of them
+///   (a nested root) skips it, so its bytes are counted once, by its own root, with its own category.
+/// - hard links: identities of hard-linked files already counted by any root of the request.
+/// The context is used by one synchronous traversal at a time and is not thread-safe.
+public final class ScanIdentityContext {
+    private struct ID: Hashable {
+        let device: Int32
+        let inode: UInt64
+    }
+
+    private var excludedIDs: Set<ID>
+    private var hardLinks = Set<ID>()
+    /// Entries skipped because they are another root of the request.
+    public private(set) var excludedEntries = 0
+    /// True once the hard-link table reached its capacity (accounting is then uncertain).
+    public private(set) var hardLinkTableFull = false
+
+    public init(excluded: [(device: Int32, inode: UInt64)] = []) {
+        excludedIDs = Set(excluded.map { ID(device: $0.device, inode: $0.inode) })
+    }
+
+    public var hardLinkCount: Int { hardLinks.count }
+
+    /// Replaces the identities to skip (each root excludes every other root, never itself).
+    public func setExcluded(_ ids: [(device: Int32, inode: UInt64)]) {
+        excludedIDs = Set(ids.map { ID(device: $0.device, inode: $0.inode) })
+    }
+
+    func isExcluded(device: Int32, inode: UInt64) -> Bool { excludedIDs.contains(ID(device: device, inode: inode)) }
+
+    func noteExcluded() { excludedEntries += 1 }
+
+    /// Returns whether the identity was already counted and whether the table is full.
+    public func recordHardLink(device: Int32, inode: UInt64, capacity: Int) -> (seen: Bool, full: Bool) {
+        let id = ID(device: device, inode: inode)
+        if hardLinks.contains(id) { return (true, false) }
+        if hardLinks.count >= capacity {
+            hardLinkTableFull = true
+            return (false, true)
+        }
+        hardLinks.insert(id)
+        return (false, false)
     }
 }
 

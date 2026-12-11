@@ -10,7 +10,10 @@ final class SimulatorAppInventoryTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     var tree: FixtureTree!
 
-    override func setUpWithError() throws { tree = try FixtureTree("apps") }
+    override func setUpWithError() throws {
+        ScanAdmission.isolateForUnitTests()
+        tree = try FixtureTree("apps")
+    }
     override func tearDown() { tree.cleanup() }
 
     var collector: SimulatorAppInventoryCollector { SimulatorAppInventoryCollector(homeDirectory: tree.root) }

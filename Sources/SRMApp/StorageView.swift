@@ -15,6 +15,17 @@ struct StorageView: View {
             }
             ScanBar()
             VolumeCard()
+            // M8-E: AI provider storage lives in its own destination; only a link here (no duplicate view).
+            if !model.isDemo {
+                Card(padding: DS.Space.m) {
+                    HStack {
+                        Label(L("ai.storageLink.title"), systemImage: "sparkles.rectangle.stack").font(DS.Font.body)
+                        Text(L("ai.storageLink.message")).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Spacer()
+                        Button(L("ai.summary.open")) { model.show(.aiWorkspace) }.controlSize(.small)
+                    }
+                }
+            }
             if let inv = model.shownDeveloperStorage {
                 let review = model.cleanupReview
                 let dashboard = StorageDashboard.make(inv, review: review)

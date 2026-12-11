@@ -21,39 +21,59 @@ public struct TrustedSurfacePolicy: Sendable {
     }
 
     private let check: @Sendable (PeerCredentials) -> Verdict
+    private let historyCheck: @Sendable (PeerCredentials) -> Verdict
 
-    public init(check: @escaping @Sendable (PeerCredentials) -> Verdict) { self.check = check }
+    /// `history` (M8-F.2A): who may use the AI history and project registry methods. Defaults to `check`.
+    public init(check: @escaping @Sendable (PeerCredentials) -> Verdict,
+                history: (@Sendable (PeerCredentials) -> Verdict)? = nil) {
+        self.check = check
+        historyCheck = history ?? check
+    }
 
     public func verify(_ peer: PeerCredentials) -> Verdict { check(peer) }
+
+    /// M8-F.2A (D-205): AI storage history and the project registry are used only by Loadvian's own app and
+    /// by `loadvian storage …` commands; never by `loadvian mcp`, an agent or another local process.
+    public func verifyHistory(_ peer: PeerCredentials) -> Verdict { historyCheck(peer) }
+
+    /// CLI command group allowed to use the AI history methods.
+    public static let cliHistoryCommands: Set<String> = ["storage"]
 
     /// CLI command groups that may decide approvals (each confirms interactively on a terminal).
     public static let cliApprovalCommands: Set<String> = ["approvals", "production", "managed"]
 
     /// Refuses everything (tests of the refusal path; daemons without a known install location).
-    public static let refuseAll = TrustedSurfacePolicy { _ in .refused("no_trusted_surface") }
+    public static let refuseAll = TrustedSurfacePolicy(check: { _ in .refused("no_trusted_surface") })
 
     /// Trusts Loadvian's own executables next to `daemonExecutable`.
     public static func installed(daemonExecutable: String) -> TrustedSurfacePolicy {
         let dir = (daemonExecutable as NSString).deletingLastPathComponent
         let cli = canonical(dir + "/loadvian")
         let apps = [dir + "/SRMApp", dir + "/../MacOS/SRMApp"].compactMap(canonical)
-        return TrustedSurfacePolicy { peer in
-            guard peer.uid == getuid(), let pid = peer.pid, let start = peer.pidStartMicroseconds else {
-                return .refused("peer_identity_unknown")
-            }
-            guard DarwinProcessObserver.startMicroseconds(pid: pid) == start, let path = executablePath(pid),
-                  let exe = canonical(path) else { return .refused("peer_executable_unknown") }
-            if apps.contains(exe) { return .trusted(.app) }
-            if exe == cli {
-                guard let args = DarwinProcessObserver.procArgs(pid)?.arguments,
-                      let command = args.dropFirst().first(where: { !$0.hasPrefix("-") }),
-                      cliApprovalCommands.contains(command), !args.contains("mcp") else {
-                    return .refused("cli_command_not_an_approval_surface")
-                }
-                return .trusted(.cli)
-            }
-            return .refused("peer_not_an_approval_surface")
+        return TrustedSurfacePolicy(check: { peer in
+            surface(peer, cli: cli, apps: apps, commands: cliApprovalCommands)
+        }, history: { peer in
+            surface(peer, cli: cli, apps: apps, commands: cliHistoryCommands)
+        })
+    }
+
+    /// The peer is Loadvian's app, or the CLI next to the daemon running one of `commands` (never `mcp`).
+    static func surface(_ peer: PeerCredentials, cli: String?, apps: [String], commands: Set<String>) -> Verdict {
+        guard peer.uid == getuid(), let pid = peer.pid, let start = peer.pidStartMicroseconds else {
+            return .refused("peer_identity_unknown")
         }
+        guard DarwinProcessObserver.startMicroseconds(pid: pid) == start, let path = executablePath(pid),
+              let exe = canonical(path) else { return .refused("peer_executable_unknown") }
+        if apps.contains(exe) { return .trusted(.app) }
+        if exe == cli {
+            guard let args = DarwinProcessObserver.procArgs(pid)?.arguments,
+                  let command = args.dropFirst().first(where: { !$0.hasPrefix("-") }),
+                  commands.contains(command), !args.contains("mcp") else {
+                return .refused("cli_command_not_an_approval_surface")
+            }
+            return .trusted(.cli)
+        }
+        return .refused("peer_not_an_approval_surface")
     }
 
     static func canonical(_ path: String) -> String? {

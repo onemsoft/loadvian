@@ -3,6 +3,7 @@ import IPCKit
 import LeaseKit
 import PolicyKit
 import SRMAppCore
+import StorageKit
 import XCTest
 
 /// D-045 completeness: every catalog key has English and Turkish text with matching placeholders,
@@ -66,6 +67,58 @@ final class LocalizationCatalogTests: XCTestCase {
         for v in ["verified", "not_verified"] { XCTAssertNotNil(c["integrations.verification.\(v)"], v) }
         for a in ["unsupported", "notDetermined", "denied", "authorized"] {
             XCTAssertNotNil(c["settings.notifications.permission.\(a)"], a)
+        }
+    }
+
+    /// M8-E: every dynamic AI Workspace key, and every M8-D review code the page can show.
+    func testAIWorkspaceKeysAreLocalized() throws {
+        let c = try catalog()
+        var keys: [String] = []
+        keys += ["overview", "providers", "growth", "projects", "cleanup", "compatibility"].map { "ai.tab.\($0)" }
+        keys += AIScanPhase.allCases.map { "ai.phase.\($0.rawValue)" }
+        keys += AIReviewDisposition.allCases.map { "ai.disposition.\($0.rawValue)" }
+        keys += ["verified", "partiallyVerified", "untestedVersion", "unsupported", "notInstalled", "inaccessible"].map { "ai.compat.\($0)" }
+        keys += ModificationAgeBucket.allCases.map { "ai.age.\($0.rawValue)" }
+        keys += AIArtifactClass.allCases.map { "ai.class.\($0.rawValue)" }
+        keys += AIAttributionState.allCases.map { "ai.attribution.\($0.rawValue)" }
+        keys += AICapability.allCases.map { "ai.capability.\($0.rawValue)" }
+        keys += ["installed", "installed_version_unknown", "not_installed"].map { "ai.install.\($0)" }
+        keys += ["comparable", "insufficient_history", "not_comparable"].map { "ai.growth.\($0)" }
+        keys += ["available", "unavailable", "inaccessible", "not_directory"].map { "ai.root.\($0)" }
+        keys += ["complete", "partial", "not_scanned"].map { "ai.completeness.\($0)" }
+        keys += ["not_evaluated", "unsupported", "partial", "evaluated"].map { "ai.code.estimate_\($0)" }
+        for k in keys { XCTAssertNotNil(c[k], k) }
+        // Review codes emitted by the M8-D engine (quoted snake_case literals in its source).
+        let src = try String(contentsOf: Self.root.appendingPathComponent("Sources/StorageKit/AIWorkspace/AICleanupReview.swift"),
+                             encoding: .utf8)
+        let regex = try NSRegularExpression(pattern: #"(?:findings|reasons)\.append\("([a-z_]+)"\)"#)
+        let codes = Set(regex.matches(in: src, range: NSRange(src.startIndex..., in: src)).map {
+            (src as NSString).substring(with: $0.range(at: 1))
+        })
+        XCTAssertGreaterThan(codes.count, 20)
+        for code in codes { XCTAssertNotNil(c["ai.code.\(code)"], code) }
+    }
+
+    /// M8-F.1 (D-199): every compatibility evidence description of the built-in registry, and every
+    /// resource-denial reason, has EN/TR text; dynamic version differences carry their versions.
+    func testCompatibilityEvidenceAndResourceDenialsAreLocalized() throws {
+        let c = try catalog()
+        var texts: [String] = ["discovery", "no registry entry", "installed version unavailable",
+                               "installed version differs from validated 1.0", "embedded runtime builds differ from validated 2.0"]
+        for e in AICompatibilityRegistry.entries {
+            texts += e.knownLimitations
+            for ev in e.capabilities { texts.append(ev.method); if let l = ev.limitation { texts.append(l) } }
+        }
+        for t in Set(texts) { XCTAssertNotNil(c[AIEvidenceText.make(t).key], t) }
+        XCTAssertEqual(AIEvidenceText.make("installed version differs from validated 2.1.337").argument, "2.1.337")
+        XCTAssertEqual(AIEvidenceText.slug("Official documentation + local observation"), "official_documentation_local_observation")
+        for d in AIResourceDenial.allCases {
+            XCTAssertNotNil(c["ai.phase.pressure_denied.\(d.rawValue)"], d.rawValue)
+            XCTAssertNotNil(c["ai.phase.pressure_denied.\(d.rawValue).detail"], d.rawValue)
+        }
+        // Protected storage is "excluded from cleanup", never "physically unreclaimable".
+        for k in ["ai.metric.protected.detail", "ai.limit.protected"] {
+            XCTAssertFalse(c[k]?["en"]?.lowercased().contains("never reclaimable") ?? true, k)
         }
     }
 

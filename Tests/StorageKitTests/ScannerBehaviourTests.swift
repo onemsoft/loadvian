@@ -7,6 +7,7 @@ final class ScannerBehaviourTests: XCTestCase {
     var tree: FixtureTree!
 
     override func setUpWithError() throws {
+        ScanAdmission.isolateForUnitTests()
         tree = try FixtureTree()
         for i in 0..<40 { try tree.file("Devices/D\(i % 4)/f\(i).bin", bytes: 100) }
     }

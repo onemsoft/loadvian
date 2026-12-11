@@ -82,6 +82,7 @@ final class Phase03CLITests: XCTestCase {
     private let ddName = "App-" + DerivedDataAttributor.xcodeHash(ofPath: "/Users/someone/App/App.xcodeproj")
 
     override func setUpWithError() throws {
+        ScanAdmission.isolateForUnitTests()
         home = try FakeHome()
         try home.file("Library/Developer/CoreSimulator/Devices/\(udid)/data/Documents/a.bin", 4_000)
         try home.file("Library/Developer/CoreSimulator/Devices/device_set.plist", 100)

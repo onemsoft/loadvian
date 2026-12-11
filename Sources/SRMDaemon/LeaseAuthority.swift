@@ -57,7 +57,7 @@ public final class LeaseAuthority: @unchecked Sendable {
     /// M7-B.1 (H3): simulator cleanup reservations are checked at every device state transition under this
     /// lock, and created under it (managed/leased/power facts read atomically with the reservation).
     let cleanup: CleanupReservationBook?
-    private let log: @Sendable (String) -> Void
+    let log: @Sendable (String) -> Void
 
     private var recoveryState: Recovery?
     var shuttingDown = false

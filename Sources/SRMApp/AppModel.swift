@@ -13,8 +13,10 @@ import SRMCore
 import StorageKit
 
 enum Destination: String, CaseIterable, Identifiable, Hashable {
+    // M8-E: `aiWorkspace` is declared last so the existing ⌘1…⌘0 navigation shortcuts keep their order; the
+    // sidebar still lists it in the Monitor section after Storage.
     case overview, resources, simulators, storage, production, workloads, queue, policies, sessions, integrations, settings,
-         about
+         about, aiWorkspace
 
     var id: String { rawValue }
 
@@ -24,6 +26,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .resources: "memorychip"
         case .simulators: "iphone"
         case .storage: "internaldrive"
+        case .aiWorkspace: "sparkles.rectangle.stack"
         case .production: "checkmark.shield"
         case .workloads: "hammer"
         case .queue: "list.number"
@@ -37,7 +40,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
 
     var titleKey: String { "nav.\(rawValue)" }
 
-    static let monitor: [Destination] = [.overview, .resources, .simulators, .storage]
+    static let monitor: [Destination] = [.overview, .resources, .simulators, .storage, .aiWorkspace]
     static let coordinate: [Destination] = [.production, .workloads, .queue, .policies, .sessions]
     static let app: [Destination] = [.integrations, .settings, .about]
 }
@@ -176,6 +179,22 @@ final class AppModel {
     var developerStorageScanning = false
     var developerStorageProblem: DiagnosticError?
     @ObservationIgnored var developerStorageTask: Task<Void, Never>?
+    // M8-E AI Workspace (AppModel+AIWorkspace.swift). Nothing here starts a traversal by itself.
+    var aiTab: AIWorkspaceTab = .overview
+    var aiDiscovery: AIStorageReport?
+    var aiResult: AIWorkspaceScanResult?
+    var aiPhase: AIScanPhase = .idle
+    var aiProblem: DiagnosticError?
+    var aiProgress: ScanProgress?
+    var aiProviderFilter: Set<AIProviderFamily> = []
+    var aiThresholdDays = AIWorkspaceService.defaultThresholdDays
+    var aiReviewFilter = AIReviewFilter()
+    var aiHistory: AIWorkspaceHistoryState?
+    var aiHistoryProblem: DiagnosticError?
+    var aiHistoryBusy = false
+    var aiSaveStatus: AIHistorySaveStatus?
+    @ObservationIgnored var aiScanTask: Task<Void, Never>?
+    @ObservationIgnored var aiGeneration = AIScanGeneration()
     var pins = DevicePins.load() { didSet { pins.save() } }
     /// Selected cleanup candidate ids. Always empty after a scan: nothing is selected by default.
     var cleanupSelection: Set<String> = []

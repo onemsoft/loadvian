@@ -161,7 +161,8 @@ public final class DaemonServer: @unchecked Sendable {
         var store: StateStore?
         var recovery: LeaseAuthority.Recovery?
         switch StateStore.open(path: cfg.databasePath, namespaceKind: cfg.namespaceKind, now: now.wallClock,
-                               options: .init(limits: cfg.leaseLimits, faults: cfg.storeFaults)) {
+                               options: .init(limits: cfg.leaseLimits, faults: cfg.storeFaults,
+                                              permitsDefaultNamespaceUpgrade: StateStore.defaultNamespaceUpgradeAuthorized)) {
         case .ready(let s):
             store = s
         case .recovery(let s, let reason, let detail):

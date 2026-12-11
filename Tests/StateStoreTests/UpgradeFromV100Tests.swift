@@ -91,7 +91,7 @@ final class UpgradeFromV100Tests: XCTestCase {
         let before = try fixtureSnapshot("default-v3")
         try install("default-v3")
         let s = try ready(.default)
-        XCTAssertEqual(try s.statistics().schemaVersion, 5)
+        XCTAssertEqual(try s.statistics().schemaVersion, StoreSchema.currentVersion)
         let activation = try s.activation()
         XCTAssertEqual(activation.enabled, true)
         XCTAssertEqual(Set(activation.scopes), [.simulators, .workloads])
@@ -105,8 +105,8 @@ final class UpgradeFromV100Tests: XCTestCase {
         s.close()
 
         XCTAssertEqual(try snapshot(dbPath), before, "no persistent row is lost or changed by the migration")
-        XCTAssertEqual(try tables(dbPath), StoreSchema.tables(forVersion: 5))
-        XCTAssertEqual((backup as NSString).lastPathComponent, "authority.pre-v5-from-v3.sqlite3")
+        XCTAssertEqual(try tables(dbPath), StoreSchema.tables(forVersion: StoreSchema.currentVersion))
+        XCTAssertEqual((backup as NSString).lastPathComponent, PreMigrationBackup.fileName(fromVersion: 3))
         let mode = try FileManager.default.attributesOfItem(atPath: backup)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
         XCTAssertEqual(try userVersion(backup), 3)
@@ -146,7 +146,7 @@ final class UpgradeFromV100Tests: XCTestCase {
         }
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: dbPath)), original)
         let s = try ready(.test)
-        XCTAssertEqual(try s.statistics().schemaVersion, 5)
+        XCTAssertEqual(try s.statistics().schemaVersion, StoreSchema.currentVersion)
         XCTAssertEqual(try s.activation().enabled, false)
         s.close()
         XCTAssertEqual(try snapshot(dbPath), before)
@@ -170,7 +170,7 @@ final class UpgradeFromV100Tests: XCTestCase {
         XCTAssertEqual(try tables(dbPath), StoreSchema.tables(forVersion: 3), "no half-migrated schema")
         XCTAssertEqual(try snapshot(dbPath), before)
         let s = try ready(.default)
-        XCTAssertEqual(try s.statistics().schemaVersion, 5)
+        XCTAssertEqual(try s.statistics().schemaVersion, StoreSchema.currentVersion)
         s.close()
         XCTAssertEqual(try snapshot(dbPath), before)
         XCTAssertEqual(try strayFiles(), [])
@@ -221,7 +221,7 @@ final class UpgradeFromV100Tests: XCTestCase {
         XCTAssertNil(s.preMigrationBackupPath, "no backup when no migration runs")
         s.close()
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("authority.pre-") }
-        XCTAssertEqual(files, ["authority.pre-v5-from-v3.sqlite3"])
+        XCTAssertEqual(files, [PreMigrationBackup.fileName(fromVersion: 3)])
         let fresh = TempDir()
         guard case .ready(let n) = StateStore.open(path: fresh.file("authority.sqlite3"), namespaceKind: .test, now: now) else {
             return XCTFail("fresh store")
@@ -232,13 +232,13 @@ final class UpgradeFromV100Tests: XCTestCase {
 
     // MARK: - Unsupported versions
 
-    /// A store from a newer Loadvian (schema above v5) is refused without any modification and without
+    /// A store from a newer Loadvian (schema above the current version) is refused without any modification and without
     /// a backup; this mirrors how v1.0.0 refuses a v5 store (verified against the v1.0.0 binary, M7-D report).
     func testNewerSchemaIsRefusedWithoutMutation() throws {
         try install("default-v3")
         try ready(.default).close()
         let c = try SQLiteConnection(path: dbPath, create: false)
-        try c.execute("PRAGMA user_version = 6")
+        try c.execute("PRAGMA user_version = \(StoreSchema.currentVersion + 1)")
         c.close()
         let original = try Data(contentsOf: URL(fileURLWithPath: dbPath))
         guard case .unavailable(let reason, _) = StateStore.open(path: dbPath, namespaceKind: .default, now: now) else {
@@ -246,6 +246,6 @@ final class UpgradeFromV100Tests: XCTestCase {
         }
         XCTAssertEqual(reason, .unsupportedSchema)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: dbPath)), original)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.file(PreMigrationBackup.fileName(fromVersion: 6))))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.file(PreMigrationBackup.fileName(fromVersion: StoreSchema.currentVersion + 1))))
     }
 }

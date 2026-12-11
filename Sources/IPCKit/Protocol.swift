@@ -13,13 +13,18 @@ import SRMCore
 /// Version 5 (M7-B, lifecycle M7-B.1) is additive: the cleanup reservation lifecycle (reserve, begin,
 /// finish, reconcile, release, list; trusted app surface only) requires `v: 5`. Error codes introduced
 /// by v5 are mapped to a retryable `server_busy` for older requests (`IPCErrorBody.compatible`).
+/// Version 6 (M8-F.2A, D-205) is additive: AI storage history and the AI project registry (save, list,
+/// reset, register, unregister; Loadvian's own app and `loadvian storage` CLI only) require `v: 6`. They
+/// introduce no reason code: refusals use `invalid_params` with a `reason` argument, `untrusted_approval_surface`,
+/// `recovery_mode` and `store_unavailable`, which every supported client already decodes.
 public enum IPCProtocol {
-    public static let version = 5
+    public static let version = 6
     public static let minimumSupportedVersion = 2
-    public static let maximumSupportedVersion = 5
+    public static let maximumSupportedVersion = 6
     public static let headerBytes = 4
-    /// Requests are small (identifiers and numbers); 64 KiB leaves wide headroom.
-    public static let defaultMaxRequestFrameBytes = 64 * 1024
+    /// Requests are small (identifiers and numbers), except `ai_history.save`: up to three family snapshots
+    /// of at most 64 KiB each, sent as JSON strings (escaping overhead). 320 KiB bounds that request.
+    public static let defaultMaxRequestFrameBytes = 320 * 1024
     /// Responses are bounded by list limits; 1 MiB covers `leases.list` at its 500-row maximum.
     public static let defaultMaxResponseFrameBytes = 1024 * 1024
 
@@ -122,6 +127,13 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     case cleanupFinish = "cleanup.finish"
     case cleanupReconcile = "cleanup.reconcile"
     case cleanupList = "cleanup.list"
+    // Protocol v6 (M8-F.2A): AI storage history and project registry. Loadvian app and `loadvian storage` CLI only.
+    case aiHistorySave = "ai_history.save"
+    case aiHistoryList = "ai_history.list"
+    case aiHistoryReset = "ai_history.reset"
+    case aiProjectsList = "ai_projects.list"
+    case aiProjectRegister = "ai_projects.register"
+    case aiProjectUnregister = "ai_projects.unregister"
 
     /// Lowest request version that may call this method.
     public var minimumVersion: Int {
@@ -130,6 +142,7 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
              .workloadComplete, .workloadCancel: 3
         case .productionStatus, .approvalRequest, .approvalList, .approvalDecide, .devicePower, .workloadAttach: 4
         case .cleanupReserve, .cleanupRelease, .cleanupBegin, .cleanupFinish, .cleanupReconcile, .cleanupList: 5
+        case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister: 6
         default: 2
         }
     }
@@ -176,10 +189,13 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     public var isExpensiveRead: Bool {
         switch self {
         case .daemonStatus, .sessionsList, .poolList, .leasesList, .leasesInspect, .workloadsList, .policyStatus,
-             .approvalList, .productionStatus: true
+             .approvalList, .productionStatus, .aiHistoryList, .aiProjectsList: true
         default: false
         }
     }
+
+    /// M8-F.2A: AI history and project registry methods (trusted Loadvian surfaces only, never MCP).
+    public var isAIHistory: Bool { minimumVersion == 6 }
 }
 
 public struct IPCRequestHeader: Decodable, Sendable {

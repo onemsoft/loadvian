@@ -160,6 +160,7 @@ struct RootView: View {
         case .resources: ResourcesView()
         case .simulators: SimulatorsView()
         case .storage: StorageView()
+        case .aiWorkspace: AIWorkspaceView()
         case .production: ProductionView()
         case .workloads: WorkloadsView()
         case .queue: QueueView()

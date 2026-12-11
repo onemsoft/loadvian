@@ -202,7 +202,8 @@ case "recover":
     defer { lock.release() }
     let dbPath = stateDir + "/" + SRMPaths.databaseFileName
     guard FileManager.default.fileExists(atPath: dbPath) else { fail("no authority store in the state directory", 69) }
-    switch StateStore.open(path: dbPath, namespaceKind: namespace, now: Date()) {
+    switch StateStore.open(path: dbPath, namespaceKind: namespace, now: Date(),
+                           options: .init(permitsDefaultNamespaceUpgrade: StateStore.defaultNamespaceUpgradeAuthorized)) {
     case .ready(let store):
         store.close()
         print("{\"mode\":\"normal\",\"action\":\"none\"}")

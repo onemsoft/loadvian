@@ -15,7 +15,8 @@ final class ConnectionLogicTests: XCTestCase {
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 9), IPCProtocol.maximumSupportedVersion)
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 4), 4)
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 5), 5)
-        XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 6, daemonMaximum: 7))
+        XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 6), 6)
+        XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 7, daemonMaximum: 8))
         XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 1, daemonMaximum: 1))
     }
 

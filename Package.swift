@@ -48,10 +48,11 @@ let package = Package(
         .target(name: "PolicyKit"),
         // Phase 04: Unix socket transport, framing and protocol types.
         .target(name: "IPCKit", dependencies: ["SRMCore", "LeaseKit", "PolicyKit"]),
-        .target(name: "SRMDaemon", dependencies: ["SRMCore", "LeaseKit", "StateStore", "IPCKit", "PolicyKit"]),
+        // M8-F.2A: StorageKit for validating AI history snapshots (pure models; no scanning in the daemon).
+        .target(name: "SRMDaemon", dependencies: ["SRMCore", "LeaseKit", "StateStore", "IPCKit", "PolicyKit", "StorageKit"]),
         .target(name: "SRMCLI",
                 dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit",
-                               "IPCKit", "LeaseKit", "PolicyKit"]),
+                               "IPCKit", "LeaseKit", "PolicyKit", "StateStore"]),
         // Phase 07 (M4-A): MCP stdio server over the CLI and the daemon protocol (no dependencies).
         .target(name: "SRMMCP", dependencies: ["SRMCLI", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit"]),
         .executableTarget(name: "loadvian", dependencies: ["SRMCLI", "SRMMCP"]),
@@ -87,10 +88,10 @@ let package = Package(
         .testTarget(name: "IPCKitTests", dependencies: ["IPCKit", "LeaseKit", "SRMCore"]),
         // Multi-process tests spawn the built `loadviand` and `loadvian` executables (test-owned subprocesses only).
         .testTarget(name: "SRMDaemonTests",
-                    dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "PolicyKit", "loadviand", "loadvian"]),
+                    dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "PolicyKit", "StorageKit", "loadviand", "loadvian"]),
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
-                                   "StorageKit", "IPCKit", "LeaseKit", "PolicyKit"]),
+                                   "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "SRMDaemon"]),
         .testTarget(name: "SRMMCPTests",
                     dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
         .testTarget(name: "SRMAppCoreTests",

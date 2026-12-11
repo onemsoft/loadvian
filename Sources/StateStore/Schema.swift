@@ -2,7 +2,7 @@
 /// (no build slots, no admission or scheduling tables). Timestamps are wall-clock milliseconds
 /// since 1970 and are informational; monotonic deadlines are never persisted.
 enum StoreSchema {
-    static let currentVersion: Int64 = 5
+    static let currentVersion: Int64 = 6
     static let applicationTag = "simulator-resource-manager.authority"
 
     /// Applied inside one transaction on a fresh database.
@@ -300,11 +300,52 @@ enum StoreSchema {
         "ALTER TABLE cleanup_operations ADD COLUMN target_ino INTEGER",
     ]
 
+    /// v5 → v6 (M8-C, D-177/D-178/D-180): AI storage measurement history and the local project registry.
+    /// Additive tables only (no existing table changes). Snapshots hold aggregate measurements per provider
+    /// family (bounded JSON payload; never per-file inventories, raw provider names, paths or contents).
+    /// Projects hold the minimum metadata of an explicit user registration; unregistering clears the root.
+    static let v6: [String] = [
+        """
+        CREATE TABLE ai_storage_snapshots (
+          id TEXT PRIMARY KEY,
+          scan_id TEXT NOT NULL,
+          family TEXT NOT NULL CHECK (family IN ('claude', 'cursor', 'codex')),
+          complete INTEGER NOT NULL CHECK (complete IN (0, 1)),
+          started_at_ms INTEGER NOT NULL,
+          completed_at_ms INTEGER NOT NULL CHECK (completed_at_ms >= started_at_ms),
+          methodology_version INTEGER NOT NULL CHECK (methodology_version >= 1),
+          catalog_revision TEXT NOT NULL,
+          comparability_key TEXT NOT NULL,
+          payload TEXT NOT NULL CHECK (length(CAST(payload AS BLOB)) <= 65536),
+          created_at_ms INTEGER NOT NULL
+        ) WITHOUT ROWID
+        """,
+        "CREATE INDEX ai_storage_snapshots_series ON ai_storage_snapshots (family, complete, completed_at_ms)",
+        """
+        CREATE TABLE ai_projects (
+          id TEXT PRIMARY KEY,
+          display_name TEXT NOT NULL CHECK (length(display_name) BETWEEN 1 AND 80),
+          root_path TEXT,
+          provider TEXT CHECK (provider IS NULL OR provider IN ('claude', 'cursor', 'codex')),
+          state TEXT NOT NULL CHECK (state IN ('registered', 'unregistered')),
+          registered_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL,
+          CHECK ((state = 'registered') = (root_path IS NOT NULL))
+        ) WITHOUT ROWID
+        """,
+        "CREATE UNIQUE INDEX ai_projects_active_root ON ai_projects (root_path) WHERE state = 'registered'",
+        """
+        CREATE TRIGGER ai_projects_unregistered_final BEFORE UPDATE OF state ON ai_projects
+        WHEN OLD.state = 'unregistered' BEGIN SELECT RAISE(ABORT, 'project_unregistered'); END
+        """,
+    ]
+
     /// Tables of a valid store per schema version (used to detect foreign or half-migrated files).
     static func tables(forVersion version: Int64) -> Set<String> {
         var t = v1Tables
         if version >= 3 { t.insert("production_activation") }
         if version >= 4 { t.insert("cleanup_operations") }
+        if version >= 6 { t.formUnion(["ai_storage_snapshots", "ai_projects"]) }
         return t
     }
 

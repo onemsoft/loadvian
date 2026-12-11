@@ -62,6 +62,14 @@ struct SettingsView: View {
                     }
                 }
             }
+            // M8-E, M8-F.2A: AI history state, read-only (no preference can authorize the production store upgrade).
+            Section(L("settings.aiHistory")) {
+                LabeledContent(L("settings.aiHistory.state")) {
+                    Text(model.aiHistoryAvailability.isDevelopment ? L("ai.history.dev.title")
+                         : model.aiHistoryAvailability.isAvailable ? L("ai.history.service.title") : L("ai.history.unavailable.title"))
+                }
+                Text(L("settings.aiHistory.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+            }
             Section(L("settings.demo")) {
                 Toggle(L("settings.demo.toggle"), isOn: Binding(get: { model.isDemo },
                                                                 set: { $0 ? model.enterDemo() : model.exitDemo() }))

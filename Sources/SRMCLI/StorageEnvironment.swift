@@ -18,6 +18,12 @@ public struct StorageEnvironment: Sendable {
     /// Progress/diagnostic lines for interactive use (stderr).
     public var progress: @Sendable (String) -> Void
     public var monotonicNanoseconds: @Sendable () -> UInt64
+    /// M8-B: reads one named data-location variable of this process (never the whole environment).
+    public var environmentVariable: @Sendable (String) -> String?
+    /// M8-B: application folders searched for AI tool bundles (nil: `/Applications` and `~/Applications`).
+    public var applicationDirectories: [String]?
+    /// M8-B: fixed standalone Codex CLI locations (nil: defaults; existence only, never executed).
+    public var standaloneCodexLocations: [String]?
 
     public init(resolver: StorageRootResolver,
                 volume: @escaping @Sendable (MeasurementTimestamp) -> StorageVolume?,
@@ -25,7 +31,12 @@ public struct StorageEnvironment: Sendable {
                 pressure: @escaping @Sendable () -> MemoryPressureState,
                 activity: @escaping @Sendable (MeasurementTimestamp) -> ActivityObservation,
                 progress: @escaping @Sendable (String) -> Void = { _ in },
-                monotonicNanoseconds: @escaping @Sendable () -> UInt64 = { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }) {
+                monotonicNanoseconds: @escaping @Sendable () -> UInt64 = { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) },
+                environmentVariable: @escaping @Sendable (String) -> String? = { _ in nil },
+                applicationDirectories: [String]? = nil, standaloneCodexLocations: [String]? = nil) {
+        self.environmentVariable = environmentVariable
+        self.applicationDirectories = applicationDirectories
+        self.standaloneCodexLocations = standaloneCodexLocations
         self.resolver = resolver
         self.volume = volume
         self.runtimeImages = runtimeImages
@@ -69,7 +80,12 @@ public struct StorageEnvironment: Sendable {
                 }
             },
             activity: { now in ActivitySampler.observe(probe: processProbe, at: now) },
-            progress: { line in FileHandle.standardError.write(Data(line.utf8)) })
+            progress: { line in FileHandle.standardError.write(Data(line.utf8)) },
+            environmentVariable: { name in
+                // Only the AI data-location variables of this process are ever read.
+                guard ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].contains(name) else { return nil }
+                return ProcessInfo.processInfo.environment[name]
+            })
     }
 }
 

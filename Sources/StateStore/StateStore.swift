@@ -15,13 +15,28 @@ public final class StateStore: @unchecked Sendable {
         public var busyTimeoutMilliseconds: Int32
         public var limits: LeaseLimits
         public var faults: StoreFaults?
+        /// M8-C (D-177): whether an existing default-namespace store older than the current schema may be
+        /// upgraded by this open. The daemon and `loadviand recover` pass
+        /// `StateStore.defaultNamespaceUpgradeAuthorized`, so a development build never migrates the
+        /// production store shared with an installed release. Test namespaces and fresh stores are unaffected.
+        public var permitsDefaultNamespaceUpgrade: Bool
 
-        public init(busyTimeoutMilliseconds: Int32 = 2_000, limits: LeaseLimits = .standard, faults: StoreFaults? = nil) {
+        public init(busyTimeoutMilliseconds: Int32 = 2_000, limits: LeaseLimits = .standard, faults: StoreFaults? = nil,
+                    permitsDefaultNamespaceUpgrade: Bool = true) {
             self.busyTimeoutMilliseconds = busyTimeoutMilliseconds
             self.limits = limits
             self.faults = faults
+            self.permitsDefaultNamespaceUpgrade = permitsDefaultNamespaceUpgrade
         }
     }
+
+    /// M8-C (D-177): schema v6 was a development schema. M8-F.2B (RB-F1-01, D-209): the Product Owner
+    /// authorized the v1.2.0 release candidate to upgrade the default-namespace store (v3 or v5 → v6, with a
+    /// verified pre-migration backup, in one transaction). An installed v1.1 refuses a v6 store
+    /// (`unsupportedSchema`); rollback restores the kept backup (`docs/upgrade-and-rollback.md` §8).
+    public static let defaultNamespaceUpgradeAuthorized = true
+
+    public static var currentSchemaVersion: Int64 { StoreSchema.currentVersion }
 
     public enum OpenResult: Sendable {
         /// Store opened, schema current, integrity and invariants hold.
@@ -123,6 +138,13 @@ public final class StateStore: @unchecked Sendable {
                     conn.close()
                     return .refused(LeaseFailure(.notTestNamespace, ["stored": storedKind.rawValue,
                                                                       "requested": namespaceKind.rawValue]))
+                }
+                // D-177: checked before WAL, pragmas, backup or migration touch the file.
+                if version < StoreSchema.currentVersion, storedKind == .default, !options.permitsDefaultNamespaceUpgrade {
+                    conn.close()
+                    return .unavailable(.unsupportedSchema,
+                                        detail: "default-namespace upgrade from v\(version) to v\(StoreSchema.currentVersion) "
+                                            + "is not authorized in this build; the store was not modified")
                 }
             }
             let mode = try conn.scalarText("PRAGMA journal_mode = WAL", operation: "journal_mode")
@@ -234,6 +256,13 @@ public final class StateStore: @unchecked Sendable {
             if version < 5 {
                 for statement in StoreSchema.v5 { try conn.execute(statement, operation: "migrate.v5") }
             }
+            if version < 6 {
+                for statement in StoreSchema.v6 { try conn.execute(statement, operation: "migrate.v6") }
+                if faults?.consumePoint("migrate.v6") != nil {
+                    throw SQLiteError(kind: .ioError, code: 10, extendedCode: 10, operation: "migrate.v6",
+                                      message: "injected failure")
+                }
+            }
             try conn.run("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'",
                          [.text(String(StoreSchema.currentVersion))], operation: "migrate.meta_version")
             try conn.execute("PRAGMA user_version = \(StoreSchema.currentVersion)", operation: "migrate.version")
@@ -264,6 +293,15 @@ public final class StateStore: @unchecked Sendable {
     }
 
     // MARK: - Transactions and audit
+
+    /// M8-C: one locked write transaction for extensions in other files (AI history).
+    func lockedWrite<T>(_ operation: String, _ body: (SQLiteConnection) throws -> T) throws -> T {
+        try lock.withLock { try write(operation) { try body(connection) } }
+    }
+
+    func lockedRead<T>(_ body: (SQLiteConnection) throws -> T) throws -> T {
+        try lock.withLock { try body(connection) }
+    }
 
     private func write<T>(_ operation: String, _ body: () throws -> T) throws -> T {
         try connection.execute("BEGIN IMMEDIATE", operation: operation + ".begin")

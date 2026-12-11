@@ -41,6 +41,9 @@ final class ProductionStoreTests: XCTestCase {
         let c = try SQLiteConnection(path: dbPath, create: false)
         try c.execute("BEGIN IMMEDIATE")
         try c.execute("DROP TABLE cleanup_operations")
+        // The synthetic v4 layout has no v6 tables either (M8-C).
+        try c.execute("DROP TABLE ai_storage_snapshots")
+        try c.execute("DROP TABLE ai_projects")
         for statement in StoreSchema.v4 { try c.execute(statement) }
         _ = try c.run("INSERT INTO cleanup_operations (id, kind, target, plan_id, operation, state, generation, app_instance_id, "
                       + "owner_pid, owner_start_us, uncertain_reason, created_at_ms, updated_at_ms) VALUES ('clr_old', "
@@ -52,7 +55,7 @@ final class ProductionStoreTests: XCTestCase {
         c.close()
 
         let s = try open(.test)
-        XCTAssertEqual(try s.statistics().schemaVersion, 5)
+        XCTAssertEqual(try s.statistics().schemaVersion, StoreSchema.currentVersion)
         let old = try XCTUnwrap(try s.cleanupOperations().first)
         XCTAssertEqual(old.id, "clr_old")
         XCTAssertNil(old.identity, "v4 rows carry no identity")

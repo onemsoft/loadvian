@@ -74,7 +74,7 @@ public final class RequestRouter: @unchecked Sendable {
             ?? Data(#"{"v":2,"ok":false,"error":{"code":"internal_error","args":{},"retryable":false}}"#.utf8)
     }
 
-    private func ok<R: Encodable>(_ id: String, _ result: R) -> Outcome {
+    func ok<R: Encodable>(_ id: String, _ result: R) -> Outcome {
         Outcome(payload: encode(IPCResponse(id: id, result: result)), malformed: false)
     }
 
@@ -82,7 +82,7 @@ public final class RequestRouter: @unchecked Sendable {
         Outcome(payload: errorPayload(id, error), malformed: malformed)
     }
 
-    private func params<P: Decodable>(_ type: P.Type, _ data: Data) throws -> P {
+    func params<P: Decodable>(_ type: P.Type, _ data: Data) throws -> P {
         do {
             return try SRMJSON.decoder().decode(IPCParamsEnvelope<P>.self, from: data).params
         } catch {
@@ -396,6 +396,8 @@ public final class RequestRouter: @unchecked Sendable {
         case .cleanupList:
             try requireAppSurface(context.peer, claimed: .app)
             return ok(id, try requireCleanup().listResult())
+        case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister:
+            return try aiHistory(method, id: id, data: data, peer: context.peer)
         }
     }
 

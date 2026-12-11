@@ -327,20 +327,27 @@ struct MetricTile: View {
     var detail: String?
     var level: StatusLevel = .neutral
     var symbol: String?
+    /// Optional uniform content height for tiles in one grid (M8-F.1); nil keeps the natural height.
+    var minContentHeight: CGFloat?
+    var detailLineLimit = 2
 
     var body: some View {
         Card(padding: DS.Space.m) {
-            HStack(spacing: DS.Space.xs) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(.secondary) }
-                Text(title).font(DS.Font.label).foregroundStyle(.secondary).lineLimit(1)
-                Spacer(minLength: 0)
-                if level != .neutral { StatusDot(level: level) }
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                HStack(spacing: DS.Space.xs) {
+                    if let symbol { Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(.secondary) }
+                    Text(title).font(DS.Font.label).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if level != .neutral { StatusDot(level: level) }
+                }
+                Text(value).font(DS.Font.metric).lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundStyle(level == .critical ? level.color : .primary)
+                if let detail {
+                    Text(detail).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(detailLineLimit)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Text(value).font(DS.Font.metric).lineLimit(1).minimumScaleFactor(0.6)
-                .foregroundStyle(level == .critical ? level.color : .primary)
-            if let detail {
-                Text(detail).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
+            .frame(maxWidth: .infinity, minHeight: minContentHeight, alignment: .topLeading)
         }
         .accessibilityElement(children: .combine)
     }

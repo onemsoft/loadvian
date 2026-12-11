@@ -67,7 +67,8 @@ final class FramingTests: XCTestCase {
         // Phase 05 (v3, D-078): 8 additive policy/workload methods on top of the 18 v2 methods.
         // M4-B (v4): 6 additive production methods. M7-B (v5): 2 cleanup reservation methods;
         // M7-B.1 (v5, D-150): 4 lifecycle methods (begin/finish/reconcile/list), all trusted-app only.
-        XCTAssertEqual(IPCMethod.allCases.count, 38)
+        // M8-F.2A (v6, D-205): 6 AI history and project registry methods, Loadvian app and `storage` CLI only.
+        XCTAssertEqual(IPCMethod.allCases.count, 44)
         XCTAssertTrue(IPCMethod.allCases.allSatisfy { !$0.rawValue.contains("exec") && !$0.rawValue.contains("delete") })
         XCTAssertEqual(Set(IPCMethod.allCases.filter(\.isLeaseMutation)),
                        [.leaseAcquire, .leaseRenew, .leaseRelease, .queueCancel, .poolResolveQuarantine])
@@ -84,6 +85,11 @@ final class FramingTests: XCTestCase {
                        [.leaseAcquire, .leaseRenew, .workloadSubmit, .workloadStart])
         XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.minimumVersion == 5 }),
                        [.cleanupReserve, .cleanupRelease, .cleanupBegin, .cleanupFinish, .cleanupReconcile, .cleanupList])
+        XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.minimumVersion == 6 }),
+                       [.aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister])
+        XCTAssertTrue(IPCMethod.allCases.filter(\.isAIHistory).allSatisfy {
+            !$0.requiresSession && $0.productionScope == nil && !$0.isLeaseMutation && !$0.isWorkloadMutation
+        }, "AI history grants no lease, workload or production authority")
         XCTAssertFalse(IPCMethod.cleanupReserve.requiresSession, "reservations are bound to the trusted app peer")
         XCTAssertFalse(IPCMethod.cleanupReserve.isLeaseMutation || IPCMethod.cleanupReserve.isWorkloadMutation)
         XCTAssertFalse(IPCMethod.approvalDecide.requiresSession, "decisions are bound to the peer, not a session")
@@ -93,7 +99,8 @@ final class FramingTests: XCTestCase {
         XCTAssertTrue(IPCProtocol.supports(4))
         XCTAssertFalse(IPCProtocol.supports(1))
         XCTAssertTrue(IPCProtocol.supports(5))
-        XCTAssertFalse(IPCProtocol.supports(6))
+        XCTAssertTrue(IPCProtocol.supports(6))
+        XCTAssertFalse(IPCProtocol.supports(7))
         XCTAssertFalse(IPCProtocol.supports(0))
         XCTAssertFalse(IPCMethod.leaseValidate.isLeaseMutation)
         XCTAssertTrue(IPCMethod.leaseValidate.requiresSession)

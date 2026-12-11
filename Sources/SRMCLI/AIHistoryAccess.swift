@@ -1,0 +1,202 @@
+import Darwin
+import Foundation
+import IPCKit
+import LeaseKit
+import SRMCore
+import StateStore
+import StorageKit
+
+// M8-F.2A (D-204, D-205): one interface over the two supported ways to reach AI storage history and the
+// project registry. Production uses the running `loadviand` (protocol 6), which owns the authoritative
+// store; there is no second database and no direct store access while the service runs. The offline,
+// instance-locked session stays for isolated test namespaces (`--test-namespace --state-dir`) and tests.
+
+/// Context key on history errors: what the user can do about it (the app localizes it).
+public enum AIHistoryServiceState: String, Sendable, Hashable {
+    /// No `loadviand` listens on the socket.
+    case notRunning = "not_running"
+    /// The running service speaks no protocol with AI history (for example Loadvian 1.1, protocol 5).
+    case incompatible
+    /// The service refused this client (only Loadvian's app and `loadvian storage` may use history).
+    case untrusted
+    /// The service is in recovery mode or its store is unavailable.
+    case unavailable
+    /// The service refused the request itself (validation, limits, duplicate registration).
+    case refused
+    public static let contextKey = "history_service"
+}
+
+/// Uniform access used by the CLI commands and by `AIWorkspaceHistory` (the app).
+protocol AIHistoryAccess: AnyObject {
+    func snapshots(family: AIProviderFamily?) throws -> (snapshots: [AIFamilySnapshot], undecodable: Int)
+    func registeredProjects() throws -> [AIRegisteredProject]
+    func save(_ snapshots: [AIFamilySnapshot], now: Date) throws -> (ids: [String], pruned: Int)
+    func reset() throws -> Int
+    func register(name: String, root: String, provider: AIProviderFamily?, now: Date) throws -> AIProjectResult
+    func unregister(id: String, now: Date) throws -> AIProjectResult
+    func close()
+}
+
+enum AIHistoryAccessFactory {
+    /// `testNamespace`: the offline isolated store in `stateDirectory`. Otherwise the service at `socketPath`.
+    static func open(testNamespace: Bool, stateDirectory: String?, socketPath: String,
+                     now: Date) -> Result<any AIHistoryAccess, DiagnosticError> {
+        if testNamespace || stateDirectory != nil {
+            return AIHistorySession.open(testNamespace: testNamespace, stateDirectory: stateDirectory, now: now)
+                .map { $0 as any AIHistoryAccess }
+        }
+        return AIHistoryServiceSession.open(socketPath: socketPath).map { $0 as any AIHistoryAccess }
+    }
+
+    static func decode(_ payload: String, _ decoder: JSONDecoder) -> AIFamilySnapshot? {
+        guard let s = try? decoder.decode(AIFamilySnapshot.self, from: Data(payload.utf8)),
+              s.payloadVersion == AIFamilySnapshot.currentPayloadVersion else { return nil }
+        return s
+    }
+}
+
+extension AIHistorySession: AIHistoryAccess {
+    func reset() throws -> Int { try store.resetAIHistory() }
+
+    func register(name: String, root: String, provider: AIProviderFamily?, now: Date) throws -> AIProjectResult {
+        let canonical: String
+        switch AIProjectRootValidation.canonical(root) {
+        case .success(let c): canonical = c
+        case .failure(let f): throw DiagnosticError(code: .usage, message: "--root: " + f.rawValue.replacingOccurrences(of: "_", with: " "))
+        }
+        let r = try store.registerAIProject(displayName: name, rootPath: canonical, provider: provider?.rawValue, now: now)
+        return AIProjectResult(id: r.id, displayName: r.displayName, provider: r.provider, state: r.state)
+    }
+
+    func unregister(id: String, now: Date) throws -> AIProjectResult {
+        let r = try store.unregisterAIProject(id: id, now: now)
+        return AIProjectResult(id: r.id, displayName: r.displayName, provider: r.provider, state: r.state)
+    }
+}
+
+/// The supported production path: requests to the running service over the versioned socket.
+final class AIHistoryServiceSession: AIHistoryAccess {
+    static let requiredProtocol = 6
+    static let maxPagesPerFamily = 20
+    private let client: IPCClient
+
+    private init(client: IPCClient) { self.client = client }
+
+    static func failure(_ state: AIHistoryServiceState, _ message: String, code: DiagnosticCode = .operationDisabled)
+        -> DiagnosticError {
+        DiagnosticError(code: code, message: message, context: [AIHistoryServiceState.contextKey: state.rawValue])
+    }
+
+    /// Connects and checks with `daemon.hello` that the service speaks protocol 6; nothing else is sent to
+    /// an older service, so a mismatch never executes anything.
+    static func open(socketPath: String, timeoutMilliseconds: Int = 10_000) -> Result<AIHistoryServiceSession, DiagnosticError> {
+        let client: IPCClient
+        do { client = try IPCClient(socketPath: socketPath, timeoutMilliseconds: timeoutMilliseconds) } catch {
+            if case .daemonNotRunning = error {
+                return .failure(failure(.notRunning, "the Loadvian service is not running; AI history is kept by the service",
+                                        code: .measurementUnavailable))
+            }
+            return .failure(failure(.unavailable, "the Loadvian service could not be reached", code: .measurementUnavailable))
+        }
+        let hello: HelloResult
+        do {
+            switch try client.call(.daemonHello, EmptyParams(), as: HelloResult.self, version: IPCProtocol.minimumSupportedVersion) {
+            case .success(let h): hello = h
+            case .failure: return .failure(failure(.unavailable, "the Loadvian service did not answer", code: .measurementUnavailable))
+            }
+        } catch {
+            return .failure(failure(.unavailable, "the Loadvian service did not answer", code: .measurementUnavailable))
+        }
+        guard hello.maximumSupportedVersion >= requiredProtocol, IPCProtocol.supports(requiredProtocol) else {
+            client.close()
+            return .failure(failure(.incompatible, "the running Loadvian service \(hello.daemonVersion) speaks protocol "
+                                    + "\(hello.maximumSupportedVersion); AI history needs protocol \(requiredProtocol). Nothing was sent."))
+        }
+        return .success(AIHistoryServiceSession(client: client))
+    }
+
+    func close() { client.close() }
+
+    private func call<P: Encodable, R: Decodable>(_ method: IPCMethod, _ params: P, _: R.Type) throws -> R {
+        let result: Result<R, IPCErrorBody>
+        do { result = try client.call(method, params, as: R.self, version: Self.requiredProtocol) } catch {
+            throw Self.failure(.unavailable, "the connection to the Loadvian service failed", code: .measurementUnavailable)
+        }
+        switch result {
+        case .success(let r): return r
+        case .failure(let e): throw Self.map(e)
+        }
+    }
+
+    static func map(_ e: IPCErrorBody) -> DiagnosticError {
+        switch e.code {
+        case .untrustedApprovalSurface:
+            return failure(.untrusted, "the service accepts AI history requests only from Loadvian's app and 'loadvian storage' commands")
+        case .recoveryMode, .storeUnavailable, .storeBusy, .persistenceFailure, .shuttingDown:
+            return failure(.unavailable, "the service store is unavailable (\(e.code.rawValue)); nothing was changed",
+                           code: .measurementUnavailable)
+        case .unsupportedProtocolVersion, .methodRequiresNewerProtocol, .unknownMethod:
+            return failure(.incompatible, "the service does not support AI history (\(e.code.rawValue))")
+        default:
+            let reason = e.args["reason"].map { " (\(DiagnosticSanitizer(maxCharacters: 60).sanitize($0)))" } ?? ""
+            return failure(.refused, "the service refused the request: \(e.code.rawValue)\(reason)", code: .usage)
+        }
+    }
+
+    func snapshots(family: AIProviderFamily?) throws -> (snapshots: [AIFamilySnapshot], undecodable: Int) {
+        let decoder = AIHistorySession.payloadDecoder()
+        var out: [AIFamilySnapshot] = []
+        var bad = 0
+        for f in family.map({ [$0] }) ?? AIProviderFamily.allCases {
+            var cursor: AIHistoryCursor?
+            for _ in 0..<Self.maxPagesPerFamily {
+                let page = try call(.aiHistoryList, AIHistoryListParams(family: f.rawValue, limit: AIHistoryLimits.maxListLimit,
+                                                                        before: cursor), AIHistoryListResult.self)
+                for row in page.rows {
+                    if let s = AIHistoryAccessFactory.decode(row.payload, decoder), s.family == f { out.append(s) } else { bad += 1 }
+                }
+                guard let next = page.next else { break }
+                cursor = next
+            }
+        }
+        return (out.sorted { $0.completedAt > $1.completedAt }, bad)
+    }
+
+    func registeredProjects() throws -> [AIRegisteredProject] {
+        try call(.aiProjectsList, EmptyParams(), AIProjectsListResult.self).projects.map { e in
+            AIRegisteredProject(id: e.id, displayName: e.displayName, provider: e.provider.flatMap(AIProviderFamily.init(rawValue:)),
+                                registeredAt: Date(milliseconds: e.registeredAtMs), rootPath: e.rootPath,
+                                rootAvailability: AIProjectRootAvailability.observe(e.rootPath))
+        }
+    }
+
+    func save(_ snapshots: [AIFamilySnapshot], now _: Date) throws -> (ids: [String], pruned: Int) {
+        guard let scanID = snapshots.first?.scanID else { return ([], 0) }
+        let encoder = AIHistorySession.payloadEncoder()
+        var payloads: [String] = []
+        for s in snapshots {
+            let data = try encoder.encode(s)
+            guard data.count <= AIHistoryLimits.maxPayloadBytes else { throw AIHistoryStoreError.payloadTooLarge(data.count) }
+            payloads.append(String(decoding: data, as: UTF8.self))
+        }
+        let r = try call(.aiHistorySave, AIHistorySaveParams(scanId: scanID, snapshots: payloads), AIHistorySaveResult.self)
+        return (r.snapshotIds, r.prunedSnapshots)
+    }
+
+    func reset() throws -> Int {
+        try call(.aiHistoryReset, AIHistoryResetParams(confirm: true), AIHistoryResetResult.self).deletedSnapshots
+    }
+
+    func register(name: String, root: String, provider: AIProviderFamily?, now _: Date) throws -> AIProjectResult {
+        // Early feedback only; the service checks the root again itself.
+        if case .failure(let f) = AIProjectRootValidation.canonical(root) {
+            throw DiagnosticError(code: .usage, message: "--root: " + f.rawValue.replacingOccurrences(of: "_", with: " "))
+        }
+        return try call(.aiProjectRegister, AIProjectRegisterParams(displayName: name, root: root, provider: provider?.rawValue),
+                        AIProjectResult.self)
+    }
+
+    func unregister(id: String, now _: Date) throws -> AIProjectResult {
+        try call(.aiProjectUnregister, AIProjectUnregisterParams(projectId: id), AIProjectResult.self)
+    }
+}

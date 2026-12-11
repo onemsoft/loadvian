@@ -22,6 +22,10 @@ public enum SRMCommandLine {
         case storageDevices
         case storageRuntimes
         case storagePlan
+        case storageAIScan
+        case storageAIProviders
+        case storageAIReview
+        case storageAIPlan
 
         var name: String {
             switch self {
@@ -41,6 +45,10 @@ public enum SRMCommandLine {
             case .storageDevices: "storage devices"
             case .storageRuntimes: "storage runtimes"
             case .storagePlan: "storage plan"
+            case .storageAIScan: "storage ai scan"
+            case .storageAIProviders: "storage ai providers"
+            case .storageAIReview: "storage ai review"
+            case .storageAIPlan: "storage ai plan"
             }
         }
     }
@@ -58,6 +66,14 @@ public enum SRMCommandLine {
         public var categories: [String] = []
         public var maxDuration: Double?
         public var maxEntries: Int?
+        /// M8-B: AI provider families (`claude`, `cursor`, `codex`) for `storage ai`.
+        public var providers: [String] = []
+        /// M8-C: `storage ai scan --save` persists aggregate snapshots (test namespace only in this build).
+        public var save = false
+        public var testNamespace = false
+        public var stateDir: String?
+        /// M8-D: minimum modification age in completed days for `storage ai review|plan`.
+        public var olderThan: Int?
 
         public init(interval: Double? = nil, count: Int? = nil, duration: Double? = nil, limit: Int? = nil,
                     attribution: Bool = false, catalog: Bool = false, categories: [String] = [],
@@ -104,6 +120,22 @@ public enum SRMCommandLine {
           storage devices      Per-simulator storage view (all devices unmanaged)
           storage runtimes     Runtime images and their device dependencies (removal disabled)
           storage plan         Non-executable cleanup preview (no apply command exists)
+          storage ai providers Installed AI tool variants, versions and compatibility (no scan)
+          storage ai scan      Metadata-only inventory of Claude Code, Cursor and Codex storage; every
+                               item is protected, no cleanup candidates; refused unless pressure is normal.
+                               Includes modification-age buckets; --save also stores aggregate snapshots
+          storage ai history   Saved aggregate snapshots and provider version changes ('history reset --confirm'
+                               deletes Loadvian's own history only)
+          storage ai growth    Growth between comparable complete snapshots (--window 7|30); never extrapolated
+          storage ai age       Modification-age distribution of the newest saved snapshot (not last use)
+          storage ai review    Read-only review: old, potentially inactive, runtime, leftover and workspace
+                               findings with a disposition per scope (--older-than <days>, default 90)
+          storage ai plan      Non-executable AI cleanup preview of verified candidates only; execution is
+                               disabled and no command can apply it
+          storage ai projects list|register|unregister
+                               Local project registry (identity only; roots are never traversed or reported)
+                               History and projects need --test-namespace --state-dir <dir> in this build and
+                               open the store offline (its daemon must not run); production is never opened
 
         DAEMON COMMANDS (Phase 04; talk to a running `loadviand` over its Unix socket):
           daemon status        Daemon mode, namespace, epoch, store, connections, own memory
@@ -169,8 +201,18 @@ public enum SRMCommandLine {
           --limit <n>          host top: number of groups to show (1-100, default 15)
           --catalog            providers simslim status: also read the SimSlim category/feature catalog
           --category <c>       storage scan/plan: limit to a category (repeatable), e.g. derived-data-index
-          --max-duration <s>   storage scan/plan: scan time budget (1-600, default 60)
-          --max-entries <n>    storage scan/plan: entry budget (1000-5000000, default 500000)
+          --max-duration <s>   storage scan/plan/ai scan: scan time budget (1-600, default 60)
+          --max-entries <n>    storage scan/plan/ai scan: entry budget (1000-5000000, default 500000)
+          --provider <p>       storage ai: limit to claude, cursor or codex (repeatable)
+          --save               storage ai scan: store aggregate snapshots (with --test-namespace --state-dir)
+          --test-namespace --state-dir <dir>
+                               storage ai history/growth/age/projects, scan --save: isolated test store
+          --older-than <days>  storage ai review/plan: minimum modification age (1-3650; presets 30, 60, 90,
+                               180, 365); exact, counted per file in the same bounded scan; not last use
+          --window <7|30>      storage ai growth: baseline at least this many days older
+          --name <n> --root <dir> [--provider <p>]   storage ai projects register
+          --id <prj_...>       storage ai projects unregister
+          --confirm            storage ai history reset
           -h, --help           Show this help
           --version            Show version
 
@@ -240,6 +282,26 @@ public enum SRMCommandLine {
                                  + StorageCategoryNames.all.sorted().joined(separator: ", "))
                 }
                 options.categories.append(value)
+            case "--older-than":
+                switch number(a, 1...3_650) { // AIAgeThreshold.range
+                case .success(let v) where v == v.rounded(): options.olderThan = Int(v)
+                case .success: return usage("--older-than must be a whole number of days")
+                case .failure(let e): return .failure(e)
+                }
+            case "--save": options.save = true
+            case "--test-namespace": options.testNamespace = true
+            case "--state-dir":
+                guard i + 1 < arguments.count else { return usage("--state-dir needs a value") }
+                i += 1
+                options.stateDir = arguments[i]
+            case "--provider":
+                guard i + 1 < arguments.count else { return usage("--provider needs a value") }
+                i += 1
+                let value = arguments[i]
+                guard ["claude", "cursor", "codex"].contains(value) else {
+                    return usage("unknown provider '\(DiagnosticSanitizer(maxCharacters: 40).sanitize(value))'; valid: claude, codex, cursor")
+                }
+                options.providers.append(value)
             case "--max-duration":
                 switch number(a, 1...600) {
                 case .success(let v): options.maxDuration = v
@@ -284,6 +346,10 @@ public enum SRMCommandLine {
         case ["storage", "devices"]: command = .storageDevices
         case ["storage", "runtimes"]: command = .storageRuntimes
         case ["storage", "plan"]: command = .storagePlan
+        case ["storage", "ai", "scan"]: command = .storageAIScan
+        case ["storage", "ai", "providers"]: command = .storageAIProviders
+        case ["storage", "ai", "review"]: command = .storageAIReview
+        case ["storage", "ai", "plan"]: command = .storageAIPlan
         default:
             let shown = DiagnosticSanitizer(maxCharacters: 80).sanitize(words.joined(separator: " "))
             return usage("unknown command '\(shown)'")
@@ -296,6 +362,10 @@ public enum SRMCommandLine {
         case .devicesResources: allowed = ["interval"]
         case .providersSimSlimStatus: allowed = ["catalog"]
         case .storageScan, .storagePlan: allowed = ["category", "max-duration", "max-entries"]
+        case .storageAIScan: allowed = ["provider", "max-duration", "max-entries", "save", "test-namespace", "state-dir"]
+        case .storageAIProviders: allowed = ["provider"]
+        case .storageAIReview, .storageAIPlan:
+            allowed = ["provider", "older-than", "max-duration", "max-entries", "test-namespace", "state-dir"]
         default: allowed = []
         }
         var given: [String] = []
@@ -308,6 +378,11 @@ public enum SRMCommandLine {
         if !options.categories.isEmpty { given.append("category") }
         if options.maxDuration != nil { given.append("max-duration") }
         if options.maxEntries != nil { given.append("max-entries") }
+        if !options.providers.isEmpty { given.append("provider") }
+        if options.save { given.append("save") }
+        if options.testNamespace { given.append("test-namespace") }
+        if options.stateDir != nil { given.append("state-dir") }
+        if options.olderThan != nil { given.append("older-than") }
         if let bad = given.first(where: { !allowed.contains($0) }) {
             return usage("--\(bad) is not valid for '\(command.name)'")
         }
@@ -329,6 +404,9 @@ public enum SRMCommandLine {
         if let first = arguments.first(where: { !$0.hasPrefix("-") }), ProductionCLI.groups.contains(first),
            !arguments.contains("-h"), !arguments.contains("--help") {
             return await ProductionCLI.run(arguments, dependencies)
+        }
+        if AIHistoryCLI.handles(arguments), !arguments.contains("-h"), !arguments.contains("--help") {
+            return AIHistoryCLI.run(arguments, dependencies)
         }
         let invocation: Invocation
         switch parse(arguments) {
@@ -375,6 +453,14 @@ public enum SRMCommandLine {
             return await storageRuntimes(invocation, dependencies)
         case .storagePlan:
             return await storagePlan(invocation, dependencies)
+        case .storageAIScan:
+            return await storageAIScan(invocation, dependencies)
+        case .storageAIProviders:
+            return storageAIProviders(invocation, dependencies)
+        case .storageAIReview:
+            return await storageAIReview(invocation, dependencies, plan: false)
+        case .storageAIPlan:
+            return await storageAIReview(invocation, dependencies, plan: true)
         }
     }
 
