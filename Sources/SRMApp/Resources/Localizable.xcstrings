@@ -20390,13 +20390,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian 1.1 analyzes developer storage and prepares cleanup plans. It does not move, delete or erase anything."
+            "value": "Loadvian analyzes developer storage and prepares cleanup plans. Cleanup execution is not available in this release: nothing is moved, deleted or erased."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian 1.1 geliştirici depolamasını analiz eder ve temizlik planı hazırlar. Hiçbir şeyi taşımaz, silmez veya sıfırlamaz."
+            "value": "Loadvian geliştirici depolamasını analiz eder ve temizlik planı hazırlar. Temizlik yürütmesi bu sürümde kullanılamaz: hiçbir şey taşınmaz, silinmez veya sıfırlanmaz."
           }
         }
       }
@@ -20407,13 +20407,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select items to see what a cleanup could cover. Loadvian 1.1 only plans: nothing is moved or deleted, and sizes are estimates, not guaranteed free space."
+            "value": "Select items to see what a cleanup could cover. Loadvian only plans in this release: nothing is moved or deleted, and sizes are estimates, not guaranteed free space."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bir temizliğin neleri kapsayabileceğini görmek için öğeleri seçin. Loadvian 1.1 yalnızca planlar: hiçbir şey taşınmaz veya silinmez; boyutlar tahmindir, kesin boş alan değildir."
+            "value": "Bir temizliğin neleri kapsayabileceğini görmek için öğeleri seçin. Loadvian bu sürümde yalnızca planlar: hiçbir şey taşınmaz veya silinmez; boyutlar tahmindir, kesin boş alan değildir."
           }
         }
       }
@@ -26789,6 +26789,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yerel motor doğrulaması: referans Mac'te tam çalışma"
+          }
+        }
+      }
+    },
+    "ai.evidence.production_inventory_complete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Production acceptance: complete metadata inventory of the known roots by the installed signed app on the reference Mac (V-2201, V-2301)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Üretim kabulü: kurulu imzalı uygulamayla referans Mac'te bilinen köklerin tam meta veri envanteri (V-2201, V-2301)"
+          }
+        }
+      }
+    },
+    "ai.evidence.known_roots_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers the known authorized roots only; the provider may store data elsewhere"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca bilinen yetkili kökleri kapsar; sağlayıcı başka konumlarda da veri tutabilir"
           }
         }
       }

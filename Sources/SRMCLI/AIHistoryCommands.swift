@@ -339,11 +339,13 @@ public enum AIHistoryCLI {
             let versionEvents: [AIVersionEvent]
             let retention: String
             let undecodableSnapshots: Int
+            let measurementOrigin: AIHistoryMeasurementOrigin
         }
         let errors = bad > 0 ? [DiagnosticError(code: .partialData, message: "\(bad) snapshot(s) could not be decoded")] : []
         return emit(name, p, deps, D(snapshots: rows, versionEvents: events,
                                      retention: "90 complete + 10 partial snapshots per provider family",
-                                     undecodableSnapshots: bad), errors) {
+                                     undecodableSnapshots: bad,
+                                     measurementOrigin: AIHistoryMeasurementOrigin(s.provenance)), errors) {
             var out = "AI storage history (aggregate measurements; saved only by 'storage ai scan --save')\n"
             out += Render.table(["COMPLETED", "FAMILY", "STATUS", "ALLOCATED", "FILES", "VERSIONS", "KEY"], rows.map { r in
                 [ISO8601DateFormatter().string(from: r.completedAt), r.family.rawValue, r.measurementValidity,
@@ -366,8 +368,8 @@ public enum AIHistoryCLI {
         for f in families(p) {
             results.append(AIGrowthAnalyzer.growth(family: f, snapshots: try s.snapshots(family: f).snapshots, windowDays: p.window))
         }
-        struct D: Encodable { let growth: [AIGrowthResult] }
-        return emit(name, p, deps, D(growth: results), []) {
+        struct D: Encodable { let growth: [AIGrowthResult]; let measurementOrigin: AIHistoryMeasurementOrigin }
+        return emit(name, p, deps, D(growth: results, measurementOrigin: AIHistoryMeasurementOrigin(s.provenance)), []) {
             var out = ""
             for r in results {
                 let dates = [r.baselineAt, r.currentAt].map { $0.map { ISO8601DateFormatter().string(from: $0) } ?? "-" }
@@ -412,9 +414,12 @@ public enum AIHistoryCLI {
                                      age: nil, categories: []))
             }
         }
-        struct D: Encodable { let families: [FamilyAge]; let basis: String; let disposition: String }
+        struct D: Encodable {
+            let families: [FamilyAge]; let basis: String; let disposition: String
+            let measurementOrigin: AIHistoryMeasurementOrigin
+        }
         return emit(name, p, deps, D(families: out, basis: "modification-time (not last use, not access time)",
-                                     disposition: "protected"), []) {
+                                     disposition: "protected", measurementOrigin: AIHistoryMeasurementOrigin(s.provenance)), []) {
             var text = "Modification age of AI provider files (all protected; age is not last use)\n"
             for f in out {
                 text += "\n\(f.family.label): \(f.measurementValidity)"

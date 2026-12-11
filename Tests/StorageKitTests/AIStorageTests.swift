@@ -94,7 +94,20 @@ final class AIStorageTests: XCTestCase {
         XCTAssertEqual(AICompatibilityRegistry.evaluate(d[.claudeDesktop]!).versionMatched, true)
         // Verified only for the exact versions of a complete native real-host run; never for cleanup or attribution.
         XCTAssertEqual(AICompatibilityRegistry.evaluate(d[.claudeCodeCLI]!).status(.metadataInventory), .verified)
-        XCTAssertEqual(AICompatibilityRegistry.evaluate(d[.cursorIDE]!).status(.metadataInventory), .partiallyVerified)
+        // M8-F.2C production evidence (V-2201, V-2301): metadata inventory verified for every exact version,
+        // nothing else promoted.
+        for v in AIProviderVariant.allCases {
+            let c = AICompatibilityRegistry.evaluate(d[v]!)
+            XCTAssertTrue(c.versionMatched, v.rawValue)
+            XCTAssertEqual(c.status(.metadataInventory), .verified, v.rawValue)
+            XCTAssertEqual(c.status(.rootDiscovery), .partiallyVerified, v.rawValue)
+            XCTAssertEqual(c.status(.artifactClassification), .partiallyVerified, v.rawValue)
+            XCTAssertEqual(c.status(.projectAttribution), .unsupported, v.rawValue)
+            XCTAssertEqual(c.validationDate, "2026-12-12", v.rawValue)
+            XCTAssertTrue(c.knownLimitations.contains { $0.contains("known authorized roots only") }, v.rawValue)
+        }
+        XCTAssertTrue(AICompatibilityRegistry.entries.allSatisfy { e in
+            e.evidenceSources.contains { $0.contains("V-2201, V-2301") } })
         XCTAssertTrue(d.values.allSatisfy { AICompatibilityRegistry.evaluate($0).status(.cleanupPlanning) == .unsupported })
     }
 

@@ -271,6 +271,12 @@ public struct AIEvidenceText: Sendable, Hashable {
         if text.hasPrefix(runtimeDiffers) {
             return AIEvidenceText(key: "ai.evidence.runtime_differs", argument: String(text.dropFirst(runtimeDiffers.count)), source: text)
         }
+        if text.hasPrefix("installed signed v1.2.0 app, complete metadata inventory") {
+            return AIEvidenceText(key: "ai.evidence.production_inventory_complete", argument: nil, source: text)
+        }
+        if text.hasPrefix("inventory covers the known authorized roots only") {
+            return AIEvidenceText(key: "ai.evidence.known_roots_only", argument: nil, source: text)
+        }
         if text.hasPrefix("native engine, complete run") {
             return AIEvidenceText(key: "ai.evidence.native_engine_complete", argument: nil, source: text)
         }

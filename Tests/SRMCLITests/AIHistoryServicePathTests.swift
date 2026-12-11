@@ -82,6 +82,36 @@ final class AIHistoryServicePathTests: XCTestCase {
         XCTAssertEqual(try history.load().get().snapshots.values.reduce(0) { $0 + $1.count }, 0)
     }
 
+    /// TD-M8F2C-03 (D-212): the registry is authoritative in the service, so a registration made by one client
+    /// (the CLI) is returned by the next load of another (the app opening Projects). No second state.
+    /// TD-M8F2C-04: the service path reports `client_reported_validated`; the daemon never measures.
+    func testOutsideRegistrationIsVisibleOnNextLoadAndProvenanceIsReported() throws {
+        let (server, socket) = try startDaemon(history: TrustedSurfacePolicy(check: { _ in .refused("x") },
+                                                                              history: { _ in .trusted(.app) }))
+        defer { server.stop() }
+        let app = AIWorkspaceHistory(socketPath: socket)
+        XCTAssertEqual(try app.load().get().projects.count, 0)
+        let project = root + "/projects/outside"
+        try FileManager.default.createDirectory(atPath: project, withIntermediateDirectories: true)
+        let id = try AIWorkspaceHistory(socketPath: socket).register(name: "Outside", root: project, provider: nil).get()
+        let reloaded = try app.load().get()
+        XCTAssertEqual(reloaded.projects.map(\.id), [id])
+        XCTAssertTrue(reloaded.snapshots.values.allSatisfy(\.isEmpty), "registration creates no measurement")
+
+        let session = try AIHistoryServiceSession.open(socketPath: socket).get()
+        defer { session.close() }
+        XCTAssertNil(session.provenance)
+        _ = try session.snapshots(family: .claude)
+        XCTAssertEqual(session.provenance, .clientReportedValidated)
+        let origin = AIHistoryMeasurementOrigin(session.provenance)
+        XCTAssertEqual(origin.provenance, "client_reported_validated")
+        XCTAssertEqual(origin.measuredBy, "client")
+        XCTAssertTrue(origin.serviceStructuralValidation)
+        XCTAssertFalse(origin.serviceMeasured)
+        try AIWorkspaceHistory(socketPath: socket).unregister(id: id).get()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: project))
+    }
+
     func testUntrustedClientIsRefusedExplicitly() throws {
         let (server, socket) = try startDaemon(history: .refuseAll)
         defer { server.stop() }

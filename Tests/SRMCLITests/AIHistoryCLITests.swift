@@ -78,6 +78,19 @@ final class AIHistoryCLITests: XCTestCase {
         XCTAssertTrue(prod.stderr.contains("overlaps a production location"), prod.stderr)
     }
 
+    /// TD-M8F2C-04 (D-212): history, growth and age JSON carry the measurement origin. The offline isolated
+    /// store validates nothing, so it reports no service provenance.
+    func testIsolatedHistoryJSONReportsMeasurementOriginWithoutServiceValidation() async throws {
+        for cmd in [["storage", "ai", "history"], ["storage", "ai", "growth"], ["storage", "ai", "age"]] {
+            let out = try await run(store(cmd))
+            let origin = try XCTUnwrap(try data(out)["measurementOrigin"] as? [String: Any], cmd.joined(separator: " "))
+            XCTAssertNil(origin["provenance"])
+            XCTAssertEqual(origin["measuredBy"] as? String, "client")
+            XCTAssertEqual(origin["serviceStructuralValidation"] as? Bool, false)
+            XCTAssertEqual(origin["serviceMeasured"] as? Bool, false)
+        }
+    }
+
     func testScanWithoutSaveWritesNothingAndSaysSo() async throws {
         try file(".claude/settings.json", 10)
         let out = try await run(["storage", "ai", "scan", "--json"])

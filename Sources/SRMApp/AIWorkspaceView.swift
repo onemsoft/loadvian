@@ -689,7 +689,9 @@ private struct AIProjectsSection: View {
             } message: {
                 Text(L("ai.projects.remove.message"))
             }
-            .onAppear { if model.aiHistory == nil { model.loadAIHistory() } }
+            // TD-M8F2C-03 (D-212): opening Projects reloads the authoritative registry from the service once,
+            // so a registration made through `loadvian storage ai projects` appears. One request per open; no polling.
+            .onAppear { model.loadAIHistory() }
         }
     }
 

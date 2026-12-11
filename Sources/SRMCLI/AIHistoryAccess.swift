@@ -35,6 +35,25 @@ protocol AIHistoryAccess: AnyObject {
     func register(name: String, root: String, provider: AIProviderFamily?, now: Date) throws -> AIProjectResult
     func unregister(id: String, now: Date) throws -> AIProjectResult
     func close()
+    /// Where the listed measurements come from (TD-M8F2C-04, D-212): `client_reported_validated` when the service
+    /// returned them; `nil` for the offline isolated store, which validates nothing.
+    var provenance: AIHistoryProvenance? { get }
+}
+
+/// Machine-readable origin of history measurements (additive CLI JSON, D-212). The measurement is always made
+/// by a client (the app or the CLI); the service validates structure only and never re-measures.
+struct AIHistoryMeasurementOrigin: Encodable, Equatable {
+    let provenance: String?
+    let measuredBy: String
+    let serviceStructuralValidation: Bool
+    let serviceMeasured: Bool
+
+    init(_ p: AIHistoryProvenance?) {
+        provenance = p?.rawValue
+        measuredBy = "client"
+        serviceStructuralValidation = p == .clientReportedValidated
+        serviceMeasured = false
+    }
 }
 
 enum AIHistoryAccessFactory {
@@ -56,6 +75,9 @@ enum AIHistoryAccessFactory {
 }
 
 extension AIHistorySession: AIHistoryAccess {
+    /// The offline isolated store validates nothing and has no service provenance.
+    var provenance: AIHistoryProvenance? { nil }
+
     func reset() throws -> Int { try store.resetAIHistory() }
 
     func register(name: String, root: String, provider: AIProviderFamily?, now: Date) throws -> AIProjectResult {
@@ -79,6 +101,7 @@ final class AIHistoryServiceSession: AIHistoryAccess {
     static let requiredProtocol = 6
     static let maxPagesPerFamily = 20
     private let client: IPCClient
+    private(set) var provenance: AIHistoryProvenance?
 
     private init(client: IPCClient) { self.client = client }
 
@@ -152,6 +175,7 @@ final class AIHistoryServiceSession: AIHistoryAccess {
             for _ in 0..<Self.maxPagesPerFamily {
                 let page = try call(.aiHistoryList, AIHistoryListParams(family: f.rawValue, limit: AIHistoryLimits.maxListLimit,
                                                                         before: cursor), AIHistoryListResult.self)
+                provenance = page.provenance
                 for row in page.rows {
                     if let s = AIHistoryAccessFactory.decode(row.payload, decoder), s.family == f { out.append(s) } else { bad += 1 }
                 }

@@ -99,6 +99,12 @@ final class LocalizationCatalogTests: XCTestCase {
         for code in codes { XCTAssertNotNil(c["ai.code.\(code)"], code) }
     }
 
+    /// TD-M8F2C-02 (D-212): no EN/TR text names a stale product release.
+    func testNoLocalizedTextNamesAStaleRelease() throws {
+        let raw = try String(contentsOf: Self.root.appendingPathComponent("Sources/SRMApp/Resources/Localizable.xcstrings"), encoding: .utf8)
+        for stale in ["Loadvian 1.0", "Loadvian 1.1"] { XCTAssertFalse(raw.contains(stale), stale) }
+    }
+
     /// M8-F.1 (D-199): every compatibility evidence description of the built-in registry, and every
     /// resource-denial reason, has EN/TR text; dynamic version differences carry their versions.
     func testCompatibilityEvidenceAndResourceDenialsAreLocalized() throws {
@@ -111,6 +117,11 @@ final class LocalizationCatalogTests: XCTestCase {
         }
         for t in Set(texts) { XCTAssertNotNil(c[AIEvidenceText.make(t).key], t) }
         XCTAssertEqual(AIEvidenceText.make("installed version differs from validated 2.1.337").argument, "2.1.337")
+        // M8-F.2D (TD-M8F2C-01): production evidence and the known-roots limitation have stable keys.
+        XCTAssertTrue(AICompatibilityRegistry.entries.flatMap(\.capabilities)
+            .contains { AIEvidenceText.make($0.method).key == "ai.evidence.production_inventory_complete" })
+        XCTAssertFalse(AICompatibilityRegistry.entries.flatMap(\.capabilities)
+            .contains { AIEvidenceText.make($0.method).key == "ai.evidence.native_engine_fixtures" })
         XCTAssertEqual(AIEvidenceText.slug("Official documentation + local observation"), "official_documentation_local_observation")
         for d in AIResourceDenial.allCases {
             XCTAssertNotNil(c["ai.phase.pressure_denied.\(d.rawValue)"], d.rawValue)
