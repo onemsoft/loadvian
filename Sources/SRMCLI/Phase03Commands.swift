@@ -41,7 +41,7 @@ extension SRMCommandLine {
 
     static func collectStorage(_ env: StorageEnvironment, _ deps: CLIDependencies, detailed: Bool,
                                categories: Set<StorageCategory>, budget: ScanBudget,
-                               interactive: Bool) async -> StorageCollection {
+                               interactive: Bool, attributeDerivedData: Bool = true) async -> StorageCollection {
         let now = deps.clock.now()
         let pressure = env.pressure()
         let level = ScanPolicy.level(for: pressure)
@@ -77,7 +77,7 @@ extension SRMCommandLine {
         var attribution: [DerivedDataAttribution] = []
         if list {
             if case .success(let names) = env.resolver.childNames(of: .simulatorDevices) { deviceDirs = names }
-            if case .success(let names) = env.resolver.childNames(of: .derivedData) {
+            if attributeDerivedData, case .success(let names) = env.resolver.childNames(of: .derivedData) {
                 ddDirs = names
                 let rootPath = env.resolver.path(for: .derivedData)
                 let projects = names.filter { DerivedDataLayout.projectDirectory($0) != nil }
@@ -169,6 +169,17 @@ extension SRMCommandLine {
         -> (inventory: StorageInventory, errors: [DiagnosticError]) {
         let c = await collectStorage(env, deps, detailed: false, categories: [], budget: .standard, interactive: false)
         return (c.inventory, c.errors)
+    }
+
+    /// M7-A (D-135): on-demand per-device storage for the app. One bounded detailed scan of the
+    /// simulator device set root only (no DerivedData attribution, no other roots), refused unless
+    /// memory pressure is normal, stopped by task cancellation or a pressure change. Read-only.
+    public static func measureDeviceStorage(_ env: StorageEnvironment, _ deps: CLIDependencies,
+                                            budget: ScanBudget = ScanBudget(maxDurationSeconds: 90, maxEntries: 1_000_000))
+        async -> (inventory: StorageInventory, errors: [DiagnosticError], refusal: DiagnosticError?) {
+        let c = await collectStorage(env, deps, detailed: true, categories: [.simulatorDeviceData], budget: budget,
+                                     interactive: false, attributeDerivedData: false)
+        return (c.inventory, c.errors, c.refusal)
     }
 
     static func storageSummary(_ inv: Invocation, _ deps: CLIDependencies) async -> CLIOutput {

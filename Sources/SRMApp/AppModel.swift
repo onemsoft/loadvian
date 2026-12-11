@@ -142,6 +142,19 @@ final class AppModel {
     private(set) var storageErrors: [DiagnosticError] = []
     private(set) var storageLoading = false
 
+    // MARK: M7-A simulator browser (D-134, D-135)
+
+    /// Persisted filter, runtime/device-type filter and sort (search text is transient).
+    var simulatorQuery = SimulatorQuery.load() {
+        didSet { if simulatorQuery != oldValue { simulatorQuery.save() } }
+    }
+    var simulatorSearch = ""
+    /// Cached per-device storage from the last on-demand scan (persisted; never refreshed automatically).
+    private(set) var deviceStorage: DeviceStorageCache? = DeviceStorageCache.load()
+    private(set) var deviceStorageMeasuring = false
+    private(set) var deviceStorageProblem: DiagnosticError?
+    @ObservationIgnored private var deviceStorageTask: Task<Void, Never>?
+
     // MARK: Private
 
     private let sampler = LocalHostSampler()
@@ -606,6 +619,62 @@ final class AppModel {
                 }.value
             }
         }
+    }
+
+    /// Whether management and lease data come from a successful service poll.
+    var daemonObserved: Bool { connection.isConnected && lastPollSucceeded }
+
+    var simulatorRows: [SimulatorRow] {
+        guard let inv = simulators else { return [] }
+        return SimulatorBrowser.rows(inventory: inv, pool: pool?.devices ?? [], daemonObserved: daemonObserved,
+                                     leases: leases, sessions: sessions, cache: deviceStorage, now: Date())
+    }
+
+    /// Opens the Simulators page data: simctl inventory (20 s debounce) and, once, the lightweight
+    /// storage summary for runtime image sizes. Never a detailed scan.
+    func openSimulators() {
+        refreshSimulators()
+        if storage == nil { refreshStorage() }
+    }
+
+    /// One bounded, cancellable scan of the simulator device set (D-135). Refused while memory pressure
+    /// is not normal or the host is constrained; the cache is replaced only by a completed run.
+    func measureDeviceStorage() {
+        guard !deviceStorageMeasuring else { return }
+        if hostCondition == .warning || hostCondition == .critical || policy?.constrained == true {
+            deviceStorageProblem = DiagnosticError(code: .unsafeConditions, message: "host resources are constrained")
+            return
+        }
+        deviceStorageMeasuring = true
+        deviceStorageProblem = nil
+        deviceStorageTask = Task {
+            let inner = Task.detached(priority: .utility) {
+                await SRMCommandLine.measureDeviceStorage(.live(runner: ProcessCommandRunner()), CLIDependencies.live())
+            }
+            let result = await withTaskCancellationHandler { await inner.value } onCancel: { inner.cancel() }
+            self.deviceStorageMeasuring = false
+            self.deviceStorageTask = nil
+            if let refusal = result.refusal {
+                self.deviceStorageProblem = refusal
+                return
+            }
+            let stop = result.inventory.scans.first { $0.rootID == StorageRoot.simulatorDevices.id }?.stopReason
+            if Task.isCancelled || stop == .cancelled {
+                self.deviceStorageProblem = DiagnosticError(code: .commandCancelled, message: "measurement cancelled")
+                return
+            }
+            let cache = DeviceStorageCache.from(result.inventory, measuredAt: Date())
+            self.deviceStorage = cache
+            cache.save()
+            if stop != nil {
+                self.deviceStorageProblem = DiagnosticError(code: .partialData, message: "scan stopped early",
+                                                            context: ["reason": stop?.rawValue ?? ""])
+            }
+        }
+    }
+
+    func cancelDeviceStorageMeasurement() {
+        deviceStorageTask?.cancel()
     }
 
     var bootedSimulatorCount: Int? { simulators.map { $0.devices.filter { $0.state == .booted }.count } }

@@ -40,7 +40,8 @@ Settings → Demo mode starts a separate `--test-namespace` daemon in `$TMPDIR/l
 | Disk capacity | Volume resource values | 30 s |
 | Process attribution | `HostIntelKit` | Only while the Resources page is visible; slower at WARN pressure |
 | Simulators | `xcrun simctl list -j` (read-only) | On open, then at most once a minute while Overview/Simulators is visible |
-| Storage | Lightweight summary (no recursive traversal) | On demand |
+| Storage | Lightweight summary (no recursive traversal) | On demand; once when the Simulators page first opens (runtime image sizes) |
+| Per-device storage (M7-A, D-135) | One bounded scan of `~/Library/Developer/CoreSimulator/Devices` | Only when the user presses Measure; cached and persisted, never refreshed automatically |
 | Pool, sessions, leases, policy, workloads, production, approvals | `loadviand` (protocol v4, v2/v3 fallback) | Settings interval while visible, ≥ 30 s otherwise |
 
 "Visible" means the main window is on screen **or** the menu bar panel is open. The menu bar, the main window, Settings and notifications read one shared `AppModel` (one host sampler, one daemon poller); the menu bar adds no collector and no timer.
@@ -85,8 +86,16 @@ User-facing copy uses product language; internal names (types, modules, IPC meth
 | orphaned execution | detached (still counted) | sahipsiz (hâlâ sayılıyor) |
 | fixture | sample / synthetic demo | örnek / sentetik demo |
 | dry-run evaluation | what-if check | ön deneme |
+| booted (boot state) | Running | Çalışıyor / Çalışanlar |
+| shutdown | Shut down | Kapalı |
+| managed (enrolled) | Managed | Yönetilen |
+| runtime unavailable | Unavailable | Kullanılamayan / Kullanılamaz |
 
 Kept as developer terms: CPU, RAM, swap, swap-in/out, MCP, CLI, Xcode, Simulator, simctl, runtime, build, DerivedData, UDID. Protocol versions appear only in Settings → Advanced, Technical details and the incompatible-version detail. Service connectivity, active management and Mac condition are always shown as three separate facts.
+
+## Simulators page (M7-A, D-134, D-135)
+
+Summary strip, filters (All, Running, Shut down, Managed, Unavailable; Running on first use), search, runtime and device-type filters, sortable table, device detail card and read-only cleanup preparation. Filter, runtime, device type and sort persist in `UserDefaults` (`loadvian.simulators.query`); search text does not. Boot state, runtime availability and management state are separate columns and filters. Measurement semantics, resource cost and the M7-B input: [simulator-intelligence.md](simulator-intelligence.md).
 
 ## Known limitations
 

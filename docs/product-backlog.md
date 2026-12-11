@@ -99,6 +99,8 @@ Product Owner feedback after the v1.0.0 release. **Recorded only: no implementat
 
 ### Simulator Intelligence (proposed group: v1.1)
 
+M7-A (D-134, D-135, pending PO acceptance) implements S-106, S-107, S-108 (read-only presentation) and the app-side per-device storage of S-403/S-1604; S-109 pinning/protection and S-202/S-210 per-device resources remain open.
+
 | ID | Capability | Merges / extends | Acceptance evidence |
 |---|---|---|---|
 | S-106 | Simulator list defaults to **Running**; filters All / Running / Shutdown / Managed / Unavailable; search; runtime filter | S-101, S-103 | Default view shows booted devices only; filters combine with search and runtime; "running" (boot state) and "available" (runtime availability) are separate columns and never merged into one status. |

@@ -1,25 +1,555 @@
+import AppKit
 import IPCKit
 import LeaseKit
 import SRMAppCore
 import SRMCore
+import StorageKit
 import SwiftUI
 
 struct SimulatorsView: View {
     @Environment(AppModel.self) private var model
+    @State private var selected: String?
 
     var body: some View {
         Page(title: L("nav.simulators"), subtitle: L("sim.subtitle")) {
             LockedFeatureView(title: L("sim.locked.title"), message: L("sim.locked.message"))
+            let rows = model.simulatorRows
+            SimulatorSummaryCard(rows: rows)
+            DevicesCard(rows: rows, selection: $selected)
+            if let id = selected, let row = rows.first(where: { $0.id == id }) {
+                DeviceDetailCard(row: row)
+            }
             if model.isDemo || !(model.pool?.devices.isEmpty ?? true) { ManagedPoolCard() }
-            DevicesCard()
             RuntimesCard()
             ProviderCard()
         }
-        .onAppear { model.refreshSimulators() }
+        .onAppear { model.openSimulators() }
     }
 }
 
-/// Devices the daemon manages (synthetic fixtures only in this release).
+// MARK: - Shared text
+
+@MainActor
+enum SimText {
+    static func filter(_ f: SimulatorFilter) -> String { L("sim.filter.\(f.rawValue)") }
+
+    static func availability(_ a: AvailabilityState) -> String {
+        switch a {
+        case .available: L("sim.available")
+        case .unavailable: L("sim.unavailable")
+        case .unknown: L("state.unknown")
+        }
+    }
+
+    static func management(_ m: ManagementState) -> String {
+        switch m {
+        case .managed(let a): ReasonText.availability(a)
+        case .unmanaged: L("device.availability.unmanaged")
+        case .unknown: L("state.unknown")
+        }
+    }
+
+    static func managementLevel(_ m: ManagementState) -> StatusLevel {
+        switch m {
+        case .managed(let a): ReasonText.availabilityLevel(a)
+        case .unmanaged: .neutral
+        case .unknown: .unknown
+        }
+    }
+
+    static func stateLevel(_ r: SimulatorRow) -> StatusLevel {
+        switch r.state {
+        case .booted: .normal
+        case .booting, .shuttingDown, .creating: .warning
+        case .shutdown: .neutral
+        case .unrecognized: .unknown
+        }
+    }
+
+    /// Short storage cell text; unknown is never shown as zero.
+    static func storage(_ v: DeviceStorageValue) -> String {
+        switch v {
+        case .measured(let a, _, _, _, _): Fmt.diskBytes(a)
+        case .reported(let l): L("sim.storage.reportedValue", Fmt.diskBytes(l))
+        case .incomplete: L("sim.storage.incomplete")
+        case .unknown: L("state.unknown")
+        }
+    }
+
+    static func storageHelp(_ v: DeviceStorageValue) -> String {
+        switch v {
+        case .measured(_, _, _, let at, let stale):
+            L(stale ? "sim.storage.help.measuredStale" : "sim.storage.help.measured", Fmt.relative(at))
+        case .reported: L("sim.storage.help.reported")
+        case .incomplete: L("sim.storage.help.incomplete")
+        case .unknown: L("sim.storage.help.unknown")
+        }
+    }
+
+    static func problem(_ e: DiagnosticError) -> String {
+        switch e.code {
+        case .unsafeConditions: L("sim.measure.deferred")
+        case .commandCancelled: L("sim.measure.cancelled")
+        case .partialData: L("sim.measure.partial", e.context["reason"] ?? "—")
+        default: L("sim.measure.failed", e.code.rawValue)
+        }
+    }
+}
+
+// MARK: - Summary
+
+private struct SimulatorSummaryCard: View {
+    @Environment(AppModel.self) private var model
+    let rows: [SimulatorRow]
+
+    var body: some View {
+        let s = SimulatorSummary.make(rows: rows, daemonObserved: model.daemonObserved, runtimes: model.storage?.runtimes,
+                                      cache: model.deviceStorage, now: Date())
+        let known = model.simulators != nil
+        Card(padding: DS.Space.m) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: DS.Space.m, alignment: .topLeading)],
+                      alignment: .leading, spacing: DS.Space.s) {
+                stat(L("sim.summary.total"), known ? Fmt.count(s.total) : Fmt.dash,
+                     known && s.unavailable > 0 ? L("sim.summary.unavailableCount", Fmt.count(s.unavailable)) : nil)
+                stat(L("sim.filter.running"), known ? Fmt.count(s.running) : Fmt.dash, nil,
+                     level: known && s.running > 0 ? .normal : .neutral)
+                stat(L("sim.filter.managed"), known ? (s.managed.map { Fmt.count($0) } ?? L("state.unknown")) : Fmt.dash,
+                     s.managed == nil ? L("sim.summary.managedUnknown") : nil)
+                stat(L("sim.summary.deviceStorage"), s.deviceAllocatedBytes.map { Fmt.diskBytes($0) } ?? L("storage.notMeasured"),
+                     deviceDetail(s), level: s.deviceStorageStale ? .warning : .neutral)
+                    .help(L("sim.summary.deviceStorage.help"))
+                stat(L("sim.summary.runtimeStorage"), s.runtimeReportedBytes.map { Fmt.diskBytes($0) }
+                        ?? (model.storageLoading ? L("state.loading") : L("state.unknown")),
+                     s.runtimeReportedBytes == nil ? nil
+                        : L("sim.summary.runtimeDetail", Fmt.count(s.runtimesWithSize), Fmt.count(s.runtimeCount)))
+                    .help(L("sim.summary.runtimeStorage.help"))
+            }
+        }
+    }
+
+    @MainActor private func deviceDetail(_ s: SimulatorSummary) -> String? {
+        guard let at = s.deviceStorageAt else { return nil }
+        let base = L("sim.summary.measuredDetail", Fmt.count(s.measuredDevices), Fmt.count(s.total), Fmt.relative(at))
+        return s.deviceStorageStale ? base + " · " + L("sim.storage.stale") : base
+    }
+
+    private func stat(_ title: String, _ value: String, _ detail: String?, level: StatusLevel = .neutral) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: DS.Space.xs) {
+                Text(title).font(DS.Font.label).foregroundStyle(.secondary).lineLimit(1)
+                if level != .neutral { StatusDot(level: level, size: 6) }
+            }
+            Text(value).font(DS.Font.metricSmall).lineLimit(1).minimumScaleFactor(0.7)
+            Text(detail ?? " ").font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Devices
+
+private struct DevicesCard: View {
+    @Environment(AppModel.self) private var model
+    let rows: [SimulatorRow]
+    @Binding var selection: String?
+
+    var body: some View {
+        @Bindable var model = model
+        Card {
+            CardHeader(title: L("sim.devices.title"), symbol: "iphone") {
+                if model.simulatorsLoading { ProgressView().controlSize(.small) }
+                ProvenanceBadge(freshness: model.simulators == nil ? .unavailable
+                    : DataFreshness.evaluate(observedAt: model.simulatorsAt, now: Date(), staleAfterSeconds: 120),
+                    source: "simctl")
+                Button { model.refreshSimulators(force: true) } label: { Image(systemName: "arrow.clockwise") }
+                    .accessibilityLabel(L("action.refresh"))
+                    .buttonStyle(.borderless).help(L("action.refresh"))
+            }
+            if let e = model.simulatorsError, model.simulators == nil {
+                NoticeView(level: .critical, title: L("sim.error"), message: e.code.rawValue)
+            } else if model.simulators != nil {
+                FilterBar(rows: rows)
+                let visible = SimulatorBrowser.apply(model.simulatorQuery, search: model.simulatorSearch, to: rows)
+                if visible.isEmpty {
+                    emptyState
+                } else {
+                    DeviceTable(rows: visible, selection: $selection)
+                        .frame(minHeight: min(380, CGFloat(64 + visible.count * 34)))
+                }
+                MeasureBar()
+                if model.simulators?.isPartial == true { NoticeView(level: .warning, title: L("sim.partial")) }
+                Text(L("sim.devices.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                LoadingStateView(text: L("state.loading"))
+            }
+        }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        let q = model.simulatorQuery
+        let narrowed = !model.simulatorSearch.isEmpty || q.runtime != nil || q.deviceType != nil
+        if narrowed {
+            EmptyStateView(symbol: "magnifyingglass", title: L("sim.empty.noMatch"), message: L("sim.empty.noMatch.message"),
+                           actionTitle: L("sim.action.clearFilters")) {
+                model.simulatorSearch = ""
+                model.simulatorQuery.runtime = nil
+                model.simulatorQuery.deviceType = nil
+            }
+        } else if q.filter == .running {
+            EmptyStateView(symbol: "iphone.slash", title: L("sim.empty.running"), message: L("sim.empty.running.message"),
+                           actionTitle: L("sim.action.showAll")) { model.simulatorQuery.filter = .all }
+        } else if q.filter == .managed && !model.daemonObserved {
+            EmptyStateView(symbol: "questionmark.circle", title: L("sim.empty.managedUnknown"),
+                           message: L("sim.empty.managedUnknown.message"),
+                           actionTitle: L("sim.action.showAll")) { model.simulatorQuery.filter = .all }
+        } else {
+            EmptyStateView(symbol: "iphone.slash", title: L("sim.empty.filter", SimText.filter(q.filter)),
+                           message: L("sim.empty.filter.message"),
+                           actionTitle: L("sim.action.showAll")) { model.simulatorQuery.filter = .all }
+        }
+    }
+}
+
+private struct FilterBar: View {
+    @Environment(AppModel.self) private var model
+    let rows: [SimulatorRow]
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            Picker(L("sim.filter.label"), selection: $model.simulatorQuery.filter) {
+                ForEach(SimulatorFilter.allCases, id: \.self) { f in
+                    Text("\(SimText.filter(f)) \(count(f))").tag(f)
+                }
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+            .help(L("sim.filter.help"))
+            HStack(spacing: DS.Space.s) {
+                HStack(spacing: DS.Space.xs) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                    TextField(L("sim.search.placeholder"), text: $model.simulatorSearch)
+                        .textFieldStyle(.plain)
+                        .accessibilityLabel(L("sim.search.placeholder"))
+                    if !model.simulatorSearch.isEmpty {
+                        Button { model.simulatorSearch = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless).foregroundStyle(.secondary).accessibilityLabel(L("sim.search.clear"))
+                    }
+                }
+                .padding(.horizontal, DS.Space.s).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 6).fill(DS.Palette.surfaceSunken))
+                .frame(minWidth: 140, maxWidth: 260)
+                Picker(L("col.runtime"), selection: $model.simulatorQuery.runtime) {
+                    Text(L("sim.filter.allRuntimes")).tag(String?.none)
+                    ForEach(SimulatorBrowser.runtimeOptions(rows), id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+                }
+                .controlSize(.small).fixedSize()
+                Picker(L("sim.col.deviceType"), selection: $model.simulatorQuery.deviceType) {
+                    Text(L("sim.filter.allDeviceTypes")).tag(String?.none)
+                    ForEach(SimulatorBrowser.deviceTypeOptions(rows), id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+                }
+                .controlSize(.small).frame(maxWidth: 220)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func count(_ f: SimulatorFilter) -> String {
+        if f == .managed && !model.daemonObserved { return "" }
+        return "(\(rows.filter { SimulatorBrowser.matches($0, filter: f) }.count))"
+    }
+}
+
+/// Sort keys for the table header. Ordering itself is done by `SimulatorBrowser.apply`
+/// (unknown storage always after known values in ascending order).
+extension SimulatorRow {
+    var sortName: String { name }
+    var sortRuntime: String { runtimeName }
+    var sortState: Int { isRunning ? 0 : 1 }
+    var sortStorage: UInt64 { storage.sortBytes ?? 0 }
+}
+
+private struct DeviceTable: View {
+    @Environment(AppModel.self) private var model
+    let rows: [SimulatorRow]
+    @Binding var selection: String?
+
+    private static let keys: [(PartialKeyPath<SimulatorRow>, SimulatorSortKey)] = [
+        (\SimulatorRow.sortName, .name), (\SimulatorRow.sortRuntime, .runtime), (\SimulatorRow.sortState, .state),
+        (\SimulatorRow.sortStorage, .storage),
+    ]
+
+    private var sortOrder: Binding<[KeyPathComparator<SimulatorRow>]> {
+        Binding {
+            let q = model.simulatorQuery
+            let order: SortOrder = q.ascending ? .forward : .reverse
+            switch q.sort {
+            case .name: return [KeyPathComparator(\SimulatorRow.sortName, order: order)]
+            case .runtime: return [KeyPathComparator(\SimulatorRow.sortRuntime, order: order)]
+            case .state: return [KeyPathComparator(\SimulatorRow.sortState, order: order)]
+            case .storage: return [KeyPathComparator(\SimulatorRow.sortStorage, order: order)]
+            }
+        } set: { new in
+            guard let first = new.first, let key = Self.keys.first(where: { $0.0 == first.keyPath })?.1 else { return }
+            model.simulatorQuery.sort = key
+            model.simulatorQuery.ascending = first.order == .forward
+        }
+    }
+
+    var body: some View {
+        Table(rows, selection: $selection, sortOrder: sortOrder) {
+            TableColumn(L("col.name"), value: \.sortName) { r in
+                HStack(spacing: DS.Space.s) {
+                    StatusDot(level: SimText.stateLevel(r), size: 7)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(r.name).lineLimit(1).truncationMode(.middle)
+                        if let t = r.deviceTypeName ?? r.deviceTypeIdentifier {
+                            Text(t).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                .help(r.name)
+            }
+            .width(min: 120, ideal: 150)
+            TableColumn(L("col.runtime"), value: \.sortRuntime) { r in
+                Text(r.runtimeName).lineLimit(1).help(r.runtimeIdentifier)
+            }
+            .width(min: 60, ideal: 66)
+            TableColumn(L("col.state"), value: \.sortState) { r in
+                Text(DeviceStateText.text(r.state.rawValue)).foregroundStyle(r.isRunning ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .width(min: 60, ideal: 72)
+            TableColumn(L("col.availability")) { r in
+                HStack(spacing: 3) {
+                    if r.isUnavailable {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StatusLevel.warning.color)
+                            .accessibilityHidden(true)
+                    }
+                    Text(SimText.availability(r.availability)).foregroundStyle(r.isAvailable ? .secondary : .primary)
+                        .lineLimit(1)
+                }
+                .help(unavailableReason(r) ?? L("sim.availability.help"))
+            }
+            .width(min: 66, ideal: 76)
+            TableColumn(L("col.management")) { r in
+                StatusPill(level: SimText.managementLevel(r.management), text: SimText.management(r.management),
+                           showsSymbol: false)
+                    .help(L("sim.management.help"))
+            }
+            .width(min: 80, ideal: 90)
+            TableColumn(L("sim.col.storage"), value: \.sortStorage) { r in
+                storageCell(r.storage)
+            }
+            .width(min: 60, ideal: 70)
+        }
+    }
+
+    private func unavailableReason(_ r: SimulatorRow) -> String? {
+        if case .unavailable(let reason) = r.availability { return reason }
+        return nil
+    }
+
+    @ViewBuilder private func storageCell(_ v: DeviceStorageValue) -> some View {
+        let text = Text(SimText.storage(v)).monospacedDigit().lineLimit(1)
+        Group {
+            switch v {
+            case .measured(_, _, _, _, let stale):
+                HStack(spacing: 3) {
+                    text
+                    if stale {
+                        Image(systemName: "clock").font(.system(size: 9)).foregroundStyle(.secondary)
+                            .accessibilityLabel(L("sim.storage.stale"))
+                    }
+                }
+            case .reported: text.italic().foregroundStyle(.secondary)
+            case .incomplete, .unknown: text.foregroundStyle(.tertiary)
+            }
+        }
+        .help(SimText.storageHelp(v))
+    }
+}
+
+/// On-demand per-device storage measurement (D-135): manual, cancellable, refused under pressure.
+private struct MeasureBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: DS.Space.s) {
+            if model.deviceStorageMeasuring {
+                ProgressView().controlSize(.small)
+                Text(L("sim.measure.running")).font(DS.Font.caption).foregroundStyle(.secondary)
+                Button(L("sim.measure.cancel")) { model.cancelDeviceStorageMeasurement() }.controlSize(.small)
+            } else {
+                Button {
+                    model.measureDeviceStorage()
+                } label: {
+                    Label(model.deviceStorage == nil ? L("sim.measure.start") : L("sim.measure.again"),
+                          systemImage: "internaldrive")
+                }
+                .controlSize(.small)
+                .help(L("sim.measure.help"))
+                if let e = model.deviceStorageProblem {
+                    Text(SimText.problem(e)).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
+                } else if let c = model.deviceStorage {
+                    Text(L("sim.measure.last", Fmt.dateTime(c.measuredAt)))
+                        .font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+// MARK: - Detail
+
+private struct DeviceDetailCard: View {
+    @Environment(AppModel.self) private var model
+    let row: SimulatorRow
+
+    var body: some View {
+        Card {
+            CardHeader(title: row.name, symbol: "info.circle") {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(row.udid, forType: .string)
+                } label: { Label(L("sim.detail.copyUDID"), systemImage: "doc.on.doc") }
+                    .controlSize(.small).help(L("sim.detail.copyUDID"))
+            }
+            Grid(alignment: .leading, horizontalSpacing: DS.Space.xl, verticalSpacing: DS.Space.m) {
+                GridRow(alignment: .top) {
+                    section(L("sim.detail.identity")) {
+                        KeyValueRow(key: L("col.name"), value: row.name)
+                        KeyValueRow(key: L("sim.col.deviceType"), value: row.deviceTypeName ?? row.deviceTypeIdentifier ?? L("state.unknown"))
+                        KeyValueRow(key: L("col.runtime"), value: row.runtimeName)
+                        udidRow
+                    }
+                    section(L("sim.detail.state")) {
+                        KeyValueRow(key: L("sim.detail.bootState"), value: DeviceStateText.text(row.state.rawValue))
+                        KeyValueRow(key: L("sim.detail.runtimeAvailability"), value: availabilityText)
+                        KeyValueRow(key: L("col.management"), value: SimText.management(row.management))
+                        KeyValueRow(key: L("sim.detail.lastUsed"), value: row.lastUsedAt.map { L("sim.detail.lastUsed.simctl", lastUsed($0)) }
+                            ?? L("state.unknown"))
+                    }
+                }
+                GridRow(alignment: .top) {
+                    section(L("sim.detail.storage")) { storageRows }
+                    section(L("sim.detail.lease")) { leaseRows }
+                }
+            }
+            Divider()
+            cleanupSection
+        }
+    }
+
+    /// simctl's value, shown as a local date when it parses as ISO 8601, otherwise verbatim.
+    private func lastUsed(_ raw: String) -> String {
+        if let d = ISO8601DateFormatter().date(from: raw) { return Fmt.dateTime(d) }
+        return raw
+    }
+
+    private var availabilityText: String {
+        if case .unavailable(let reason) = row.availability, let reason, !reason.isEmpty {
+            return SimText.availability(row.availability) + " · " + reason
+        }
+        return SimText.availability(row.availability)
+    }
+
+    private var udidRow: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("UDID").font(DS.Font.body).foregroundStyle(.secondary)
+            Spacer()
+            Text(row.udid).font(DS.Font.mono).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                .help(row.udid)
+        }
+    }
+
+    @ViewBuilder private var storageRows: some View {
+        switch row.storage {
+        case .measured(let a, let l, let p, let at, let stale):
+            KeyValueRow(key: L("col.allocated"), value: Fmt.diskBytes(a))
+            KeyValueRow(key: L("sim.storage.logical"), value: l.map { Fmt.diskBytes($0) } ?? L("state.unknown"))
+            KeyValueRow(key: L("sim.storage.private"), value: p.map { Fmt.diskBytes($0) } ?? L("state.unknown"))
+            KeyValueRow(key: L("sim.storage.measuredAt"),
+                        value: Fmt.relative(at) + (stale ? " · " + L("sim.storage.stale") : ""))
+        case .incomplete(let at, let reasons):
+            KeyValueRow(key: L("col.allocated"), value: L("sim.storage.incomplete"))
+            KeyValueRow(key: L("sim.storage.measuredAt"), value: Fmt.relative(at))
+            if !reasons.isEmpty { KeyValueRow(key: L("col.reason"), value: reasons.joined(separator: ", ")) }
+        case .reported(let l):
+            KeyValueRow(key: L("col.allocated"), value: L("storage.notMeasured"))
+            KeyValueRow(key: L("sim.storage.reportedLogical"), value: Fmt.diskBytes(l))
+        case .unknown:
+            KeyValueRow(key: L("col.allocated"), value: L("storage.notMeasured"))
+        }
+        KeyValueRow(key: L("col.protection"), value: L("storage.protection.\(row.protection.status.rawValue)"))
+        Text(L("sim.storage.semantics")).font(DS.Font.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var leaseRows: some View {
+        if let l = row.lease {
+            KeyValueRow(key: L("col.lease"), value: l.leaseId)
+            KeyValueRow(key: L("col.project"), value: l.project)
+            KeyValueRow(key: L("sim.detail.participant"), value: participant(l))
+            KeyValueRow(key: L("col.expires"), value: Fmt.relative(l.expiresAt))
+            Text(L("sim.detail.participant.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            switch row.management {
+            case .unknown:
+                Text(L("sim.detail.lease.unknown")).font(DS.Font.body).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .unmanaged:
+                Text(L("sim.detail.lease.unmanaged")).font(DS.Font.body).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .managed:
+                Text(L("sim.detail.lease.none")).font(DS.Font.body).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func participant(_ l: DeviceLeaseInfo) -> String {
+        let parts = [l.sessionLabel, l.clientKind].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? L("state.unknown") : parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var cleanupSection: some View {
+        let c = CleanupReadiness.observe(row)
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            HStack(spacing: DS.Space.xs) {
+                Text(L("sim.cleanup.title")).font(DS.Font.sectionTitle)
+                StatusPill(level: .neutral, text: L("sim.cleanup.notEvaluated"), showsSymbol: false)
+            }
+            Text(L("sim.cleanup.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !c.signals.isEmpty {
+                line(L("sim.cleanup.signals"), c.signals.map { L("sim.cleanup.signal.\($0.rawValue)") })
+            }
+            if !c.constraints.isEmpty {
+                line(L("sim.cleanup.constraints"), c.constraints.map { L("sim.cleanup.constraint.\($0.rawValue)") })
+            }
+            line(L("sim.cleanup.unknowns"), c.unknowns.map { L("sim.cleanup.unknown.\($0.rawValue)") })
+        }
+    }
+
+    private func line(_ title: String, _ items: [String]) -> some View {
+        Text("\(Text(title + ":").foregroundStyle(.secondary)) \(items.joined(separator: " · "))")
+            .font(DS.Font.caption).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            Text(title).font(DS.Font.sectionTitle)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: - Managed pool
+
+/// Devices the daemon manages.
 private struct ManagedPoolCard: View {
     @Environment(AppModel.self) private var model
 
@@ -46,7 +576,7 @@ private struct ManagedPoolCard: View {
                                message: L("sim.managedPool.empty.message"))
             } else {
                 Table(rows) {
-                    TableColumn(L("col.name")) { Text($0.name) }
+                    TableColumn(L("col.name")) { Text($0.name).lineLimit(1).help($0.name) }
                     TableColumn(L("col.pool")) { Text($0.pool).font(DS.Font.mono) }.width(70)
                     TableColumn(L("col.availability")) {
                         StatusPill(level: ReasonText.availabilityLevel($0.availability),
@@ -61,83 +591,7 @@ private struct ManagedPoolCard: View {
     }
 }
 
-private struct DevicesCard: View {
-    @Environment(AppModel.self) private var model
-    @State private var showUnavailable = false
-
-    struct Row: Identifiable {
-        let id: String
-        let name: String
-        let runtime: String
-        let state: String
-        let booted: Bool
-        let available: Bool
-        let management: DeviceAvailability
-    }
-
-    var body: some View {
-        Card {
-            CardHeader(title: L("sim.devices.title"), symbol: "iphone") {
-                Toggle(L("sim.showUnavailable"), isOn: $showUnavailable).toggleStyle(.checkbox).controlSize(.small)
-                if model.simulatorsLoading { ProgressView().controlSize(.small) }
-                ProvenanceBadge(freshness: model.simulators == nil ? .unavailable
-                    : DataFreshness.evaluate(observedAt: model.simulatorsAt, now: Date(), staleAfterSeconds: 120),
-                    source: "simctl")
-                Button { model.refreshSimulators(force: true) } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel(L("action.refresh"))
-                    .buttonStyle(.borderless).help(L("action.refresh"))
-            }
-            if let e = model.simulatorsError, model.simulators == nil {
-                NoticeView(level: .critical, title: L("sim.error"), message: e.code.rawValue)
-            } else if let inv = model.simulators {
-                let runtimeNames = Dictionary(inv.runtimes.map { ($0.identifier, $0.name ?? $0.identifier) },
-                                              uniquingKeysWith: { a, _ in a })
-                let rows = inv.devices
-                    .filter { showUnavailable || $0.availability == .available }
-                    .sorted { ($0.state == .booted ? 0 : 1, $0.name) < ($1.state == .booted ? 0 : 1, $1.name) }
-                    .map { d in
-                        Row(id: d.udid, name: d.name, runtime: runtimeNames[d.runtimeIdentifier] ?? d.runtimeIdentifier,
-                            state: d.state.rawValue, booted: d.state == .booted,
-                            available: d.availability == .available,
-                            management: model.managedAvailability[d.udid] ?? .unmanaged)
-                    }
-                if rows.isEmpty {
-                    EmptyStateView(symbol: "iphone.slash", title: L("sim.devices.empty"), message: L("sim.devices.empty.message"))
-                } else {
-                    Table(rows) {
-                        TableColumn(L("col.name")) { r in
-                            HStack(spacing: DS.Space.xs) {
-                                if r.booted { StatusDot(level: .normal, size: 6) }
-                                Text(r.name)
-                            }
-                        }
-                        TableColumn(L("col.runtime")) { Text($0.runtime).lineLimit(1) }
-                        TableColumn(L("col.state")) { r in
-                            Text(DeviceStateText.text(r.state)).foregroundStyle(r.booted ? .primary : .secondary)
-                        }.width(min: 80, ideal: 100)
-                        TableColumn(L("col.availability")) { r in
-                            Text(r.available ? L("sim.available") : L("sim.unavailable"))
-                                .foregroundStyle(r.available ? .primary : .secondary)
-                        }.width(min: 80, ideal: 100)
-                        TableColumn(L("col.management")) { r in
-                            StatusPill(level: ReasonText.availabilityLevel(r.management),
-                                       text: ReasonText.availability(r.management), showsSymbol: false)
-                        }.width(min: 100, ideal: 110)
-                        TableColumn("UDID") { Text($0.id).font(DS.Font.mono).foregroundStyle(.secondary).lineLimit(1)
-                            .textSelection(.enabled) }
-                    }
-                    .frame(minHeight: min(420, CGFloat(60 + rows.count * 26)))
-                }
-                if inv.isPartial {
-                    NoticeView(level: .warning, title: L("sim.partial"))
-                }
-                Text(L("sim.devices.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                LoadingStateView(text: L("state.loading"))
-            }
-        }
-    }
-}
+// MARK: - Runtimes
 
 private struct RuntimesCard: View {
     @Environment(AppModel.self) private var model
@@ -146,30 +600,37 @@ private struct RuntimesCard: View {
         let id: String
         let name: String
         let platform: String
-        let version: String
         let build: String
         let available: Bool
         let devices: Int
+        let reported: UInt64?
     }
 
     var body: some View {
         Card {
             CardHeader(L("sim.runtimes.title"), symbol: "shippingbox")
             if let inv = model.simulators {
+                let sizes = Dictionary((model.storage?.runtimes.runtimes ?? []).map { ($0.runtimeIdentifier, $0.reportedBytes) },
+                                       uniquingKeysWith: { a, _ in a })
                 let rows = inv.runtimes.map { r in
                     Row(id: r.identifier, name: r.name ?? r.identifier, platform: r.platform ?? "—",
-                        version: r.version ?? "—", build: r.buildVersion ?? "—", available: r.availability == .available,
-                        devices: inv.devices.filter { $0.runtimeIdentifier == r.identifier }.count)
+                        build: r.buildVersion ?? "—", available: r.availability == .available,
+                        devices: inv.devices.filter { $0.runtimeIdentifier == r.identifier }.count,
+                        reported: sizes[r.identifier].flatMap { $0.isValid ? $0.value : nil })
                 }
                 if rows.isEmpty {
                     EmptyStateView(symbol: "shippingbox", title: L("sim.runtimes.empty"), message: L("sim.runtimes.empty.message"))
                 } else {
                     Table(rows) {
-                        TableColumn(L("col.name")) { Text($0.name) }
-                        TableColumn(L("col.platform")) { Text($0.platform) }.width(80)
-                        TableColumn(L("col.version")) { Text($0.version).monospacedDigit() }.width(70)
-                        TableColumn(L("col.build")) { Text($0.build).font(DS.Font.mono) }.width(80)
-                        TableColumn(L("col.devices")) { Text(Fmt.count($0.devices)).monospacedDigit() }.width(60)
+                        TableColumn(L("col.name")) { Text($0.name).lineLimit(1).help($0.id) }
+                        TableColumn(L("col.platform")) { Text($0.platform) }.width(70)
+                        TableColumn(L("col.build")) { Text($0.build).font(DS.Font.mono) }.width(70)
+                        TableColumn(L("col.devices")) { Text(Fmt.count($0.devices)).monospacedDigit() }.width(55)
+                        TableColumn(L("col.reportedSize")) { r in
+                            Text(r.reported.map { Fmt.diskBytes($0) } ?? L("state.unknown")).monospacedDigit()
+                                .foregroundStyle(r.reported == nil ? .tertiary : .primary)
+                                .help(L("sim.summary.runtimeStorage.help"))
+                        }.width(min: 80, ideal: 95)
                         TableColumn(L("col.availability")) { r in
                             StatusPill(level: r.available ? .normal : .critical,
                                        text: r.available ? L("sim.available") : L("sim.unavailable"), showsSymbol: false)
@@ -177,6 +638,8 @@ private struct RuntimesCard: View {
                     }
                     .frame(minHeight: CGFloat(60 + rows.count * 26))
                 }
+                Text(L("sim.runtimes.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 LoadingStateView(text: L("state.loading"))
             }

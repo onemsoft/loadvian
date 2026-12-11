@@ -226,4 +226,46 @@ final class Phase03CLITests: XCTestCase {
         let after = try FileManager.default.subpathsOfDirectory(atPath: home.root).sorted()
         XCTAssertEqual(before, after)
     }
+
+    // MARK: M7-A on-demand device storage (D-135)
+
+    func testDeviceStorageMeasurementScansOnlyTheDeviceSet() async throws {
+        let d = deps(home: home, pressure: pressure)
+        let r = await SRMCommandLine.measureDeviceStorage(try XCTUnwrap(d.storage), d)
+        XCTAssertNil(r.refusal)
+        XCTAssertEqual(r.inventory.scans.map(\.rootID), [StorageRoot.simulatorDevices.id])
+        XCTAssertTrue(r.inventory.derivedData.isEmpty, "no DerivedData attribution for a device measurement")
+        let dev = try XCTUnwrap(r.inventory.devices.first { $0.udid == udid })
+        XCTAssertEqual(dev.measurement.completeness.status, .complete)
+        XCTAssertEqual(dev.measurement.logicalBytes.value, 4_000)
+        XCTAssertGreaterThanOrEqual(dev.measurement.allocatedBytes.value ?? 0, 4_000)
+    }
+
+    func testDeviceStorageMeasurementRefusedUnlessPressureIsNormal() async throws {
+        for level in [MemoryPressureState.warning, .critical, .unknown(rawLevel: nil)] {
+            pressure.value = level
+            let d = deps(home: home, pressure: pressure)
+            let r = await SRMCommandLine.measureDeviceStorage(try XCTUnwrap(d.storage), d)
+            XCTAssertEqual(r.refusal?.code, .unsafeConditions, level.label)
+            XCTAssertTrue(r.inventory.scans.isEmpty)
+            XCTAssertNil(r.inventory.devices.first?.measurement.allocatedBytes.value, "unmeasured is never a value")
+        }
+    }
+
+    func testDeviceStorageMeasurementCancellationGivesNoValues() async throws {
+        let d = deps(home: home, pressure: pressure)
+        let env = try XCTUnwrap(d.storage)
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let task = Task {
+            for await _ in gate { break }
+            return await SRMCommandLine.measureDeviceStorage(env, d, budget: ScanBudget(checkInterval: 1))
+        }
+        task.cancel()
+        open.yield()
+        open.finish()
+        let r = await task.value
+        XCTAssertEqual(r.inventory.scans.first?.stopReason, .cancelled)
+        let dev = try XCTUnwrap(r.inventory.devices.first { $0.udid == udid })
+        XCTAssertNil(dev.measurement.allocatedBytes.value, "a cancelled scan never reports a partial total")
+    }
 }
