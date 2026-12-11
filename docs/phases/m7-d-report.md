@@ -1,6 +1,6 @@
 # M7-D — v1.1 Entegrasyon ve Sürüm Adayı · Rapor
 
-Tarih: 2026-12-11 · Kararlar: D-160–D-165 · Durum: M7-D ve RC **kabul edildi** (PO, `cd0e66b`); v1.1.0 notarize edildi; **fiziksel Mac kurulum kabul kapısında** (kurulum ve yayın PO onayı bekliyor)
+Tarih: 2026-12-11 · Kararlar: D-160–D-165 · Durum: **M7 GELİŞTİRME TAMAMLANDI — YEREL GÜNLÜK KULLANIMA HAZIR** (D-166). v1.1.0 notarize edildi, referans Mac'e kuruldu ve kabul edildi; genel yayın ayrı PO onayı bekliyor
 
 ## 1. Dal ve soy ağacı
 
@@ -113,3 +113,19 @@ RC'nin yeniden kimliklendirilmiş kopyası (`com.onemsoft.labs.loadvian.m7d-uite
 - **Nihai artefakt:** `build/release/v1.1.0/Loadvian-1.1.0.dmg` — SHA-256 **`0d2983a269690c7c68c1210c199793d7dbbf5b60012c5e1efc2d4d5bfe4b11a0`**, **12.071.262 bayt** (`release/v1.1.0/Loadvian-1.1.0.dmg.sha256`). Ön-notarization checksum'ı dağıtım için kullanılmaz.
 - Kayıt: `docs/release-signing.md` §5. Belge düzeltmeleri: geniş "hiçbir şeyi değiştirmez" iddiaları kaldırıldı; yükseltme öncesi aktif iş/tahsis tamamlama adımı eklendi; doğrulanmış karma sürüm matrisi `docs/upgrade-and-rollback.md` §3'te; v1.0 uygulaması uyumluluğu iddia edilmiyor.
 - Engel yok. Üretim uygulaması, servisi ve deposu değişmedi; kurulum, etiket, push, GitHub Release, Homebrew ve web sitesi yok. **Fiziksel Mac kurulum kabul kapısında duruldu.**
+
+## 15. Fiziksel Mac kurulumu ve smoke (2026-12-11, PO onaylı)
+
+- Ön kontrol: v1.0.0 (protocol 4), aktif oturum/kiralama/iş yükü/kuyruk/xcodebuild/açık simülatör yok, şema v3, ~90 GB boş. Uygulama düzgün kapatıldı, servis temiz durdu (`clean=true`). Soğuk kopya: `~/Library/Application Support/Loadvian/authority-v1.0.0-preupgrade-20261211/`.
+- Kurulum: notarize DMG (`0d2983a2…`) doğrulanıp kuruldu; Gatekeeper `Notarized Developer ID`. Uygulama, `loadviand`, CLI 1.1.0, protocol 5, tek daemon.
+- Migration: v3 → v5 normal modda; yedek `authority.pre-v5-from-v3.sqlite3` (0600, v3, `quick_check ok`, soğuk kopyayla mantıksal döküm aynı). Tüm kalıcı kayıtlar korundu; yalnız başlangıç kayıtları eklendi (`sessions_ended=0 leases_ended=0`). Aktif yönetim kapalı; tercihler değişmedi.
+- Arayüz smoke (TR, koyu): Genel Bakış ve Kaynaklar canlı; Simülatörler (20 cihaz, segmentler, runtime filtresi) ve iOS 26.5 cihazında Yüklü Uygulamalar (3 uygulama + 3 olası test çalıştırıcısı, "bildirilen"/"Ölçülmedi" etiketleri); Depolama hafif görünümü ("Henüz taranmadı", bilinmeyenler "—"); Ayarlar ve Hakkında (Sürüm 1.1.0). Filtreler eski hâline döndürüldü.
+- Depolama taraması uygulama tarafından **ertelendi** ("bellek baskısı ya da sistem yükü normal değil"; swap ~7,3/8 GB, politika `constrained`); tekrar denenmedi. Bu yüzden gerçek veriyle Temizlik Planlama açılamadı; planlama-yalnız arayüz M7-D RC geçişinde doğrulanmıştı (§7). Release binary'lerinde yürütme kodu yok.
+- Gözlem: 920 pt genişlikte "Yüklü Uygulamalar" başlığı ve "Uygulama Depolamasını Ölç" düğmesi kırpılıyor (kozmetik, geniş pencerede yok); "Diğer Filtreler" menüsü arka planda açılamadığı için bu geçişte açılmadı (M7-D'de doğrulandı).
+- MCP: Claude Code'da kalıcı loadvian kaydı yok, yapılandırmaya dokunulmadı. Kurulu `loadvian mcp` 1.1.0 stdio üzerinden 13 salt okunur araç, `get_daemon_status`/`get_production_status`/`list_leases` hatasız; gerçek Claude Code istemci doğrulaması en son v1.0.0'da (geçici yapılandırma). Entegrasyonlar sayfası Claude Code "Doğrulandı", Codex/Cursor "Henüz doğrulanmadı".
+- Kaynak: uygulama 62–111 MB, servis ~6,7 MB, boşta CPU %0–2 (tek seferlik gözlem).
+- Geri dönüş hazır: v1.0.0 DMG (`d8fbf6fa…`, staple geçerli), yedek ve soğuk kopya yerinde, prosedür `docs/upgrade-and-rollback.md` §4.
+
+## 16. M7 kapanışı (D-166)
+
+PO kurulum, migration ve smoke sonuçlarını kabul etti. M7: **GELİŞTİRME TAMAMLANDI — YEREL GÜNLÜK KULLANIMA HAZIR**. Genel yayın (tag, push, GitHub Release, Homebrew, web sitesi) ayrı onay bekliyor. Korunanlar: notarize artefakt ve nihai checksum, yükseltme öncesi yedek, soğuk kopya ve geri dönüş prosedürü; TD-M7B-01/02/03 ve ertelenmiş temizlik yürütmesi. Backlog'a uygulanmadan eklendi: S-2103 (920 pt düzen, v1.4), S-2104 (sürüm/tarih farkındalıklı entegrasyon doğrulama durumu), S-2105 (kalıcı Claude Code MCP kaydı, ayrı yetkili görev), S-2106 (etkinlik farkındalıklı swap değerlendirmesi, v1.3), V-2107 (gerçek veriyle Temizlik Planlama doğrulaması **bekliyor, geçmedi**). v1.2 başlatılmadı.

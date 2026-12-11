@@ -31,9 +31,13 @@ Internal. Evidence: `docs/phases/m7-d-report.md`. ✅ verified in M7-D · ⏳ ne
 - ✅ Integrated visual pass EN/TR, light/dark, demo/live.
 - ✅ Real installed-app measurement on one iOS 26.5 simulator at normal memory pressure.
 - ✅ PO accepted M7-D and the RC (`cd0e66b`) and authorized notarization (2026-12-11).
-- ⏳ PO physical Mac installation acceptance (upgrade on the reference Mac).
-- ⏳ PO approval for installation over the production app, tag, GitHub Release, Homebrew (not part of M7-D).
+- ✅ Installed on the reference Mac (2026-12-11): 1.1.0 / protocol 5, single daemon, store v3→v5, backup `authority.pre-v5-from-v3.sqlite3` and cold copy `authority-v1.0.0-preupgrade-20261211/` kept; smoke accepted by PO (D-166).
+- ⏳ Real-data Cleanup Planning on the installed app: **not verified** (scan deferred by the app under constrained conditions; V-2107).
+- ⏳ PO approval for public release: tag, push, GitHub Release, Homebrew, website (not part of M7).
+
+**Milestone status (D-166): M7 DEVELOPMENT COMPLETE — LOCAL DAILY-USE READY.** Notarized artifact `build/release/v1.1.0/Loadvian-1.1.0.dmg` (SHA-256 `0d2983a269690c7c68c1210c199793d7dbbf5b60012c5e1efc2d4d5bfe4b11a0`, 12,071,262 bytes) and rollback material are preserved.
 
 ## Known debt (accepted, not blocking)
 - TD-M7B-01 (High), TD-M7B-02 (Medium), TD-M7B-03 (Low) — cleanup executor; relevant only when execution is enabled in a later version.
 - S-2101 CLI/MCP down-negotiation; S-2102 app hint for an older service.
+- S-2103 narrow-window layout (v1.4); S-2104 version/date-aware integration status; S-2105 persistent Claude Code MCP registration (separate authorized task); S-2106 activity-aware swap evaluation (v1.3); V-2107 real-data Cleanup Planning verification pending.

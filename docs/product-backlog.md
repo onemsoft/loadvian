@@ -348,9 +348,14 @@ From the final Codex verification of M7-B.2 (`docs/reviews/m7-b2-codex-verificat
 | TD-M7B-02 | **Retryable persistence failure can discard a completion report.** `finish` keeps the hold and returns `persistenceFailure`, which the IPC adapter classifies as `.refused`; executor and reconciler keep only unanswered reports, so a transient SQLite write failure after the file operation can drop the report while the row stays `executing`. | H1 Medium | Keep retryable persistence failures as pending reports; drop only on a definitive result or a non-retryable protocol refusal. |
 | TD-M7B-03 | **Metadata write errors are not shown.** Cleanup history write failures and the scan-cache write result are not surfaced to the user. | Low (non-blocking) | Show a non-alarming notice when history or cache could not be saved. |
 
-## M7-D candidates (D-163)
+## M7-D candidates and observations (D-163, D-166)
 
 | ID | Item | Origin | Milestone |
 |---|---|---|---|
 | S-2101 | Client-side protocol negotiation down to the daemon's maximum (retry a request refused with `unsupported_protocol_version` once at `max` when the method allows it), so the newer CLI and MCP server can read an older running service (the app already negotiates) | M7-D mixed-version check | v1.x candidate |
 | S-2102 | Show a clear "the running Loadvian service is older than this app; restart it to use v1.1 features" hint in the app when it negotiated down | M7-D mixed-version check | v1.x candidate |
+| S-2103 | Responsive layout at narrow window widths: at 920 pt the Installed Applications heading and the "Measure App Storage" button are clipped (observed on the installed v1.1.0, M7-D smoke) | M7-D physical smoke | v1.4 |
+| S-2104 | Version- and date-aware agent integration status: show which Loadvian version and date each client (Claude Code, Codex, Cursor) was verified against, instead of a version-less "Verified" (today Claude Code's badge reflects a v1.0.0 check with a temporary configuration) | M7-D physical smoke | v1.x candidate |
+| S-2105 | Persistent Claude Code MCP registration of `loadvian mcp` on the reference Mac (none exists today); a separate, explicitly authorized task, never done implicitly | M7-D physical smoke | separate PO-authorized task |
+| S-2106 | Activity-aware swap evaluation: distinguish occupied swap from active swap-in/out and real resource contention, so high but idle swap occupancy does not alone mark the host constrained (observed: storage scan deferred with ~7.4/8 GB swap occupied at normal memory pressure). Investigation only; no policy change before a decision | M7-D physical smoke | v1.3 |
+| V-2107 | **Pending verification:** real-data Cleanup Planning on the installed v1.1.0. Not verified: the app deferred the storage scan (system not normal), so the planning view was not seen with real data. Verify once under normal resource conditions; the planning-only UI was verified only with demo data on the RC copy | M7-D physical smoke | open (not passed) |
