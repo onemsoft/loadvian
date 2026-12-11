@@ -166,6 +166,77 @@ Most of these restate guarantees that already exist; they are listed so every fu
 
 Onemsoft HQ integration (M6) stays deferred until HQ is ready (D-132).
 
+## Competitive feature expansion (Product Owner, 2026-12-11, D-136)
+
+The Product Owner approved SimCleaner-inspired functional capabilities for future implementation, **subject to technical feasibility and safety review**. https://simcleaner.com/ is a competitive reference only: no assets, visual identity, source code or exact layouts are copied, and no competitor screenshot is stored in this repository. **Recorded only:** no milestone, phase or implementation is authorized; M7-B is not changed; the implementation scope is evaluated after M7-B acceptance. Overlaps are merged into existing stories (*expanded*); new IDs only where no story covers the scope. All D-133 guardrails apply, plus the requirements at the end of this section.
+
+### v1.1 candidates, ranked by user value, cost and safety
+
+Rank 1 is the best value/cost/safety ratio. All items are read-only and work without booting a simulator.
+
+| Rank | ID | Capability | Merges / extends | Value · Cost · Risk | Acceptance evidence |
+|---|---|---|---|---|---|
+| 1 | S-106 *expanded* | Filters **Recently used**, **Empty**, **With apps**; category counts | S-106, S-107, S-110 | High · Low · Low | Counts and filters come from the cached inventory; "Recently used" uses only the S-107 last-used source and its window is a product default; "Empty" and "With apps" need S-110 and show `unknown` when the inventory is missing. A filter never implies that a device is safe to delete. |
+| 2 | S-107 *expanded* | Human-readable last-used time ("2 hours ago"), exact time on hover | S-107 | High · Low · Low | Relative and absolute form from the same recorded source; "never launched" only when the source proves it, otherwise `unknown`. |
+| 3 | S-113 | Safe **Reveal in Finder** for a device, runtime or category folder | S-403, Phase 03 rules | High · Low · Low | Reveal only (`NSWorkspace` selection), never open or execute; only paths resolved under the fixed allow-listed roots with `O_NOFOLLOW_ANY` checks; a missing or out-of-root path is reported, not revealed. |
+| 4 | S-112 | **Preview simulator and test clone identification** | S-101, S-109, S-403 | Medium-high · Low · Low | Devices from Xcode Previews and test-clone device sets are labelled by verified device-set origin (exact roots to be verified per Xcode version; label only, never inferred from the name). Origin never makes a device a cleanup candidate. Adding device-set roots to the allow-list needs a decision-log entry. |
+| 5 | S-110 | **Installed application inventory** per simulator: app name, bundle identifier, version, icon | S-101, S-107 | High · Medium · Low | Read from the device's on-disk bundle metadata (`Info.plist`, container metadata) without booting; system apps separated from user apps; icons extracted from bundle files only when available locally (otherwise a generic symbol, never a downloaded icon); inventory and icons cached per device and invalidated by device data modification time; bounded per-device work, no continuous scan. |
+| 6 | S-1604 *expanded* | **Interactive developer storage distribution bar** (simulators, runtimes, DerivedData, device support, test results, caches, AI workspaces when available) | S-1604, S-402, S-404 | High · Medium · Low | Built only from cached snapshots (S-404, D-135); categories without a complete measurement are shown as `unknown`, not as a zero-width segment; shared runtimes and APFS clones counted once; selecting a segment filters the related list; free space is the volume's reported value. |
+| 7 | S-415 *expanded* | **Xcode cache intelligence**: DerivedData per project, module caches, device support, previews, `.xcresult`, archives | S-403, S-415, S-416 | High · Medium · Medium | Read-only, fixed roots; each category labelled regenerable / protected / unknown with confidence; Archives and device support of a connected device are protected by default; DerivedData of an active build identity or lease is never suggested. |
+| 8 | S-417 | **Smart Cleanup recommendations** (advisory) | S-213, S-216, S-402, S-406 follow-up | High · Medium · Medium | Deterministic, rule-based, unit-tested; each item cites its evidence, estimate and confidence; never suggests a booted, leased, protected or in-use device; age or emptiness alone is never a reason; execution only through the S-406/S-413 approval path (Q-016). |
+| 9 | S-111 | **Per-application storage attribution** where reliably measurable | S-110, S-403 | Medium · Medium-high · Low | Bundle and data container sizes only from complete bounded scans; app groups and shared containers reported separately; partial or unreadable values stay `unknown`; never summed into device totals twice. |
+| 10 | S-114 | **Supported Xcode Device Hub integration** | S-101 | Medium · Unknown · Medium | Open (feasibility): only through a documented, supported Apple mechanism (Device Hub, Xcode 27); opening it is user-initiated and must not boot a device implicitly; not shipped while the mechanism is beta-only or undocumented. Revisit per Xcode release. |
+
+### v1.2 candidates
+
+| ID | Capability | Merges / extends | Acceptance evidence |
+|---|---|---|---|
+| S-418 | **Explicitly approved removal of an individual simulator application** | S-110, S-413, S-1603, Q-016 | Approval per app and device through the trusted approval surface; irreversible label; never on a leased, protected or in-use device. If the supported mechanism needs a booted device, the boot is part of the same explicit approval, is never automatic, uses the lease path, and Loadvian shuts down only a device it booted. Not part of any design milestone. |
+| S-407 *expanded* | AI workspace storage intelligence | S-407, S-408, S-410, S-416 | Unchanged scope from D-133; confirmed by this request. |
+| S-406 follow-up / S-415 *expanded* | Developer cache and artifact management | S-406, S-412, S-415, S-416 | Regenerable items only, per-item revalidation and approval, Trash-first, before/after verification (S-412). |
+| S-409 | Storage growth tracking | — (existing) | Unchanged; sparse samples only. |
+
+### Future premium polish items from this request
+
+Contextual right-side inspector, native three-column layouts where appropriate, device-specific iconography, compact application inventory presentation, interactive storage visualization and an original premium Loadvian visual identity are merged into the v1.4 milestone candidate below (S-2002, S-2003, S-2004, S-1604 *expanded*).
+
+### Requirements for the items in this section
+
+- Do not copy competitor assets, identity, source code or exact interface designs.
+- Reuse the existing architecture (`SimulatorKit`, storage planner, daemon snapshots, `KnownCommand` + `CommandRunner`).
+- Never boot a simulator for inventory discovery; never boot automatically for any purpose.
+- Unknown measurements remain `unknown`; never 0, never estimated without a label.
+- Empty, old or unused simulators are never assumed safe to delete.
+- No continuous recursive scanning; bounded, cancellable, cached per device; icons and inventory cached efficiently with explicit invalidation.
+- Preserve every active build, lease and data protection guarantee.
+- No mandatory paid or third-party dependencies; minimal resource overhead.
+
+## v1.4 Premium UI/UX & Product Polish (milestone candidate, Product Owner, 2026-12-11, D-137)
+
+**Post-v1.3 milestone candidate, P0 for the final product experience.** Not scheduled and not authorized; it needs a separate Product Owner decision. Visual quality, native interaction design and everyday usability are treated as equal to technical capability: Loadvian should read as a premium, professionally designed native macOS developer application, not a generic engineering dashboard. https://simcleaner.com/ is evaluated as a competitive design reference (three-column layout, sidebar navigation, contextual inspector, device icons, app inventory, compact tables, storage bar, contextual actions, relative timestamps, category counts, cleanup presentation); the Loadvian experience is original.
+
+**This milestone is a holistic, app-wide refinement. It is not a reason to postpone usability defects:** every current milestone (M7-B onwards) still owns the UI quality of what it ships.
+
+| ID | Item | Merges / extends | P |
+|---|---|---|---|
+| S-2001 | Unified application-wide design system: typography and visual hierarchy, spacing and alignment, consistent status and risk indicators, Light and Dark appearance | `DS` tokens (D-119), S-1616 | P0 |
+| S-2002 | Navigation and information architecture: native sidebar with category counts, three-column layouts where appropriate, adaptive window layouts | S-106, S-1614 | P0 |
+| S-2003 | Contextual inspector panels (right side) with contextual actions; destructive actions only through the trusted approval surface | S-107, S-1603, S-1614 | P0 |
+| S-1612 *expanded* | Premium Overview dashboard | S-1612, D-119 | P0 |
+| S-2006 | Helpful empty states; loading, scanning and progress states (cancellable, with scan age and coverage) | S-404, D-135 | P0 |
+| S-1607 *expanded* | Keyboard navigation and accessibility (VoiceOver, full keyboard access, Reduce Motion, contrast) | S-1607 | P0 |
+| S-1615 *expanded* | English and Turkish localization quality | S-1615, D-045 | P0 |
+| S-2004 | Device-specific iconography (SF Symbols or original Loadvian artwork) and compact application inventory presentation | S-110, D-118 | P1 |
+| S-1604 *expanded* | Interactive storage visualization (visual refinement of the v1.1 distribution bar) | S-1604, S-1613 | P1 |
+| S-2005 | Progressive disclosure of technical information; human-readable timestamps everywhere | S-107, S-1614, S-1617 | P1 |
+| S-1803 *expanded* | Improved menu bar experience | S-1803, D-119 | P1 |
+| S-2008 | Onboarding and contextual guidance (local only, no account, no network) | — | P1 |
+| S-2009 | Professional product screenshots from demo or synthetic data only (no host data); public website/README asset changes need approval | D-118, D-130 | P1 |
+| S-2007 | Accessible, efficient animations: short, purposeful, respect Reduce Motion, no continuous or idle animation | — | P2 |
+| S-1804 *note* | Widget visual consistency, only if WidgetKit is implemented (stays a v1.1 P1 candidate, D-120, D-134) | S-1804 | P2 |
+
+Engineering constraints: native Swift and SwiftUI; Midnight Teal brand identity preserved (D-116, D-118); every safety and authorization guarantee preserved; no unnecessary animation overhead; no continuous filesystem scans; no mandatory third-party UI dependencies; no external AI API; no telemetry; minimal resource consumption; one authoritative coordination engine. **Not part of this milestone:** destructive application removal (S-418) and any automatic simulator startup.
+
 ## Deferred debt (Phase 04-A, D-074)
 
 | ID | Item | Origin | Milestone |
