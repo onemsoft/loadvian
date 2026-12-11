@@ -17,6 +17,12 @@ extension AppModel {
     /// Cleanup execution exists only in development builds launched with the development variable.
     var cleanupExecutionEnabled: Bool { CleanupFeatureGate.isEnabled(demo: isDemo) }
 
+    /// M7-D (D-164): v1.1 analyzes and plans only. True in every Release build (demo included) and in a
+    /// development build without the development variable outside demo mode: the review shows estimates
+    /// and no approval or run control at all (no disabled "Approve and Run"). Only a development build's
+    /// demo keeps the walkthrough of the approval steps.
+    var cleanupPlanningOnly: Bool { !cleanupExecutionEnabled && !(isDemo && CleanupFeatureGate.compiledIn) }
+
     /// One bounded, cancellable detailed scan of the allow-listed developer roots. Explicit user action only;
     /// never in demo mode; refused under constrained conditions (the scanner also refuses unless memory
     /// pressure is normal and stops when it changes).
@@ -87,9 +93,35 @@ extension AppModel {
         cleanupSelection.remove(CleanupTarget.simulator(udid: udid).key)
     }
 
+    /// Identities bound when the confirmation sheet is displayed (M7-B.1). Approval requires the identity
+    /// observed at the moment of approval to be the same object; otherwise the item must be reviewed again.
+    func reviewCleanupIdentities(_ selected: [CleanupCandidate]) async -> [String: CleanupIdentity] {
+        let system = LiveCleanupSystem()
+        var out: [String: CleanupIdentity] = [:]
+        for c in selected {
+            switch c.target {
+            case .derivedData(let d):
+                if case .success(let id) = system.observeDerivedData(d) { out[c.target.key] = id }
+            case .simulator(let u):
+                if case .found(_, _, let name, let runtime) = await system.lookupSimulator(u) {
+                    out[c.target.key] = .simulator(udid: u, name: name, runtimeIdentifier: runtime)
+                }
+            case .item: break
+            }
+        }
+        return out
+    }
+
+    /// Mode, gate and pins as they are now; read by the executor at every operation boundary.
+    func currentCleanupConditions() -> CleanupRunConditions {
+        CleanupRunConditions(gateEnabled: cleanupExecutionEnabled, demo: isDemo, pinned: pins.udids,
+                             isolatedNamespace: !isDemo && connection.negotiated?.hello.namespaceKind == .test)
+    }
+
     /// Approves and runs the selected items. Called only from the explicit confirmation sheet; each item
-    /// gets its own single-use approval bound to the plan, operation, exact identity and a 5-minute expiry.
-    func executeCleanup(_ selected: [CleanupCandidate], planID: String) {
+    /// gets its own single-use approval bound to the plan, operation, the identity shown in the sheet
+    /// (`reviewed`), its risk and estimate, and a 5-minute monotonic expiry.
+    func executeCleanup(_ selected: [CleanupCandidate], reviewed: [String: CleanupIdentity], planID: String) {
         guard cleanupExecutionEnabled, !cleanupExecuting, let transport = daemonTransport else {
             cleanupProblem = L("cleanup.exec.unavailable")
             return
@@ -98,28 +130,25 @@ extension AppModel {
         cleanupProblem = nil
         cleanupResults = []
         let book = cleanupApprovals
-        let pinned = pins.udids
-        let gate = cleanupExecutionEnabled
+        let coordination = DaemonCleanupCoordination(transport: transport, appInstanceID: cleanupAppInstanceID)
         cleanupTask = Task {
             let system = LiveCleanupSystem()
             var work: [CleanupWorkItem] = []
             var refused: [CleanupItemResult] = []
             for c in selected {
-                let identity: CleanupIdentity?
+                var identity: CleanupIdentity?
                 switch c.target {
                 case .derivedData(let d):
-                    if case .success(let id) = system.observeDerivedData(d) { identity = id } else { identity = nil }
+                    if case .success(let id) = system.observeDerivedData(d) { identity = id }
                 case .simulator(let u):
                     if case .found(_, _, let name, let runtime) = await system.lookupSimulator(u) {
                         identity = .simulator(udid: u, name: name, runtimeIdentifier: runtime)
-                    } else {
-                        identity = nil
                     }
-                case .item: identity = nil
+                case .item: break
                 }
                 do throws(CleanupApprovalError) {
-                    guard let identity else { throw CleanupApprovalError.identityMismatch }
-                    let a = try book.grant(c, planID: planID, identity: identity, surface: .appConfirmation, now: Date())
+                    guard let identity, let shown = reviewed[c.target.key] else { throw CleanupApprovalError.identityMismatch }
+                    let a = try book.grant(c, planID: planID, reviewed: shown, identity: identity, surface: .appConfirmation)
                     work.append(CleanupWorkItem(candidate: c, approval: a))
                 } catch {
                     let now = Date()
@@ -130,17 +159,55 @@ extension AppModel {
                         freeBytesAfter: nil, startedAt: now, finishedAt: now))
                 }
             }
-            let executor = CleanupExecutor(system: system, coordination: DaemonCleanupCoordination(transport: transport),
-                                           approvals: book)
-            let results = refused + (await executor.run(work, planID: planID, pinned: pinned, gateEnabled: gate))
+            let executor = CleanupExecutor(system: system, coordination: coordination, approvals: book)
+            let report = await executor.run(work, planID: planID) { @Sendable in
+                await MainActor.run { self.currentCleanupConditions() }
+            }
+            let results = refused + report.results
+            self.cleanupPendingFinishes += report.pendingFinishes
             self.cleanupResults = results
             self.cleanupHistory = self.cleanupHistory.appending(results)
             try? self.cleanupHistory.save(to: Self.cleanupHistoryURL)
             self.cleanupExecuting = false
             self.cleanupSelection = []
             self.cleanupTask = nil
+            self.reconcileCleanupOperations()
         }
     }
 
     func cancelCleanup() { cleanupTask?.cancel() }
+
+    /// Retries unacknowledged completion reports and reconciles uncertain operations from the observed host
+    /// state (M7-B.1). Standard mode only; never deletes, never retries an operation.
+    func reconcileCleanupOperations() {
+        // A daemon older than protocol v5 refuses `cleanup.list` locally: nothing to reconcile there. Never while
+        // this instance is executing a cleanup (its own operation is reported by the executor, M7-B.2).
+        guard !isDemo, !cleanupExecuting, cleanupTask == nil, let transport = daemonTransport else { return }
+        let coordination = DaemonCleanupCoordination(transport: transport, appInstanceID: cleanupAppInstanceID)
+        let pending = cleanupPendingFinishes
+        Task {
+            let (summary, stillPending) = await CleanupReconciler.run(system: LiveCleanupSystem(), coordination: coordination,
+                                                                       pending: pending)
+            self.cleanupPendingFinishes = stillPending
+            guard let summary, !self.isDemo else { return }
+            self.cleanupUnresolved = summary.remaining
+            self.cleanupAttention = summary.attention
+            self.cleanupLedgerUnavailable = summary.ledgerUnavailable
+            self.cleanupPreserved = Array(Set(self.cleanupPreserved + summary.preservedLocations)).sorted()
+        }
+    }
+
+    /// Explicit user release of an uncertain operation after reviewing it in the app (trusted surface only).
+    func acknowledgeCleanupOperation(_ id: String) {
+        guard !isDemo, let transport = daemonTransport else { return }
+        let coordination = DaemonCleanupCoordination(transport: transport, appInstanceID: cleanupAppInstanceID)
+        Task {
+            switch await coordination.reconcile(id, resolution: .acknowledged) {
+            case .success: self.cleanupUnresolved.removeAll { $0.id == id }
+            case .failure(let r) where r.code == .cleanupOwnerActive: self.cleanupAttention[id] = "owner_active"
+            case .failure: break
+            }
+            self.reconcileCleanupOperations()
+        }
+    }
 }

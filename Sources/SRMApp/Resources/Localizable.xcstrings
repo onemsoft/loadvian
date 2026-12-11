@@ -19568,6 +19568,431 @@
         }
       }
     },
+    "cleanup.outcome.preserved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preserved"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korundu"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.simulator_app_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator app is running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator uygulaması çalışıyor"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.mode_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode or availability changed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod veya kullanılabilirlik değişti"
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup operations awaiting reconciliation"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uzlaştırma bekleyen temizlik işlemleri"
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These operations started but their outcome is not confirmed yet. Loadvian keeps holding back conflicting builds and simulator changes until the outcome is checked. Nothing is retried or deleted automatically."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu işlemler başladı ancak sonuçları henüz doğrulanmadı. Sonuç kontrol edilene kadar Loadvian çakışan derlemeleri ve simülatör değişikliklerini bekletir. Hiçbir şey otomatik olarak yeniden denenmez veya silinmez."
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.acknowledge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release after review"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İnceledim, serbest bırak"
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.check": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden kontrol et"
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.preserved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept, not deleted: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silinmedi, korundu: %@"
+          }
+        }
+      }
+    },
+    "cleanup.simulator.deferred.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator removal is not available"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kaldırma kullanılamıyor"
+          }
+        }
+      }
+    },
+    "cleanup.simulator.deferred": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing a simulator cannot be undone, and tools outside Loadvian can change a simulator at any moment. Loadvian only recommends simulator removal; it does not remove simulators."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kaldırma geri alınamaz ve Loadvian dışındaki araçlar bir simülatörü her an değiştirebilir. Loadvian simülatör kaldırmayı yalnızca önerir; simülatörleri kaldırmaz."
+          }
+        }
+      }
+    },
+    "sim.summary.demo.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo modu"
+          }
+        }
+      }
+    },
+    "sim.summary.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host simulator totals and storage are not shown in demo mode."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo modunda bu Mac'in simülatör toplamları ve depolama alanı gösterilmez."
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_owner_mismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup reservation belongs to another app instance"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik rezervasyonu başka bir uygulama örneğine ait"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_generation_mismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup reservation was granted by an earlier service instance"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik rezervasyonu hizmetin önceki bir örneği tarafından verildi"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_owner_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app that started this cleanup may still be running it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu temizliği başlatan uygulama işlemi hâlâ sürdürüyor olabilir"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_namespace_refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup holds are not available in this daemon namespace"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik kilitleri bu daemon ad alanında kullanılamaz"
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.trash_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian cannot read the Trash to confirm the folder is there. Check the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian klasörün Çöp Sepeti'nde olduğunu doğrulamak için Çöp Sepeti'ni okuyamıyor. Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.restore_unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder was put back but its identity could not be confirmed. Check the folder, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör geri kondu ancak kimliği doğrulanamadı. Klasörü kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.root_replaced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DerivedData folder was replaced since the operation started. Nothing was changed; check the folder and release the item when you are sure."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlem başladığından beri DerivedData klasörü değiştirilmiş. Hiçbir şey değiştirilmedi; klasörü kontrol edip emin olduğunuzda öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.unexpected_staged_object": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An unexpected item is in Loadvian's staging folder. It was left untouched."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian'ın hazırlık klasöründe beklenmeyen bir öğe var. Dokunulmadı."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.identity_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The approved folder identity was not recorded, so Loadvian cannot verify the outcome. Check the folder and the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylanan klasör kimliği kaydedilmemiş; Loadvian sonucu doğrulayamıyor. Klasörü ve Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.object_not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The approved folder is neither in place nor in the Trash. Check the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylanan klasör ne yerinde ne de Çöp Sepeti'nde. Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.owner_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another running Loadvian window started this operation and may still be running it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu işlemi çalışmakta olan başka bir Loadvian penceresi başlattı ve hâlâ sürdürüyor olabilir."
+          }
+        }
+      }
+    },
+    "cleanup.ledger.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not read its record of started cleanup operations. New builds and tests coordinated by Loadvian stay paused until the record can be read again; nothing is cleared automatically."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian başlatılmış temizlik işlemlerinin kaydını okuyamadı. Kayıt yeniden okunana kadar Loadvian'ın koordine ettiği yeni build ve testler bekletilir; hiçbir şey otomatik olarak silinmez."
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_state_conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup operation is in another state"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik işlemi başka bir durumda"
+          }
+        }
+      }
+    },
     "lease.reason.cleanup_reservation_not_found": {
       "extractionState": "manual",
       "localizations": {
@@ -19938,6 +20363,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "Demo verisi temizlenemez. Bu sayfa yalnızca onay adımlarını gösterir."
+          }
+        }
+      }
+    },
+    "cleanup.gate.plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan only"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca plan"
+          }
+        }
+      }
+    },
+    "cleanup.gate.help.plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian 1.1 analyzes developer storage and prepares cleanup plans. It does not move, delete or erase anything."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian 1.1 geliştirici depolamasını analiz eder ve temizlik planı hazırlar. Hiçbir şeyi taşımaz, silmez veya sıfırlamaz."
+          }
+        }
+      }
+    },
+    "cleanup.intro.plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select items to see what a cleanup could cover. Loadvian 1.1 only plans: nothing is moved or deleted, and sizes are estimates, not guaranteed free space."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir temizliğin neleri kapsayabileceğini görmek için öğeleri seçin. Loadvian 1.1 yalnızca planlar: hiçbir şey taşınmaz veya silinmez; boyutlar tahmindir, kesin boş alan değildir."
+          }
+        }
+      }
+    },
+    "cleanup.plan.selection.trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData folders: %@, estimated up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData klasörü: %@; tahmini en fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.plan.selection.delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable simulators: %@, estimated up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanılamayan simülatör: %@; tahmini en fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.plan.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup execution is not part of this version. Nothing selected here is changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik yürütmesi bu sürümde yer almıyor. Burada seçilen hiçbir şey değiştirilmez."
           }
         }
       }

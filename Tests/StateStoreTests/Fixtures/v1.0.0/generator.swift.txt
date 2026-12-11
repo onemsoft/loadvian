@@ -1,0 +1,86 @@
+import Foundation
+import XCTest
+import LeaseKit
+@testable import StateStore
+
+/// M7-D scratch generator (not part of the v1.0.0 source): writes representative schema v3 stores with
+/// the published v1.0.0 StateStore code into $M7D_FIXTURE_OUT. Synthetic identifiers only.
+final class M7DFixtureGenerator: XCTestCase {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func outDir() throws -> String {
+        guard let out = ProcessInfo.processInfo.environment["M7D_FIXTURE_OUT"] else { throw XCTSkip("no M7D_FIXTURE_OUT") }
+        try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+        return out
+    }
+
+    func ready(_ path: String, _ kind: AuthorityNamespaceKind) throws -> StateStore {
+        guard case .ready(let s) = StateStore.open(path: path, namespaceKind: kind, now: now) else {
+            XCTFail("not ready"); throw LeaseFailure(.internalError)
+        }
+        return s
+    }
+
+    func session(_ s: StateStore, _ label: String) throws -> String {
+        try s.openSession(instanceId: "ins_v100", clientKind: "cli", label: label, bound: false,
+                          peer: .init(uid: getuid(), pid: nil, pidStartMicroseconds: nil), tokenHash: "hash-" + label,
+                          idleTimeoutMilliseconds: 600_000, now: now).id
+    }
+
+    /// Default namespace: activation enabled for both scopes, two user-enrolled devices in one pool,
+    /// a quarantined device, an active lease, a waiting queue request, idempotency and audit records.
+    func testGenerateDefaultNamespaceStore() throws {
+        let path = try outDir() + "/default-v3.sqlite3"
+        try? FileManager.default.removeItem(atPath: path)
+        let s = try ready(path, .default)
+        _ = try s.registerInstance(id: "ins_v100", pid: 4242, bootSession: "boot-v100", now: now)
+        _ = try s.setActivation(enabled: true, scopes: [.simulators, .workloads], approvalId: "apr_fixture_1", now: now)
+        let a = "00000000-0000-4000-8000-0000000000A1", b = "00000000-0000-4000-8000-0000000000B2"
+        let c = "00000000-0000-4000-8000-0000000000C3"
+        _ = try s.enrollUserDevice(udid: a, name: "Fixture iPhone A", pool: "fixture-pool", deviceType: "iPhone-17",
+                                   runtime: "iOS-26-5", approvalId: "apr_fixture_2", now: now)
+        _ = try s.enrollUserDevice(udid: b, name: "Fixture iPhone B", pool: "fixture-pool", deviceType: "iPhone-17",
+                                   runtime: "iOS-26-5", approvalId: "apr_fixture_3", now: now)
+        _ = try s.enrollUserDevice(udid: c, name: "Fixture iPad C", pool: "fixture-ipad", deviceType: nil,
+                                   runtime: nil, approvalId: "apr_fixture_4", now: now)
+        for d in [a, b] {
+            _ = try s.transition(deviceId: d, from: .reconciling, to: .available, reason: .reconcileIdleConfirmed, now: now)
+        }
+        _ = try s.transition(deviceId: c, from: .reconciling, to: .quarantined, reason: .reconcileTimeout, now: now)
+        let s1 = try session(s, "agent-one"), s2 = try session(s, "agent-two"), s3 = try session(s, "agent-three")
+        let req = { (sid: String, dev: String?, wait: Bool) in
+            AcquireRequest(sessionId: sid, deviceId: dev, pool: dev == nil ? "fixture-pool" : nil, project: "fixture-project",
+                           ttlMilliseconds: 300_000, wait: wait, waitMilliseconds: 300_000)
+        }
+        let ctx = IdempotencyContext(requestId: "req-1", method: "lease.acquire", paramsDigest: "digest-1", sequence: 1)
+        _ = try s.acquire(req(s1, a, false), idempotency: ctx, now: now)
+        _ = try s.acquire(req(s2, b, false), now: now)
+        _ = try s.acquire(req(s3, nil, true), now: now)  // pool exhausted: waits in the queue
+        try s.recordIdempotentResponse(sessionId: s1, requestId: "req-2", method: "lease.renew", paramsDigest: "digest-2",
+                                       response: "{\"ok\":true}", now: now)
+        try s.appendAudit(kind: "fixture.marker", subject: "fixture", reason: nil, detail: "v1.0.0 generator", now: now)
+        print("M7D default stats:", try s.statistics())
+        s.close()
+    }
+
+    /// Test namespace: synthetic fixture devices, an active lease and a queued request, ended session.
+    func testGenerateTestNamespaceStore() throws {
+        let path = try outDir() + "/test-v3.sqlite3"
+        try? FileManager.default.removeItem(atPath: path)
+        let s = try ready(path, .test)
+        _ = try s.registerInstance(id: "ins_v100", pid: 4243, bootSession: "boot-v100", now: now)
+        XCTAssertEqual(try s.enrollFixture([FixtureDeviceSpec(id: "synthetic-a", name: "A", pool: "p"),
+                                            FixtureDeviceSpec(id: "synthetic-b", name: "B", pool: "p")], now: now), 2)
+        let s1 = try session(s, "t1"), s2 = try session(s, "t2"), s3 = try session(s, "t3")
+        _ = try s.acquire(AcquireRequest(sessionId: s1, deviceId: "synthetic-a", pool: nil, project: "proj",
+                                         ttlMilliseconds: 60_000, wait: false, waitMilliseconds: 0), now: now)
+        _ = try s.acquire(AcquireRequest(sessionId: s2, deviceId: nil, pool: "p", project: "proj",
+                                         ttlMilliseconds: 60_000, wait: false, waitMilliseconds: 0), now: now)
+        _ = try s.acquire(AcquireRequest(sessionId: s3, deviceId: nil, pool: "p", project: "proj",
+                                         ttlMilliseconds: 60_000, wait: true, waitMilliseconds: 60_000), now: now)
+        let ended = try session(s, "t4")
+        _ = try s.endSession(ended, state: .closed, reason: .sessionClosed, now: now)
+        print("M7D test stats:", try s.statistics())
+        s.close()
+    }
+}

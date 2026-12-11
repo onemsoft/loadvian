@@ -337,3 +337,20 @@ Final product polish; keep the existing native SwiftUI design system.
 | S-114 Device Hub integration | Unchanged: candidate; no supported interface established | Revisit per Xcode release |
 | New: app inventory in CLI/MCP | Candidate (`loadvian simulators apps <udid>`) | Not started |
 | New: real-world app size measurement | Deferred at closure: memory pressure stayed WARN | One bounded read-only measurement on an iOS 26.5 device at normal pressure |
+
+## Technical debt before any cleanup execution activation (M7-D, D-160)
+
+From the final Codex verification of M7-B.2 (`docs/reviews/m7-b2-codex-verification.md`). Production cleanup execution stays disabled; TD-M7B-01 and TD-M7B-02 are **mandatory** before DerivedData-to-Trash (or any execution) can be considered again. No M7-B.3 is opened.
+
+| ID | Item | Severity | Required fix (minimum) |
+|---|---|---|---|
+| TD-M7B-01 | **Same-owner premature reconciliation after a daemon restart.** A restarted daemon loads `executing` rows as `uncertain`; `cleanup.reconcile` checks liveness only for a *different* caller, so the original owner can release the hold of an operation that may still be running. The Storage page acknowledgement (`acknowledgeCleanupOperation`) does not check `cleanupExecuting`. The restart test covers only a different owner. | H1 High | Refuse reconciliation while the previous generation's owner is alive or unknown; take the owner's safe close through `finish`; apply the same operation boundary to the manual acknowledgement; add a same-owner restart test. |
+| TD-M7B-02 | **Retryable persistence failure can discard a completion report.** `finish` keeps the hold and returns `persistenceFailure`, which the IPC adapter classifies as `.refused`; executor and reconciler keep only unanswered reports, so a transient SQLite write failure after the file operation can drop the report while the row stays `executing`. | H1 Medium | Keep retryable persistence failures as pending reports; drop only on a definitive result or a non-retryable protocol refusal. |
+| TD-M7B-03 | **Metadata write errors are not shown.** Cleanup history write failures and the scan-cache write result are not surfaced to the user. | Low (non-blocking) | Show a non-alarming notice when history or cache could not be saved. |
+
+## M7-D candidates (D-163)
+
+| ID | Item | Origin | Milestone |
+|---|---|---|---|
+| S-2101 | Client-side protocol negotiation down to the daemon's maximum (retry a request refused with `unsupported_protocol_version` once at `max` when the method allows it), so a newer app/CLI/MCP can read an older running service | M7-D mixed-version check | v1.x candidate |
+| S-2102 | Show a clear "the running Loadvian service is older than this app; restart it" state in the app instead of the generic protocol error | M7-D mixed-version check | v1.x candidate |

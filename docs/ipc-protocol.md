@@ -137,16 +137,30 @@ Additive: the daemon accepts v2, v3 and v4; existing methods keep their semantic
 `workload.submit` accepts an optional `execution` request; `workload.start` returns `launchAuthorized`.
 See docs/production-activation.md.
 
-## 10. Protocol v5 additions (M7-B)
+## 10. Protocol v5 additions (M7-B, lifecycle in M7-B.1)
 
-Additive: the daemon accepts v2 to v5; existing methods keep their semantics.
+Additive: the daemon accepts v2 to v5; existing methods keep their semantics. Every `cleanup.*` method is
+trusted app peer only (claimed `surface: app` **and** verified `.trusted(.app)`, otherwise
+`untrusted_approval_surface`) and needs no session. The owner is `appInstanceId` + peer pid + peer process
+start time; the generation is the daemon instance id.
 
-| Method | Session | Notes |
-|---|---|---|
-| `cleanup.reserve` | no | Trusted app surface only (claimed `surface: app` **and** verified `.trusted(.app)`, otherwise `untrusted_approval_surface`). `kind` `derived_data` (target: project folder name) or `simulator` (target: canonical upper-case UDID), `planId`, `ttlSeconds` ≤ 120. Refused with `cleanup_target_managed`, `cleanup_active_work` (leased/busy device, or any admitted/running workload for DerivedData), `cleanup_reservation_conflict`, `invalid_identifier` |
-| `cleanup.release` | no | Same surface rule; `cleanup_reservation_not_found` once released or expired |
+| Method | Notes |
+|---|---|
+| `cleanup.reserve` | `kind` `derived_data` (target: project folder name) or `simulator` (canonical upper-case UDID), `planId`, `operation` (`trash_derived_data` / `delete_unavailable_simulator`), `appInstanceId`, `ttlSeconds` ≤ 120. Atomic with the workload (DerivedData) or lease (simulator) state. Refused with `cleanup_target_managed`, `cleanup_active_work`, `cleanup_reservation_conflict`, `invalid_identifier`, `store_unavailable` |
+| `cleanup.begin` | `reservationId`, `appInstanceId`, `generation`, `kind`, `target`, `operation`, `identity` (required for DerivedData: root and target `st_dev`/`st_ino`). Moves *reserved* → *executing* (persisted with the identity, no TTL). Repeating it for the same started operation returns `replayed: true`. `cleanup_reservation_not_found`, `cleanup_owner_mismatch`, `cleanup_generation_mismatch`, `cleanup_state_conflict`, `invalid_params` |
+| `cleanup.finish` | `outcome` `not_started`/`completed` (record removed; `not_started` also gives back a *reserved* entry) or `uncertain` (kept, `reason`). The same report again returns `replayed: true`. After a restart the original owner may report `completed`/`not_started` for its `daemon_restart` record |
+| `cleanup.reconcile` | `resolution` `completed`/`not_applied`/`preserved`/`acknowledged` for an *uncertain* (or orphaned executing) record; releases it. Refused with `cleanup_owner_active` unless the caller is the original owner or the owner process verifiably exited |
+| `cleanup.release` | Gives back a *reserved* (not executing) reservation of the same owner |
+| `cleanup.list` | Generation, the current records (bounded, with `identity` and `ownerState`) and `ledger` (`ok`/`unavailable`, `ledgerReason`); retries an unreadable ledger first |
 
-While a DerivedData reservation is held, `workload.submit` and `workload.start` return `cleanup_reserved`
-(retryable); `device.power` refuses a reserved device. Reservations are in memory, at most 8, monotonic
-expiry. The daemon never deletes anything: a reservation only holds back participating work while the
-app performs the approved operation (docs/storage-cleanup.md).
+While any record is *reserved*, *executing* or *uncertain*, `workload.submit`, `workload.start` and FIFO
+admission are held (`cleanup_reserved`, retryable); for a simulator target, lease acquire/renew, pool
+selection, enroll/unenroll, quarantine resolution and `device.power` authorization refuse the device.
+Stored records become *uncertain* when the daemon starts. The daemon never deletes anything.
+`cleanup.reserve` is refused with `cleanup_namespace_refused` in the default namespace (D-158): holds exist
+only in isolated test namespaces. Workload refusals carry `args.cause` (`cleanup_in_progress` or
+`ledger_unavailable`); for older clients the original cause moves to `args.detail`.
+
+**Mixed versions (D-155).** A v5-only error code is never sent to a v2–v4 request: it is mapped to the
+retryable `server_busy` with `args.cause` set to the original code, which every older client decodes.
+Version negotiation is unchanged.

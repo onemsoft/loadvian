@@ -50,6 +50,7 @@ extension LeaseAuthority {
                              approvalId: String) throws -> ManagedDevice {
         try lock.withLock {
             guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
+            if cleanup?.blocksDevice(udid) == true { throw LeaseFailure(.cleanupReserved) }
             let store = try requireMutable(scope: .simulators)
             let d = try guarded {
                 try store.enrollUserDevice(udid: udid, name: name, pool: pool, deviceType: deviceType, runtime: runtime,
@@ -64,6 +65,7 @@ extension LeaseAuthority {
     public func unenrollDevice(udid: String, approvalId: String) throws -> ManagedDevice {
         try lock.withLock {
             guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
+            if cleanup?.blocksDevice(udid) == true { throw LeaseFailure(.cleanupReserved) }
             let store = try requireMutable(scope: nil)
             let d = try guarded { try store.unenrollUserDevice(udid: udid, approvalId: approvalId, now: clock.now().wallClock) }
             clearReconcile(udid)
@@ -76,10 +78,34 @@ extension LeaseAuthority {
     public func resolveQuarantineUser(udid: String, approvalId: String) throws -> ManagedDevice {
         try lock.withLock {
             guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
+            if cleanup?.blocksDevice(udid) == true { throw LeaseFailure(.cleanupReserved) }
             let store = try requireMutable(scope: .simulators)
             let d = try guarded { try store.resolveQuarantineUser(udid: udid, approvalId: approvalId, now: clock.now().wallClock) }
             clearReconcile(udid)
             return d
+        }
+    }
+
+    /// Devices no grant may select: unverified ones and those under a simulator cleanup (M7-B.1, H3).
+    func excludedLocked(_ store: StateStore, _ mono: UInt64) -> Set<String> {
+        let blocked = cleanup?.blockedDevices() ?? []
+        guard !blocked.isEmpty else { return unverifiedLocked(store, mono) }
+        let ids = Set(((try? store.devices()) ?? []).map(\.id).filter { blocked.contains($0.uppercased()) })
+        return unverifiedLocked(store, mono).union(ids)
+    }
+
+    /// M7-B.1 (H3): creates a simulator cleanup reservation atomically with the managed, leased and power
+    /// facts. `deviceBusy` (a tracked execution) was read by the caller before: such work needs an active
+    /// lease on a managed device, which is re-checked here under the lock.
+    public func reserveCleanup(_ p: CleanupReserveParams, owner: CleanupReservationBook.Owner, deviceBusy: Bool,
+                               book: CleanupReservationBook) throws -> CleanupReservation {
+        try lock.withLock {
+            let store = try requireMutable(scope: nil)
+            let managed = Set(((try? store.devices()) ?? []).map { $0.id.uppercased() })
+            let leased = try !guarded { try store.leases(state: .active, deviceId: p.target, limit: 1) }.isEmpty
+            let busy = deviceBusy || powerInFlight[p.target] != nil
+            return try book.reserve(p, owner: owner, facts: CleanupReservationBook.WorkFacts(
+                managedDevices: managed, leasedDevice: leased, deviceBusy: busy, activeWorkloads: 0))
         }
     }
 
@@ -141,6 +167,8 @@ extension LeaseAuthority {
                 rememberPowerReply(replayKey, r)
                 return r
             }
+            // M7-B.1 (H3): authorization (not the report) is refused under a simulator cleanup.
+            if cleanup?.blocksDevice(p.deviceId) == true { throw LeaseFailure(.cleanupReserved) }
             guard let approvalId = p.approvalId, LeaseIdentifiers.isServerIdentifier(approvalId, prefix: ApprovalBook.prefix)
             else { throw LeaseFailure(.approvalNotGranted, ["reason": "approval_required"]) }
             guard let device = try guarded({ try store.device(p.deviceId) }) else {

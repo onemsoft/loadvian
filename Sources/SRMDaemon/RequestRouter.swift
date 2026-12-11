@@ -133,9 +133,11 @@ public final class RequestRouter: @unchecked Sendable {
         guard header.v >= method.minimumVersion else {
             return fail(id, IPCErrorBody(code: .methodRequiresNewerProtocol, args: ["min_version": String(method.minimumVersion)]))
         }
-        // M7-B: new participating builds and tests wait while a DerivedData cleanup is reserved.
-        if method == .workloadSubmit || method == .workloadStart, cleanup?.blocksWorkloads() == true {
-            return fail(id, IPCErrorBody(code: .cleanupReserved, retryable: true))
+        // M7-B: early refusal while a DerivedData cleanup is held. The authoritative check is inside the
+        // coordinator (M7-B.1, H2); this one only answers sooner.
+        if method == .workloadSubmit || method == .workloadStart, let cause = cleanup?.workloadBlockReason() {
+            return fail(id, IPCErrorBody(code: .cleanupReserved, args: ["cause": cause], retryable: true)
+                .compatible(withProtocol: header.v))
         }
         if method.requiresSession {
             guard let sid = context.sessionId else { return fail(id, IPCErrorBody(code: .sessionRequired)) }
@@ -164,7 +166,8 @@ public final class RequestRouter: @unchecked Sendable {
             }
             return try dispatch(method, id: id, data: data, context: &context)
         } catch let f as LeaseFailure {
-            return fail(id, IPCErrorBody(f))
+            // M7-B.1: a v2–v4 client gets a code it can decode (v5-only codes become retryable `server_busy`).
+            return fail(id, IPCErrorBody(f).compatible(withProtocol: header.v))
         } catch {
             return fail(id, IPCErrorBody(code: .internalError))
         }
@@ -333,7 +336,7 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, try decide(try params(ApprovalDecideParams.self, data), peer: context.peer))
         case .devicePower:
             let p = try params(DevicePowerParams.self, data)
-            if cleanup?.blocksDevice(p.deviceId) == true { throw LeaseFailure(.cleanupReserved) }
+            // M7-B.1 (H3): checked inside the authority (authorization only; reports stay allowed).
             let sid = context.sessionId ?? ""
             let book = try requireApprovals()
             var trusted = false
@@ -354,23 +357,50 @@ public final class RequestRouter: @unchecked Sendable {
             let p = try params(CleanupReserveParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
             let book = try requireCleanup()
+            // M7-B.2 (D-158): holds exist only in isolated test namespaces. The default (production)
+            // namespace refuses them in every build, so a development build cannot hold production work.
+            guard authority.namespaceKind == .test else { throw LeaseFailure(.cleanupNamespaceRefused) }
             try CleanupReservationBook.validate(p)
-            // Facts are gathered outside the reservation lock; the store read goes through the authority.
-            var leased = false
-            var busy = false
-            if p.kind == .simulator {
-                leased = try !read { try $0.leases(state: .active, deviceId: p.target, limit: 1) }.isEmpty
-                busy = coordinator?.isDeviceBusy(p.target) ?? false
+            let owner = Self.owner(context.peer, p.appInstanceId)
+            // M7-B.1 (H2/H3): created under the authoritative lock of the conflicting transitions.
+            let r: CleanupReservation
+            switch p.kind {
+            case .derivedData:
+                r = try requireCoordinator().reserveCleanup(p, owner: owner, book: book)
+            case .simulator:
+                r = try authority.reserveCleanup(p, owner: owner, deviceBusy: coordinator?.isDeviceBusy(p.target) ?? false,
+                                                 book: book)
             }
-            let facts = CleanupReservationBook.WorkFacts(managedDevices: authority.managedDeviceIds(), leasedDevice: leased,
-                                                         deviceBusy: busy, activeWorkloads: coordinator?.activeWorkCount() ?? 0)
-            return ok(id, CleanupReservationResult(reservation: try book.reserve(p, facts: facts)))
+            return ok(id, CleanupReservationResult(reservation: r))
+        case .cleanupBegin:
+            let p = try params(CleanupBeginParams.self, data)
+            try requireAppSurface(context.peer, claimed: p.surface)
+            let r = try requireCleanup().begin(p, owner: Self.owner(context.peer, p.appInstanceId))
+            return ok(id, CleanupReservationResult(reservation: r.reservation, replayed: r.replayed))
+        case .cleanupFinish:
+            let p = try params(CleanupFinishParams.self, data)
+            try requireAppSurface(context.peer, claimed: p.surface)
+            let r = try requireCleanup().finish(p, owner: Self.owner(context.peer, p.appInstanceId))
+            return ok(id, CleanupFinishResult(reservation: r.reservation, replayed: r.replayed))
+        case .cleanupReconcile:
+            let p = try params(CleanupReconcileParams.self, data)
+            try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanup().reconcile(p, caller: Self.owner(context.peer, p.appInstanceId))
+            return ok(id, CleanupReleaseResult(released: true))
         case .cleanupRelease:
             let p = try params(CleanupReleaseParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
-            guard try requireCleanup().release(p.reservationId) else { throw LeaseFailure(.cleanupReservationNotFound) }
+            try requireCleanup().release(p.reservationId, owner: Self.owner(context.peer, p.appInstanceId),
+                                         appInstanceId: p.appInstanceId)
             return ok(id, CleanupReleaseResult(released: true))
+        case .cleanupList:
+            try requireAppSurface(context.peer, claimed: .app)
+            return ok(id, try requireCleanup().listResult())
         }
+    }
+
+    static func owner(_ peer: PeerCredentials, _ appInstanceId: String) -> CleanupReservationBook.Owner {
+        CleanupReservationBook.Owner(appInstanceId: appInstanceId, pid: peer.pid, startMicroseconds: peer.pidStartMicroseconds)
     }
 
     /// Cleanup reservations come only from the Loadvian app itself (verified peer executable); the CLI and

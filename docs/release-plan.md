@@ -47,3 +47,14 @@ Constraints carried over from the product (proposal until M5-D GO):
 ### Dependencies
 
 Final app icon and accent (release-identity-checklist items 2–4), rename R1/R2 for command and app names, signing and notarization (Q-012, S-1602) before any download link goes live, repository visibility change (Phase 10, PO action).
+
+## M7-D — v1.1 release acceptance items (recorded by PO, 2026-12-11, M7-B.1)
+
+Mandatory before any v1.1 release. **Status (M7-D, 2026-12-11): items 1–3 verified, item 4 verified on the local unnotarized candidate** — evidence in `docs/phases/m7-d-report.md`, procedure in `docs/upgrade-and-rollback.md` (D-161–D-165).
+
+1. **Schema v3→v5 migration** (updated by M7-B.2, D-157: the store is now schema v5; v4 exists only on the M7-B.1 branch). Verify the one-transaction migration of a consistent copy of a representative store created by the published v1.0.0 (isolated namespace, never the installed production store): devices, pools, activation and scopes, authority, audit and idempotency data compared; old sessions, leases and queue authority ending as expected when the new daemon registers; every stored cleanup row `uncertain` on open; v4 rows migrated with no identity. Interruption before commit and reopen must leave no half-migrated schema.
+2. **Mixed-version upgrade.** v1.0 app/CLI/MCP clients against a v1.1 daemon and a v1.1 app against a v1.0 daemon, end to end in an isolated namespace; v5-only errors (including `cleanup_owner_active`, `cleanup_namespace_refused`) arrive as retryable `server_busy` (D-155); version negotiation unchanged; two versions cannot both obtain write authority over the same state directory, in both start orders.
+3. **Safe downgrade and recovery policy.** Decide and document what happens when a v1.0 daemon meets a v5 store (today: `unsupported_schema` → mutation-free recovery, Q-050) and that v1.1 refuses an unknown newer schema; the supported way back starts from a consistent pre-migration backup and a version-compatible store; the schema number is never lowered by hand; no data loss, no automatic deletion, explicit user-facing guidance.
+4. **Final package checks.** In the signed package: app and helper versions, Release compile-out of cleanup execution (D-155), the default namespace refusing cleanup holds (D-158) and the separation of Debug and production state; after merging M7-C, demo data stays separate from the live Simulators summary.
+
+Production cleanup execution stays disabled and irreversible simulator deletion stays deferred (D-154, Q-051, Q-052) unless a separate PO decision says otherwise.

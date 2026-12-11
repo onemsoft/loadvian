@@ -21,7 +21,14 @@ struct StorageView: View {
                 DashboardCard(inventory: inv, dashboard: dashboard, review: review, reviewOpen: $reviewOpen)
                 if let review, reviewOpen { CleanupReviewCard(review: review, open: $reviewOpen) }
                 LargestCard(dashboard: dashboard)
-                if !model.cleanupResults.isEmpty { ResultsCard(title: L("cleanup.results"), results: model.cleanupResults) }
+                // Live results only: demo mode never shows (or produces) real cleanup results.
+                if !model.isDemo && !model.cleanupResults.isEmpty {
+                    ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
+                }
+                if !model.isDemo && (!model.cleanupUnresolved.isEmpty || !model.cleanupPreserved.isEmpty
+                                     || model.cleanupLedgerUnavailable) {
+                    UnresolvedCleanupCard()
+                }
                 if !model.isDemo && !model.cleanupHistory.entries.isEmpty {
                     ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.entries.prefix(10)))
                 }
@@ -31,7 +38,47 @@ struct StorageView: View {
                 Card { LoadingStateView(text: L("storage.loading")) }
             }
         }
-        .onAppear { if model.storage == nil && !model.isDemo { model.refreshStorage() } }
+        .onAppear {
+            if model.storage == nil && !model.isDemo { model.refreshStorage() }
+            model.reconcileCleanupOperations()
+        }
+    }
+}
+
+/// M7-B.1: started operations whose outcome is not established keep blocking conflicting participating work
+/// until reconciled; Loadvian never deletes what it preserved.
+private struct UnresolvedCleanupCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Card {
+            CardHeader(L("cleanup.unresolved.title"), symbol: "exclamationmark.arrow.triangle.2.circlepath")
+            Text(L("cleanup.unresolved.message")).font(DS.Font.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.cleanupLedgerUnavailable {
+                Text(L("cleanup.ledger.unavailable")).font(DS.Font.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(model.cleanupUnresolved, id: \.id) { op in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(op.target).font(DS.Font.body).lineLimit(1).truncationMode(.middle)
+                        Text(op.uncertainReason ?? op.state.rawValue).font(DS.Font.caption).foregroundStyle(.secondary)
+                        if let code = model.cleanupAttention[op.id] {
+                            Text(L("cleanup.reconcile.\(code)")).font(DS.Font.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer()
+                    Button(L("cleanup.unresolved.acknowledge")) { model.acknowledgeCleanupOperation(op.id) }
+                }
+            }
+            ForEach(model.cleanupPreserved, id: \.self) { path in
+                Text(L("cleanup.unresolved.preserved", path)).font(DS.Font.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(.middle)
+            }
+            Button(L("cleanup.unresolved.check")) { model.reconcileCleanupOperations() }
+        }
     }
 }
 
@@ -320,13 +367,14 @@ private struct CleanupReviewCard: View {
         Card {
             CardHeader(title: L("cleanup.title"), symbol: "checklist") {
                 StatusPill(level: model.cleanupExecutionEnabled ? .warning : .neutral,
-                           text: model.cleanupExecutionEnabled ? L("cleanup.gate.dev") : L("cleanup.gate.readOnly"),
+                           text: model.cleanupExecutionEnabled ? L("cleanup.gate.dev")
+                               : model.cleanupPlanningOnly ? L("cleanup.gate.plan") : L("cleanup.gate.readOnly"),
                            showsSymbol: false)
-                    .help(L("cleanup.gate.help"))
+                    .help(model.cleanupPlanningOnly ? L("cleanup.gate.help.plan") : L("cleanup.gate.help"))
                 Button { open = false } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless).foregroundStyle(.secondary).accessibilityLabel(L("storage.review.hide"))
             }
-            Text(L("cleanup.intro")).font(DS.Font.caption).foregroundStyle(.secondary)
+            Text(L(model.cleanupPlanningOnly ? "cleanup.intro.plan" : "cleanup.intro")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Picker("", selection: $filter) {
                 ForEach(CleanupClass.allCases.sorted(), id: \.self) { c in
@@ -350,7 +398,7 @@ private struct CleanupReviewCard: View {
             if let id = focused, let c = review.candidates.first(where: { $0.id == id }) { CandidateDetail(candidate: c) }
             selectionBar
         }
-        .sheet(isPresented: $confirming) {
+        .sheet(isPresented: Binding(get: { confirming && !model.cleanupPlanningOnly }, set: { confirming = $0 })) {
             ConfirmCleanupSheet(review: review, selected: review.candidates.filter { model.cleanupSelection.contains($0.id) })
         }
     }
@@ -395,8 +443,13 @@ private struct CleanupReviewCard: View {
                         Text(L("cleanup.selection.none"))
                     } else {
                         Text(L("cleanup.selection.count", Fmt.count(selected.count))).foregroundStyle(.primary)
-                        if !trash.isEmpty { Text(L("cleanup.selection.trash", Fmt.count(trash.count), sum(trash))) }
-                        if !delete.isEmpty { Text(L("cleanup.selection.delete", Fmt.count(delete.count), sum(delete))) }
+                        let plan = model.cleanupPlanningOnly
+                        if !trash.isEmpty {
+                            Text(L(plan ? "cleanup.plan.selection.trash" : "cleanup.selection.trash", Fmt.count(trash.count), sum(trash)))
+                        }
+                        if !delete.isEmpty {
+                            Text(L(plan ? "cleanup.plan.selection.delete" : "cleanup.selection.delete", Fmt.count(delete.count), sum(delete)))
+                        }
                     }
                 }
                 .font(DS.Font.caption).foregroundStyle(.secondary)
@@ -405,8 +458,14 @@ private struct CleanupReviewCard: View {
                     ProgressView().controlSize(.small)
                     Button(L("sim.measure.cancel")) { model.cancelCleanup() }.controlSize(.small)
                 }
-                Button(L("cleanup.review")) { confirming = true }
-                    .disabled(selected.isEmpty || model.cleanupExecuting)
+                if model.cleanupPlanningOnly {
+                    // M7-D (D-164): no approval or run control in a planning-only build.
+                    Text(L("cleanup.plan.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 260, alignment: .trailing)
+                } else {
+                    Button(L("cleanup.review")) { confirming = true }
+                        .disabled(selected.isEmpty || model.cleanupExecuting)
+                }
             }
         }
     }
@@ -442,6 +501,8 @@ private struct ConfirmCleanupSheet: View {
     let review: CleanupReview
     let selected: [CleanupCandidate]
     @State private var acknowledged = false
+    /// Identities bound when this sheet was displayed (M7-B.1); approval needs the same objects.
+    @State private var reviewed: [String: CleanupIdentity]?
 
     var body: some View {
         let irreversible = selected.contains { $0.reversibility == .irreversible }
@@ -465,6 +526,9 @@ private struct ConfirmCleanupSheet: View {
             }
             if trash { NoticeView(level: .info, title: L("cleanup.warn.trash.title"), message: L("cleanup.warn.trash")) }
             NoticeView(level: .neutral, title: L("cleanup.warn.race.title"), message: L("cleanup.warn.race"))
+            if selected.contains(where: { if case .simulator = $0.target { true } else { false } }) {
+                NoticeView(level: .info, title: L("cleanup.simulator.deferred.title"), message: L("cleanup.simulator.deferred"))
+            }
             Toggle(L("cleanup.confirm.ack"), isOn: $acknowledged).toggleStyle(.checkbox)
             if !model.cleanupExecutionEnabled {
                 Text(model.isDemo ? L("cleanup.exec.demo") : L("cleanup.exec.unavailable"))
@@ -474,14 +538,19 @@ private struct ConfirmCleanupSheet: View {
                 Spacer()
                 Button(L("sim.measure.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(irreversible ? L("cleanup.confirm.approveIrreversible") : L("cleanup.confirm.approve")) {
-                    model.executeCleanup(selected, planID: review.planID)
+                    model.executeCleanup(selected, reviewed: reviewed ?? [:], planID: review.planID)
                     dismiss()
                 }
-                .disabled(!acknowledged || !model.cleanupExecutionEnabled)
+                .disabled(!acknowledged || !model.cleanupExecutionEnabled || reviewed == nil)
             }
         }
         .padding(DS.Space.l)
         .frame(width: 480)
+        .task {
+            // Only when execution can happen at all (development gate); the review itself stays read-only.
+            guard model.cleanupExecutionEnabled else { return }
+            reviewed = await model.reviewCleanupIdentities(selected)
+        }
     }
 }
 
@@ -513,7 +582,7 @@ private struct ResultsCard: View {
         case .movedToTrash, .deleted: .normal
         case .refused, .cancelled: .neutral
         case .failed: .critical
-        case .uncertain: .warning
+        case .uncertain, .preserved: .warning
         }
     }
 

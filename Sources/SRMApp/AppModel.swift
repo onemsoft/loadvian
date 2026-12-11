@@ -185,6 +185,18 @@ final class AppModel {
     var cleanupProblem: String?
     @ObservationIgnored let cleanupApprovals = CleanupApprovalBook()
     @ObservationIgnored var cleanupTask: Task<Void, Never>?
+    /// M7-B.1 (H1): identifies this app launch to the coordination service (ownership, with the process).
+    @ObservationIgnored let cleanupAppInstanceID = "app-" + UUID().uuidString.lowercased()
+    /// Completion reports the service has not acknowledged yet; retried on reconciliation (the hold stays).
+    @ObservationIgnored var cleanupPendingFinishes: [CleanupPendingFinish] = []
+    /// Started cleanup operations whose outcome is not established yet (they keep blocking).
+    var cleanupUnresolved: [CleanupReservation] = []
+    /// M7-B.2: why an unresolved operation could not be reconciled (operation id → stable code).
+    var cleanupAttention: [String: String] = [:]
+    /// M7-B.2: the service could not read its stored cleanup operations (explicit recovery state).
+    var cleanupLedgerUnavailable = false
+    /// Objects Loadvian kept in its staging folder instead of deleting them.
+    var cleanupPreserved: [String] = []
     var daemonTransport: DaemonTransport? { transport }
 
     // MARK: Private
@@ -535,6 +547,8 @@ final class AppModel {
 
     func enterDemo() {
         guard target != .demo else { return }
+        // M7-B.1: no new cleanup item starts after the switch (an operation in progress finishes and reports).
+        cleanupTask?.cancel()
         target = .demo
         notificationEngine.resetCoordination()
         clearDaemonData()
