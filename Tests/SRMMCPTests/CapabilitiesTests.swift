@@ -12,3 +12,14 @@ final class CapabilitiesTests: XCTestCase {
         XCTAssertEqual(MCPCapabilities.configClients, ["claude-code", "codex", "cursor"])
     }
 }
+
+/// M7-B: cleanup is never an agent surface. No MCP tool can reserve, approve or run a cleanup.
+final class CleanupExposureTests: XCTestCase {
+    func testNoMCPToolCanCleanUp() {
+        for name in Toolbox.all.map(\.name) {
+            for word in ["cleanup", "clean", "delete", "trash", "erase", "remove", "purge", "reserve"] {
+                XCTAssertFalse(name.lowercased().contains(word), "\(name) must not expose \(word)")
+            }
+        }
+    }
+}

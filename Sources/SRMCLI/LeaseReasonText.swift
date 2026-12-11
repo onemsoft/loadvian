@@ -110,6 +110,16 @@ public enum LeaseReasonText {
         case .executionStillRunning: "The build process is still running; it stays accounted until it exits"
         case .executionProcessMismatch: "The process does not match the authorized build"
         case .executionIdentityPending: "The build process identity cannot be verified yet; retry shortly"
+        case .cleanupReserved: "A cleanup approved in the Loadvian app is in progress for this target; retry shortly"
+        case .cleanupReservationConflict: "Another cleanup reservation exists for this target"
+        case .cleanupTargetManaged: "Managed devices are never cleanup targets"
+        case .cleanupActiveWork: "Active leases or workloads block this cleanup"
+        case .cleanupReservationNotFound: "Cleanup reservation not found or expired"
+        case .cleanupOwnerMismatch: "Cleanup reservation belongs to another app instance"
+        case .cleanupGenerationMismatch: "Cleanup reservation was granted by an earlier service instance"
+        case .cleanupStateConflict: "Cleanup operation is in another state"
+        case .cleanupOwnerActive: "The app that started this cleanup may still be running it"
+        case .cleanupNamespaceRefused: "Cleanup holds are not available in this daemon namespace"
         case .unrecognizedReason: "Unrecognized reason code"
         }
     }

@@ -87,3 +87,22 @@ These steps change system preferences, so only the user performs them.
 3. Open Loadvian a second time from Finder; there must still be exactly one `loadviand` (`pgrep -x loadviand | wc -l` prints 1).
 4. Quit Loadvian; with "Stop the service Loadvian started when quitting" on, `pgrep -x loadviand` prints nothing.
 5. Active management must still be off: `loadvian production status` shows `enabled: false`.
+
+## 5. v1.1.0 final release candidate (M7-D, 2026-12-11)
+
+Status: notarized and stapled locally; **not installed, not published** (no tag, no GitHub Release, no Homebrew). Verified.
+
+| Item | Value |
+|---|---|
+| Source commit | `cd0e66b8a2eed29a083a8e4285473a972bcefd01` (exported with `git archive`, built with `scripts/release/package-release.sh` without `NOTARIZE`) |
+| Pre-notarization DMG | SHA-256 `0f14aaf641258b96461b201ac73678c446e35ef71055b58579b8797006b54cd0`, 12,069,488 bytes (kept as `build/release/v1.1.0/Loadvian-1.1.0.pre-notarization.dmg`; not for distribution) |
+| Notarization | `xcrun notarytool submit … --keychain-profile loadvian-notary --wait` on the verified DMG, no rebuild. Submission ID `77dff521-3653-4b68-8a76-17d7b0935ac9`: `Accepted`, log "Ready for distribution", 0 issues |
+| Final artifact | `build/release/v1.1.0/Loadvian-1.1.0.dmg` (git-ignored), ticket stapled |
+| Final SHA-256 / size | `0d2983a269690c7c68c1210c199793d7dbbf5b60012c5e1efc2d4d5bfe4b11a0` · 12,071,262 bytes (`release/v1.1.0/Loadvian-1.1.0.dmg.sha256`) |
+| Stapler | `stapler staple` and `stapler validate`: worked |
+| Gatekeeper | DMG `spctl -a -t open --context context:primary-signature`: accepted, `source=Notarized Developer ID`; app inside the mounted DMG `spctl -a -t exec`: accepted, `source=Notarized Developer ID` |
+| Signature | `codesign --verify --deep --strict` OK; Developer ID Application: Onur KIRICI (V8UM4MK8DB); secure timestamp; Hardened Runtime (`flags=0x10000(runtime)`) on the app, `loadviand` and `loadvian` |
+| Identifiers / versions | `com.onemsoft.labs.loadvian` (+ `.loadviand`, `.cli`); 1.1.0 (1.1.0); `loadviand 1.1.0 protocol 5`; `loadvian 1.1.0`; arm64; `LSMinimumSystemVersion` 26.0 |
+| Compile-out | 0 `DerivedDataStager` symbols in the release `loadviand` |
+
+The v1.0.0 artifact and its notarization records in `build/release/` were not touched.

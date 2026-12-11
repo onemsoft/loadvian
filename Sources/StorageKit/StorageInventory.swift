@@ -170,6 +170,9 @@ public enum StorageInventoryBuilder {
                                   reclaimable: reclaimable, stats: t.stats, completeness: c)
     }
 
+    /// Completeness of one scan result (root error, stop reason and incomplete reasons).
+    public static func completeness(of r: TreeScanResult) -> ScanCompleteness { rootCompleteness(r) }
+
     static func rootCompleteness(_ r: TreeScanResult) -> ScanCompleteness {
         var reasons = r.incompleteReasons
         if let s = r.stopReason { reasons.append(s.rawValue) }
@@ -421,7 +424,7 @@ public enum StorageInventoryBuilder {
         }.sorted { $0.category < $1.category }
     }
 
-    static func saturatingSum(_ values: [UInt64]) -> UInt64 {
+    public static func saturatingSum(_ values: [UInt64]) -> UInt64 {
         values.reduce(UInt64(0)) { acc, v in
             let (r, o) = acc.addingReportingOverflow(v)
             return o ? UInt64.max : r

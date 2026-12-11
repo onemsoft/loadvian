@@ -222,6 +222,1026 @@
         }
       }
     },
+    "apps.about": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About these values"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu değerler hakkında"
+          }
+        }
+      }
+    },
+    "apps.busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another storage measurement is running. Try again when it finishes."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir depolama ölçümü sürüyor. Bittiğinde yeniden deneyin."
+          }
+        }
+      }
+    },
+    "apps.collected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okundu: %@"
+          }
+        }
+      }
+    },
+    "apps.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ apps"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ uygulama"
+          }
+        }
+      }
+    },
+    "apps.count.runners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ probable test runners"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ olası test çalıştırıcı"
+          }
+        }
+      }
+    },
+    "apps.deferred": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deferred: memory pressure is not normal or the system is constrained. Try again later."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ertelendi: bellek baskısı normal değil ya da sistem kısıtlı. Daha sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "apps.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode does not read real simulator data."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo modu gerçek simülatör verisini okumaz."
+          }
+        }
+      }
+    },
+    "apps.empty.empty_bundle_directory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No user-installed apps. System apps are part of the runtime and are not listed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanıcının yüklediği uygulama yok. Sistem uygulamaları runtime’ın parçasıdır ve listelenmez."
+          }
+        }
+      }
+    },
+    "apps.empty.no_bundle_directory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No user-installed apps. System apps are part of the runtime and are not listed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanıcının yüklediği uygulama yok. Sistem uygulamaları runtime’ın parçasıdır ve listelenmez."
+          }
+        }
+      }
+    },
+    "apps.empty.onlyRunners": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No regular apps; only probable UI test runners were found."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal uygulama yok; yalnızca olası UI test çalıştırıcıları bulundu."
+          }
+        }
+      }
+    },
+    "apps.freshness.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read from the device's files without starting it. Refreshed only when you ask."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz başlatılmadan dosyalarından okundu. Yalnızca siz istediğinizde yenilenir."
+          }
+        }
+      }
+    },
+    "apps.layout.unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read with an app container layout verified only on iOS 26.5. On this runtime the list may be incomplete."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca iOS 26.5’te doğrulanmış bir kapsayıcı düzeniyle okundu. Bu runtime’da liste eksik olabilir."
+          }
+        }
+      }
+    },
+    "apps.measure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure App Storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama Depolamasını Ölç"
+          }
+        }
+      }
+    },
+    "apps.measure.again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure Again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Ölç"
+          }
+        }
+      }
+    },
+    "apps.measure.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measures this device's app containers once: bounded, cancellable, read-only. Refused while memory pressure is not normal."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihazın uygulama kapsayıcılarını bir kez ölçer: sınırlı, iptal edilebilir, salt okunur. Bellek baskısı normal değilken reddedilir."
+          }
+        }
+      }
+    },
+    "apps.measure.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülüyor…"
+          }
+        }
+      }
+    },
+    "apps.notMeasured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App storage not measured. “Package (reported)” is the size the installer reported, not a measurement on disk."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama depolaması ölçülmedi. “Paket (bildirilen)” yükleyicinin bildirdiği boyuttur, diskte ölçülmemiştir."
+          }
+        }
+      }
+    },
+    "apps.problem": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metadata problem"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meta veri sorunu"
+          }
+        }
+      }
+    },
+    "apps.problem.container_metadata_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container metadata could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapsayıcı meta verisi okunamadı."
+          }
+        }
+      }
+    },
+    "apps.problem.identifier_mismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info.plist and container metadata name different bundle identifiers."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info.plist ile kapsayıcı meta verisi farklı paket kimlikleri bildiriyor."
+          }
+        }
+      }
+    },
+    "apps.problem.info_plist_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info.plist is missing or malformed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info.plist eksik ya da bozuk."
+          }
+        }
+      }
+    },
+    "apps.problem.multiple_app_bundles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one app bundle in the container."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapsayıcıda birden fazla uygulama paketi var."
+          }
+        }
+      }
+    },
+    "apps.problem.no_app_bundle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No app bundle found in the container."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapsayıcıda uygulama paketi bulunamadı."
+          }
+        }
+      }
+    },
+    "apps.refresh": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read Apps Again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamaları Yeniden Oku"
+          }
+        }
+      }
+    },
+    "apps.runners.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized only by a bundle identifier ending in .xctrunner (Xcode naming; heuristic). Shown separately from regular apps."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca .xctrunner ile biten paket kimliğinden tanındı (Xcode adlandırması; sezgisel). Normal uygulamalardan ayrı gösterilir."
+          }
+        }
+      }
+    },
+    "apps.runners.section": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probable UI test runners (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olası UI test çalıştırıcıları (%@)"
+          }
+        }
+      }
+    },
+    "apps.semantics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps are read from the device's files, so the device is never started. Only user-installed apps are listed; system apps are part of the shared runtime. Package (reported): the size the installer recorded, not measured. Package (measured): the app's bundle container, allocated on disk. Data (measured): the app's own data container. Shared app groups and extension data are shared between apps and extensions, so they are shown once and never added to an app. Matching data to apps uses identifiers recorded in container metadata; “probably system” uses the com.apple. identifier prefix, which is a heuristic and not proof of ownership. The container layout is verified on iOS 26.5 only. Measured sizes are allocated bytes; APFS clones and shared blocks mean they are not exact reclaimable space."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamalar cihazın dosyalarından okunur; cihaz hiç başlatılmaz. Yalnızca kullanıcının yüklediği uygulamalar listelenir; sistem uygulamaları paylaşılan runtime’ın parçasıdır. Paket (bildirilen): yükleyicinin kaydettiği boyut, ölçülmemiştir. Paket (ölçülen): uygulamanın paket kapsayıcısı, diskte ayrılmış alan. Veri (ölçülen): uygulamanın kendi veri kapsayıcısı. Paylaşılan uygulama grupları ve uzantı verileri uygulamalar ile uzantılar arasında paylaşılır; bu yüzden bir kez gösterilir ve hiçbir uygulamaya eklenmez. Verilerin uygulamalarla eşleştirilmesi kapsayıcı meta verisindeki kimliklere dayanır; “muhtemelen sistem” com.apple. kimlik önekine dayanır, sezgiseldir ve sahiplik kanıtı değildir. Kapsayıcı düzeni yalnızca iOS 26.5’te doğrulandı. Ölçülen boyutlar ayrılmış baytlardır; APFS klonları ve paylaşılan bloklar nedeniyle kesin geri kazanılabilir alan değildir."
+          }
+        }
+      }
+    },
+    "apps.shared.appGroups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared app groups (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paylaşılan uygulama grupları (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.appGroups.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-group containers are shared by apps and extensions. Counted once, not attributed to an app."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama grubu kapsayıcıları uygulamalar ve uzantılar arasında paylaşılır. Bir kez sayılır, bir uygulamaya atfedilmez."
+          }
+        }
+      }
+    },
+    "apps.shared.extensions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extension data (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uzantı verileri (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.extensions.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data containers of app extensions and system plug-ins. Not attributed to an app."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama uzantılarının ve sistem eklentilerinin veri kapsayıcıları. Bir uygulamaya atfedilmez."
+          }
+        }
+      }
+    },
+    "apps.shared.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other system containers (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer sistem kapsayıcıları (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.other.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System groups, daemons and staging below the container directory."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapsayıcı klasörü altındaki sistem grupları, servisler ve hazırlık alanları."
+          }
+        }
+      }
+    },
+    "apps.shared.systemData": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probably system app data (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muhtemelen sistem uygulaması verileri (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.systemData.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data containers whose identifier starts with com.apple. and that match no installed app. The prefix is a heuristic, not proof of ownership."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kimliği com.apple. ile başlayan ve hiçbir yüklü uygulamayla eşleşmeyen veri kapsayıcıları. Önek sezgiseldir, sahiplik kanıtı değildir."
+          }
+        }
+      }
+    },
+    "apps.shared.unmatched": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data without an installed app (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulaması olmayan veriler (%@)"
+          }
+        }
+      }
+    },
+    "apps.shared.unmatched.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data containers whose recorded identifier matches no installed app. Not removed or changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıtlı kimliği hiçbir yüklü uygulamayla eşleşmeyen veri kapsayıcıları. Silinmez, değiştirilmez."
+          }
+        }
+      }
+    },
+    "apps.size.data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veri"
+          }
+        }
+      }
+    },
+    "apps.size.data.measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data (measured)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veri (ölçülen)"
+          }
+        }
+      }
+    },
+    "apps.size.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yok"
+          }
+        }
+      }
+    },
+    "apps.size.none.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data container was found for this app (for example, it has never run)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu uygulama için veri kapsayıcısı bulunamadı (örneğin hiç çalıştırılmamış)."
+          }
+        }
+      }
+    },
+    "apps.size.package": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket"
+          }
+        }
+      }
+    },
+    "apps.size.package.measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package (measured)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket (ölçülen)"
+          }
+        }
+      }
+    },
+    "apps.size.package.reported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package (reported)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket (bildirilen)"
+          }
+        }
+      }
+    },
+    "apps.size.reported.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reported by the installer at install time. Not measured on disk."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yükleme sırasında yükleyicinin bildirdiği değer. Diskte ölçülmemiştir."
+          }
+        }
+      }
+    },
+    "apps.size.soFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ so far"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "şimdiye kadar %@"
+          }
+        }
+      }
+    },
+    "apps.sort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sırala"
+          }
+        }
+      }
+    },
+    "apps.sort.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By name"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ada göre"
+          }
+        }
+      }
+    },
+    "apps.sort.storage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depolamaya göre"
+          }
+        }
+      }
+    },
+    "apps.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed Applications"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü Uygulamalar"
+          }
+        }
+      }
+    },
+    "apps.total.apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured app storage (package + data): %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülen uygulama depolaması (paket + veri): %@"
+          }
+        }
+      }
+    },
+    "apps.total.apps.soFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured app storage so far (package + data): %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdiye kadar ölçülen uygulama depolaması (paket + veri): %@"
+          }
+        }
+      }
+    },
+    "apps.total.containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All app containers on this device, including shared: %@ · measured %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihazdaki tüm uygulama kapsayıcıları, paylaşılanlar dahil: %@ · ölçüm %@"
+          }
+        }
+      }
+    },
+    "apps.total.containers.soFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured so far: %@ · %@ · some containers were not measured completely and are not included"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdiye kadar ölçülen: %@ · %@ · bazı kapsayıcılar tam ölçülemedi ve dahil edilmedi"
+          }
+        }
+      }
+    },
+    "apps.truncated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list reached its limit; some containers are not shown."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste sınırına ulaştı; bazı kapsayıcılar gösterilmiyor."
+          }
+        }
+      }
+    },
+    "apps.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed apps are unknown: the device's files could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulamalar bilinmiyor: cihazın dosyaları okunamadı."
+          }
+        }
+      }
+    },
+    "apps.unknown.layout_unrecognized": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed apps are unknown: the app container layout was not recognized."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulamalar bilinmiyor: uygulama kapsayıcı düzeni tanınmadı."
+          }
+        }
+      }
+    },
+    "apps.unknown.layout_unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed apps are unknown: the app container layout is verified only on iOS 26.5, so an empty result on this runtime is not treated as proof."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulamalar bilinmiyor: uygulama kapsayıcı düzeni yalnızca iOS 26.5’te doğrulandı; bu runtime’da boş sonuç kanıt sayılmaz."
+          }
+        }
+      }
+    },
+    "apps.unknown.no_container_directory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed apps are unknown: this device has no app container directory. That alone does not show that the device is empty or was never started."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklü uygulamalar bilinmiyor: bu cihazda uygulama kapsayıcı klasörü yok. Bu tek başına cihazın boş olduğunu ya da hiç başlatılmadığını göstermez."
+          }
+        }
+      }
+    },
+    "apps.version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@)"
+          }
+        }
+      }
+    },
     "cfg.cooldown": {
       "extractionState": "manual",
       "localizations": {
@@ -2540,13 +3560,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ simulators are booted"
+            "value": "%@ simulators are running"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ simülatör açık"
+            "value": "%@ simülatör çalışıyor"
           }
         }
       }
@@ -7708,13 +8728,47 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Booted"
+            "value": "Running"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Açık"
+            "value": "Çalışıyor"
+          }
+        }
+      }
+    },
+    "sim.detail.reveal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder’da Göster"
+          }
+        }
+      }
+    },
+    "sim.detail.reveal.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selects this device's data folder in Finder. Nothing is changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu cihazın veri klasörünü Finder’da seçer. Hiçbir şey değiştirilmez."
           }
         }
       }
@@ -7776,13 +8830,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read with simctl, which never boots or changes a device. A simulator is managed only after you enroll it; a matching name is not enough."
+            "value": "Read with simctl, which never boots or changes a device. Running is the boot state; availability is the runtime state; a simulator is managed only after you enroll it."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "simctl ile okunur; hiçbir cihaz başlatılmaz ya da değiştirilmez. Bir simülatör yalnızca siz kaydettiğinizde yönetilir; adının eşleşmesi yetmez."
+            "value": "simctl ile okunur; hiçbir cihaz başlatılmaz ya da değiştirilmez. Çalışıyor açılış durumudur; kullanılabilirlik runtime durumudur; bir simülatör yalnızca kaydettiğinizde yönetilir."
           }
         }
       }
@@ -7800,6 +8854,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Simülatör cihazları"
+          }
+        }
+      }
+    },
+    "sim.empty.refine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulators: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör yok: %@"
+          }
+        }
+      }
+    },
+    "sim.empty.refine.appsUnknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App presence has not been read yet. Devices whose apps are unknown are never shown as without apps."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama durumu henüz okunmadı. Uygulamaları bilinmeyen cihazlar hiçbir zaman uygulama bulunmayan olarak gösterilmez."
+          }
+        }
+      }
+    },
+    "sim.empty.refine.clones": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No device in this list is named like a test clone (naming heuristic). Xcode keeps parallel-testing clones in a separate device set (devices there: %@), which Loadvian counts but does not list."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu listede test kopyası gibi adlandırılmış cihaz yok (ad sezgisi). Xcode paralel test kopyalarını ayrı bir cihaz kümesinde tutar (oradaki cihazlar: %@); Loadvian bu kümeyi sayar ama listelemez."
+          }
+        }
+      }
+    },
+    "sim.empty.refine.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulator matches this filter together with the main filter."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu filtreye ana filtreyle birlikte uyan simülatör yok."
+          }
+        }
+      }
+    },
+    "sim.empty.refine.recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulator was used in the last 7 days according to simctl. Devices without a reported last use are not included."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simctl’e göre son 7 günde kullanılan simülatör yok. Son kullanımı bildirilmeyen cihazlar dahil edilmez."
           }
         }
       }
@@ -8042,6 +9181,176 @@
         }
       }
     },
+    "sim.refine.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without Apps"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama Bulunmayanlar"
+          }
+        }
+      }
+    },
+    "sim.refine.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More filters, applied together with the main filter."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana filtreyle birlikte uygulanan ek filtreler."
+          }
+        }
+      }
+    },
+    "sim.refine.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More Filters"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer Filtreler"
+          }
+        }
+      }
+    },
+    "sim.refine.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Additional Filter"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ek Filtre Yok"
+          }
+        }
+      }
+    },
+    "sim.refine.recently_used": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used in the Last 7 Days"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son 7 Günde Kullanılanlar"
+          }
+        }
+      }
+    },
+    "sim.refine.sets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate device sets (counted, not listed)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrı cihaz kümeleri (sayılır, listelenmez)"
+          }
+        }
+      }
+    },
+    "sim.refine.sets.preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode preview devices: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode önizleme cihazları: %@"
+          }
+        }
+      }
+    },
+    "sim.refine.sets.tests": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode test devices: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode test cihazları: %@"
+          }
+        }
+      }
+    },
+    "sim.refine.test_clones": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probable Test Clones"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olası Test Kopyaları"
+          }
+        }
+      }
+    },
+    "sim.refine.with_apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With Apps"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama İçerenler"
+          }
+        }
+      }
+    },
     "sim.runtimes": {
       "extractionState": "manual",
       "localizations": {
@@ -8133,13 +9442,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Booted"
+            "value": "Running"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Açık"
+            "value": "Çalışıyor"
           }
         }
       }
@@ -8174,6 +9483,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yönetilen sayıları sentetik demo havuzundan gelir."
+          }
+        }
+      }
+    },
+    "sim.summary.measuredSoFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured so far: %@ of %@ · %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdiye kadar ölçülen: %@/%@ · %@"
           }
         }
       }
@@ -8773,6 +10099,23 @@
         }
       }
     },
+    "storage.distribution.captionSoFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured so far: %@. Items not measured completely are not included. Runtimes are reported separately."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdiye kadar ölçülen: %@. Tam ölçülemeyen öğeler dahil edilmez. Runtime’lar ayrıca bildirilir."
+          }
+        }
+      }
+    },
     "storage.empty": {
       "extractionState": "manual",
       "localizations": {
@@ -8864,13 +10207,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pressure is normal. The app shows the lightweight summary; detailed scans are not run from the app."
+            "value": "Pressure is normal. This page shows the lightweight summary; a per-device measurement can be started on the Simulators page."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Baskı normal. Uygulama hafif özeti gösterir; uygulamadan ayrıntılı tarama yapılmaz."
+            "value": "Baskı normal. Bu sayfa hafif özeti gösterir; cihaz başına ölçüm Simülatörler sayfasında başlatılabilir."
           }
         }
       }
@@ -8966,13 +10309,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing is deleted, moved or purged. Detailed scans are not run from the app; the summary uses metadata and one-level listings only."
+            "value": "Nothing is deleted, moved or purged from this page in release builds. Cleanup plans are read-only."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hiçbir şey silinmez, taşınmaz ya da boşaltılmaz. Uygulamadan ayrıntılı tarama yapılmaz; özet yalnızca meta verileri ve tek düzey listelemeleri kullanır."
+            "value": "Yayın sürümlerinde bu sayfadan hiçbir şey silinmez, taşınmaz veya temizlenmez. Temizlik planları salt okunurdur."
           }
         }
       }
@@ -9170,13 +10513,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Developer storage, with file size, disk usage, item-only usage and estimated reclaimable space shown separately."
+            "value": "Developer storage on this Mac, measured on demand. Unknown values are never shown as zero."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geliştirici depolaması: dosya boyutu, diskte kapladığı alan, yalnızca bu öğeye ait alan ve tahmini geri kazanılabilir alan ayrı gösterilir."
+            "value": "Bu Mac’teki geliştirici depolaması, isteğe bağlı ölçülür. Bilinmeyen değerler asla sıfır gösterilmez."
           }
         }
       }
@@ -9221,13 +10564,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Home volume"
+            "value": "Main storage volume"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ev birimi"
+            "value": "Ana depolama birimi"
           }
         }
       }
@@ -13913,13 +15256,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ booted of %@"
+            "value": "%@ running of %@"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ açık · toplam %@"
+            "value": "%@ çalışıyor · toplam %@"
           }
         }
       }
@@ -14345,6 +15688,4783 @@
           "stringUnit": {
             "state": "translated",
             "value": "Önceki sürümün arka plan hizmeti (srmd) bu Mac’te çalışıyor. O durana kadar Loadvian aktif yönetimi açmayı, cihaz tahsisi vermeyi ya da yenilemeyi, kuyruktaki build’leri kabul etmeyi ve güç işlemlerini yetkilendirmeyi reddeder. Çalışan build’ler durdurulmaz ve hiçbir şey sonlandırılmaz; devam etmek için eski hizmeti kendiniz kapatın. Verileri korunur."
+          }
+        }
+      }
+    },
+    "state.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilinmiyor"
+          }
+        }
+      }
+    },
+    "sim.filter.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümü"
+          }
+        }
+      }
+    },
+    "sim.filter.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışanlar"
+          }
+        }
+      }
+    },
+    "sim.filter.shutdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut down"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı"
+          }
+        }
+      }
+    },
+    "sim.filter.managed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yönetilen"
+          }
+        }
+      }
+    },
+    "sim.filter.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanılamayan"
+          }
+        }
+      }
+    },
+    "sim.filter.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Göster"
+          }
+        }
+      }
+    },
+    "sim.filter.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running and Shut down are boot states. Unavailable means simctl reports the device’s runtime as unavailable. Managed means you enrolled the device in Loadvian."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışanlar ve Kapalı açılış durumlarıdır. Kullanılamayan, simctl’in cihazın runtime’ını kullanılamaz bildirdiği anlamına gelir. Yönetilen, cihazı Loadvian’a kaydettiğiniz anlamına gelir."
+          }
+        }
+      }
+    },
+    "sim.filter.allRuntimes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All runtimes"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm runtime’lar"
+          }
+        }
+      }
+    },
+    "sim.filter.allDeviceTypes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All device types"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm cihaz türleri"
+          }
+        }
+      }
+    },
+    "sim.search.placeholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search devices"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihazlarda ara"
+          }
+        }
+      }
+    },
+    "sim.search.clear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramayı temizle"
+          }
+        }
+      }
+    },
+    "sim.col.deviceType": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device type"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz türü"
+          }
+        }
+      }
+    },
+    "sim.col.storage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depolama"
+          }
+        }
+      }
+    },
+    "sim.availability.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime availability as reported by simctl. It is independent of whether the simulator is running."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simctl’in bildirdiği runtime kullanılabilirliği. Simülatörün çalışıp çalışmamasından bağımsızdır."
+          }
+        }
+      }
+    },
+    "sim.management.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Management state from the background service. Unknown when the service is not connected."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arka plan hizmetinden gelen yönetim durumu. Hizmete bağlı değilken Bilinmiyor gösterilir."
+          }
+        }
+      }
+    },
+    "sim.summary.total": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devices"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihazlar"
+          }
+        }
+      }
+    },
+    "sim.summary.unavailableCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ unavailable"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kullanılamayan"
+          }
+        }
+      }
+    },
+    "sim.summary.managedUnknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Service not connected"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hizmete bağlı değil"
+          }
+        }
+      }
+    },
+    "sim.summary.deviceStorage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device data"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz verisi"
+          }
+        }
+      }
+    },
+    "sim.summary.deviceStorage.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sum of measured allocated device data. Devices that were not measured completely are not included. Runtimes are shared and counted separately. Not reclaimable space."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülen ayrılmış cihaz verilerinin toplamı. Tam ölçülmemiş cihazlar dahil edilmez. Runtime’lar paylaşılır ve ayrıca sayılır. Geri kazanılabilir alan değildir."
+          }
+        }
+      }
+    },
+    "sim.summary.measuredDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of %@ measured · %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@/%@ ölçüldü · %@"
+          }
+        }
+      }
+    },
+    "sim.summary.runtimeStorage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtimes"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime’lar"
+          }
+        }
+      }
+    },
+    "sim.summary.runtimeStorage.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime image sizes reported by simctl. Each runtime is counted once, however many devices use it. Not measured on disk and not reclaimable space."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simctl’in bildirdiği runtime imaj boyutları. Her runtime, kaç cihaz kullanırsa kullansın bir kez sayılır. Diskte ölçülmemiştir ve geri kazanılabilir alan değildir."
+          }
+        }
+      }
+    },
+    "sim.summary.runtimeDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared · %@ of %@ sized"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paylaşılan · %@/%@"
+          }
+        }
+      }
+    },
+    "sim.storage.reportedValue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@"
+          }
+        }
+      }
+    },
+    "sim.storage.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incomplete"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eksik"
+          }
+        }
+      }
+    },
+    "sim.storage.stale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stale"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski"
+          }
+        }
+      }
+    },
+    "sim.storage.logical": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logical size"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantıksal boyut"
+          }
+        }
+      }
+    },
+    "sim.storage.private": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private size (APFS)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özel boyut (APFS)"
+          }
+        }
+      }
+    },
+    "sim.storage.measuredAt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçüldü"
+          }
+        }
+      }
+    },
+    "sim.storage.help.measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocated disk usage, measured %@."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılmış disk kullanımı, %@ ölçüldü."
+          }
+        }
+      }
+    },
+    "sim.storage.help.measuredStale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocated disk usage, measured %@. The measurement is stale; measure again for a current value."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılmış disk kullanımı, %@ ölçüldü. Ölçüm eski; güncel değer için yeniden ölçün."
+          }
+        }
+      }
+    },
+    "sim.storage.help.reported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not measured. simctl reports this logical size; it is not disk usage."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülmedi. Bu mantıksal boyutu simctl bildirir; disk kullanımı değildir."
+          }
+        }
+      }
+    },
+    "sim.storage.help.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last measurement did not complete for this device, so no partial value is shown."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son ölçüm bu cihaz için tamamlanmadı; kısmi değer gösterilmez."
+          }
+        }
+      }
+    },
+    "sim.storage.help.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No measurement and no size reported by simctl."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçüm yok ve simctl boyut bildirmedi."
+          }
+        }
+      }
+    },
+    "sim.storage.semantics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocated is what the disk holds for this device (APFS clones count fully); logical is the sum of file lengths (sparse files count fully); private is data not shared with clones. None of them is guaranteed reclaimable space. The runtime is shared and not included."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılmış, diskin bu cihaz için tuttuğu alandır (APFS klonları tam sayılır); mantıksal, dosya uzunluklarının toplamıdır (seyrek dosyalar tam sayılır); özel, klonlarla paylaşılmayan veridir. Hiçbiri garanti edilen geri kazanılabilir alan değildir. Runtime paylaşılır ve dahil değildir."
+          }
+        }
+      }
+    },
+    "sim.measure.start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure device storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz depolamasını ölç"
+          }
+        }
+      }
+    },
+    "sim.measure.again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden ölç"
+          }
+        }
+      }
+    },
+    "sim.measure.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs one bounded, read-only scan of the simulator device folder. It is refused while memory pressure is not normal and can be cancelled. Nothing is changed or deleted."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör cihaz klasöründe sınırlı, salt okunur tek bir tarama yapar. Bellek baskısı normal değilken reddedilir ve iptal edilebilir. Hiçbir şey değiştirilmez ya da silinmez."
+          }
+        }
+      }
+    },
+    "sim.measure.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring device storage…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz depolaması ölçülüyor…"
+          }
+        }
+      }
+    },
+    "sim.measure.cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İptal"
+          }
+        }
+      }
+    },
+    "sim.measure.last": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last measured %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son ölçüm %@"
+          }
+        }
+      }
+    },
+    "sim.measure.deferred": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deferred: memory pressure or host load is not normal. Try again later."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ertelendi: bellek baskısı ya da sistem yükü normal değil. Daha sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "sim.measure.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled. The previous measurement is kept."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İptal edildi. Önceki ölçüm korunur."
+          }
+        }
+      }
+    },
+    "sim.measure.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan stopped early (%@). Devices that were not scanned completely show Incomplete."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarama erken durdu (%@). Tam taranmayan cihazlar Eksik olarak gösterilir."
+          }
+        }
+      }
+    },
+    "sim.measure.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The measurement failed (%@)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçüm başarısız oldu (%@)."
+          }
+        }
+      }
+    },
+    "sim.empty.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulators are running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışan simülatör yok"
+          }
+        }
+      }
+    },
+    "sim.empty.running.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut-down simulators are listed under All. A shut-down simulator is not necessarily unused."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı simülatörler Tümü altında listelenir. Kapalı bir simülatör kullanılmıyor demek değildir."
+          }
+        }
+      }
+    },
+    "sim.empty.noMatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching simulators"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleşen simülatör yok"
+          }
+        }
+      }
+    },
+    "sim.empty.noMatch.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No device matches the search, runtime or device type."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arama, runtime ya da cihaz türüyle eşleşen cihaz yok."
+          }
+        }
+      }
+    },
+    "sim.empty.managedUnknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Management state is unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yönetim durumu bilinmiyor"
+          }
+        }
+      }
+    },
+    "sim.empty.managedUnknown.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to the background service to see which simulators are managed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hangi simülatörlerin yönetildiğini görmek için arka plan hizmetine bağlanın."
+          }
+        }
+      }
+    },
+    "sim.empty.filter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No devices: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz yok: %@"
+          }
+        }
+      }
+    },
+    "sim.empty.filter.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No simulator is in this state."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu durumda simülatör yok."
+          }
+        }
+      }
+    },
+    "sim.action.showAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All Simulators"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Simülatörleri Göster"
+          }
+        }
+      }
+    },
+    "sim.action.clearFilters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Filters"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtreleri Temizle"
+          }
+        }
+      }
+    },
+    "sim.detail.copyUDID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy UDID"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDID’yi kopyala"
+          }
+        }
+      }
+    },
+    "sim.detail.identity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz"
+          }
+        }
+      }
+    },
+    "sim.detail.state": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "State"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durum"
+          }
+        }
+      }
+    },
+    "sim.detail.bootState": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boot state"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açılış durumu"
+          }
+        }
+      }
+    },
+    "sim.detail.runtimeAvailability": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime availability"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime kullanılabilirliği"
+          }
+        }
+      }
+    },
+    "sim.detail.lastUsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last used"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son kullanım"
+          }
+        }
+      }
+    },
+    "sim.detail.storage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depolama"
+          }
+        }
+      }
+    },
+    "sim.detail.lease": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lease"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tahsis"
+          }
+        }
+      }
+    },
+    "sim.detail.participant": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Participant"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Katılımcı"
+          }
+        }
+      }
+    },
+    "sim.detail.participant.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session label and client kind are reported by the participating agent and are not verified. Agents that do not use Loadvian are not shown."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum etiketi ve istemci türü katılan ajan tarafından bildirilir ve doğrulanmaz. Loadvian kullanmayan ajanlar gösterilmez."
+          }
+        }
+      }
+    },
+    "sim.detail.lease.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lease information is unavailable while the background service is not connected."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arka plan hizmetine bağlı değilken tahsis bilgisi kullanılamaz."
+          }
+        }
+      }
+    },
+    "sim.detail.lease.unmanaged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not managed by Loadvian, so it has no Loadvian lease. Other tools may still use it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian tarafından yönetilmiyor, bu yüzden Loadvian tahsisi yok. Başka araçlar yine de kullanıyor olabilir."
+          }
+        }
+      }
+    },
+    "sim.detail.lease.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No active lease"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etkin tahsis yok"
+          }
+        }
+      }
+    },
+    "sim.cleanup.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup preparation"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik hazırlığı"
+          }
+        }
+      }
+    },
+    "sim.cleanup.notEvaluated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not evaluated"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değerlendirilmedi"
+          }
+        }
+      }
+    },
+    "sim.cleanup.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only observations for a future reviewed cleanup. This version never deletes or erases simulators, and no device is a cleanup candidate because it is old, large, unavailable or shut down."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelecekte incelemeli bir temizlik için salt okunur gözlemler. Bu sürüm simülatörleri asla silmez ya da sıfırlamaz; hiçbir cihaz eski, büyük, kullanılamaz ya da kapalı olduğu için temizlik adayı sayılmaz."
+          }
+        }
+      }
+    },
+    "sim.cleanup.signals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Observed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gözlenen"
+          }
+        }
+      }
+    },
+    "sim.cleanup.constraints": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocking"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engelleyen"
+          }
+        }
+      }
+    },
+    "sim.cleanup.unknowns": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be established yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz belirlenemeyen"
+          }
+        }
+      }
+    },
+    "sim.cleanup.signal.unavailable_device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime unavailable"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime kullanılamaz"
+          }
+        }
+      }
+    },
+    "sim.cleanup.signal.large_shutdown_device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut down with ≥ 1 GB measured data"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı ve ≥ 1 GB ölçülmüş veri"
+          }
+        }
+      }
+    },
+    "sim.cleanup.constraint.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running or changing state"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışıyor ya da durum değiştiriyor"
+          }
+        }
+      }
+    },
+    "sim.cleanup.constraint.leased": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active lease"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etkin tahsis"
+          }
+        }
+      }
+    },
+    "sim.cleanup.constraint.managed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed by Loadvian"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian tarafından yönetiliyor"
+          }
+        }
+      }
+    },
+    "sim.cleanup.constraint.management_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Management state unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yönetim durumu bilinmiyor"
+          }
+        }
+      }
+    },
+    "sim.cleanup.constraint.protected_storage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected device data"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korumalı cihaz verisi"
+          }
+        }
+      }
+    },
+    "sim.cleanup.constraint.not_measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage not measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depolama ölçülmedi"
+          }
+        }
+      }
+    },
+    "sim.cleanup.unknown.user_data_value": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "whether its data is still needed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verisinin hâlâ gerekli olup olmadığı"
+          }
+        }
+      }
+    },
+    "sim.cleanup.unknown.external_references": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "whether Xcode or other tools reference it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode ya da başka araçların ona başvurup başvurmadığı"
+          }
+        }
+      }
+    },
+    "sim.cleanup.unknown.last_use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "last use (not reported by simctl)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "son kullanım (simctl bildirmiyor)"
+          }
+        }
+      }
+    },
+    "sim.cleanup.unknown.approval_surface": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a trusted approval for removal"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kaldırma için güvenilir onay"
+          }
+        }
+      }
+    },
+    "sim.runtimes.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime sizes are reported by simctl, counted once per runtime and shared by every device that uses it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime boyutları simctl tarafından bildirilir, runtime başına bir kez sayılır ve onu kullanan tüm cihazlarca paylaşılır."
+          }
+        }
+      }
+    },
+    "sim.measure.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available in the demo environment: demo mode never scans this Mac’s files."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo ortamında kullanılamaz: demo modu bu Mac’in dosyalarını asla taramaz."
+          }
+        }
+      }
+    },
+    "sim.detail.lastUsed.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As reported by simctl, in your local time. A change in this value alone does not show that the simulator was restarted."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simctl’in bildirdiği değer, yerel saatinizle. Bu değerin değişmesi tek başına simülatörün yeniden başlatıldığını göstermez."
+          }
+        }
+      }
+    },
+    "sim.storage.measuredAllocated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured on disk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskte ölçülen"
+          }
+        }
+      }
+    },
+    "sim.storage.measuredAllocated.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocated blocks measured by Loadvian for this device folder. APFS clones count fully."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian’ın bu cihaz klasörü için ölçtüğü ayrılmış bloklar. APFS klonları tam sayılır."
+          }
+        }
+      }
+    },
+    "sim.storage.reclaimable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated reclaimable"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tahmini geri kazanılabilir"
+          }
+        }
+      }
+    },
+    "sim.storage.reclaimable.value": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "up to %@ (estimate)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en fazla %@ (tahmin)"
+          }
+        }
+      }
+    },
+    "sim.storage.reclaimable.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An upper bound, not a promise. Removing the device can free less because APFS clones and snapshots share blocks. Moving files to Trash frees nothing until Trash is emptied."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir üst sınırdır, söz değildir. APFS klonları ve anlık görüntüler blok paylaştığı için cihazı kaldırmak daha az alan açabilir. Dosyaları Çöp Sepeti’ne taşımak, sepet boşaltılana kadar alan açmaz."
+          }
+        }
+      }
+    },
+    "sim.storage.approximate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approximate size (simctl)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yaklaşık boyut (simctl)"
+          }
+        }
+      }
+    },
+    "sim.detail.technical": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technical details"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teknik ayrıntılar"
+          }
+        }
+      }
+    },
+    "storage.scan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depolamayı Tara"
+          }
+        }
+      }
+    },
+    "storage.scan.again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan Again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Tara"
+          }
+        }
+      }
+    },
+    "storage.scan.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One bounded, read-only scan of the known developer folders (at most 3 minutes). Starts only when you click; deferred under memory pressure; can be cancelled."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilinen geliştirici klasörlerinin sınırlı, salt okunur bir taraması (en fazla 3 dakika). Yalnızca siz tıkladığınızda başlar; bellek baskısında ertelenir; iptal edilebilir."
+          }
+        }
+      }
+    },
+    "storage.scan.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taranıyor…"
+          }
+        }
+      }
+    },
+    "storage.scan.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available in the demo environment: demo mode never scans this Mac’s files."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo ortamında kullanılamaz: demo modu bu Mac’in dosyalarını asla taramaz."
+          }
+        }
+      }
+    },
+    "storage.scan.last": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanned %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tarandı"
+          }
+        }
+      }
+    },
+    "storage.scan.never": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not scanned yet. Nothing is scanned automatically."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz taranmadı. Hiçbir şey otomatik taranmaz."
+          }
+        }
+      }
+    },
+    "storage.scan.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan cancelled; incomplete folders are marked and not summed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarama iptal edildi; eksik klasörler işaretlendi ve toplama katılmadı."
+          }
+        }
+      }
+    },
+    "storage.scan.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan stopped early; incomplete folders are marked and not summed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarama erken durdu; eksik klasörler işaretlendi ve toplama katılmadı."
+          }
+        }
+      }
+    },
+    "storage.dashboard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer storage"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geliştirici depolaması"
+          }
+        }
+      }
+    },
+    "storage.dashboard.complete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All folders fully measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm klasörler tam ölçüldü"
+          }
+        }
+      }
+    },
+    "storage.dashboard.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders not fully measured: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tam ölçülemeyen klasör: %@"
+          }
+        }
+      }
+    },
+    "storage.dashboard.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured on disk (allocated). Shared APFS blocks, clones and snapshots mean these sizes are not exact reclaimable space."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskte ölçülen (ayrılmış) değerler. Paylaşılan APFS blokları, klonlar ve anlık görüntüler nedeniyle bu boyutlar kesin geri kazanılabilir alan değildir."
+          }
+        }
+      }
+    },
+    "storage.dashboard.apfs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders are a fixed, non-overlapping list; each file is counted once per folder and hard links once. A cloned file counts fully in every folder that holds it, and snapshots can keep deleted blocks."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasörler sabit ve çakışmayan bir listedir; her dosya klasör başına bir kez, sabit bağlantılar bir kez sayılır. Klonlanmış bir dosya onu tutan her klasörde tam sayılır; anlık görüntüler silinen blokları tutabilir."
+          }
+        }
+      }
+    },
+    "storage.group.simulator_devices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator devices"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör cihazları"
+          }
+        }
+      }
+    },
+    "storage.group.runtimes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtimes (shared)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime’lar (paylaşılan)"
+          }
+        }
+      }
+    },
+    "storage.group.derived_data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData"
+          }
+        }
+      }
+    },
+    "storage.group.test_results": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test results"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test sonuçları"
+          }
+        }
+      }
+    },
+    "storage.group.caches": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer caches"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geliştirici önbellekleri"
+          }
+        }
+      }
+    },
+    "storage.group.archives": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode archives"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode arşivleri"
+          }
+        }
+      }
+    },
+    "storage.group.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer"
+          }
+        }
+      }
+    },
+    "storage.group.runtimes.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reported by Xcode, counted once"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode bildirir, bir kez sayılır"
+          }
+        }
+      }
+    },
+    "storage.group.complete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every item measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm öğeler ölçüldü"
+          }
+        }
+      }
+    },
+    "storage.group.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of %@ items measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@/%@ öğe ölçüldü"
+          }
+        }
+      }
+    },
+    "storage.largest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largest measured items"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülen en büyük öğeler"
+          }
+        }
+      }
+    },
+    "storage.largest.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No completely measured items."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamamı ölçülmüş öğe yok."
+          }
+        }
+      }
+    },
+    "storage.categories.lightweight": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightweight view: item counts and reported sizes only. Scan Storage to measure."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hafif görünüm: yalnızca öğe sayıları ve bildirilen boyutlar. Ölçmek için Depolamayı Tara’yı kullanın."
+          }
+        }
+      }
+    },
+    "cleanup.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup review"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik incelemesi"
+          }
+        }
+      }
+    },
+    "cleanup.gate.readOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salt okunur"
+          }
+        }
+      }
+    },
+    "cleanup.gate.dev": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Development execution"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geliştirme yürütmesi"
+          }
+        }
+      }
+    },
+    "cleanup.gate.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup execution exists only in development builds started with LOADVIAN_DEV_CLEANUP_EXECUTION=1. Release builds show read-only plans."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik yürütmesi yalnızca LOADVIAN_DEV_CLEANUP_EXECUTION=1 ile başlatılan geliştirme sürümlerinde vardır. Yayın sürümleri salt okunur plan gösterir."
+          }
+        }
+      }
+    },
+    "cleanup.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing in this group."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu grupta öğe yok."
+          }
+        }
+      }
+    },
+    "cleanup.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ more not shown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ öğe daha gösterilmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.select": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ öğesini seç"
+          }
+        }
+      }
+    },
+    "cleanup.details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrıntılar"
+          }
+        }
+      }
+    },
+    "cleanup.selection.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing selected. Items are never selected automatically."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey seçili değil. Öğeler asla otomatik seçilmez."
+          }
+        }
+      }
+    },
+    "cleanup.review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Cleanup…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizliği İncele…"
+          }
+        }
+      }
+    },
+    "cleanup.detail.item": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öğe"
+          }
+        }
+      }
+    },
+    "cleanup.detail.class": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assessment"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değerlendirme"
+          }
+        }
+      }
+    },
+    "cleanup.detail.impact": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated impact"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tahmini etki"
+          }
+        }
+      }
+    },
+    "cleanup.detail.dataLoss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data loss"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veri kaybı"
+          }
+        }
+      }
+    },
+    "cleanup.detail.rebuild": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuild cost"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden oluşturma maliyeti"
+          }
+        }
+      }
+    },
+    "cleanup.detail.reversibility": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reversibility"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri alınabilirlik"
+          }
+        }
+      }
+    },
+    "cleanup.detail.blocking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocking conditions"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engelleyen koşullar"
+          }
+        }
+      }
+    },
+    "cleanup.blocking.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None observed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gözlenmedi"
+          }
+        }
+      }
+    },
+    "cleanup.dataLoss.yes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yes: device data (apps, files, settings) is lost"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evet: cihaz verisi (uygulamalar, dosyalar, ayarlar) kaybolur"
+          }
+        }
+      }
+    },
+    "cleanup.dataLoss.no": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No user data expected; rebuilt by Xcode"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanıcı verisi beklenmez; Xcode yeniden oluşturur"
+          }
+        }
+      }
+    },
+    "cleanup.confirm.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve cleanup"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizliği onayla"
+          }
+        }
+      }
+    },
+    "cleanup.confirm.ack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I have reviewed each item and understand the consequences"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her öğeyi inceledim ve sonuçlarını anlıyorum"
+          }
+        }
+      }
+    },
+    "cleanup.confirm.approve": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve and Run"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onayla ve Çalıştır"
+          }
+        }
+      }
+    },
+    "cleanup.confirm.approveIrreversible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve Irreversible Cleanup"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Alınamaz Temizliği Onayla"
+          }
+        }
+      }
+    },
+    "cleanup.warn.irreversible.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Irreversible"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri alınamaz"
+          }
+        }
+      }
+    },
+    "cleanup.warn.irreversible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleting a simulator removes its apps, files and settings permanently. A missing runtime does not mean the data is disposable."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir simülatörü silmek uygulamalarını, dosyalarını ve ayarlarını kalıcı olarak kaldırır. Eksik bir runtime, verinin gözden çıkarılabilir olduğu anlamına gelmez."
+          }
+        }
+      }
+    },
+    "cleanup.warn.trash.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to Trash"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çöp Sepeti’ne taşınır"
+          }
+        }
+      }
+    },
+    "cleanup.warn.trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData folders go to the Trash and can be put back. Disk space is freed only when you empty the Trash; Loadvian never empties it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData klasörleri Çöp Sepeti’ne gider ve geri alınabilir. Disk alanı yalnızca Çöp Sepeti’ni boşalttığınızda açılır; Loadvian onu asla boşaltmaz."
+          }
+        }
+      }
+    },
+    "cleanup.warn.race.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked again before each item"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her öğeden önce yeniden denetlenir"
+          }
+        }
+      }
+    },
+    "cleanup.warn.race": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identity, state, leases, builds, pins and memory pressure are checked immediately before each operation. Tools that do not use Loadvian are not fully coordinated; any uncertainty stops that item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kimlik, durum, kiralamalar, derlemeler, sabitlemeler ve bellek baskısı her işlemden hemen önce denetlenir. Loadvian kullanmayan araçlar tam koordine edilmez; her belirsizlik o öğeyi durdurur."
+          }
+        }
+      }
+    },
+    "cleanup.exec.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Execution is disabled in this build; this is a read-only plan."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sürümde yürütme kapalıdır; bu salt okunur bir plandır."
+          }
+        }
+      }
+    },
+    "cleanup.results": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last cleanup"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son temizlik"
+          }
+        }
+      }
+    },
+    "cleanup.history": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup history"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik geçmişi"
+          }
+        }
+      }
+    },
+    "cleanup.results.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item sizes are estimates. Free-space change is observed for the whole disk and can include other activity."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öğe boyutları tahmindir. Boş alan değişimi tüm disk için gözlenir ve başka etkinlikleri de içerebilir."
+          }
+        }
+      }
+    },
+    "cleanup.result.estimate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "estimate %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tahmin %@"
+          }
+        }
+      }
+    },
+    "cleanup.result.observed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "free space change %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "boş alan değişimi %@"
+          }
+        }
+      }
+    },
+    "sim.detail.pin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabitle"
+          }
+        }
+      }
+    },
+    "sim.detail.unpin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabitlemeyi kaldır"
+          }
+        }
+      }
+    },
+    "sim.detail.pin.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pinned simulator is protected from every cleanup plan. Stored only on this Mac."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabitlenmiş simülatör tüm temizlik planlarından korunur. Yalnızca bu Mac’te saklanır."
+          }
+        }
+      }
+    },
+    "cleanup.class.potentially_eligible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potentially eligible"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olası uygun"
+          }
+        }
+      }
+    },
+    "cleanup.class.requires_review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires review"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İnceleme gerekli"
+          }
+        }
+      }
+    },
+    "cleanup.class.blocked_by_active_work": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked by active work"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etkin iş nedeniyle engelli"
+          }
+        }
+      }
+    },
+    "cleanup.class.insufficient_evidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insufficient evidence"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yetersiz kanıt"
+          }
+        }
+      }
+    },
+    "cleanup.class.protected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korunan"
+          }
+        }
+      }
+    },
+    "cleanup.op.trash_derived_data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move DerivedData folder to Trash"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData klasörünü Çöp Sepeti’ne taşı"
+          }
+        }
+      }
+    },
+    "cleanup.op.delete_unavailable_simulator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete unavailable simulator (irreversible)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanılamayan simülatörü sil (geri alınamaz)"
+          }
+        }
+      }
+    },
+    "cleanup.rev.recoverable_from_trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recoverable from Trash until emptied"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sepet boşaltılana kadar geri alınabilir"
+          }
+        }
+      }
+    },
+    "cleanup.rev.irreversible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Irreversible"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri alınamaz"
+          }
+        }
+      }
+    },
+    "cleanup.rev.not_executable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not executable (plan only)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yürütülemez (yalnızca plan)"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.pinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabitlenmiş"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.protected_category": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected category"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korunan kategori"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.running_simulator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör çalışıyor"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.active_lease": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active lease"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etkin kiralama"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.managed_device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed device"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yönetilen cihaz"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.management_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coordination state unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koordinasyon durumu bilinmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.possible_active_build": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible active build"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olası etkin derleme"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.possible_active_test": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Possible active test"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olası etkin test"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.running_workload": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running workload"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışan iş yükü"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.recent_activity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently modified"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yakın zamanda değişti"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.activity_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etkinlik bilinmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.not_measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülmedi"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.measurement_incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurement incomplete"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçüm eksik"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.unknown_ownership": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown ownership"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sahiplik bilinmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.ambiguous_attribution": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambiguous project"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belirsiz proje"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.shared_cache": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared by several projects"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Birden çok projece paylaşılıyor"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.user_data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holds user data"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanıcı verisi içerir"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.available_device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device is available"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz kullanılabilir"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.not_executable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No supported operation"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desteklenen işlem yok"
+          }
+        }
+      }
+    },
+    "cleanup.blocker.reserved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup in progress"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik sürüyor"
+          }
+        }
+      }
+    },
+    "cleanup.cost.regenerated_on_demand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regenerated on demand"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerektiğinde yeniden oluşur"
+          }
+        }
+      }
+    },
+    "cleanup.cost.cold_build": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next build is a full build"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonraki derleme tam derleme olur"
+          }
+        }
+      }
+    },
+    "cleanup.cost.reindex": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode re-indexes"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode yeniden dizinler"
+          }
+        }
+      }
+    },
+    "cleanup.cost.redownload": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden indirilir"
+          }
+        }
+      }
+    },
+    "cleanup.cost.recreate_device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device must be recreated"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cihaz yeniden oluşturulmalı"
+          }
+        }
+      }
+    },
+    "cleanup.cost.user_data_loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "User data is lost"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanıcı verisi kaybolur"
+          }
+        }
+      }
+    },
+    "cleanup.cost.symbolication_loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbolication data is lost"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sembolleştirme verisi kaybolur"
+          }
+        }
+      }
+    },
+    "cleanup.cost.diagnostics_loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logs and diagnostics are lost"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Günlükler ve tanılar kaybolur"
+          }
+        }
+      }
+    },
+    "cleanup.cost.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilinmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.moved_to_trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Trash, space not freed yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çöp Sepeti’nde, yer henüz açılmadı"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silindi"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refused"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reddedildi"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başarısız"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İptal edildi"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.uncertain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncertain"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belirsiz"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.approval_invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approval invalid or expired"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onay geçersiz veya süresi dolmuş"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.identity_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item changed since approval"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öğe onaydan sonra değişti"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.path_unsafe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsafe path"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güvensiz yol"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.target_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item no longer present"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öğe artık yok"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.device_not_shutdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator not shut down"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kapalı değil"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.device_available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator became available"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kullanılabilir oldu"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.leased": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leased"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiralanmış"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.managed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yönetilen"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.coordination_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coordination service not reachable"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koordinasyon servisine ulaşılamadı"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.active_build_or_test": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode, xcodebuild or XCTest running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode, xcodebuild veya XCTest çalışıyor"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.running_workload": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workload running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İş yükü çalışıyor"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.activity_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etkinlik bilinmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.resource_pressure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory pressure"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bellek baskısı"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.pinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sabitlenmiş"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.no_reservation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cleanup reservation"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik rezervasyonu yok"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_reserved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cleanup approved in the Loadvian app is in progress for this target; retry shortly"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu hedef için Loadvian uygulamasında onaylanmış bir temizlik sürüyor; kısa süre sonra yeniden deneyin"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_reservation_conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another cleanup reservation exists for this target"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu hedef için başka bir temizlik rezervasyonu var"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_target_managed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed devices are never cleanup targets"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yönetilen cihazlar asla temizlik hedefi olmaz"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_active_work": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Active leases or workloads block this cleanup"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etkin kiralamalar veya iş yükleri bu temizliği engelliyor"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.preserved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preserved"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korundu"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.simulator_app_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator app is running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator uygulaması çalışıyor"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.mode_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode or availability changed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod veya kullanılabilirlik değişti"
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup operations awaiting reconciliation"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uzlaştırma bekleyen temizlik işlemleri"
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These operations started but their outcome is not confirmed yet. Loadvian keeps holding back conflicting builds and simulator changes until the outcome is checked. Nothing is retried or deleted automatically."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu işlemler başladı ancak sonuçları henüz doğrulanmadı. Sonuç kontrol edilene kadar Loadvian çakışan derlemeleri ve simülatör değişikliklerini bekletir. Hiçbir şey otomatik olarak yeniden denenmez veya silinmez."
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.acknowledge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release after review"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İnceledim, serbest bırak"
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.check": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden kontrol et"
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.preserved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept, not deleted: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silinmedi, korundu: %@"
+          }
+        }
+      }
+    },
+    "cleanup.simulator.deferred.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator removal is not available"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kaldırma kullanılamıyor"
+          }
+        }
+      }
+    },
+    "cleanup.simulator.deferred": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing a simulator cannot be undone, and tools outside Loadvian can change a simulator at any moment. Loadvian only recommends simulator removal; it does not remove simulators."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kaldırma geri alınamaz ve Loadvian dışındaki araçlar bir simülatörü her an değiştirebilir. Loadvian simülatör kaldırmayı yalnızca önerir; simülatörleri kaldırmaz."
+          }
+        }
+      }
+    },
+    "sim.summary.demo.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo modu"
+          }
+        }
+      }
+    },
+    "sim.summary.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host simulator totals and storage are not shown in demo mode."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo modunda bu Mac'in simülatör toplamları ve depolama alanı gösterilmez."
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_owner_mismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup reservation belongs to another app instance"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik rezervasyonu başka bir uygulama örneğine ait"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_generation_mismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup reservation was granted by an earlier service instance"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik rezervasyonu hizmetin önceki bir örneği tarafından verildi"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_owner_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app that started this cleanup may still be running it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu temizliği başlatan uygulama işlemi hâlâ sürdürüyor olabilir"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_namespace_refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup holds are not available in this daemon namespace"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik kilitleri bu daemon ad alanında kullanılamaz"
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.trash_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian cannot read the Trash to confirm the folder is there. Check the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian klasörün Çöp Sepeti'nde olduğunu doğrulamak için Çöp Sepeti'ni okuyamıyor. Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.restore_unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder was put back but its identity could not be confirmed. Check the folder, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör geri kondu ancak kimliği doğrulanamadı. Klasörü kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.root_replaced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DerivedData folder was replaced since the operation started. Nothing was changed; check the folder and release the item when you are sure."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlem başladığından beri DerivedData klasörü değiştirilmiş. Hiçbir şey değiştirilmedi; klasörü kontrol edip emin olduğunuzda öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.unexpected_staged_object": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An unexpected item is in Loadvian's staging folder. It was left untouched."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian'ın hazırlık klasöründe beklenmeyen bir öğe var. Dokunulmadı."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.identity_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The approved folder identity was not recorded, so Loadvian cannot verify the outcome. Check the folder and the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylanan klasör kimliği kaydedilmemiş; Loadvian sonucu doğrulayamıyor. Klasörü ve Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.object_not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The approved folder is neither in place nor in the Trash. Check the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylanan klasör ne yerinde ne de Çöp Sepeti'nde. Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.owner_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another running Loadvian window started this operation and may still be running it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu işlemi çalışmakta olan başka bir Loadvian penceresi başlattı ve hâlâ sürdürüyor olabilir."
+          }
+        }
+      }
+    },
+    "cleanup.ledger.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not read its record of started cleanup operations. New builds and tests coordinated by Loadvian stay paused until the record can be read again; nothing is cleared automatically."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian başlatılmış temizlik işlemlerinin kaydını okuyamadı. Kayıt yeniden okunana kadar Loadvian'ın koordine ettiği yeni build ve testler bekletilir; hiçbir şey otomatik olarak silinmez."
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_state_conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup operation is in another state"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik işlemi başka bir durumda"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_reservation_not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup reservation not found or expired"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik rezervasyonu bulunamadı veya süresi doldu"
+          }
+        }
+      }
+    },
+    "storage.demo.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo data"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo verisi"
+          }
+        }
+      }
+    },
+    "storage.demo.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This storage inventory, its volume and its coordination facts are synthetic and do not describe this Mac. Nothing is scanned and nothing can be cleaned up in the demo environment."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu depolama envanteri, birimi ve koordinasyon bilgileri sentetiktir; bu Mac’i anlatmaz. Demo ortamında hiçbir şey taranmaz ve hiçbir temizlik yapılamaz."
+          }
+        }
+      }
+    },
+    "storage.dashboard.incomplete.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder was not measured to the end (time or entry limit, cancellation or an error). Its unmeasured items are left out of every total."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir klasör sonuna kadar ölçülemedi (süre veya öğe sınırı, iptal ya da hata). Ölçülemeyen öğeleri hiçbir toplama katılmaz."
+          }
+        }
+      }
+    },
+    "storage.group.complete.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every item in this category was measured to the end. Click for details."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu kategorideki her öğe sonuna kadar ölçüldü. Ayrıntılar için tıklayın."
+          }
+        }
+      }
+    },
+    "storage.group.partial.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only fully measured items are added up; the rest are unknown, not zero. Click for details."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca tam ölçülen öğeler toplanır; diğerleri bilinmiyor, sıfır değil. Ayrıntılar için tıklayın."
+          }
+        }
+      }
+    },
+    "storage.group.details.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the largest items of this category"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu kategorinin en büyük öğelerini gösterir"
+          }
+        }
+      }
+    },
+    "storage.group.runtimes.explain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime sizes are reported by Xcode, not measured, and shared by every simulator of that version. They are never added to a device and cannot be cleaned up here."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime boyutları Xcode tarafından bildirilir, ölçülmez ve o sürümün tüm simülatörlerince paylaşılır. Hiçbir cihaza eklenmez ve buradan temizlenemez."
+          }
+        }
+      }
+    },
+    "storage.item.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not fully measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tam ölçülmedi"
+          }
+        }
+      }
+    },
+    "storage.distribution.caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured on disk: %@ in total. Runtimes are reported separately."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskte ölçülen toplam: %@. Runtime’lar ayrıca bildirilir."
+          }
+        }
+      }
+    },
+    "storage.about": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About these measurements"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu ölçümler hakkında"
+          }
+        }
+      }
+    },
+    "storage.review.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Cleanup Opportunities"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik Fırsatlarını İncele"
+          }
+        }
+      }
+    },
+    "storage.review.hide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide Review"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İncelemeyi Gizle"
+          }
+        }
+      }
+    },
+    "storage.review.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No item is currently eligible for a cleanup proposal. Protected and blocked items can still be reviewed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anda temizlik önerisine uygun öğe yok. Korumalı ve engellenmiş öğeler yine de incelenebilir."
+          }
+        }
+      }
+    },
+    "storage.review.summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Items that could be proposed for cleanup: %@ (up to %@, estimate). Nothing is selected for you."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik için önerilebilecek öğe: %@ (en fazla %@, tahmin). Sizin yerinize hiçbir şey seçilmez."
+          }
+        }
+      }
+    },
+    "cleanup.intro": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select items one by one. Each needs your explicit approval and is checked again right before it runs."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öğeleri tek tek seçin. Her biri açık onayınızı gerektirir ve çalışmadan hemen önce yeniden denetlenir."
+          }
+        }
+      }
+    },
+    "cleanup.selection.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçilen: %@"
+          }
+        }
+      }
+    },
+    "cleanup.selection.trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To the Trash: %@, up to %@ freed once you empty the Trash"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çöp Sepeti’ne: %@ öğe; Çöp Sepeti boşaltılınca en fazla %@ yer açılır"
+          }
+        }
+      }
+    },
+    "cleanup.selection.delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulators deleted permanently: %@, up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalıcı olarak silinecek simülatör: %@; en fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.impact.trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves to the Trash. Up to %@ is freed only after you empty the Trash."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çöp Sepeti’ne taşınır. En fazla %@ yer, ancak Çöp Sepeti’ni boşalttığınızda açılır."
+          }
+        }
+      }
+    },
+    "cleanup.impact.delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %@ freed when deleted (estimate)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silinince en fazla %@ yer açılır (tahmin)."
+          }
+        }
+      }
+    },
+    "cleanup.exec.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo data cannot be cleaned up. This sheet shows the approval steps only."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo verisi temizlenemez. Bu sayfa yalnızca onay adımlarını gösterir."
+          }
+        }
+      }
+    },
+    "cleanup.gate.plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan only"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca plan"
+          }
+        }
+      }
+    },
+    "cleanup.gate.help.plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian 1.1 analyzes developer storage and prepares cleanup plans. It does not move, delete or erase anything."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian 1.1 geliştirici depolamasını analiz eder ve temizlik planı hazırlar. Hiçbir şeyi taşımaz, silmez veya sıfırlamaz."
+          }
+        }
+      }
+    },
+    "cleanup.intro.plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select items to see what a cleanup could cover. Loadvian 1.1 only plans: nothing is moved or deleted, and sizes are estimates, not guaranteed free space."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir temizliğin neleri kapsayabileceğini görmek için öğeleri seçin. Loadvian 1.1 yalnızca planlar: hiçbir şey taşınmaz veya silinmez; boyutlar tahmindir, kesin boş alan değildir."
+          }
+        }
+      }
+    },
+    "cleanup.plan.selection.trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData folders: %@, estimated up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DerivedData klasörü: %@; tahmini en fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.plan.selection.delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable simulators: %@, estimated up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanılamayan simülatör: %@; tahmini en fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.plan.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup execution is not part of this version. Nothing selected here is changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik yürütmesi bu sürümde yer almıyor. Burada seçilen hiçbir şey değiştirilmez."
           }
         }
       }

@@ -32,6 +32,39 @@ final class ProductionStoreTests: XCTestCase {
         do { try body(); return nil } catch let f as LeaseFailure { return f.code } catch { return .internalError }
     }
 
+    /// M7-B.2 (D-157): a v4 store (M7-B.1 layout) with a stored cleanup operation migrates to v5 in one
+    /// transaction; the row is kept with no identity (recovery never acts on it automatically); new rows
+    /// store and return the identity.
+    func testV4CleanupOperationsMigrateToV5WithIdentityColumns() throws {
+        let s0 = try open(.test)
+        s0.close()
+        let c = try SQLiteConnection(path: dbPath, create: false)
+        try c.execute("BEGIN IMMEDIATE")
+        try c.execute("DROP TABLE cleanup_operations")
+        for statement in StoreSchema.v4 { try c.execute(statement) }
+        _ = try c.run("INSERT INTO cleanup_operations (id, kind, target, plan_id, operation, state, generation, app_instance_id, "
+                      + "owner_pid, owner_start_us, uncertain_reason, created_at_ms, updated_at_ms) VALUES ('clr_old', "
+                      + "'derived_data', 'App-abcdefghijklmnopqrstuvwxyzab', 'p', 'trash_derived_data', 'executing', 'ins_0', "
+                      + "'app-1', 1, 2, NULL, 0, 0)")
+        _ = try c.run("UPDATE schema_meta SET value = '4' WHERE key = 'schema_version'")
+        try c.execute("PRAGMA user_version = 4")
+        try c.execute("COMMIT")
+        c.close()
+
+        let s = try open(.test)
+        XCTAssertEqual(try s.statistics().schemaVersion, 5)
+        let old = try XCTUnwrap(try s.cleanupOperations().first)
+        XCTAssertEqual(old.id, "clr_old")
+        XCTAssertNil(old.identity, "v4 rows carry no identity")
+        var row = old
+        row.id = "clr_new"
+        row.identity = CleanupOperationRow.Identity(rootDevice: UInt64.max, rootInode: 7, targetDevice: 1, targetInode: 1 << 63)
+        try s.saveCleanupOperation(row)
+        XCTAssertEqual(try s.cleanupOperations().first { $0.id == "clr_new" }?.identity, row.identity,
+                       "64-bit identities round-trip")
+        s.close()
+    }
+
     /// A genuine v2 test store with one synthetic device migrates to v3 in one transaction, keeps the
     /// device, its availability row and foreign keys, and adds the ownership trigger and activation row.
     func testV2StoreWithDevicesMigratesToV3() throws {
@@ -53,7 +86,7 @@ final class ProductionStoreTests: XCTestCase {
         c.close()
 
         let s = try open(.test)
-        XCTAssertEqual(try s.statistics().schemaVersion, 3)
+        XCTAssertEqual(try s.statistics().schemaVersion, StoreSchema.currentVersion, "v2 migrates through v3 to the current schema")
         let d = try XCTUnwrap(try s.device("synthetic-a"))
         XCTAssertEqual(d.ownership, .syntheticFixture)
         XCTAssertEqual(d.fenceGeneration, 3)

@@ -226,4 +226,58 @@ final class Phase03CLITests: XCTestCase {
         let after = try FileManager.default.subpathsOfDirectory(atPath: home.root).sorted()
         XCTAssertEqual(before, after)
     }
+
+    // MARK: M7-A on-demand device storage (D-135)
+
+    func testDeviceStorageMeasurementScansOnlyListedDevices() async throws {
+        let d = deps(home: home, pressure: pressure)
+        let r = await SRMCommandLine.measureDeviceStorage(try XCTUnwrap(d.storage), d)
+        XCTAssertNil(r.refusal)
+        XCTAssertNil(r.stopReason)
+        XCTAssertEqual(Array(r.measurements.keys), [udid.uppercased()], "only simctl-listed device folders")
+        let m = try XCTUnwrap(r.measurements[udid.uppercased()])
+        XCTAssertEqual(m.completeness.status, .complete)
+        XCTAssertEqual(m.logicalBytes.value, 4_000)
+        XCTAssertGreaterThanOrEqual(m.allocatedBytes.value ?? 0, 4_000)
+        XCTAssertGreaterThan(r.entries, 0)
+    }
+
+    func testDeviceStorageMeasurementSkipsASymlinkedDeviceFolder() async throws {
+        let devices = home.root + "/Library/Developer/CoreSimulator/Devices"
+        try FileManager.default.moveItem(atPath: devices + "/" + udid, toPath: home.root + "/elsewhere")
+        try FileManager.default.createSymbolicLink(atPath: devices + "/" + udid, withDestinationPath: home.root + "/elsewhere")
+        let d = deps(home: home, pressure: pressure)
+        let r = await SRMCommandLine.measureDeviceStorage(try XCTUnwrap(d.storage), d)
+        XCTAssertTrue(r.measurements.isEmpty, "a symlinked device folder is never followed")
+        XCTAssertEqual(r.errors.first?.context["problem"], StorageRootProblem.symbolicLink.rawValue)
+    }
+
+    func testDeviceStorageMeasurementRefusedUnlessPressureIsNormal() async throws {
+        for level in [MemoryPressureState.warning, .critical, .unknown(rawLevel: nil)] {
+            pressure.value = level
+            let d = deps(home: home, pressure: pressure)
+            let r = await SRMCommandLine.measureDeviceStorage(try XCTUnwrap(d.storage), d)
+            XCTAssertEqual(r.refusal?.code, .unsafeConditions, level.label)
+            XCTAssertTrue(r.measurements.isEmpty, "unmeasured is never a value")
+        }
+    }
+
+    func testDeviceStorageMeasurementCancellationGivesNoCompleteValue() async throws {
+        let d = deps(home: home, pressure: pressure)
+        let env = try XCTUnwrap(d.storage)
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let task = Task {
+            for await _ in gate { break }
+            return await SRMCommandLine.measureDeviceStorage(env, d, budget: ScanBudget(checkInterval: 1))
+        }
+        task.cancel()
+        open.yield()
+        open.finish()
+        let r = await task.value
+        XCTAssertEqual(r.stopReason, .cancelled)
+        if let m = r.measurements[udid.uppercased()] {
+            XCTAssertNotEqual(m.completeness.status, .complete, "a cancelled device is never complete")
+            XCTAssertNil(m.allocatedBytes.value, "a cancelled scan never reports a partial total")
+        }
+    }
 }

@@ -41,7 +41,26 @@ This sequence is proposed for separate approval after the current roadmap. It as
 
 The measurement and advisory features remain local and read-only. Cleanup stays opt-in and approval-gated. See [Product Backlog](product-backlog.md#future-milestone-candidates-post-v1-unassigned).
 
-Native macOS widgets (WidgetKit, S-1804) were evaluated in M5-B and deferred to v1.1 (D-120). M4-C follow-ups S-1801–S-1803 (notification delivery confirmation, signed identity, optional launch at login) are M5 items. None of these changes M5 exit criteria until separately approved.
+### Proposed post-v1.0 release grouping (Product Owner feedback 2026-12-11, D-133)
+
+**Proposed release groupings, not approved implementation milestones.** No phase is opened; each group needs a separate Product Owner decision. The sequence above is preserved; these groups reorganize the same stories plus the new items from the feedback.
+
+| Proposed release | Focus | Product backlog |
+|---|---|---|
+| v1.1 | Simulator & Storage Intelligence (**scope frozen at M7-D, D-160**: Simulator, Installed Application and Storage Intelligence, read-only Cleanup Planning; cleanup execution, simulator deletion and WidgetKit deferred) | S-106–S-109, S-413–S-415, expanded S-202/S-210, S-402, S-403, S-406, S-1604; S-412; cleanup execution still depends on Q-016. Competitive candidates (D-136, ranked): expanded S-106/S-107 filters and relative times, S-113 Reveal in Finder, S-112 preview/test clone labels, S-110 app inventory, S-1604 storage distribution bar, expanded S-415 Xcode cache intelligence, S-417 Smart Cleanup recommendations, S-111 per-app storage, S-114 Device Hub (feasibility open) |
+| v1.2 | AI Workspace Intelligence | S-407 (expanded), S-408, S-409, S-410, S-416; cache/log cleanup via the S-406 follow-up; developer cache and artifact management (S-406 follow-up, S-415); S-418 approved removal of an individual simulator app (D-136) |
+| v1.3 | Intelligent Resource Advisor | S-211–S-216, S-409 warnings, S-411 (S-1804 WidgetKit stays in v1.1, D-134) |
+| v1.4 | Premium UI/UX & Product Polish (milestone candidate, P0 for the final product experience, D-137) | S-2001–S-2009, expanded S-1612, S-1604, S-1607, S-1615, S-1803; S-1804 visual consistency only if implemented |
+| v1.5 | Performance & Everyday Experience (candidate, recorded at M7-D, D-160) | Not scoped yet; candidates include S-1901 adaptive idle sampling and the cleanup-execution debt TD-M7B-01…03 before any execution activation |
+| – | Onemsoft HQ integration | Remains deferred until HQ is ready (D-132) |
+
+**v1.1 development cycle (D-134):** M7-A Simulator Intelligence & Everyday Usability is GO (S-106–S-109 read-only parts, app-side per-device storage, read-only cleanup preparation). M7-B Storage Intelligence & Safe Cleanup is implemented and conditionally accepted (D-138–D-142); cleanup execution exists only behind a debug-only development gate and stays disabled for production until an independent security review and PO acceptance. M6 remains the deferred HQ integration.
+
+**Competitive feature expansion and v1.4 candidate (D-136, D-137):** recorded only; M7-B is not interrupted and its scope is unchanged. The v1.1 scope of the D-136 items is evaluated after M7-B acceptance. https://simcleaner.com/ is a competitive reference only; nothing is copied. v1.4 is a holistic refinement and does not defer current usability defects: each milestone keeps its own UI quality bar. Public `ROADMAP.md` is unchanged.
+
+Mandatory safety and efficiency guardrails for all groups: [Product Backlog](product-backlog.md#mandatory-safety-and-efficiency-guardrails-apply-to-all-items-above).
+
+Native macOS widgets (WidgetKit, S-1804) were evaluated in M5-B and deferred to v1.1 (D-120); D-134 keeps it a v1.1 P1 candidate that does not gate the v1.1 release. M4-C follow-ups S-1801–S-1803 (notification delivery confirmation, signed identity, optional launch at login) are M5 items. None of these changes M5 exit criteria until separately approved.
 
 ## Phases
 

@@ -37,6 +37,9 @@ public final class StateStore: @unchecked Sendable {
     private let lock = NSLock()
     private let connection: SQLiteConnection
     public let path: String
+    /// M7-D (D-161): the verified backup written before this open upgraded the schema (nil when no
+    /// migration of an existing store ran).
+    public private(set) var preMigrationBackupPath: String?
     public let options: Options
     public private(set) var namespaceKind: AuthorityNamespaceKind
     private var instanceId: String?
@@ -69,6 +72,7 @@ public final class StateStore: @unchecked Sendable {
             }
         }
         let conn: SQLiteConnection
+        var backup: String?
         do {
             conn = try SQLiteConnection(path: path, create: !exists)
         } catch let e as SQLiteError {
@@ -134,7 +138,16 @@ public final class StateStore: @unchecked Sendable {
                 """, operation: "pragmas")
             if version < StoreSchema.currentVersion {
                 do {
-                    try migrate(conn, from: version, namespaceKind: namespaceKind, now: now, faults: options.faults)
+                    // M7-D (D-161): an existing store is copied consistently before its schema changes;
+                    // without a verified backup the migration does not run and the file stays as it was.
+                    var expectedDataVersion: Int64?
+                    if version >= 1 {
+                        expectedDataVersion = try conn.scalarInt("PRAGMA data_version", operation: "backup.data_version")
+                        backup = try PreMigrationBackup.create(conn, databasePath: path, fromVersion: version,
+                                                               faults: options.faults)
+                    }
+                    try migrate(conn, from: version, namespaceKind: namespaceKind, now: now, faults: options.faults,
+                                expectedDataVersion: expectedDataVersion)
                 } catch {
                     conn.close()
                     return .unavailable(.migrationFailed, detail: describe(error))
@@ -150,6 +163,7 @@ public final class StateStore: @unchecked Sendable {
         }
 
         let store = StateStore(connection: conn, path: path, options: options, namespaceKind: namespaceKind)
+        store.preMigrationBackupPath = backup
         do {
             let authority = try store.authority()
             guard authority.namespaceKind == namespaceKind else {
@@ -177,7 +191,7 @@ public final class StateStore: @unchecked Sendable {
     /// Creates (from 0) or upgrades the schema to the current version in one transaction. A failure
     /// rolls everything back; the file keeps its previous version.
     private static func migrate(_ conn: SQLiteConnection, from version: Int64, namespaceKind: AuthorityNamespaceKind,
-                                now: Date, faults: StoreFaults?) throws {
+                                now: Date, faults: StoreFaults?, expectedDataVersion: Int64? = nil) throws {
         // v3 rebuilds `managed_devices` (SQLite table-rebuild procedure): foreign-key enforcement is
         // switched off outside the transaction and restored afterwards; integrity is checked with
         // `foreign_key_check` before commit.
@@ -185,6 +199,12 @@ public final class StateStore: @unchecked Sendable {
         defer { try? conn.execute("PRAGMA foreign_keys = ON", operation: "migrate.fk_on") }
         try conn.execute("BEGIN IMMEDIATE", operation: "migrate.begin")
         do {
+            // D-161: another connection committed after the backup was taken: it no longer matches.
+            if let expectedDataVersion,
+               try conn.scalarInt("PRAGMA data_version", operation: "migrate.data_version") != expectedDataVersion {
+                throw SQLiteError(kind: .busy, code: 5, extendedCode: 5, operation: "migrate.data_version",
+                                  message: "store changed after the pre-migration backup")
+            }
             let ms = now.milliseconds
             if version == 0 {
                 for statement in StoreSchema.v1 { try conn.execute(statement, operation: "migrate.ddl") }
@@ -208,6 +228,12 @@ public final class StateStore: @unchecked Sendable {
                                       message: "foreign key check failed")
                 }
             }
+            if version < 4 {
+                for statement in StoreSchema.v4 { try conn.execute(statement, operation: "migrate.v4") }
+            }
+            if version < 5 {
+                for statement in StoreSchema.v5 { try conn.execute(statement, operation: "migrate.v5") }
+            }
             try conn.run("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'",
                          [.text(String(StoreSchema.currentVersion))], operation: "migrate.meta_version")
             try conn.execute("PRAGMA user_version = \(StoreSchema.currentVersion)", operation: "migrate.version")
@@ -224,6 +250,7 @@ public final class StateStore: @unchecked Sendable {
     static func describe(_ error: any Error) -> String {
         if let e = error as? SQLiteError { return e.description }
         if let f = error as? LeaseFailure { return f.code.rawValue }
+        if let b = error as? PreMigrationBackup.Failure { return b.description }
         return "unexpected error"
     }
 
@@ -1296,6 +1323,63 @@ public final class StateStore: @unchecked Sendable {
                           now: now)
                 guard let updated = try deviceLocked(deviceId) else { throw LeaseFailure(.internalError) }
                 return updated
+            }
+        }
+    }
+
+    // MARK: - Cleanup operations (M7-B.1, D-150)
+
+    /// Every stored (executing or uncertain) cleanup operation.
+    public func cleanupOperations() throws -> [CleanupOperationRow] {
+        try lock.withLock {
+            try connection.query("""
+                SELECT id, kind, target, plan_id, operation, state, generation, app_instance_id, owner_pid, owner_start_us,
+                       uncertain_reason, created_at_ms, updated_at_ms, root_dev, root_ino, target_dev, target_ino
+                FROM cleanup_operations ORDER BY created_at_ms, id LIMIT 64
+                """, operation: "cleanup.list") { r in
+                var row = CleanupOperationRow(id: r.text(0), kind: r.text(1), target: r.text(2), planId: r.text(3),
+                                              operation: r.text(4), state: r.text(5), generation: r.text(6),
+                                              appInstanceId: r.text(7), ownerPid: r.optionalInt(8).map { Int32(clamping: $0) },
+                                              ownerStartMicroseconds: r.optionalInt(9), uncertainReason: r.optionalText(10),
+                                              createdAt: Date(milliseconds: r.int(11)), updatedAt: Date(milliseconds: r.int(12)))
+                if let rd = r.optionalInt(13), let ri = r.optionalInt(14), let td = r.optionalInt(15), let ti = r.optionalInt(16) {
+                    row.identity = CleanupOperationRow.Identity(rootDevice: UInt64(bitPattern: rd), rootInode: UInt64(bitPattern: ri),
+                                                                targetDevice: UInt64(bitPattern: td),
+                                                                targetInode: UInt64(bitPattern: ti))
+                }
+                return row
+            }
+        }
+    }
+
+    /// Inserts or replaces one cleanup operation (one transaction).
+    public func saveCleanupOperation(_ row: CleanupOperationRow) throws {
+        try lock.withLock {
+            try write("cleanup.save") {
+                _ = try connection.run("""
+                    INSERT OR REPLACE INTO cleanup_operations (id, kind, target, plan_id, operation, state, generation,
+                      app_instance_id, owner_pid, owner_start_us, uncertain_reason, created_at_ms, updated_at_ms,
+                      root_dev, root_ino, target_dev, target_ino)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, [.text(row.id), .text(row.kind), .text(row.target), .text(row.planId), .text(row.operation),
+                          .text(row.state), .text(row.generation), .text(row.appInstanceId),
+                          row.ownerPid.map { .int(Int64($0)) } ?? .null, row.ownerStartMicroseconds.map { .int($0) } ?? .null,
+                          row.uncertainReason.map { .text($0) } ?? .null, .int(row.createdAt.milliseconds),
+                          .int(row.updatedAt.milliseconds),
+                          row.identity.map { .int(Int64(bitPattern: $0.rootDevice)) } ?? .null,
+                          row.identity.map { .int(Int64(bitPattern: $0.rootInode)) } ?? .null,
+                          row.identity.map { .int(Int64(bitPattern: $0.targetDevice)) } ?? .null,
+                          row.identity.map { .int(Int64(bitPattern: $0.targetInode)) } ?? .null], operation: "cleanup.save")
+            }
+        }
+    }
+
+    /// Removes one cleanup operation; false when it was not stored.
+    @discardableResult
+    public func deleteCleanupOperation(_ id: String) throws -> Bool {
+        try lock.withLock {
+            try write("cleanup.delete") {
+                try connection.run("DELETE FROM cleanup_operations WHERE id = ?", [.text(id)], operation: "cleanup.delete") > 0
             }
         }
     }

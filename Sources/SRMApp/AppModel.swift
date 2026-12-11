@@ -142,6 +142,63 @@ final class AppModel {
     private(set) var storageErrors: [DiagnosticError] = []
     private(set) var storageLoading = false
 
+    // MARK: M7-A simulator browser (D-134, D-135)
+
+    /// Persisted filter, runtime/device-type filter and sort (search text is transient).
+    var simulatorQuery = SimulatorQuery.load() {
+        didSet { if simulatorQuery != oldValue { simulatorQuery.save() } }
+    }
+    var simulatorSearch = ""
+    /// Cached per-device storage from the last on-demand scan (persisted; never refreshed automatically).
+    private(set) var deviceStorage: DeviceStorageCache? = DeviceStorageCache.load()
+    private(set) var deviceStorageMeasuring = false
+    private(set) var deviceStorageProblem: DiagnosticError?
+    /// Last run's statistics (duration, entries), for diagnostics only.
+    private(set) var lastDeviceStorageScan: SRMCommandLine.DeviceStorageScan?
+    @ObservationIgnored private var deviceStorageTask: Task<Void, Never>?
+
+    // M7-C installed applications (D-144, D-146): lazy, on demand, in memory only.
+    /// Lightweight app presence of every device and the separate device-set census.
+    var appPresence: AppPresenceSnapshot?
+    var appPresenceProbing = false
+    var appInventories = AppInventoryCache()
+    /// UDID whose metadata is being read, or whose sizes are being measured.
+    var appInventoryLoading: String?
+    var appInventoryMeasuring: String?
+    var appInventoryProblem: (udid: String, gate: AppInventoryGate?, error: DiagnosticError?)?
+    @ObservationIgnored var appInventoryTask: Task<Void, Never>?
+
+    // M7-B: developer storage scan, cleanup review, pins and limited execution.
+    /// Last on-demand detailed scan (persisted in Caches; never refreshed automatically).
+    var developerStorage: StorageInventory? = StorageScanCache.load(StorageScanCache.url())
+    /// Fixed timestamp of the synthetic demo inventory (stable plan ids while the app runs).
+    let demoStorageEpoch = Date()
+    var developerStorageScanning = false
+    var developerStorageProblem: DiagnosticError?
+    @ObservationIgnored var developerStorageTask: Task<Void, Never>?
+    var pins = DevicePins.load() { didSet { pins.save() } }
+    /// Selected cleanup candidate ids. Always empty after a scan: nothing is selected by default.
+    var cleanupSelection: Set<String> = []
+    var cleanupExecuting = false
+    var cleanupResults: [CleanupItemResult] = []
+    var cleanupHistory = CleanupHistory.load(from: AppModel.cleanupHistoryURL)
+    var cleanupProblem: String?
+    @ObservationIgnored let cleanupApprovals = CleanupApprovalBook()
+    @ObservationIgnored var cleanupTask: Task<Void, Never>?
+    /// M7-B.1 (H1): identifies this app launch to the coordination service (ownership, with the process).
+    @ObservationIgnored let cleanupAppInstanceID = "app-" + UUID().uuidString.lowercased()
+    /// Completion reports the service has not acknowledged yet; retried on reconciliation (the hold stays).
+    @ObservationIgnored var cleanupPendingFinishes: [CleanupPendingFinish] = []
+    /// Started cleanup operations whose outcome is not established yet (they keep blocking).
+    var cleanupUnresolved: [CleanupReservation] = []
+    /// M7-B.2: why an unresolved operation could not be reconciled (operation id → stable code).
+    var cleanupAttention: [String: String] = [:]
+    /// M7-B.2: the service could not read its stored cleanup operations (explicit recovery state).
+    var cleanupLedgerUnavailable = false
+    /// Objects Loadvian kept in its staging folder instead of deleting them.
+    var cleanupPreserved: [String] = []
+    var daemonTransport: DaemonTransport? { transport }
+
     // MARK: Private
 
     private let sampler = LocalHostSampler()
@@ -490,6 +547,8 @@ final class AppModel {
 
     func enterDemo() {
         guard target != .demo else { return }
+        // M7-B.1: no new cleanup item starts after the switch (an operation in progress finishes and reports).
+        cleanupTask?.cancel()
         target = .demo
         notificationEngine.resetCoordination()
         clearDaemonData()
@@ -600,12 +659,74 @@ final class AppModel {
             }
             self.simulatorsAt = Date()
             self.simulatorsLoading = false
+            if self.selection == .simulators { self.probeAppPresence(force: force) }
             if self.provider == nil {
                 self.provider = await Task.detached(priority: .utility) {
                     await SimSlimProvider(runner: ProcessCommandRunner()).status(includeCatalog: false)
                 }.value
             }
         }
+    }
+
+    /// Whether management and lease data come from a successful service poll.
+    var daemonObserved: Bool { connection.isConnected && lastPollSucceeded }
+
+    var simulatorRows: [SimulatorRow] {
+        guard let inv = simulators else { return [] }
+        return SimulatorBrowser.rows(inventory: inv, pool: pool?.devices ?? [], daemonObserved: daemonObserved,
+                                     leases: leases, sessions: sessions, cache: deviceStorage, now: Date(),
+                                     appPresence: appPresence?.devices ?? [:])
+    }
+
+    /// Opens the Simulators page data: simctl inventory (20 s debounce) and, once, the lightweight
+    /// storage summary for runtime image sizes. Never a detailed scan.
+    func openSimulators() {
+        refreshSimulators()
+        if simulators != nil { probeAppPresence(force: false) }
+        if storage == nil { refreshStorage() }
+    }
+
+    /// One bounded, cancellable per-device scan of the simulator device set (D-135). Never in demo mode;
+    /// refused while memory pressure is not normal or the host is constrained. Devices completed before a
+    /// stop or cancellation keep their measurement; incomplete devices never replace an earlier complete one.
+    func measureDeviceStorage() {
+        guard !deviceStorageMeasuring, appInventoryMeasuring == nil else { return }
+        if let gate = DeviceMeasurementGate.refusal(isDemo: isDemo, hostCondition: hostCondition,
+                                                    policyConstrained: policy?.constrained) {
+            deviceStorageProblem = DiagnosticError(code: gate == .demo ? .operationDisabled : .unsafeConditions,
+                                                   message: "device measurement not started", context: ["gate": gate.rawValue])
+            return
+        }
+        deviceStorageMeasuring = true
+        deviceStorageProblem = nil
+        deviceStorageTask = Task {
+            let inner = Task.detached(priority: .utility) {
+                await SRMCommandLine.measureDeviceStorage(.live(runner: ProcessCommandRunner()), CLIDependencies.live())
+            }
+            let result = await withTaskCancellationHandler { await inner.value } onCancel: { inner.cancel() }
+            self.deviceStorageMeasuring = false
+            self.deviceStorageTask = nil
+            self.lastDeviceStorageScan = result
+            if let refusal = result.refusal {
+                self.deviceStorageProblem = refusal
+                return
+            }
+            if !result.measurements.isEmpty || result.stopReason == nil {
+                let cache = (self.deviceStorage ?? .empty(at: Date()))
+                    .merging(result.measurements, at: Date(), stopReason: result.stopReason?.rawValue)
+                self.deviceStorage = cache
+                cache.save()
+            }
+            if let stop = result.stopReason {
+                self.deviceStorageProblem = stop == .cancelled
+                    ? DiagnosticError(code: .commandCancelled, message: "measurement cancelled")
+                    : DiagnosticError(code: .partialData, message: "scan stopped early", context: ["reason": stop.rawValue])
+            }
+        }
+    }
+
+    func cancelDeviceStorageMeasurement() {
+        deviceStorageTask?.cancel()
     }
 
     var bootedSimulatorCount: Int? { simulators.map { $0.devices.filter { $0.state == .booted }.count } }

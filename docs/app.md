@@ -40,7 +40,8 @@ Settings → Demo mode starts a separate `--test-namespace` daemon in `$TMPDIR/l
 | Disk capacity | Volume resource values | 30 s |
 | Process attribution | `HostIntelKit` | Only while the Resources page is visible; slower at WARN pressure |
 | Simulators | `xcrun simctl list -j` (read-only) | On open, then at most once a minute while Overview/Simulators is visible |
-| Storage | Lightweight summary (no recursive traversal) | On demand |
+| Storage | Lightweight summary (no recursive traversal) | On demand; once when the Simulators page first opens (runtime image sizes) |
+| Per-device storage (M7-A, D-135) | One bounded scan of `~/Library/Developer/CoreSimulator/Devices` | Only when the user presses Measure; cached and persisted, never refreshed automatically |
 | Pool, sessions, leases, policy, workloads, production, approvals | `loadviand` (protocol v4, v2/v3 fallback) | Settings interval while visible, ≥ 30 s otherwise |
 
 "Visible" means the main window is on screen **or** the menu bar panel is open. The menu bar, the main window, Settings and notifications read one shared `AppModel` (one host sampler, one daemon poller); the menu bar adds no collector and no timer.
@@ -85,9 +86,30 @@ User-facing copy uses product language; internal names (types, modules, IPC meth
 | orphaned execution | detached (still counted) | sahipsiz (hâlâ sayılıyor) |
 | fixture | sample / synthetic demo | örnek / sentetik demo |
 | dry-run evaluation | what-if check | ön deneme |
+| booted (boot state) | Running | Çalışıyor / Çalışanlar |
+| shutdown | Shut down | Kapalı |
+| managed (enrolled) | Managed | Yönetilen |
+| runtime unavailable | Unavailable | Kullanılamayan / Kullanılamaz |
 
 Kept as developer terms: CPU, RAM, swap, swap-in/out, MCP, CLI, Xcode, Simulator, simctl, runtime, build, DerivedData, UDID. Protocol versions appear only in Settings → Advanced, Technical details and the incompatible-version detail. Service connectivity, active management and Mac condition are always shown as three separate facts.
 
+## Simulators page (M7-A, D-134, D-135)
+
+Summary strip, filters (All, Running, Shut down, Managed, Unavailable; Running on first use), search, runtime and device-type filters, sortable table, device detail card and read-only cleanup preparation. Filter, runtime, device type and sort persist in `UserDefaults` (`loadvian.simulators.query`); search text does not. Boot state, runtime availability and management state are separate columns and filters. Measurement semantics, resource cost and the M7-B input: [simulator-intelligence.md](simulator-intelligence.md).
+
+
+### Installed applications and filters (M7-C, D-143…D-147)
+
+- Device details include a compact **Installed Applications** section: icon (when a loose PNG exists), name, bundle identifier, version, UI-test-runner tag, installer-reported (`≈`) or measured App/Data sizes, count and read time. Metadata is read when a device is selected (no boot, cached in memory); "Measure App Storage" runs one bounded scan of that device's containers on request; refresh re-reads metadata. No removal, launch or install.
+- **More Filters** menu next to the device-type picker: Used in the Last 7 Days, With Apps, Without Apps, Probable Test Clones (name heuristic); TR: Son 7 Günde Kullanılanlar, Uygulama İçerenler, Uygulama Bulunmayanlar, Olası Test Kopyaları. Preview and Xcode test device sets appear only as a disabled, informational count section, never as selectable rows. Unknown app presence is never "without apps"; empty is claimed only on the verified layout (iOS 26.5, D-148). The default main filter stays Running.
+- **Show in Finder** selects the validated device data folder.
+- Sums over incomplete measurements read "Measured so far" (Simulators summary, app containers, Storage page bar).
+- Details and semantics: `docs/simulator-intelligence.md` §5.
+
+## Storage page (M7-B, D-138–D-141)
+
+Scan Storage (one bounded, cancellable detailed scan; refused in demo mode and under constrained conditions), free space, measured groups ("—" when unknown), largest complete items, Review Cleanup (five classes, no default selection, per-item reasons, impact, data-loss, rebuild cost, reversibility and measurement time), confirmation sheet with irreversible/Trash/race warnings and an explicit acknowledgement, progress, cancellation, per-item results and local history. The dashboard shows a distribution bar of measured groups (runtimes are reported, not measured, and stay out of it), clickable category tiles with contextual details (size kinds, largest complete items), a visible Review Cleanup Opportunities entry and an "About these measurements" disclosure. In demo mode the page shows only the synthetic `DemoStorageFixture` (inventory, volume, coordination facts) with a demo notice and badge; cleanup can never run there (D-142). Device pinning lives in the Simulators device detail. Execution is available only in development builds with `LOADVIAN_DEV_CLEANUP_EXECUTION=1`; release builds show read-only plans. See docs/storage-cleanup.md. **v1.1 (D-164):** when execution is unavailable (every release build, demo included) the review is labelled "Plan only", shows estimates as estimates and offers no Review Cleanup… button and no approval sheet.
+
 ## Known limitations
 
-No detailed storage scan from the app, no persistent history, ad-hoc signature for local builds (release signing: `scripts/release/package-release.sh`, D-123). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).
+No persistent metric history, ad-hoc signature for local builds (release signing: `scripts/release/package-release.sh`, D-123). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).

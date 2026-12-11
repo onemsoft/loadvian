@@ -1,0 +1,337 @@
+import Foundation
+import SRMCore
+
+// M7-B: actionable, read-only cleanup review built on `CleanupPlanner`. A review explains each item and
+// says what an explicitly approved operation could do; it never authorizes anything by itself.
+
+/// Review class of one item. Nothing is ever "safe": the best class is "potentially eligible for an
+/// explicitly approved operation".
+public enum CleanupClass: String, Sendable, Hashable, Codable, CaseIterable, Comparable {
+    case potentiallyEligible = "potentially_eligible"
+    case requiresReview = "requires_review"
+    case blockedByActiveWork = "blocked_by_active_work"
+    case insufficientEvidence = "insufficient_evidence"
+    case protected
+
+    private var rank: Int {
+        switch self {
+        case .potentiallyEligible: 0
+        case .requiresReview: 1
+        case .insufficientEvidence: 2
+        case .blockedByActiveWork: 3
+        case .protected: 4
+        }
+    }
+
+    public static func < (a: CleanupClass, b: CleanupClass) -> Bool { a.rank < b.rank }
+}
+
+/// The only operations M7-B can execute (behind a disabled-by-default development gate).
+public enum CleanupOperation: String, Sendable, Hashable, Codable, CaseIterable {
+    /// Move one DerivedData project directory to the user's Trash (recoverable until Trash is emptied).
+    case trashDerivedData = "trash_derived_data"
+    /// `xcrun simctl delete <UDID>` for one unavailable, shut-down, unmanaged device. Irreversible.
+    case deleteUnavailableSimulator = "delete_unavailable_simulator"
+
+    public var reversibility: CleanupReversibility {
+        switch self {
+        case .trashDerivedData: .recoverableFromTrash
+        case .deleteUnavailableSimulator: .irreversible
+        }
+    }
+}
+
+public enum CleanupReversibility: String, Sendable, Hashable, Codable {
+    /// Can be put back from Trash; frees no space until Trash is emptied (never done automatically).
+    case recoverableFromTrash = "recoverable_from_trash"
+    case irreversible
+    /// Not an executable operation in this release.
+    case notExecutable = "not_executable"
+}
+
+/// Exact identity of a reviewed item.
+public enum CleanupTarget: Sendable, Hashable, Codable {
+    /// A top-level DerivedData project directory (`<Name>-<hash>`), by name only.
+    case derivedData(directory: String)
+    /// A simulator device by canonical UDID.
+    case simulator(udid: String)
+    /// Any other inventory item (review only, never executable).
+    case item(id: String)
+
+    public var key: String {
+        switch self {
+        case .derivedData(let d): "derived-data:" + d
+        case .simulator(let u): "simulator:" + u.uppercased()
+        case .item(let id): "item:" + id
+        }
+    }
+}
+
+/// Why an item is not (or not yet) potentially eligible. Stable codes; text lives in presentation layers.
+public enum CleanupBlocker: String, Sendable, Hashable, Codable, CaseIterable, Comparable {
+    case pinned
+    case protectedCategory = "protected_category"
+    case runningSimulator = "running_simulator"
+    case activeLease = "active_lease"
+    case managedDevice = "managed_device"
+    case managementUnknown = "management_unknown"
+    case possibleActiveBuild = "possible_active_build"
+    case possibleActiveTest = "possible_active_test"
+    case runningWorkload = "running_workload"
+    case recentActivity = "recent_activity"
+    case activityUnknown = "activity_unknown"
+    case notMeasured = "not_measured"
+    case measurementIncomplete = "measurement_incomplete"
+    case unknownOwnership = "unknown_ownership"
+    case ambiguousAttribution = "ambiguous_attribution"
+    case sharedCache = "shared_cache"
+    case userData = "user_data"
+    case availableDevice = "available_device"
+    case notExecutable = "not_executable"
+    case reserved
+
+    public static func < (a: CleanupBlocker, b: CleanupBlocker) -> Bool { a.rawValue < b.rawValue }
+}
+
+/// One reviewed item. Data only.
+public struct CleanupCandidate: Sendable, Hashable, Codable, Identifiable {
+    public var id: String { target.key }
+    public var target: CleanupTarget
+    public var category: StorageCategory
+    public var label: String
+    /// Sanitized `~/Library/...` location; never the home directory.
+    public var location: String
+    public var cleanupClass: CleanupClass
+    /// The operation an explicit approval could authorize; nil = review only.
+    public var operation: CleanupOperation?
+    public var blockers: [CleanupBlocker]
+    public var reasons: [StorageReason]
+    public var risk: CleanupRisk
+    /// Allocated bytes of a complete measurement (nil = unknown, never zero).
+    public var allocatedBytes: UInt64?
+    /// Upper bound of reclaimable space; never a promise (clones, snapshots, hard links, Trash).
+    public var reclaimableUpperBytes: UInt64?
+    public var recreationCosts: [RecreationCost]
+    public var dataLoss: Bool
+    public var reversibility: CleanupReversibility
+    public var measuredAt: Date?
+}
+
+public struct CleanupReview: Sendable, Hashable, Codable {
+    /// Identifier of the underlying immutable plan (inventory snapshot + rules).
+    public var planID: String
+    public var createdAt: Date
+    public var candidates: [CleanupCandidate]
+
+    public func count(_ c: CleanupClass) -> Int { candidates.filter { $0.cleanupClass == c }.count }
+}
+
+/// What the review needs to know besides the inventory. Unknown is `nil` and blocks.
+public struct CleanupReviewContext: Sendable, Hashable {
+    /// Pinned simulator UDIDs (upper case).
+    public var pinnedDevices: Set<String>
+    /// Devices with an active lease (upper case); nil = coordination service not observed.
+    public var leasedDevices: Set<String>?
+    /// Devices enrolled in a managed pool (upper case); nil = not observed.
+    public var managedDevices: Set<String>?
+    /// Running or starting workloads; nil = not observed.
+    public var runningWorkloads: Int?
+    /// Current cleanup reservations (target keys).
+    public var reservedTargets: Set<String>
+
+    public init(pinnedDevices: Set<String> = [], leasedDevices: Set<String>?, managedDevices: Set<String>?,
+                runningWorkloads: Int?, reservedTargets: Set<String> = []) {
+        self.pinnedDevices = Set(pinnedDevices.map { $0.uppercased() })
+        self.leasedDevices = leasedDevices.map { Set($0.map { $0.uppercased() }) }
+        self.managedDevices = managedDevices.map { Set($0.map { $0.uppercased() }) }
+        self.runningWorkloads = runningWorkloads
+        self.reservedTargets = reservedTargets
+    }
+}
+
+public enum CleanupReviewBuilder {
+    /// Builds the review from one inventory. Deterministic; no item is selected.
+    public static func review(_ inventory: StorageInventory, context: CleanupReviewContext) -> CleanupReview {
+        let plan = CleanupPlanner.plan(inventory)
+        let entries = Dictionary(plan.entries.map { ($0.itemID, $0) }, uniquingKeysWith: { a, _ in a })
+        let measuredAt = inventory.collectedAt.wallClock
+        var out: [CleanupCandidate] = []
+        var derivedGroups: [String: [StorageItem]] = [:]
+
+        for item in inventory.items {
+            guard let entry = entries[item.id] else { continue }
+            if item.id.hasPrefix(StorageRoot.derivedData.id + ":") {
+                let key = String(item.id.dropFirst(StorageRoot.derivedData.id.count + 1))
+                let first = key.split(separator: "/").first.map(String.init) ?? ""
+                if DerivedDataLayout.projectDirectory(first) != nil {
+                    derivedGroups[first, default: []].append(item)
+                    continue
+                }
+            }
+            if item.category == .simulatorDeviceData, item.id.hasPrefix(StorageRoot.simulatorDevices.id + ":") {
+                let udid = String(item.id.dropFirst(StorageRoot.simulatorDevices.id.count + 1))
+                if UUID(uuidString: udid) != nil, let device = inventory.devices.first(where: { $0.udid.uppercased() == udid.uppercased() }) {
+                    out.append(deviceCandidate(item, entry: entry, device: device, context: context, at: measuredAt))
+                    continue
+                }
+            }
+            out.append(genericCandidate(item, entry: entry, at: measuredAt))
+        }
+        for (dir, items) in derivedGroups {
+            let groupEntries = items.compactMap { entries[$0.id] }
+            out.append(derivedDataCandidate(dir, items: items, entries: groupEntries, context: context, at: measuredAt))
+        }
+        out = out.map { c in
+            var c = c
+            if context.reservedTargets.contains(c.target.key) {
+                c.blockers = Array(Set(c.blockers + [.reserved])).sorted()
+                if c.cleanupClass == .potentiallyEligible { c.cleanupClass = .blockedByActiveWork }
+            }
+            return c
+        }
+        out.sort { ($0.cleanupClass, -Int64(clamping: $0.allocatedBytes ?? 0), $0.id) < ($1.cleanupClass, -Int64(clamping: $1.allocatedBytes ?? 0), $1.id) }
+        return CleanupReview(planID: plan.planID, createdAt: measuredAt, candidates: out)
+    }
+
+    static func blockers(from protection: Protection) -> [CleanupBlocker] {
+        protection.reasons.compactMap { r -> CleanupBlocker? in
+            switch r {
+            case .activeSimulator: .runningSimulator
+            case .possibleActiveBuild: .possibleActiveBuild
+            case .possibleActiveTest: .possibleActiveTest
+            case .recentActivity: .recentActivity
+            case .activityUnknown, .staleObservation: .activityUnknown
+            case .unknownOwnership, .unmatchedDevice: .unknownOwnership
+            case .ambiguousAttribution: .ambiguousAttribution
+            case .sharedDependency, .sharedRuntime, .dyldSharedCache: .sharedCache
+            case .userSimulatorData: .userData
+            case .runtimeRemovalDisabled, .symbolicationData, .configuration: .protectedCategory
+            case .incompleteMeasurement: .measurementIncomplete
+            case .notMeasured: .notMeasured
+            case .unavailableDevice: nil
+            }
+        }
+    }
+
+    static let activeWork: Set<CleanupBlocker> = [.runningSimulator, .activeLease, .possibleActiveBuild,
+                                                   .possibleActiveTest, .runningWorkload, .recentActivity, .reserved]
+
+    static func classify(_ disposition: PlanDisposition, blockers: [CleanupBlocker]) -> CleanupClass {
+        if blockers.contains(.pinned) { return .protected }
+        if blockers.contains(where: activeWork.contains) { return .blockedByActiveWork }
+        switch disposition {
+        case .protected: return .protected
+        case .insufficientEvidence: return .insufficientEvidence
+        case .requiresManualReview: return .requiresReview
+        case .potentialCandidate: return blockers.isEmpty ? .potentiallyEligible : .requiresReview
+        }
+    }
+
+    static func measurementBlockers(_ m: StorageMeasurement) -> [CleanupBlocker] {
+        switch m.completeness.status {
+        case .complete: []
+        case .partial: [.measurementIncomplete]
+        case .notScanned: [.notMeasured]
+        }
+    }
+
+    static func genericCandidate(_ item: StorageItem, entry: PlanEntry, at: Date) -> CleanupCandidate {
+        let b = Array(Set(blockers(from: item.protection) + measurementBlockers(item.measurement) + [.notExecutable])).sorted()
+        var cls = classify(entry.disposition, blockers: b.filter { $0 != .notExecutable })
+        if cls == .potentiallyEligible { cls = .requiresReview }
+        let complete = item.measurement.completeness.status == .complete
+        return CleanupCandidate(
+            target: .item(id: item.id), category: item.category, label: item.label, location: item.location,
+            cleanupClass: cls, operation: nil, blockers: b, reasons: entry.reasons, risk: entry.risk,
+            allocatedBytes: complete ? item.measurement.allocatedBytes.value : nil,
+            reclaimableUpperBytes: complete ? item.measurement.allocatedBytes.value : nil,
+            recreationCosts: entry.recreationCosts, dataLoss: entry.recreationCosts.contains(.userDataLoss),
+            reversibility: .notExecutable, measuredAt: complete ? at : nil)
+    }
+
+    /// One simulator device. Potentially eligible only when it is unavailable, shut down, completely measured,
+    /// not pinned, not leased, not managed and the coordination service was observed. Never "safe".
+    static func deviceCandidate(_ item: StorageItem, entry: PlanEntry, device: DeviceStorage,
+                                context: CleanupReviewContext, at: Date) -> CleanupCandidate {
+        let udid = device.udid.uppercased()
+        var b = blockers(from: item.protection).filter { $0 != .userData }
+        b += measurementBlockers(item.measurement)
+        if context.pinnedDevices.contains(udid) { b.append(.pinned) }
+        if device.state.lowercased() != "shutdown" { b.append(.runningSimulator) }
+        if device.availability.lowercased() != "unavailable" { b.append(.availableDevice) }
+        switch context.leasedDevices {
+        case nil: b.append(.managementUnknown)
+        case let leased?: if leased.contains(udid) { b.append(.activeLease) }
+        }
+        switch context.managedDevices {
+        case nil: b.append(.managementUnknown)
+        case let managed?: if managed.contains(udid) { b.append(.managedDevice) }
+        }
+        b = Array(Set(b)).sorted()
+        let cls: CleanupClass
+        if b.contains(.pinned) {
+            cls = .protected
+        } else if b.contains(where: activeWork.contains) {
+            cls = .blockedByActiveWork
+        } else if b.contains(.notMeasured) || b.contains(.measurementIncomplete) || b.contains(.managementUnknown) {
+            cls = .insufficientEvidence
+        } else if b.isEmpty {
+            cls = .potentiallyEligible
+        } else if b.contains(.managedDevice) || b.contains(.availableDevice) {
+            cls = .protected
+        } else {
+            cls = .requiresReview
+        }
+        let complete = item.measurement.completeness.status == .complete
+        return CleanupCandidate(
+            target: .simulator(udid: udid), category: .simulatorDeviceData, label: device.name, location: item.location,
+            cleanupClass: cls, operation: cls == .potentiallyEligible ? .deleteUnavailableSimulator : nil,
+            blockers: b, reasons: entry.reasons, risk: max(entry.risk, .high),
+            allocatedBytes: complete ? item.measurement.allocatedBytes.value : nil,
+            reclaimableUpperBytes: complete ? item.measurement.allocatedBytes.value : nil,
+            recreationCosts: Array(Set(entry.recreationCosts + [.userDataLoss, .recreateDevice])).sorted(), dataLoss: true,
+            reversibility: cls == .potentiallyEligible ? .irreversible : .notExecutable,
+            measuredAt: complete ? at : nil)
+    }
+
+    /// One DerivedData project directory, combining its sub-items. Potentially eligible only when every
+    /// sub-item is a complete, unprotected potential candidate and no workload is running.
+    static func derivedDataCandidate(_ dir: String, items: [StorageItem], entries: [PlanEntry],
+                                     context: CleanupReviewContext, at: Date) -> CleanupCandidate {
+        var b: [CleanupBlocker] = []
+        for item in items {
+            b += blockers(from: item.protection)
+            b += measurementBlockers(item.measurement)
+        }
+        switch context.runningWorkloads {
+        case nil: b.append(.activityUnknown)
+        case let n?: if n > 0 { b.append(.runningWorkload) }
+        }
+        b = Array(Set(b)).sorted()
+        let worst = entries.map(\.disposition).max(by: { rank($0) < rank($1) }) ?? .insufficientEvidence
+        var cls = classify(entries.isEmpty ? .insufficientEvidence : worst, blockers: b)
+        if cls == .potentiallyEligible, entries.contains(where: { $0.disposition != .potentialCandidate }) { cls = .requiresReview }
+        let allComplete = !items.isEmpty && items.allSatisfy { $0.measurement.completeness.status == .complete }
+        let sizes = items.compactMap(\.measurement.allocatedBytes.value)
+        let total: UInt64? = allComplete && sizes.count == items.count ? StorageInventoryBuilder.saturatingSum(sizes) : nil
+        let label = items.first.map { $0.label.split(separator: "/").first.map(String.init) ?? $0.label } ?? dir
+        let costs = Array(Set(entries.flatMap(\.recreationCosts))).sorted()
+        return CleanupCandidate(
+            target: .derivedData(directory: dir), category: .derivedDataOther, label: label,
+            location: StorageRoot.derivedData.displayLocation + "/" + dir,
+            cleanupClass: cls, operation: cls == .potentiallyEligible ? .trashDerivedData : nil, blockers: b,
+            reasons: Array(Set(entries.flatMap(\.reasons))).sorted(), risk: entries.map(\.risk).max() ?? .unknown,
+            allocatedBytes: total, reclaimableUpperBytes: total, recreationCosts: costs.isEmpty ? [.coldBuild] : costs,
+            dataLoss: false, reversibility: cls == .potentiallyEligible ? .recoverableFromTrash : .notExecutable,
+            measuredAt: allComplete ? at : nil)
+    }
+
+    private static func rank(_ d: PlanDisposition) -> Int {
+        switch d {
+        case .potentialCandidate: 0
+        case .requiresManualReview: 1
+        case .insufficientEvidence: 2
+        case .protected: 3
+        }
+    }
+}
