@@ -18463,6 +18463,176 @@
         }
       }
     },
+    "lease.reason.cleanup_owner_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app that started this cleanup may still be running it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu temizliği başlatan uygulama işlemi hâlâ sürdürüyor olabilir"
+          }
+        }
+      }
+    },
+    "lease.reason.cleanup_namespace_refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup holds are not available in this daemon namespace"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik kilitleri bu daemon ad alanında kullanılamaz"
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.trash_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian cannot read the Trash to confirm the folder is there. Check the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian klasörün Çöp Sepeti'nde olduğunu doğrulamak için Çöp Sepeti'ni okuyamıyor. Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.restore_unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder was put back but its identity could not be confirmed. Check the folder, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör geri kondu ancak kimliği doğrulanamadı. Klasörü kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.root_replaced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DerivedData folder was replaced since the operation started. Nothing was changed; check the folder and release the item when you are sure."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlem başladığından beri DerivedData klasörü değiştirilmiş. Hiçbir şey değiştirilmedi; klasörü kontrol edip emin olduğunuzda öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.unexpected_staged_object": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An unexpected item is in Loadvian's staging folder. It was left untouched."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian'ın hazırlık klasöründe beklenmeyen bir öğe var. Dokunulmadı."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.identity_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The approved folder identity was not recorded, so Loadvian cannot verify the outcome. Check the folder and the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylanan klasör kimliği kaydedilmemiş; Loadvian sonucu doğrulayamıyor. Klasörü ve Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.object_not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The approved folder is neither in place nor in the Trash. Check the Trash, then release the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylanan klasör ne yerinde ne de Çöp Sepeti'nde. Çöp Sepeti'ni kontrol edip öğeyi serbest bırakın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.owner_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another running Loadvian window started this operation and may still be running it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu işlemi çalışmakta olan başka bir Loadvian penceresi başlattı ve hâlâ sürdürüyor olabilir."
+          }
+        }
+      }
+    },
+    "cleanup.ledger.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not read its record of started cleanup operations. New builds and tests coordinated by Loadvian stay paused until the record can be read again; nothing is cleared automatically."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian başlatılmış temizlik işlemlerinin kaydını okuyamadı. Kayıt yeniden okunana kadar Loadvian'ın koordine ettiği yeni build ve testler bekletilir; hiçbir şey otomatik olarak silinmez."
+          }
+        }
+      }
+    },
     "lease.reason.cleanup_state_conflict": {
       "extractionState": "manual",
       "localizations": {

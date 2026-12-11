@@ -297,7 +297,7 @@ public final class WorkloadCoordinator: @unchecked Sendable {
                 return result
             }
             // H2: a submit that passed an earlier router check cannot be admitted or queued under a reservation.
-            if cleanup?.blocksWorkloads() == true { throw LeaseFailure(.cleanupReserved) }
+            if let cause = cleanup?.workloadBlockReason() { throw LeaseFailure(.cleanupReserved, ["cause": cause]) }
             let now = clock.now()
             let nowMs = Self.ms(now.monotonicNanoseconds)
             let lease = leaseState(sessionId: sessionId, leaseId: p.leaseId, fence: p.fence)
@@ -369,7 +369,7 @@ public final class WorkloadCoordinator: @unchecked Sendable {
                 throw LeaseFailure(.workloadStateConflict, ["state": w.state.rawValue])
             }
             // H2: decided under the same lock that creates DerivedData cleanup reservations.
-            if self.cleanup?.blocksWorkloads() == true { throw LeaseFailure(.cleanupReserved) }
+            if let cause = self.cleanup?.workloadBlockReason() { throw LeaseFailure(.cleanupReserved, ["cause": cause]) }
             if let e = w.execution {
                 // Validated again immediately before launch: authorization, observed device state.
                 try self.revalidateExecutionLocked(e)

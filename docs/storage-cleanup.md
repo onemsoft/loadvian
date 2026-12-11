@@ -1,7 +1,7 @@
 # Storage Intelligence & Safe Cleanup (M7-B)
 
 Status: v1.1 / M7-B, implemented on `v1.1/m7-b-storage-cleanup` and awaiting Product Owner acceptance.
-Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`). **Cleanup execution is disabled in every production build** (D-140, D-155).
+Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`); targeted closure M7-B.2: D-156 to D-159 (`docs/phases/m7-b2-closure-report.md`). **Cleanup execution is disabled in every production build** (D-140, D-155).
 
 Labels: [V] verified by a test, [A] assumption, [P] proposal, [O] open.
 
@@ -68,7 +68,7 @@ A DerivedData project folder (`<Name>-<28 letters>`) is potentially eligible onl
 - **Permanent deletion.** Not offered for folders (Q-028) nor, since M7-B.1, for simulators. There is no recursive deletion, no `rm`, no root and no shell.
 - **Out of scope.** Runtime removal, archives, AI workspaces, caches, test results, logs, arbitrary paths and anything automatic or scheduled.
 
-## 6. Execution safety (M7-B.1, D-150–D-152)
+## 6. Execution safety (M7-B.1, D-150–D-152; M7-B.2, D-156–D-159)
 
 `CleanupExecutor` works through the items one at a time and stops at cancellation before the next item. Mode, gate and pins are re-read for every item and again immediately before `begin`; entering demo mode cancels the running task (`mode_changed`). For each item:
 
@@ -79,23 +79,33 @@ A DerivedData project folder (`<Name>-<28 letters>`) is potentially eligible onl
 3. **Consume the approval, then `cleanup.begin`.** `begin` validates owner, generation, operation and target and moves the record to *executing*. The executing record is **persisted** (SQLite `cleanup_operations`, schema v4) before `begin` returns; it has **no TTL**. A refused `begin` (not found, owner or generation mismatch) stops the item before any filesystem access.
 4. **Stage (H4).** Open the DerivedData root with `O_RDONLY|O_DIRECTORY|O_NOFOLLOW_ANY` and compare its `st_dev`/`st_ino` to the approved root identity; open/verify a private staging directory `<root>/.loadvian-cleanup` (0700, owner, same device); `renameatx_np(rootfd, name, stagingfd, token, RENAME_EXCL)` moves the exact directory entry; the staged object's identity must equal the approved one, otherwise it is put back exclusively (`restored`) or, if the original name is taken, left in staging (`preserved`). Only a verified staged object goes to `trashItem`, and the resulting Trash item's identity is verified. Nothing is ever overwritten or deleted.
 5. **Finish.** `cleanup.finish` with `completed` or `not_started` deletes the record; `uncertain` (Trash identity unverifiable, preserved object, cancellation/timeout after launch, unreachable service) keeps it and keeps the hold. Destructive steps are never retried automatically.
-6. **Recovery and reconciliation.** On daemon start every stored record becomes *uncertain* (`daemon_restart`); the tick turns an *executing* record whose owner process exited into *uncertain* (`owner_exited`). Unfinished `finish` reports are retried by the app. The Storage page lists unresolved operations; *Check* reconciles them against the filesystem (`completed`, `not_applied`, `restored`, `preserved`) and only then releases the record; *Acknowledge* is an explicit user release. A store that cannot load the records blocks all DerivedData work (fail-closed).
+6. **Recovery and reconciliation (hardened in M7-B.2).**
+   - *Restart.* On daemon start every stored record becomes *uncertain* (`daemon_restart`) and keeps its owner (app instance, pid, process start time) and identity. The tick turns an *executing* record into *uncertain* (`owner_exited`) only when the owner process verifiably ended (no such pid, or the pid belongs to a process started at another time); an owner whose state cannot be established stays *executing*.
+   - *Who may release.* While the owner is alive or its state is unknown, only that owner (same app instance and process) can release the record: by `finish` (after a restart it may still report the outcome it observed) or by reconciliation when it is not executing. Anyone else gets `cleanup_owner_active` and the hold stays (D-156).
+   - *Idempotency.* A repeated `begin` for the exact same started operation (owner, instance, generation, scope, identity) returns it again (`replayed`) and starts nothing new; the app asks once more when `begin` gets no answer and, if it stays ambiguous, ends the operation with `finish(not_started)`, which also gives back a reservation that never began (never `release`). A repeated `finish` with the same outcome returns `replayed`; the daemon keeps the last 32 finished ids in memory to tell retries from new operations; after a restart a retry gets `not_found`, which means nothing is held. Retried reports never block reconciliation: only an unanswered report stays pending. Filesystem mutations are never retried.
+   - *Identity-bound recovery (D-157).* `begin` persists the pinned root and approved object identity (schema v5). Reconciliation uses only that record: a replaced root (`root_replaced`), an unexpected staged object (`unexpected_staged_object`), a record without identity (`identity_missing`, v4 rows) or an object found neither in place nor in the Trash (`object_not_found`, `trash_unreadable`) changes nothing and keeps the hold with guidance in the app. Only the verified staged object is put back (`restored`, verified again afterwards); `completed` requires the same object (`st_dev`/`st_ino`) in the Trash; absence alone is never completion.
+   - *Ledger.* A ledger that cannot be read is an explicit recovery state (`cleanup.list` → `ledger: unavailable`, workloads refused with `cleanup_reserved` / `cause: ledger_unavailable`). Nothing is cleared; the daemon retries the read on `cleanup.list`.
+   - The Storage page lists unresolved operations and the reason; *Check* reconciles; *Acknowledge* is an explicit user release, subject to the same owner rule.
+7. **Final boundary (M7-B.2).** Between a successful `begin` and the first filesystem mutation the executor checks cancellation, mode, gate and namespace once more; if execution is no longer authorized it reports `not_started` and nothing moves.
+8. **Namespace isolation (D-158).** Cleanup holds exist only in isolated `test` namespaces: the default (production) namespace refuses `cleanup.reserve` with `cleanup_namespace_refused` in every build, and the executor refuses to run unless the connected daemon reports a test namespace. A development build therefore cannot hold production builds; the existing coordination (leases, workloads, approvals) is unchanged.
 
 Known race limitations [A]:
 
 - Holds apply only to participating clients. A build started outside Loadvian (Xcode, a terminal) between preflight and the rename is not prevented; process checks narrow the window but do not close it. Staging closes the *substitution* race (the exact object moves or nothing moves), not the *in-use* race.
 - `trashItem` is a Foundation API without a descriptor form; the staged object is identity-checked before and after, but its Trash destination path is chosen by the system.
 - There is no claim about coordination with Xcode or `simctl` themselves.
+- Descriptor-based staging and identity checks do not show that an external build has stopped using the directory (Q-052). Same-user malicious code can interfere between the last check and `trashItem`; the result identity check detects it afterwards, it does not prevent it.
+- The Trash lookup reads only the top level of the user's Trash (at most 10,000 entries) and can be refused by macOS privacy controls; the result is then `trash_unreadable` and the hold stays until the user acknowledges.
 
 ## 7. Results and history
 
 - **Per item.** Outcome (`moved_to_trash`, `refused`, `failed`, `cancelled`, `uncertain`, `preserved`), preflight failures and an error code. `uncertain` is never reported as `failed`.
 - **Size and free space.** The estimate and the free space before and after are kept apart. The observed difference is labelled as including unrelated disk activity.
-- **History.** `~/Library/Application Support/Loadvian/app/cleanup-history.json`, capped at 200 entries, file mode 0600, read only when ≤ 1 MiB. It holds sanitized `~/…` locations and no file contents. The scan cache (`developer-storage.json`, Caches) is mode 0600 and read only when ≤ 8 MiB. Demo results are never shown on the live page.
+- **History.** `~/Library/Application Support/Loadvian/app/cleanup-history.json`, capped at 200 entries. It holds sanitized `~/…` locations and no file contents. The scan cache (`developer-storage.json`, Caches) has the same handling. M7-B.2 (D-159): both are read through one `O_NOFOLLOW` descriptor that stops after the limit (1 MiB history, 8 MiB cache; larger files are ignored) and written as a new file created with mode 0600 (`O_CREAT|O_EXCL`), verified, then renamed into place; a failure leaves no file behind and is reported. Retained metadata is unchanged. Demo results are never shown on the live page.
 
 ## 8. Protocol v5
 
-`cleanup.reserve`, `cleanup.release`, `cleanup.begin`, `cleanup.finish`, `cleanup.reconcile` and `cleanup.list` are additive v5 methods, trusted app peer only. Errors introduced by v5 (`cleanup_reserved`, `cleanup_*`) are sent to a v2–v4 request as the retryable, decodable `server_busy` with `args.cause` (D-155). See ipc-protocol.md §10.
+`cleanup.reserve`, `cleanup.release`, `cleanup.begin`, `cleanup.finish`, `cleanup.reconcile` and `cleanup.list` are additive v5 methods, trusted app peer only. M7-B.2 adds optional fields (`identity`, `ownerState`, `replayed`, `ledger`, `ledgerReason`) and the codes `cleanup_owner_active` and `cleanup_namespace_refused`. Errors introduced by v5 (`cleanup_reserved`, `cleanup_*`) are sent to a v2–v4 request as the retryable, decodable `server_busy` with `args.cause` (D-155). See ipc-protocol.md §10.
 
 ## 9. Efficiency
 

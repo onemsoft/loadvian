@@ -20,18 +20,28 @@ public enum DerivedDataStagingResult: Sendable, Hashable {
     case uncertain(String)
 }
 
-/// Reconciliation of an earlier, possibly interrupted operation from the observed filesystem state.
+/// Reconciliation of an earlier, possibly interrupted operation from the observed filesystem state, always
+/// against the identity persisted with the operation (M7-B.2, D-157).
 public enum DerivedDataReconcileResult: Sendable, Hashable {
-    /// Nothing of the operation is left in staging and the approved object is no longer at its location.
+    /// The approved object (same `st_dev`/`st_ino`) was found in the Trash and nothing is left in staging.
     case completed
     /// The approved object is still at its location; staging holds nothing of it.
     case notApplied
-    /// A staged object was put back at its original name.
+    /// The staged approved object was put back at its original name.
     case restored
-    /// A staged object is kept in the staging folder (its original name is occupied).
+    /// The staged approved object is kept in the staging folder (its original name is occupied).
     case preserved(location: String)
-    /// The state cannot be read now (root unavailable or changed); try again later.
+    /// The outcome cannot be established (stable code: `root_replaced`, `unexpected_staged_object`,
+    /// `object_not_found`, `trash_unreadable`, …). Nothing was changed; the coordination hold stays.
     case unknown(String)
+}
+
+/// Where the approved object is, looked up in the user's Trash by identity (M7-B.2).
+public enum TrashLookup: Sendable, Hashable {
+    case found(path: String)
+    case notFound
+    /// The Trash could not be read (for example without Full Disk Access) or is too large to scan.
+    case unknown
 }
 
 #if LOADVIAN_CLEANUP_EXECUTION
@@ -67,10 +77,33 @@ public struct DerivedDataStager: Sendable {
     /// Deterministic interleaving points for tests (substitution right before / after the staging rename).
     var beforeStage: (@Sendable () -> Void)?
     var afterStage: (@Sendable () -> Void)?
+    /// Finds the approved object in the Trash by identity (recovery evidence for `completed`).
+    public let locate: @Sendable (FileIdentity) -> TrashLookup
 
-    public init(rootPath: String, deliver: @escaping @Sendable (String) throws -> String = DerivedDataStager.systemTrash) {
+    public init(rootPath: String, deliver: @escaping @Sendable (String) throws -> String = DerivedDataStager.systemTrash,
+                locate: @escaping @Sendable (FileIdentity) -> TrashLookup = DerivedDataStager.systemTrashLookup) {
         self.rootPath = rootPath
         self.deliver = deliver
+        self.locate = locate
+    }
+
+    /// Top-level entries of the user's Trash only, at most 10,000, compared by `st_dev`/`st_ino` (`lstat`).
+    public static let systemTrashLookup: @Sendable (FileIdentity) -> TrashLookup = { id in
+        guard let trash = FileManager.default.urls(for: .trashDirectory, in: .userDomainMask).first?.path else { return .unknown }
+        return lookup(in: trash, id, limit: 10_000)
+    }
+
+    /// Scans one directory's top-level entries for an object with the given identity.
+    public static func lookup(in directory: String, _ id: FileIdentity, limit: Int) -> TrashLookup {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory), names.count <= limit else {
+            return .unknown
+        }
+        for name in names {
+            var st = stat()
+            let path = directory + "/" + name
+            if lstat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR, identity(st) == id { return .found(path: path) }
+        }
+        return .notFound
     }
 
     public static let systemTrash: @Sendable (String) throws -> String = { path in
@@ -195,13 +228,16 @@ public struct DerivedDataStager: Sendable {
     }
 
     /// Establishes the outcome of an earlier operation (crash, timeout, daemon restart) from what is on
-    /// disk. Never deletes and never retries the Trash move: a staged object is put back if its name is free.
-    public func reconcile(directory name: String, approved: FileIdentity?, root pinned: FileIdentity?,
+    /// disk, against the identity persisted at `begin` (M7-B.2). Never deletes and never retries the Trash
+    /// move. Only the verified approved object is ever put back; a replaced root, an unexpected staged object
+    /// or an object found nowhere leaves everything untouched and the hold in place.
+    public func reconcile(directory name: String, approved: FileIdentity, root pinned: FileIdentity,
                           token: String) -> DerivedDataReconcileResult {
         guard Self.isComponent(name), Self.isComponent(token) else { return .unknown("invalid_name") }
         let rootFD: Int32
         switch openRoot(pinned: pinned) {
         case .success(let fd): rootFD = fd
+        case .failure("root_changed"): return .unknown("root_replaced")
         case .failure(let code): return .unknown(code)
         }
         defer { close(rootFD) }
@@ -217,16 +253,24 @@ public struct DerivedDataStager: Sendable {
             let staged = Self.lookup(stagingFD, token)
             guard staged.known else { return .unknown("unreadable") }
             if staged.st != nil {
+                // Not the approved object: not ours to move. Left exactly where it is.
+                guard Self.isApproved(staged.st, approved) else { return .unknown("unexpected_staged_object") }
                 if original.st == nil, renameatx_np(stagingFD, token, rootFD, name, UInt32(RENAME_EXCL)) == 0 {
-                    return .restored
+                    // Verify what is now at the original name (the rename moved exactly the verified entry).
+                    let back = Self.lookup(rootFD, name)
+                    return back.known && Self.isApproved(back.st, approved) ? .restored : .unknown("restore_unverified")
                 }
                 return .preserved(location: stagingLocation + "/" + token)
             }
         }
-        // Present with the approved identity, or present and the approved identity is not known (app restart):
-        // reported as not applied. Absent, or a different object now: nothing of ours is left in transition.
-        if original.st != nil, approved.map({ Self.isApproved(original.st, $0) }) ?? true { return .notApplied }
-        return .completed
+        if Self.isApproved(original.st, approved) { return .notApplied }
+        // Absent from its location and from staging: completed only with positive evidence (the same object
+        // in the Trash), never merely because both paths are empty.
+        switch locate(approved) {
+        case .found: return .completed
+        case .notFound: return .unknown("object_not_found")
+        case .unknown: return .unknown("trash_unreadable")
+        }
     }
 }
 

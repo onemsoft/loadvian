@@ -25,7 +25,8 @@ struct StorageView: View {
                 if !model.isDemo && !model.cleanupResults.isEmpty {
                     ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
                 }
-                if !model.isDemo && (!model.cleanupUnresolved.isEmpty || !model.cleanupPreserved.isEmpty) {
+                if !model.isDemo && (!model.cleanupUnresolved.isEmpty || !model.cleanupPreserved.isEmpty
+                                     || model.cleanupLedgerUnavailable) {
                     UnresolvedCleanupCard()
                 }
                 if !model.isDemo && !model.cleanupHistory.entries.isEmpty {
@@ -54,11 +55,19 @@ private struct UnresolvedCleanupCard: View {
             CardHeader(L("cleanup.unresolved.title"), symbol: "exclamationmark.arrow.triangle.2.circlepath")
             Text(L("cleanup.unresolved.message")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if model.cleanupLedgerUnavailable {
+                Text(L("cleanup.ledger.unavailable")).font(DS.Font.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(model.cleanupUnresolved, id: \.id) { op in
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(op.target).font(DS.Font.body).lineLimit(1).truncationMode(.middle)
                         Text(op.uncertainReason ?? op.state.rawValue).font(DS.Font.caption).foregroundStyle(.secondary)
+                        if let code = model.cleanupAttention[op.id] {
+                            Text(L("cleanup.reconcile." + code)).font(DS.Font.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer()
                     Button(L("cleanup.unresolved.acknowledge")) { model.acknowledgeCleanupOperation(op.id) }

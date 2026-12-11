@@ -29,10 +29,16 @@ extension StateStore: CleanupPersistence {}
 /// `LeaseAuthority` for simulators), so a reservation and a conflicting admission cannot interleave. This
 /// lock is a leaf below both (it calls only the persistence store, itself a leaf).
 /// Tools that do not use Loadvian are not coordinated by this.
+///
+/// M7-B.2 (D-156): repeated `begin`/`finish` for the same operation are idempotent; a hold whose owner
+/// process may still be running (alive or unknown, also across a daemon restart) can be released only by
+/// that owner; a ledger that cannot be read is an explicit recovery state that keeps DerivedData work blocked.
 public final class CleanupReservationBook: @unchecked Sendable {
     public static let prefix = "clr_"
     public static let maxTTLSeconds = 120
     public static let maxReservations = 8
+    /// Bounded evidence of recently finished operations, to answer a retried `finish` (in memory only).
+    public static let finishedMemory = 32
 
     /// Who holds a reservation: one app instance in one verified peer process.
     public struct Owner: Sendable, Hashable {
@@ -54,51 +60,73 @@ public final class CleanupReservationBook: @unchecked Sendable {
         var deadline: UInt64?
     }
 
+    private struct Finished {
+        var id: String
+        var appInstanceId: String
+        var outcome: CleanupFinishOutcome
+    }
+
     private let lock = NSLock()
     private let clock: any SRMClock
     public let generation: String
     private let persistence: (any CleanupPersistence)?
-    private let ownerAlive: @Sendable (Owner) -> Bool
+    private let ownerState: @Sendable (Owner) -> CleanupOwnerState
     private var entries: [String: Entry] = [:]
+    private var finished: [Finished] = []
     private var loadFailed = false
+    private var loadReason: String?
 
     /// Loads stored operations. A stored operation is from an earlier daemon generation by definition: its
     /// outcome is not established, so it becomes `uncertain` (and keeps blocking).
     public init(clock: any SRMClock, generation: String, persistence: (any CleanupPersistence)?,
-                ownerAlive: @escaping @Sendable (Owner) -> Bool = CleanupReservationBook.processAlive) {
+                ownerState: @escaping @Sendable (Owner) -> CleanupOwnerState = CleanupReservationBook.processState) {
         self.clock = clock
         self.generation = generation
         self.persistence = persistence
-        self.ownerAlive = ownerAlive
+        self.ownerState = ownerState
+        lock.withLock { loadLocked() }
+    }
+
+    /// Reads the stored operations (on start, and again on `cleanup.list` while the ledger is unavailable).
+    /// A failure keeps every DerivedData workload blocked and clears nothing (fail closed).
+    private func loadLocked() {
         guard let persistence else { return }
         do {
+            var loaded: [String: Entry] = [:]
             for row in try persistence.cleanupOperations() {
                 guard let kind = CleanupReservationKind(rawValue: row.kind),
-                      let op = CleanupReservationOperation(rawValue: row.operation) else { continue }
+                      let op = CleanupReservationOperation(rawValue: row.operation) else {
+                    throw LeaseFailure(.unsupportedSchema, ["component": "cleanup", "field": "kind"])
+                }
+                let owner = Owner(appInstanceId: row.appInstanceId, pid: row.ownerPid,
+                                  startMicroseconds: row.ownerStartMicroseconds)
                 var r = CleanupReservation(id: row.id, kind: kind, target: row.target, planId: row.planId, operation: op,
                                            state: .uncertain, generation: row.generation, appInstanceId: row.appInstanceId,
                                            createdAt: row.createdAt, expiresAt: nil,
-                                           uncertainReason: row.uncertainReason ?? "daemon_restart")
+                                           uncertainReason: row.uncertainReason ?? "daemon_restart",
+                                           identity: row.identity.map(Self.record))
                 if row.state != CleanupReservationState.uncertain.rawValue {
                     r.uncertainReason = "daemon_restart"
-                    try? persistence.saveCleanupOperation(Self.row(r, owner: Owner(appInstanceId: row.appInstanceId,
-                                                                                   pid: row.ownerPid,
-                                                                                   startMicroseconds: row.ownerStartMicroseconds),
-                                                                   now: clock.now().wallClock))
+                    try persistence.saveCleanupOperation(Self.row(r, owner: owner, now: clock.now().wallClock))
                 }
-                entries[r.id] = Entry(reservation: r, owner: Owner(appInstanceId: row.appInstanceId, pid: row.ownerPid,
-                                                                    startMicroseconds: row.ownerStartMicroseconds),
-                                      deadline: nil)
+                loaded[r.id] = Entry(reservation: r, owner: owner, deadline: nil)
             }
+            for (id, e) in loaded where entries[id] == nil { entries[id] = e }
+            loadFailed = false
+            loadReason = nil
         } catch {
-            // Unknown stored state: fail closed (no new reservation can begin, everything stays blocked).
             loadFailed = true
+            loadReason = (error as? LeaseFailure)?.code.rawValue ?? "store_read_failed"
         }
     }
 
-    public static let processAlive: @Sendable (Owner) -> Bool = { owner in
-        guard let pid = owner.pid, let start = owner.startMicroseconds else { return false }
-        return DarwinProcessObserver.startMicroseconds(pid: pid) == start
+    /// `alive` only for the exact process (pid and start time); `exited` only on positive evidence (no such
+    /// process, or the pid now belongs to a process started at another time); anything else is `unknown`.
+    public static let processState: @Sendable (Owner) -> CleanupOwnerState = { owner in
+        guard let pid = owner.pid, pid > 0, let start = owner.startMicroseconds else { return .unknown }
+        if let now = DarwinProcessObserver.startMicroseconds(pid: pid) { return now == start ? .alive : .exited }
+        if kill(pid, 0) != 0, errno == ESRCH { return .exited }
+        return .unknown
     }
 
     /// Facts about participating work, read by the caller under its own (authoritative) lock.
@@ -144,6 +172,10 @@ public final class CleanupReservationBook: @unchecked Sendable {
     /// Creates a `reserved` entry. Call with the authoritative lock held that also guards `facts`.
     public func reserve(_ p: CleanupReserveParams, owner: Owner, facts: WorkFacts) throws -> CleanupReservation {
         try Self.validate(p)
+        // Liveness must be checkable later (H1): no reservation for an unverified owner process.
+        guard owner.pid != nil, owner.startMicroseconds != nil else {
+            throw LeaseFailure(.cleanupOwnerMismatch, ["reason": "owner_unverified"])
+        }
         switch p.kind {
         case .simulator:
             if facts.managedDevices.contains(p.target) { throw LeaseFailure(.cleanupTargetManaged) }
@@ -173,9 +205,15 @@ public final class CleanupReservationBook: @unchecked Sendable {
     }
 
     /// `reserved → executing`, validated immediately before the operation: same owner and app instance,
-    /// same daemon generation, same kind/target/operation, not expired. Persisted before it succeeds.
-    public func begin(_ p: CleanupBeginParams, owner: Owner) throws -> CleanupReservation {
+    /// same daemon generation, same kind/target/operation, not expired; DerivedData carries the identity
+    /// that recovery will need. Persisted (with the identity) before it succeeds.
+    ///
+    /// Idempotent (M7-B.2): repeating `begin` for the exact same started operation (same owner, instance,
+    /// generation, scope and identity) returns it again with `replayed`. Only the owner runs the operation,
+    /// and it runs it at most once per reservation id, so a repeated begin cannot cause a second mutation.
+    public func begin(_ p: CleanupBeginParams, owner: Owner) throws -> (reservation: CleanupReservation, replayed: Bool) {
         guard p.generation == generation else { throw LeaseFailure(.cleanupGenerationMismatch) }
+        if p.kind == .derivedData, p.identity == nil { throw LeaseFailure(.invalidParams, ["field": "identity"]) }
         let now = clock.now()
         return try lock.withLock {
             pruneLocked(now.monotonicNanoseconds)
@@ -184,68 +222,96 @@ public final class CleanupReservationBook: @unchecked Sendable {
                 throw LeaseFailure(.cleanupOwnerMismatch)
             }
             guard e.reservation.generation == generation else { throw LeaseFailure(.cleanupGenerationMismatch) }
-            guard e.reservation.state == .reserved else {
-                throw LeaseFailure(.cleanupStateConflict, ["state": e.reservation.state.rawValue])
-            }
             guard e.reservation.kind == p.kind, e.reservation.target == p.target, e.reservation.operation == p.operation else {
                 throw LeaseFailure(.cleanupStateConflict, ["field": "scope"])
+            }
+            if e.reservation.state == .executing {
+                guard e.reservation.identity == p.identity else { throw LeaseFailure(.cleanupStateConflict, ["field": "identity"]) }
+                return (e.reservation, true)
+            }
+            guard e.reservation.state == .reserved else {
+                throw LeaseFailure(.cleanupStateConflict, ["state": e.reservation.state.rawValue])
             }
             guard let persistence, !loadFailed else { throw LeaseFailure(.storeUnavailable, ["component": "cleanup"]) }
             e.reservation.state = .executing
             e.reservation.expiresAt = nil
+            e.reservation.identity = p.identity
             e.deadline = nil
             do { try persistence.saveCleanupOperation(Self.row(e.reservation, owner: e.owner, now: now.wallClock)) } catch {
                 throw LeaseFailure(.persistenceFailure, ["component": "cleanup"])
             }
             entries[e.reservation.id] = e
-            return e.reservation
+            return (e.reservation, false)
         }
     }
 
     /// The owner's report. `completed`/`notStarted` release; `uncertain` keeps blocking until reconciled.
     /// A persistence failure leaves the entry blocking and is returned so the owner retries.
-    public func finish(_ p: CleanupFinishParams, owner: Owner) throws -> CleanupReservation? {
-        let now = clock.now().wallClock
+    ///
+    /// Idempotent (M7-B.2): the same report again (a retry after a lost response) returns `replayed`; a
+    /// `notStarted` report also gives back a reservation that never began (when `begin`'s answer was lost,
+    /// the owner cannot rely on `release`). After a daemon restart the owner may still report the outcome of
+    /// the operation it ran (the record was marked `daemon_restart`); any other change is a conflict.
+    public func finish(_ p: CleanupFinishParams, owner: Owner) throws -> (reservation: CleanupReservation?, replayed: Bool) {
+        let now = clock.now()
         return try lock.withLock {
-            guard var e = entries[p.reservationId] else { throw LeaseFailure(.cleanupReservationNotFound) }
+            pruneLocked(now.monotonicNanoseconds)
+            guard var e = entries[p.reservationId] else {
+                if let f = finished.last(where: { $0.id == p.reservationId }), f.appInstanceId == p.appInstanceId,
+                   f.outcome == p.outcome { return (nil, true) }
+                throw LeaseFailure(.cleanupReservationNotFound)
+            }
             guard e.owner == owner, e.reservation.appInstanceId == p.appInstanceId else {
                 throw LeaseFailure(.cleanupOwnerMismatch)
             }
-            guard e.reservation.state == .executing else {
-                throw LeaseFailure(.cleanupStateConflict, ["state": e.reservation.state.rawValue])
-            }
-            switch p.outcome {
-            case .completed, .notStarted:
-                do { try persistence?.deleteCleanupOperation(e.reservation.id) } catch {
-                    throw LeaseFailure(.persistenceFailure, ["component": "cleanup"])
-                }
+            switch (e.reservation.state, p.outcome) {
+            case (.reserved, .notStarted):
                 entries[e.reservation.id] = nil
-                return nil
-            case .uncertain:
+                rememberLocked(e, p.outcome)
+                return (nil, false)
+            case (.reserved, _):
+                throw LeaseFailure(.cleanupStateConflict, ["state": "reserved"])
+            case (.executing, .completed), (.executing, .notStarted):
+                try removeLocked(e, p.outcome)
+                return (nil, false)
+            case (.executing, .uncertain):
                 e.reservation.state = .uncertain
                 e.reservation.uncertainReason = Self.safeReason(p.reason)
-                entries[e.reservation.id] = e
-                do { try persistence?.saveCleanupOperation(Self.row(e.reservation, owner: e.owner, now: now)) } catch {
+                do { try persistence?.saveCleanupOperation(Self.row(e.reservation, owner: e.owner, now: now.wallClock)) } catch {
                     throw LeaseFailure(.persistenceFailure, ["component": "cleanup"])
                 }
-                return e.reservation
+                entries[e.reservation.id] = e
+                return (e.reservation, false)
+            case (.uncertain, .uncertain):
+                return (e.reservation, true)
+            case (.uncertain, _):
+                guard e.reservation.uncertainReason == "daemon_restart" else {
+                    throw LeaseFailure(.cleanupStateConflict, ["state": "uncertain"])
+                }
+                try removeLocked(e, p.outcome)
+                return (nil, false)
             }
         }
     }
 
     /// Releases an uncertain (or orphaned executing) operation after the trusted app established its
-    /// outcome. An executing operation whose owner is still running can only be finished by that owner.
-    public func reconcile(_ p: CleanupReconcileParams) throws {
+    /// outcome. Only the original owner can release while its process is alive or its state is unknown
+    /// (M7-B.2): a previous-generation owner may still be running the filesystem operation.
+    public func reconcile(_ p: CleanupReconcileParams, caller: Owner) throws {
         try lock.withLock {
             guard let e = entries[p.reservationId] else { throw LeaseFailure(.cleanupReservationNotFound) }
+            let isOwner = e.owner == caller && e.reservation.appInstanceId == p.appInstanceId
             switch e.reservation.state {
-            case .uncertain: break
-            case .executing:
-                guard e.reservation.generation != generation || !ownerAlive(e.owner) else {
-                    throw LeaseFailure(.cleanupStateConflict, ["state": "executing"])
-                }
             case .reserved:
                 throw LeaseFailure(.cleanupStateConflict, ["state": "reserved"])
+            case .executing where isOwner:
+                // The running owner reports through `finish`.
+                throw LeaseFailure(.cleanupStateConflict, ["state": "executing"])
+            case .executing, .uncertain:
+                if !isOwner {
+                    let state = ownerState(e.owner)
+                    guard state == .exited else { throw LeaseFailure(.cleanupOwnerActive, ["owner": state.rawValue]) }
+                }
             }
             do { try persistence?.deleteCleanupOperation(e.reservation.id) } catch {
                 throw LeaseFailure(.persistenceFailure, ["component": "cleanup"])
@@ -268,12 +334,13 @@ public final class CleanupReservationBook: @unchecked Sendable {
         }
     }
 
-    /// Executing operations whose owner process ended become uncertain (persisted). Called by the tick.
+    /// Executing operations whose owner process verifiably ended become uncertain (persisted). An owner
+    /// whose state is unknown keeps its operation executing. Called by the tick.
     public func tick() {
         let now = clock.now()
         lock.withLock {
             pruneLocked(now.monotonicNanoseconds)
-            for (id, var e) in entries where e.reservation.state == .executing && !ownerAlive(e.owner) {
+            for (id, var e) in entries where e.reservation.state == .executing && ownerState(e.owner) == .exited {
                 e.reservation.state = .uncertain
                 e.reservation.uncertainReason = "owner_exited"
                 entries[id] = e
@@ -282,14 +349,18 @@ public final class CleanupReservationBook: @unchecked Sendable {
         }
     }
 
-    /// New participating builds and tests wait while any DerivedData cleanup is reserved, executing or uncertain.
-    public func blocksWorkloads() -> Bool {
+    /// Why new participating builds and tests wait: a DerivedData cleanup is reserved, executing or
+    /// uncertain (`cleanup_in_progress`), or the ledger cannot be read (`ledger_unavailable`). Nil: no hold.
+    public func workloadBlockReason() -> String? {
         let now = clock.now().monotonicNanoseconds
         return lock.withLock {
             pruneLocked(now)
-            return loadFailed || entries.values.contains { $0.reservation.kind == .derivedData }
+            if loadFailed { return "ledger_unavailable" }
+            return entries.values.contains { $0.reservation.kind == .derivedData } ? "cleanup_in_progress" : nil
         }
     }
+
+    public func blocksWorkloads() -> Bool { workloadBlockReason() != nil }
 
     public func blocksDevice(_ udid: String) -> Bool {
         blockedDevices().contains(udid.uppercased())
@@ -308,11 +379,38 @@ public final class CleanupReservationBook: @unchecked Sendable {
         let now = clock.now().monotonicNanoseconds
         return lock.withLock {
             pruneLocked(now)
-            return entries.values.map(\.reservation).sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+            return entries.values.map { e in
+                var r = e.reservation
+                if r.state != .reserved { r.ownerState = ownerState(e.owner) }
+                return r
+            }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        }
+    }
+
+    /// `cleanup.list`: retries an unreadable ledger first, then reports it explicitly.
+    public func listResult() -> CleanupListResult {
+        lock.withLock { if loadFailed { loadLocked() } }
+        let ops = list()
+        return lock.withLock {
+            CleanupListResult(generation: generation, operations: ops, ledger: loadFailed ? .unavailable : .ok,
+                              ledgerReason: loadFailed ? loadReason : nil)
         }
     }
 
     public var count: Int { list().count }
+
+    private func removeLocked(_ e: Entry, _ outcome: CleanupFinishOutcome) throws {
+        do { try persistence?.deleteCleanupOperation(e.reservation.id) } catch {
+            throw LeaseFailure(.persistenceFailure, ["component": "cleanup"])
+        }
+        entries[e.reservation.id] = nil
+        rememberLocked(e, outcome)
+    }
+
+    private func rememberLocked(_ e: Entry, _ outcome: CleanupFinishOutcome) {
+        finished.append(Finished(id: e.reservation.id, appInstanceId: e.reservation.appInstanceId, outcome: outcome))
+        if finished.count > Self.finishedMemory { finished.removeFirst(finished.count - Self.finishedMemory) }
+    }
 
     private func pruneLocked(_ now: UInt64) {
         entries = entries.filter { $0.value.deadline.map { $0 > now } ?? true }
@@ -323,10 +421,19 @@ public final class CleanupReservationBook: @unchecked Sendable {
         return reason
     }
 
+    static func record(_ i: CleanupOperationRow.Identity) -> CleanupIdentityRecord {
+        CleanupIdentityRecord(rootDevice: i.rootDevice, rootInode: i.rootInode, targetDevice: i.targetDevice,
+                              targetInode: i.targetInode)
+    }
+
     static func row(_ r: CleanupReservation, owner: Owner, now: Date) -> CleanupOperationRow {
         CleanupOperationRow(id: r.id, kind: r.kind.rawValue, target: r.target, planId: r.planId, operation: r.operation.rawValue,
                             state: r.state.rawValue, generation: r.generation, appInstanceId: r.appInstanceId,
                             ownerPid: owner.pid, ownerStartMicroseconds: owner.startMicroseconds,
-                            uncertainReason: r.uncertainReason, createdAt: r.createdAt, updatedAt: now)
+                            uncertainReason: r.uncertainReason, createdAt: r.createdAt, updatedAt: now,
+                            identity: r.identity.map {
+                                CleanupOperationRow.Identity(rootDevice: $0.rootDevice, rootInode: $0.rootInode,
+                                                             targetDevice: $0.targetDevice, targetInode: $0.targetInode)
+                            })
     }
 }

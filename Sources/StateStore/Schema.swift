@@ -2,7 +2,7 @@
 /// (no build slots, no admission or scheduling tables). Timestamps are wall-clock milliseconds
 /// since 1970 and are informational; monotonic deadlines are never persisted.
 enum StoreSchema {
-    static let currentVersion: Int64 = 4
+    static let currentVersion: Int64 = 5
     static let applicationTag = "simulator-resource-manager.authority"
 
     /// Applied inside one transaction on a fresh database.
@@ -288,6 +288,16 @@ enum StoreSchema {
           updated_at_ms INTEGER NOT NULL
         ) WITHOUT ROWID
         """,
+    ]
+
+    /// v4 → v5 (M7-B.2, D-157): the filesystem identity bound to a DerivedData operation at `begin` (pinned
+    /// root and approved object, `st_dev`/`st_ino` as 64-bit bit patterns). Additive columns; v4 rows keep
+    /// NULL (identity unknown: recovery never acts on them automatically). No new table.
+    static let v5: [String] = [
+        "ALTER TABLE cleanup_operations ADD COLUMN root_dev INTEGER",
+        "ALTER TABLE cleanup_operations ADD COLUMN root_ino INTEGER",
+        "ALTER TABLE cleanup_operations ADD COLUMN target_dev INTEGER",
+        "ALTER TABLE cleanup_operations ADD COLUMN target_ino INTEGER",
     ]
 
     /// Tables of a valid store per schema version (used to detect foreign or half-migrated files).

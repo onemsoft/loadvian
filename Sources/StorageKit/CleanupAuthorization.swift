@@ -393,23 +393,21 @@ public struct CleanupHistory: Sendable, Hashable, Codable {
         CleanupHistory(entries: Array((results.reversed() + entries).prefix(Self.maxEntries)))
     }
 
-    /// Bounded read (M7-B.1 Low): 200 entries are far below this; a larger file is ignored, not parsed.
+    /// Bounded read (M7-B.1 Low, enforced on the descriptor in M7-B.2): 200 entries are far below this; a
+    /// larger file is ignored, not parsed.
     public static let maxFileBytes = 1_048_576
 
     public static func load(from url: URL) -> CleanupHistory {
-        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber,
-              size.intValue <= maxFileBytes, let data = try? Data(contentsOf: url) else { return CleanupHistory() }
+        guard let data = PrivateFile.read(url, maxBytes: maxFileBytes) else { return CleanupHistory() }
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
         return (try? dec.decode(CleanupHistory.self, from: data)) ?? CleanupHistory()
     }
 
+    /// The history names project folders: written as a new 0600 file and renamed into place (M7-B.2).
     public func save(to url: URL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
-        try enc.encode(self).write(to: url, options: [.atomic])
-        // M7-B.1 Low: the history names project folders; keep it owner-readable only.
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try PrivateFile.write(try enc.encode(self), to: url)
     }
 }

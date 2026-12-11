@@ -39,6 +39,40 @@ public enum CleanupReservationState: String, Codable, Sendable, Hashable {
     case uncertain
 }
 
+/// Filesystem identity bound to a DerivedData operation before it starts (M7-B.2, D-157): the pinned
+/// DerivedData root and the approved directory object (`st_dev`/`st_ino`). The staging entry is named by
+/// the operation id and holds the same object (a rename keeps the inode). Persisted with the operation so
+/// recovery never acts on an unverified object.
+public struct CleanupIdentityRecord: Codable, Sendable, Hashable {
+    public var rootDevice: UInt64
+    public var rootInode: UInt64
+    public var targetDevice: UInt64
+    public var targetInode: UInt64
+
+    public init(rootDevice: UInt64, rootInode: UInt64, targetDevice: UInt64, targetInode: UInt64) {
+        self.rootDevice = rootDevice
+        self.rootInode = rootInode
+        self.targetDevice = targetDevice
+        self.targetInode = targetInode
+    }
+}
+
+/// Liveness of the app process that owns an operation, as the daemon sees it (M7-B.2, D-156).
+public enum CleanupOwnerState: String, Codable, Sendable, Hashable {
+    case alive
+    case exited
+    /// Could not be established; treated like `alive` (the hold stays).
+    case unknown
+}
+
+/// Whether the daemon could read its stored cleanup operations (M7-B.2, D-156).
+public enum CleanupLedgerStatus: String, Codable, Sendable, Hashable {
+    case ok
+    /// Stored operations could not be loaded: every DerivedData workload stays blocked (fail closed) and
+    /// nothing is cleared automatically. The daemon retries the load on `cleanup.list`.
+    case unavailable
+}
+
 public struct CleanupReserveParams: Codable, Sendable, Hashable {
     public var kind: CleanupReservationKind
     public var target: String
@@ -77,10 +111,15 @@ public struct CleanupReservation: Codable, Sendable, Hashable {
     public var expiresAt: Date?
     /// Why the operation is uncertain (stable code), if it is.
     public var uncertainReason: String?
+    /// Bound at `begin` (DerivedData; M7-B.2). Nil before begin, for simulators and for v4 records.
+    public var identity: CleanupIdentityRecord?
+    /// Owner liveness at the time of the response (`cleanup.list`; M7-B.2).
+    public var ownerState: CleanupOwnerState?
 
     public init(id: String, kind: CleanupReservationKind, target: String, planId: String,
                 operation: CleanupReservationOperation, state: CleanupReservationState, generation: String,
-                appInstanceId: String, createdAt: Date, expiresAt: Date?, uncertainReason: String? = nil) {
+                appInstanceId: String, createdAt: Date, expiresAt: Date?, uncertainReason: String? = nil,
+                identity: CleanupIdentityRecord? = nil, ownerState: CleanupOwnerState? = nil) {
         self.id = id
         self.kind = kind
         self.target = target
@@ -92,13 +131,20 @@ public struct CleanupReservation: Codable, Sendable, Hashable {
         self.createdAt = createdAt
         self.expiresAt = expiresAt
         self.uncertainReason = uncertainReason
+        self.identity = identity
+        self.ownerState = ownerState
     }
 }
 
 public struct CleanupReservationResult: Codable, Sendable, Hashable {
     public var reservation: CleanupReservation
+    /// True when `cleanup.begin` was repeated for the exact same, already started operation (M7-B.2).
+    public var replayed: Bool?
 
-    public init(reservation: CleanupReservation) { self.reservation = reservation }
+    public init(reservation: CleanupReservation, replayed: Bool? = nil) {
+        self.reservation = reservation
+        self.replayed = replayed
+    }
 }
 
 /// Gives back a `reserved` (not started) reservation. Refused once executing: use `cleanup.finish`.
@@ -129,16 +175,21 @@ public struct CleanupBeginParams: Codable, Sendable, Hashable {
     public var kind: CleanupReservationKind
     public var target: String
     public var operation: CleanupReservationOperation
+    /// Required for DerivedData (M7-B.2): persisted before `begin` succeeds. A repeated `begin` must carry
+    /// the same identity to be accepted as the same operation.
+    public var identity: CleanupIdentityRecord?
     public var surface: ApprovalSurface
 
     public init(reservationId: String, appInstanceId: String, generation: String, kind: CleanupReservationKind,
-                target: String, operation: CleanupReservationOperation, surface: ApprovalSurface = .app) {
+                target: String, operation: CleanupReservationOperation, identity: CleanupIdentityRecord? = nil,
+                surface: ApprovalSurface = .app) {
         self.reservationId = reservationId
         self.appInstanceId = appInstanceId
         self.generation = generation
         self.kind = kind
         self.target = target
         self.operation = operation
+        self.identity = identity
         self.surface = surface
     }
 }
@@ -173,8 +224,13 @@ public struct CleanupFinishParams: Codable, Sendable, Hashable {
 public struct CleanupFinishResult: Codable, Sendable, Hashable {
     /// The reservation after the call; nil when it was released.
     public var reservation: CleanupReservation?
+    /// True when the same report had already been applied (a retry after a lost response; M7-B.2).
+    public var replayed: Bool?
 
-    public init(reservation: CleanupReservation?) { self.reservation = reservation }
+    public init(reservation: CleanupReservation?, replayed: Bool? = nil) {
+        self.reservation = reservation
+        self.replayed = replayed
+    }
 }
 
 /// What the trusted app observed for an uncertain (or orphaned executing) operation. The daemon cannot
@@ -208,9 +264,15 @@ public struct CleanupReconcileParams: Codable, Sendable, Hashable {
 public struct CleanupListResult: Codable, Sendable, Hashable {
     public var generation: String
     public var operations: [CleanupReservation]
+    /// M7-B.2: explicit recovery state when stored operations cannot be read (nil from older daemons = ok).
+    public var ledger: CleanupLedgerStatus?
+    public var ledgerReason: String?
 
-    public init(generation: String, operations: [CleanupReservation]) {
+    public init(generation: String, operations: [CleanupReservation], ledger: CleanupLedgerStatus? = nil,
+                ledgerReason: String? = nil) {
         self.generation = generation
         self.operations = operations
+        self.ledger = ledger
+        self.ledgerReason = ledgerReason
     }
 }

@@ -67,9 +67,17 @@ One-transaction v3→v4 migration adds `cleanup_operations` (`WITHOUT ROWID`): `
 `generation`, `app_instance_id`, `owner_pid`, `owner_start_us`, `uncertain_reason`, `created_at_ms`,
 `updated_at_ms`. Only executing and uncertain cleanup operations are stored (at most 64 read); *reserved*
 reservations stay in memory. On open every stored row is treated as *uncertain* (`daemon_restart`).
-**Downgrade [O, Q-050]:** a v1.0 daemon refuses a v4 store (`unsupported_schema` →
+**Downgrade [O, Q-050]:** a v1.0 daemon refuses a v4 (or v5) store (`unsupported_schema` →
 recovery). The v1.1 daemon migrates only stores it opens; the installed v1.0 production store is not touched
 unless v1.1 is installed and run.
+
+## 3d. Schema v5 (M7-B.2, D-157)
+
+One-transaction v4→v5 migration (also applied after v3→v4 in the same transaction) adds four nullable
+`INTEGER` columns to `cleanup_operations`: `root_dev`, `root_ino`, `target_dev`, `target_ino` (64-bit bit
+patterns of `st_dev`/`st_ino`). `cleanup.begin` writes them for DerivedData before it returns; recovery uses
+only these values. v4 rows keep `NULL` (identity unknown: never acted on automatically). No new table; the
+v4 schema statements are unchanged. M7-D acceptance items: `docs/release-plan.md` §M7-D.
 
 ## 4. Transactions
 

@@ -118,6 +118,8 @@ public enum LeaseReasonText {
         case .cleanupOwnerMismatch: "Cleanup reservation belongs to another app instance"
         case .cleanupGenerationMismatch: "Cleanup reservation was granted by an earlier service instance"
         case .cleanupStateConflict: "Cleanup operation is in another state"
+        case .cleanupOwnerActive: "The app that started this cleanup may still be running it"
+        case .cleanupNamespaceRefused: "Cleanup holds are not available in this daemon namespace"
         case .unrecognizedReason: "Unrecognized reason code"
         }
     }

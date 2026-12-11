@@ -211,6 +211,9 @@ public final class StateStore: @unchecked Sendable {
             if version < 4 {
                 for statement in StoreSchema.v4 { try conn.execute(statement, operation: "migrate.v4") }
             }
+            if version < 5 {
+                for statement in StoreSchema.v5 { try conn.execute(statement, operation: "migrate.v5") }
+            }
             try conn.run("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'",
                          [.text(String(StoreSchema.currentVersion))], operation: "migrate.meta_version")
             try conn.execute("PRAGMA user_version = \(StoreSchema.currentVersion)", operation: "migrate.version")
@@ -1310,13 +1313,20 @@ public final class StateStore: @unchecked Sendable {
         try lock.withLock {
             try connection.query("""
                 SELECT id, kind, target, plan_id, operation, state, generation, app_instance_id, owner_pid, owner_start_us,
-                       uncertain_reason, created_at_ms, updated_at_ms FROM cleanup_operations ORDER BY created_at_ms, id LIMIT 64
+                       uncertain_reason, created_at_ms, updated_at_ms, root_dev, root_ino, target_dev, target_ino
+                FROM cleanup_operations ORDER BY created_at_ms, id LIMIT 64
                 """, operation: "cleanup.list") { r in
-                CleanupOperationRow(id: r.text(0), kind: r.text(1), target: r.text(2), planId: r.text(3), operation: r.text(4),
-                                    state: r.text(5), generation: r.text(6), appInstanceId: r.text(7),
-                                    ownerPid: r.optionalInt(8).map { Int32(clamping: $0) }, ownerStartMicroseconds: r.optionalInt(9),
-                                    uncertainReason: r.optionalText(10), createdAt: Date(milliseconds: r.int(11)),
-                                    updatedAt: Date(milliseconds: r.int(12)))
+                var row = CleanupOperationRow(id: r.text(0), kind: r.text(1), target: r.text(2), planId: r.text(3),
+                                              operation: r.text(4), state: r.text(5), generation: r.text(6),
+                                              appInstanceId: r.text(7), ownerPid: r.optionalInt(8).map { Int32(clamping: $0) },
+                                              ownerStartMicroseconds: r.optionalInt(9), uncertainReason: r.optionalText(10),
+                                              createdAt: Date(milliseconds: r.int(11)), updatedAt: Date(milliseconds: r.int(12)))
+                if let rd = r.optionalInt(13), let ri = r.optionalInt(14), let td = r.optionalInt(15), let ti = r.optionalInt(16) {
+                    row.identity = CleanupOperationRow.Identity(rootDevice: UInt64(bitPattern: rd), rootInode: UInt64(bitPattern: ri),
+                                                                targetDevice: UInt64(bitPattern: td),
+                                                                targetInode: UInt64(bitPattern: ti))
+                }
+                return row
             }
         }
     }
@@ -1327,13 +1337,18 @@ public final class StateStore: @unchecked Sendable {
             try write("cleanup.save") {
                 _ = try connection.run("""
                     INSERT OR REPLACE INTO cleanup_operations (id, kind, target, plan_id, operation, state, generation,
-                      app_instance_id, owner_pid, owner_start_us, uncertain_reason, created_at_ms, updated_at_ms)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      app_instance_id, owner_pid, owner_start_us, uncertain_reason, created_at_ms, updated_at_ms,
+                      root_dev, root_ino, target_dev, target_ino)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, [.text(row.id), .text(row.kind), .text(row.target), .text(row.planId), .text(row.operation),
                           .text(row.state), .text(row.generation), .text(row.appInstanceId),
                           row.ownerPid.map { .int(Int64($0)) } ?? .null, row.ownerStartMicroseconds.map { .int($0) } ?? .null,
                           row.uncertainReason.map { .text($0) } ?? .null, .int(row.createdAt.milliseconds),
-                          .int(row.updatedAt.milliseconds)], operation: "cleanup.save")
+                          .int(row.updatedAt.milliseconds),
+                          row.identity.map { .int(Int64(bitPattern: $0.rootDevice)) } ?? .null,
+                          row.identity.map { .int(Int64(bitPattern: $0.rootInode)) } ?? .null,
+                          row.identity.map { .int(Int64(bitPattern: $0.targetDevice)) } ?? .null,
+                          row.identity.map { .int(Int64(bitPattern: $0.targetInode)) } ?? .null], operation: "cleanup.save")
             }
         }
     }

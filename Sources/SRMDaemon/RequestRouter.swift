@@ -135,8 +135,9 @@ public final class RequestRouter: @unchecked Sendable {
         }
         // M7-B: early refusal while a DerivedData cleanup is held. The authoritative check is inside the
         // coordinator (M7-B.1, H2); this one only answers sooner.
-        if method == .workloadSubmit || method == .workloadStart, cleanup?.blocksWorkloads() == true {
-            return fail(id, IPCErrorBody(code: .cleanupReserved, retryable: true).compatible(withProtocol: header.v))
+        if method == .workloadSubmit || method == .workloadStart, let cause = cleanup?.workloadBlockReason() {
+            return fail(id, IPCErrorBody(code: .cleanupReserved, args: ["cause": cause], retryable: true)
+                .compatible(withProtocol: header.v))
         }
         if method.requiresSession {
             guard let sid = context.sessionId else { return fail(id, IPCErrorBody(code: .sessionRequired)) }
@@ -356,6 +357,9 @@ public final class RequestRouter: @unchecked Sendable {
             let p = try params(CleanupReserveParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
             let book = try requireCleanup()
+            // M7-B.2 (D-158): holds exist only in isolated test namespaces. The default (production)
+            // namespace refuses them in every build, so a development build cannot hold production work.
+            guard authority.namespaceKind == .test else { throw LeaseFailure(.cleanupNamespaceRefused) }
             try CleanupReservationBook.validate(p)
             let owner = Self.owner(context.peer, p.appInstanceId)
             // M7-B.1 (H2/H3): created under the authoritative lock of the conflicting transitions.
@@ -372,16 +376,16 @@ public final class RequestRouter: @unchecked Sendable {
             let p = try params(CleanupBeginParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
             let r = try requireCleanup().begin(p, owner: Self.owner(context.peer, p.appInstanceId))
-            return ok(id, CleanupReservationResult(reservation: r))
+            return ok(id, CleanupReservationResult(reservation: r.reservation, replayed: r.replayed))
         case .cleanupFinish:
             let p = try params(CleanupFinishParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
             let r = try requireCleanup().finish(p, owner: Self.owner(context.peer, p.appInstanceId))
-            return ok(id, CleanupFinishResult(reservation: r))
+            return ok(id, CleanupFinishResult(reservation: r.reservation, replayed: r.replayed))
         case .cleanupReconcile:
             let p = try params(CleanupReconcileParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
-            try requireCleanup().reconcile(p)
+            try requireCleanup().reconcile(p, caller: Self.owner(context.peer, p.appInstanceId))
             return ok(id, CleanupReleaseResult(released: true))
         case .cleanupRelease:
             let p = try params(CleanupReleaseParams.self, data)
@@ -391,8 +395,7 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, CleanupReleaseResult(released: true))
         case .cleanupList:
             try requireAppSurface(context.peer, claimed: .app)
-            let book = try requireCleanup()
-            return ok(id, CleanupListResult(generation: book.generation, operations: book.list()))
+            return ok(id, try requireCleanup().listResult())
         }
     }
 

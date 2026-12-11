@@ -229,6 +229,7 @@ public struct IPCErrorBody: Codable, Sendable, Hashable, Error {
     public static let protocol5Codes: Set<LeaseReasonCode> = [
         .cleanupReserved, .cleanupReservationConflict, .cleanupTargetManaged, .cleanupActiveWork,
         .cleanupReservationNotFound, .cleanupOwnerMismatch, .cleanupGenerationMismatch, .cleanupStateConflict,
+        .cleanupOwnerActive, .cleanupNamespaceRefused,
     ]
 
     /// The same refusal in a form an older client can decode: a v5-only code becomes the retryable
@@ -236,6 +237,7 @@ public struct IPCErrorBody: Codable, Sendable, Hashable, Error {
     public func compatible(withProtocol version: Int) -> IPCErrorBody {
         guard version < 5, Self.protocol5Codes.contains(code) else { return self }
         var a = args
+        if let detail = a["cause"] { a["detail"] = detail }
         a["cause"] = code.rawValue
         return IPCErrorBody(code: .serverBusy, args: a, retryable: true)
     }

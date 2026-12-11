@@ -29,6 +29,19 @@ final class MemoryCleanupPersistence: CleanupPersistence, @unchecked Sendable {
     var states: [String] { lock.withLock { rows.values.map(\.state).sorted() } }
 }
 
+/// Ledger whose reads can fail (M7-B.2 ledger recovery state).
+final class FlakyCleanupPersistence: CleanupPersistence, @unchecked Sendable {
+    let inner = MemoryCleanupPersistence()
+    var failReads = false
+
+    func cleanupOperations() throws -> [CleanupOperationRow] {
+        if failReads { throw LeaseFailure(.storeUnavailable) }
+        return try inner.cleanupOperations()
+    }
+    func saveCleanupOperation(_ row: CleanupOperationRow) throws { try inner.saveCleanupOperation(row) }
+    func deleteCleanupOperation(_ id: String) throws -> Bool { try inner.deleteCleanupOperation(id) }
+}
+
 /// M7-B (protocol v5) cleanup reservations and the M7-B.1 lifecycle. The daemon deletes nothing.
 final class CleanupReservationTests: XCTestCase {
     static let dd = "App-abcdefghijklmnopqrstuvwxyzab"
@@ -50,14 +63,25 @@ final class CleanupReservationTests: XCTestCase {
                              appInstanceId: "app-1")
     }
 
-    func begin(_ r: CleanupReservation, generation: String? = nil, app: String = "app-1") -> CleanupBeginParams {
+    static let ident = CleanupIdentityRecord(rootDevice: 1, rootInode: 2, targetDevice: 1, targetInode: 3)
+
+    func begin(_ r: CleanupReservation, generation: String? = nil, app: String = "app-1",
+               identity: CleanupIdentityRecord? = CleanupReservationTests.ident) -> CleanupBeginParams {
         CleanupBeginParams(reservationId: r.id, appInstanceId: app, generation: generation ?? r.generation, kind: r.kind,
-                           target: r.target, operation: r.operation)
+                           target: r.target, operation: r.operation, identity: r.kind == .derivedData ? identity : nil)
+    }
+
+    func finishParams(_ r: CleanupReservation, _ outcome: CleanupFinishOutcome, reason: String? = nil) -> CleanupFinishParams {
+        CleanupFinishParams(reservationId: r.id, appInstanceId: "app-1", outcome: outcome, reason: reason)
+    }
+
+    func reconcile(_ r: CleanupReservation, app: String = "app-9") -> CleanupReconcileParams {
+        CleanupReconcileParams(reservationId: r.id, appInstanceId: app, resolution: .notApplied)
     }
 
     func book(_ clock: ManualClock, _ persistence: CleanupPersistence? = MemoryCleanupPersistence(), generation: String = "ins_1",
-              alive: Bool = true) -> CleanupReservationBook {
-        CleanupReservationBook(clock: clock, generation: generation, persistence: persistence, ownerAlive: { _ in alive })
+              state: CleanupOwnerState = .alive) -> CleanupReservationBook {
+        CleanupReservationBook(clock: clock, generation: generation, persistence: persistence, ownerState: { _ in state })
     }
 
     func testReservationsRefuseActiveWorkManagedDevicesConflictsAndBadTargets() throws {
@@ -101,14 +125,15 @@ final class CleanupReservationTests: XCTestCase {
         let store = MemoryCleanupPersistence()
         let book = book(clock, store)
         let r = try book.reserve(dd(), owner: owner, facts: idle)
-        let executing = try book.begin(begin(r), owner: owner)
+        let executing = try book.begin(begin(r), owner: owner).reservation
         XCTAssertEqual(executing.state, .executing)
+        XCTAssertEqual(executing.identity, Self.ident, "the identity is bound to the started operation")
         XCTAssertNil(executing.expiresAt)
         XCTAssertEqual(store.states, ["executing"], "persisted before begin succeeded")
         clock.advance(seconds: Double(CleanupReservationBook.maxTTLSeconds) * 10)
         XCTAssertTrue(book.blocksWorkloads(), "a long-running operation is never left unprotected by time")
         XCTAssertNil(try book.finish(CleanupFinishParams(reservationId: r.id, appInstanceId: "app-1", outcome: .completed),
-                                     owner: owner))
+                                     owner: owner).reservation)
         XCTAssertFalse(book.blocksWorkloads())
         XCTAssertEqual(store.states, [])
 
@@ -129,19 +154,24 @@ final class CleanupReservationTests: XCTestCase {
         var wrongTarget = begin(r)
         wrongTarget.target = "Other-abcdefghijklmnopqrstuvwxyzab"
         XCTAssertEqual(failure { _ = try book.begin(wrongTarget, owner: owner) }, .cleanupStateConflict)
+        XCTAssertEqual(failure { _ = try book.begin(begin(r, identity: nil), owner: owner) }, .invalidParams,
+                       "DerivedData cannot start without the identity recovery needs")
         _ = try book.begin(begin(r), owner: owner)
-        XCTAssertEqual(failure { _ = try book.begin(begin(r), owner: owner) }, .cleanupStateConflict, "begins once")
         XCTAssertEqual(failure { try book.release(r.id, owner: owner, appInstanceId: "app-1") }, .cleanupStateConflict,
                        "a started operation is finished, never silently released")
         XCTAssertEqual(failure { _ = try book.finish(CleanupFinishParams(reservationId: r.id, appInstanceId: "app-1",
                                                                          outcome: .completed), owner: stranger) },
                        .cleanupOwnerMismatch)
         XCTAssertEqual(failure { try book.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-2",
-                                                                           resolution: .completed)) },
-                       .cleanupStateConflict, "a live owner's operation cannot be reconciled by someone else")
+                                                                           resolution: .completed), caller: stranger) },
+                       .cleanupOwnerActive, "a live owner's operation cannot be reconciled by someone else")
+        XCTAssertEqual(failure { try book.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-1",
+                                                                           resolution: .completed), caller: owner) },
+                       .cleanupStateConflict, "the running owner reports through finish")
     }
 
-    /// H1: daemon restart (new generation) and recovery. Stored operations come back uncertain and keep blocking.
+    /// H1 (M7-B.2): daemon restart (new generation). Stored operations come back uncertain and keep blocking;
+    /// while the previous-generation owner may still be running, nobody else can release them.
     func testRestartTurnsStartedOperationsUncertainUntilReconciled() throws {
         let clock = ManualClock()
         let store = MemoryCleanupPersistence()
@@ -150,28 +180,134 @@ final class CleanupReservationTests: XCTestCase {
         _ = try first.reserve(sim(), owner: owner, facts: idle) // reserved only: not persisted, gone after restart
         _ = try first.begin(begin(r), owner: owner)
 
-        let second = book(clock, store, generation: "ins_2")
+        let second = book(clock, store, generation: "ins_2", state: .alive)
         XCTAssertEqual(second.list().map(\.state), [.uncertain])
         XCTAssertEqual(second.list().first?.uncertainReason, "daemon_restart")
+        XCTAssertEqual(second.list().first?.identity, Self.ident, "identity survives the restart")
+        XCTAssertEqual(second.list().first?.ownerState, .alive)
         XCTAssertTrue(second.blocksWorkloads())
         XCTAssertFalse(second.blocksDevice(Self.udid), "an unstarted reservation does not survive a restart")
         XCTAssertEqual(store.states, ["uncertain"])
-        // The old owner reconnects to the new daemon: its operation is no longer `executing` for it to finish.
-        XCTAssertEqual(failure { _ = try second.finish(CleanupFinishParams(reservationId: r.id, appInstanceId: "app-1",
-                                                                           outcome: .completed), owner: owner) },
-                       .cleanupStateConflict)
         XCTAssertEqual(failure { _ = try second.reserve(dd(), owner: owner, facts: idle) }, .cleanupReservationConflict)
-        XCTAssertNil(failure { try second.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-9",
-                                                                           resolution: .notApplied)) })
+        // Codex re-review H1: another app instance observing the filesystem must not lift the hold while the
+        // original owner process is alive (it may still be moving the directory).
+        XCTAssertEqual(failure { try second.reconcile(reconcile(r), caller: stranger) }, .cleanupOwnerActive)
+        let unknown = book(clock, store, generation: "ins_3", state: .unknown)
+        XCTAssertEqual(failure { try unknown.reconcile(reconcile(r), caller: stranger) }, .cleanupOwnerActive,
+                       "unknown owner state is treated as alive")
+        XCTAssertTrue(second.blocksWorkloads())
+        XCTAssertEqual(store.states, ["uncertain"])
+        // The original owner reports the outcome it observed (its report could not reach the previous daemon).
+        XCTAssertNil(try second.finish(finishParams(r, .completed), owner: owner).reservation)
         XCTAssertFalse(second.blocksWorkloads())
         XCTAssertEqual(store.states, [])
+    }
+
+    /// H1 (M7-B.2): once the owner process verifiably ended, another app instance may reconcile.
+    func testReconciliationAfterTheOwnerExited() throws {
+        let clock = ManualClock()
+        let store = MemoryCleanupPersistence()
+        let first = book(clock, store)
+        let r = try first.reserve(dd(), owner: owner, facts: idle)
+        _ = try first.begin(begin(r), owner: owner)
+        let second = book(clock, store, generation: "ins_2", state: .exited)
+        XCTAssertEqual(second.list().first?.ownerState, .exited)
+        XCTAssertNil(failure { try second.reconcile(reconcile(r), caller: stranger) })
+        XCTAssertFalse(second.blocksWorkloads())
+    }
+
+    /// H1 (M7-B.2): `begin` committed but its answer was lost. Repeating it is idempotent for the exact
+    /// operation (no second start); a different identity is refused; `not_started` ends it without `release`.
+    func testLostBeginResponseIsIdempotentAndEndsWithNotStarted() throws {
+        let store = MemoryCleanupPersistence()
+        let book = book(ManualClock(), store)
+        let r = try book.reserve(dd(), owner: owner, facts: idle)
+        let first = try book.begin(begin(r), owner: owner)
+        XCTAssertFalse(first.replayed)
+        let again = try book.begin(begin(r), owner: owner)
+        XCTAssertTrue(again.replayed)
+        XCTAssertEqual(again.reservation, first.reservation)
+        XCTAssertEqual(store.states, ["executing"], "recorded once")
+        var other = begin(r)
+        other.identity = CleanupIdentityRecord(rootDevice: 1, rootInode: 2, targetDevice: 1, targetInode: 99)
+        XCTAssertEqual(failure { _ = try book.begin(other, owner: owner) }, .cleanupStateConflict, "not the same operation")
+        XCTAssertEqual(failure { _ = try book.begin(begin(r), owner: stranger) }, .cleanupOwnerMismatch)
+        XCTAssertEqual(failure { try book.release(r.id, owner: owner, appInstanceId: "app-1") }, .cleanupStateConflict,
+                       "release cannot be relied on once begun")
+        XCTAssertNil(try book.finish(finishParams(r, .notStarted), owner: owner).reservation)
+        XCTAssertFalse(book.blocksWorkloads())
+        XCTAssertEqual(store.states, [])
+
+        // The answer was lost before `begin` was recorded: `not_started` also gives back a reserved entry.
+        let r2 = try book.reserve(dd(), owner: owner, facts: idle)
+        XCTAssertEqual(failure { _ = try book.finish(finishParams(r2, .completed), owner: owner) }, .cleanupStateConflict,
+                       "nothing started cannot have completed")
+        XCTAssertNil(try book.finish(finishParams(r2, .notStarted), owner: owner).reservation)
+        XCTAssertFalse(book.blocksWorkloads())
+    }
+
+    /// H1 (M7-B.2): a completion report whose answer was lost can be repeated; it never changes the outcome.
+    func testLostFinishResponseIsIdempotent() throws {
+        let store = MemoryCleanupPersistence()
+        let book = book(ManualClock(), store)
+        let r = try book.reserve(dd(), owner: owner, facts: idle)
+        _ = try book.begin(begin(r), owner: owner)
+        XCTAssertFalse(try book.finish(finishParams(r, .completed), owner: owner).replayed)
+        XCTAssertTrue(try book.finish(finishParams(r, .completed), owner: owner).replayed, "retry of an applied report")
+        XCTAssertEqual(failure { _ = try book.finish(finishParams(r, .notStarted), owner: owner) }, .cleanupReservationNotFound,
+                       "a different outcome is not a retry")
+
+        let u = try book.reserve(dd(), owner: owner, facts: idle)
+        _ = try book.begin(begin(u), owner: owner)
+        let first = try book.finish(finishParams(u, .uncertain, reason: "trash_identity_unverified"), owner: owner)
+        XCTAssertEqual(first.reservation?.state, .uncertain)
+        XCTAssertTrue(try book.finish(finishParams(u, .uncertain, reason: "trash_identity_unverified"), owner: owner).replayed)
+        XCTAssertEqual(failure { _ = try book.finish(finishParams(u, .completed), owner: owner) }, .cleanupStateConflict,
+                       "an uncertain outcome is resolved by reconciliation, not by a later report")
+        XCTAssertEqual(store.states, ["uncertain"])
+        XCTAssertTrue(book.blocksWorkloads())
+    }
+
+    /// H1 (M7-B.2): an unreadable ledger is an explicit recovery state; nothing is cleared; reading is retried.
+    func testLedgerLoadFailureIsExplicitAndFailsClosed() throws {
+        let store = FlakyCleanupPersistence()
+        let seed = book(ManualClock(), store.inner)
+        let r = try seed.reserve(dd(), owner: owner, facts: idle)
+        _ = try seed.begin(begin(r), owner: owner)
+        store.failReads = true
+        let book = book(ManualClock(), store, generation: "ins_2")
+        XCTAssertEqual(book.workloadBlockReason(), "ledger_unavailable")
+        let listed = book.listResult()
+        XCTAssertEqual(listed.ledger, .unavailable)
+        XCTAssertNotNil(listed.ledgerReason)
+        XCTAssertEqual(listed.operations, [])
+        XCTAssertEqual(failure { _ = try book.reserve(dd(), owner: owner, facts: idle) }, .storeUnavailable)
+        XCTAssertEqual(store.inner.states, ["executing"], "nothing cleared")
+        store.failReads = false
+        let recovered = book.listResult()
+        XCTAssertEqual(recovered.ledger, .ok)
+        XCTAssertEqual(recovered.operations.map(\.id), [r.id])
+        XCTAssertEqual(book.workloadBlockReason(), "cleanup_in_progress", "the recovered operation still blocks")
+    }
+
+    /// H1 (M7-B.2): unknown owner state keeps an executing operation executing (the tick waits for evidence).
+    func testUnknownOwnerStateKeepsTheOperationProtected() throws {
+        let book = book(ManualClock(), MemoryCleanupPersistence(), state: .unknown)
+        let r = try book.reserve(dd(), owner: owner, facts: idle)
+        _ = try book.begin(begin(r), owner: owner)
+        book.tick()
+        XCTAssertEqual(book.list().first?.state, .executing)
+        XCTAssertEqual(failure { try book.reconcile(reconcile(r), caller: stranger) }, .cleanupOwnerActive)
+        XCTAssertEqual(failure { _ = try book.reserve(dd(), owner: CleanupReservationBook.Owner(appInstanceId: "app-1", pid: nil,
+                                                                                                startMicroseconds: nil),
+                                                      facts: idle) }, .cleanupOwnerMismatch, "no reservation for an unverified owner")
     }
 
     /// H1: the app process ending mid-operation is detected; uncertain outcomes persist; failed writes fail closed.
     func testOwnerExitUncertainReportsAndPersistenceFailures() throws {
         let clock = ManualClock()
         let store = MemoryCleanupPersistence()
-        let dead = book(clock, store, alive: false)
+        let dead = book(clock, store, state: .exited)
         let r = try dead.reserve(dd(), owner: owner, facts: idle)
         _ = try dead.begin(begin(r), owner: owner)
         dead.tick()
@@ -184,8 +320,8 @@ final class CleanupReservationTests: XCTestCase {
         _ = try live.begin(begin(r2), owner: owner)
         let u = try live.finish(CleanupFinishParams(reservationId: r2.id, appInstanceId: "app-1", outcome: .uncertain,
                                                     reason: "../not a code"), owner: owner)
-        XCTAssertEqual(u?.state, .uncertain)
-        XCTAssertEqual(u?.uncertainReason, "unspecified", "reasons are stable codes only")
+        XCTAssertEqual(u.reservation?.state, .uncertain)
+        XCTAssertEqual(u.reservation?.uncertainReason, "unspecified", "reasons are stable codes only")
         XCTAssertTrue(live.blocksDevice(Self.udid))
 
         let failing = MemoryCleanupPersistence()
@@ -221,15 +357,16 @@ final class CleanupReservationTests: XCTestCase {
         let b2 = book(clock, s2, generation: "ins_2")
         XCTAssertEqual(b2.list().map(\.id), [r.id])
         XCTAssertEqual(b2.list().first?.state, .uncertain)
-        try b2.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-1", resolution: .completed))
+        XCTAssertEqual(b2.list().first?.identity, Self.ident, "schema v5 persists the identity")
+        try b2.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-1", resolution: .completed), caller: owner)
         XCTAssertEqual(try s2.cleanupOperations(), [])
     }
 
     // MARK: - Router
 
     func router(trusted: TrustedSurfacePolicy, book: CleanupReservationBook,
-                coordinator: WorkloadCoordinator? = nil) -> RequestRouter {
-        let authority = LeaseAuthority(store: nil, recovery: nil, clock: ManualClock(), timing: .standard, namespaceKind: .test,
+                coordinator: WorkloadCoordinator? = nil, namespace: AuthorityNamespaceKind = .test) -> RequestRouter {
+        let authority = LeaseAuthority(store: nil, recovery: nil, clock: ManualClock(), timing: .standard, namespaceKind: namespace,
                                        probe: FixtureWorkloadProbe(), instanceId: "ins_t", restart: nil)
         let c = coordinator ?? WorkloadCoordinator(authority: authority, clock: ManualClock(), observe: { ObservationBox.signals() },
                                                    cleanup: book)
@@ -245,7 +382,8 @@ final class CleanupReservationTests: XCTestCase {
 
     func code(_ data: Data) -> String? { errorBody(data)?["code"] as? String }
 
-    let peer = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(), pidStartMicroseconds: nil)
+    let peer = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(),
+                               pidStartMicroseconds: DarwinProcessObserver.startMicroseconds(pid: getpid()))
 
     func reserveRequest(surface: String = "app", v: Int = 5) -> Data {
         Data(#"{"v":\#(v),"id":"r1","method":"cleanup.reserve","params":{"kind":"derived_data","target":"\#(Self.dd)","planId":"plan-1","operation":"trash_derived_data","appInstanceId":"app-1","surface":"\#(surface)"}}"#.utf8)
@@ -286,6 +424,20 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertNil(code(app.handle(release, context: &ctx).payload))
         XCTAssertEqual(code(app.handle(release, context: &ctx).payload), "cleanup_reservation_not_found")
         XCTAssertEqual(code(app.handle(start5, context: &ctx).payload), "session_required", "no longer held back")
+    }
+
+    /// M7-B.2 (D-158): the default (production) namespace refuses cleanup holds in every build, so a
+    /// development app can never hold production work; the test namespace keeps them.
+    func testDefaultNamespaceRefusesCleanupHolds() throws {
+        let book = CleanupReservationBook(clock: ManualClock(), generation: "ins_t", persistence: MemoryCleanupPersistence())
+        var ctx = ConnectionContext(id: 1, peer: peer)
+        let production = router(trusted: TrustedSurfacePolicy { _ in .trusted(.app) }, book: book, namespace: .default)
+        XCTAssertEqual(code(production.handle(reserveRequest(), context: &ctx).payload), "cleanup_namespace_refused")
+        XCTAssertEqual(book.count, 0)
+        XCTAssertNil(book.workloadBlockReason())
+        let isolated = router(trusted: TrustedSurfacePolicy { _ in .trusted(.app) }, book: book)
+        XCTAssertNil(code(isolated.handle(reserveRequest(), context: &ctx).payload))
+        XCTAssertEqual(book.count, 1)
     }
 
     func testCompatibilityMappingCoversEveryV5OnlyCode() {
@@ -331,7 +483,7 @@ final class CleanupCoordinationTests: XCTestCase {
         }
         let restart = try store.registerInstance(id: "ins_test", pid: getpid(), bootSession: nil, now: clock.now().wallClock)
         if kind == .test { _ = try store.enrollFixture(fixtures, now: clock.now().wallClock) }
-        book = CleanupReservationBook(clock: clock, generation: "ins_test", persistence: store, ownerAlive: { _ in true })
+        book = CleanupReservationBook(clock: clock, generation: "ins_test", persistence: store, ownerState: { _ in .alive })
         var timing = LeaseTiming.standard
         timing.reconcileIntervalMilliseconds = 0
         authority = LeaseAuthority(store: store, recovery: nil, clock: clock, timing: timing, namespaceKind: kind,
@@ -389,7 +541,8 @@ final class CleanupCoordinationTests: XCTestCase {
 
         // Long-running operation: begin, let any TTL pass, the hold remains.
         _ = try book.begin(CleanupBeginParams(reservationId: r.id, appInstanceId: "app-1", generation: r.generation,
-                                              kind: r.kind, target: r.target, operation: r.operation), owner: owner)
+                                              kind: r.kind, target: r.target, operation: r.operation,
+                                              identity: CleanupReservationTests.ident), owner: owner)
         clock.advance(seconds: 300) // beyond the 120 s reservation TTL, within the workload's own 600 s wait
         coordinator.tick()
         XCTAssertEqual(try coordinator.inspect(queued.workload!.id).state, .queued)

@@ -180,6 +180,10 @@ final class AppModel {
     @ObservationIgnored var cleanupPendingFinishes: [CleanupPendingFinish] = []
     /// Started cleanup operations whose outcome is not established yet (they keep blocking).
     var cleanupUnresolved: [CleanupReservation] = []
+    /// M7-B.2: why an unresolved operation could not be reconciled (operation id → stable code).
+    var cleanupAttention: [String: String] = [:]
+    /// M7-B.2: the service could not read its stored cleanup operations (explicit recovery state).
+    var cleanupLedgerUnavailable = false
     /// Objects Loadvian kept in its staging folder instead of deleting them.
     var cleanupPreserved: [String] = []
     var daemonTransport: DaemonTransport? { transport }

@@ -108,7 +108,8 @@ extension AppModel {
 
     /// Mode, gate and pins as they are now; read by the executor at every operation boundary.
     func currentCleanupConditions() -> CleanupRunConditions {
-        CleanupRunConditions(gateEnabled: cleanupExecutionEnabled, demo: isDemo, pinned: pins.udids)
+        CleanupRunConditions(gateEnabled: cleanupExecutionEnabled, demo: isDemo, pinned: pins.udids,
+                             isolatedNamespace: !isDemo && connection.negotiated?.hello.namespaceKind == .test)
     }
 
     /// Approves and runs the selected items. Called only from the explicit confirmation sheet; each item
@@ -173,8 +174,9 @@ extension AppModel {
     /// Retries unacknowledged completion reports and reconciles uncertain operations from the observed host
     /// state (M7-B.1). Standard mode only; never deletes, never retries an operation.
     func reconcileCleanupOperations() {
-        // A daemon older than protocol v5 refuses `cleanup.list` locally: nothing to reconcile there.
-        guard !isDemo, let transport = daemonTransport else { return }
+        // A daemon older than protocol v5 refuses `cleanup.list` locally: nothing to reconcile there. Never while
+        // this instance is executing a cleanup (its own operation is reported by the executor, M7-B.2).
+        guard !isDemo, !cleanupExecuting, cleanupTask == nil, let transport = daemonTransport else { return }
         let coordination = DaemonCleanupCoordination(transport: transport, appInstanceID: cleanupAppInstanceID)
         let pending = cleanupPendingFinishes
         Task {
@@ -183,6 +185,8 @@ extension AppModel {
             self.cleanupPendingFinishes = stillPending
             guard let summary, !self.isDemo else { return }
             self.cleanupUnresolved = summary.remaining
+            self.cleanupAttention = summary.attention
+            self.cleanupLedgerUnavailable = summary.ledgerUnavailable
             self.cleanupPreserved = Array(Set(self.cleanupPreserved + summary.preservedLocations)).sorted()
         }
     }
@@ -192,8 +196,10 @@ extension AppModel {
         guard !isDemo, let transport = daemonTransport else { return }
         let coordination = DaemonCleanupCoordination(transport: transport, appInstanceID: cleanupAppInstanceID)
         Task {
-            if await coordination.reconcile(id, resolution: .acknowledged) {
-                self.cleanupUnresolved.removeAll { $0.id == id }
+            switch await coordination.reconcile(id, resolution: .acknowledged) {
+            case .success: self.cleanupUnresolved.removeAll { $0.id == id }
+            case .failure(let r) where r.code == .cleanupOwnerActive: self.cleanupAttention[id] = "owner_active"
+            case .failure: break
             }
             self.reconcileCleanupOperations()
         }

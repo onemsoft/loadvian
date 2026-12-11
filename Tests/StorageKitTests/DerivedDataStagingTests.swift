@@ -50,8 +50,11 @@ final class DerivedDataStagingTests: XCTestCase {
         }
     }
 
+    /// The Trash lookup also only reads the disposable fake Trash.
     func stager(_ deliver: (@Sendable (String) throws -> String)? = nil) -> DerivedDataStager {
-        DerivedDataStager(rootPath: root, deliver: deliver ?? fakeTrash())
+        let dir = trashDir
+        return DerivedDataStager(rootPath: root, deliver: deliver ?? fakeTrash(),
+                                 locate: { DerivedDataStager.lookup(in: dir, $0, limit: 100) })
     }
 
     func exists(_ p: String) -> Bool { var st = stat(); return lstat(p, &st) == 0 }
@@ -123,11 +126,16 @@ final class DerivedDataStagingTests: XCTestCase {
         XCTAssertTrue(exists(staged + "/Substitute"), "kept in staging")
         XCTAssertTrue(exists(dir + "/Recreated"), "the new object at the name is untouched")
         XCTAssertEqual(trashCount(), 0)
-        // Reconciliation keeps it preserved while the name is taken, and puts it back once the name is free.
-        XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: nil, root: nil, token: "clr_1"), .preserved(location: staged))
+        // M7-B.2: recovery acts only on the approved object. The substituted staged object is not it: never put
+        // back, also not once the name is free; the hold stays.
+        guard case .directory(_, let object, let rootID) = a else { return XCTFail() }
+        XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: object, root: rootID, token: "clr_1"),
+                       .unknown("unexpected_staged_object"))
         try fm.moveItem(atPath: dir, toPath: base + "/user-moved")
-        XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: nil, root: nil, token: "clr_1"), .restored)
-        XCTAssertTrue(exists(dir + "/Substitute"))
+        XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: object, root: rootID, token: "clr_1"),
+                       .unknown("unexpected_staged_object"))
+        XCTAssertTrue(exists(staged + "/Substitute"), "left untouched")
+        XCTAssertFalse(exists(dir))
     }
 
     /// Ancestor substitution: a different directory object at the root path is refused before anything moves.
@@ -187,8 +195,31 @@ final class DerivedDataStagingTests: XCTestCase {
         try fm.moveItem(atPath: root + "/" + Self.dd, toPath: staging + "/clr_9") // interrupted after staging
         XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: object, root: rootID, token: "clr_9"), .restored)
         XCTAssertEqual(try identity(root + "/" + Self.dd), object)
-        try fm.moveItem(atPath: root + "/" + Self.dd, toPath: trashDir + "/gone")
-        XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: object, root: rootID, token: "clr_9"), .completed)
+        // M7-B.2: absent from its location and staging is not "completed" without evidence.
+        try fm.moveItem(atPath: root + "/" + Self.dd, toPath: base + "/elsewhere")
+        XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: object, root: rootID, token: "clr_9"),
+                       .unknown("object_not_found"))
+        try fm.moveItem(atPath: base + "/elsewhere", toPath: trashDir + "/gone")
+        XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: object, root: rootID, token: "clr_9"), .completed,
+                       "the same object found in the Trash")
+        let unreadable = DerivedDataStager(rootPath: root, deliver: fakeTrash(), locate: { _ in .unknown })
+        XCTAssertEqual(unreadable.reconcile(directory: Self.dd, approved: object, root: rootID, token: "clr_9"),
+                       .unknown("trash_unreadable"))
+    }
+
+    /// M7-B.2: a root replaced since the operation started is detected; nothing in either root is touched.
+    func testReconcileDetectsAReplacedRoot() throws {
+        let a = try approved()
+        guard case .directory(_, let object, let rootID) = a else { return XCTFail() }
+        let staging = root + "/" + DerivedDataStager.stagingName
+        try fm.createDirectory(atPath: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        try fm.moveItem(atPath: root + "/" + Self.dd, toPath: staging + "/clr_7")
+        try fm.moveItem(atPath: root, toPath: base + "/OldRoot")
+        try fm.createDirectory(atPath: root, withIntermediateDirectories: true)
+        XCTAssertEqual(stager().reconcile(directory: Self.dd, approved: object, root: rootID, token: "clr_7"),
+                       .unknown("root_replaced"))
+        XCTAssertTrue(exists(base + "/OldRoot/" + DerivedDataStager.stagingName + "/clr_7/Build"), "preserved where it is")
+        XCTAssertFalse(exists(root + "/" + Self.dd))
     }
 }
 #endif

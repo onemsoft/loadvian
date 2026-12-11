@@ -120,10 +120,26 @@ public struct CleanupOperationRow: Sendable, Hashable {
     public var uncertainReason: String?
     public var createdAt: Date
     public var updatedAt: Date
+    /// Schema v5 (M7-B.2): identity bound at `begin`; nil for simulators and v4 rows.
+    public var identity: Identity?
+
+    public struct Identity: Sendable, Hashable {
+        public var rootDevice: UInt64
+        public var rootInode: UInt64
+        public var targetDevice: UInt64
+        public var targetInode: UInt64
+
+        public init(rootDevice: UInt64, rootInode: UInt64, targetDevice: UInt64, targetInode: UInt64) {
+            self.rootDevice = rootDevice
+            self.rootInode = rootInode
+            self.targetDevice = targetDevice
+            self.targetInode = targetInode
+        }
+    }
 
     public init(id: String, kind: String, target: String, planId: String, operation: String, state: String,
                 generation: String, appInstanceId: String, ownerPid: Int32?, ownerStartMicroseconds: Int64?,
-                uncertainReason: String?, createdAt: Date, updatedAt: Date) {
+                uncertainReason: String?, createdAt: Date, updatedAt: Date, identity: Identity? = nil) {
         self.id = id
         self.kind = kind
         self.target = target
@@ -137,5 +153,6 @@ public struct CleanupOperationRow: Sendable, Hashable {
         self.uncertainReason = uncertainReason
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.identity = identity
     }
 }
