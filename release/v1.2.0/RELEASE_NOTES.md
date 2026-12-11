@@ -1,13 +1,8 @@
 # Loadvian 1.2.0 — release notes (DRAFT, not published)
 
-> Draft prepared in M8-F.1 (2026-12-11, D-201), corrected in M8-F.2A (D-204–D-207). This is not a release. There is no tag, GitHub Release, Homebrew change, website change or artifact.
+> Final draft prepared in M8-F.2D (2026-12-12, D-212) from the accepted physical production evidence of M8-F.2C (D-211). **Not published:** there is no tag, GitHub Release, Homebrew change or website change. Publishing needs the Product Owner's approval of this wording (M8-F.3).
 >
-> Before this text can be used:
-> - the production store upgrade is enabled in the signed candidate (RB-F1-01, D-209) but not yet performed on a real installation (M8-F.2C);
-> - the real-host verifications V-2107, V-2201, V-2301 and V-2401 must pass in M8-F.2C;
-> - the Product Owner must approve the wording.
->
-> Statements marked *(to confirm in M8-F.2)* are not yet verified on a real installation. "Verified" below means verified on the reference Mac or in isolated tests as stated; "partially verified" names what is still open.
+> "Verified" below means verified on the reference Mac (installed signed app) or in isolated tests, as stated per item.
 
 **Build smarter. Run lighter.** Loadvian 1.2 adds **AI Workspace Intelligence**. It is a read-only view of the disk space used by the AI coding tools on your Mac: where that space is, what kind of data it is, and which parts would need your own review. Loadvian does not delete, move or change AI provider data. In 1.2 it offers **no AI cleanup**.
 
@@ -30,13 +25,18 @@ The same engine is available in the command line: `loadvian storage ai providers
 
 ### Supported providers
 
-| Provider | Variants detected | Validated versions (2026-12-11) |
+| Provider | Variants detected | Validated versions (2026-12-12) |
 |---|---|---|
-| Claude | Claude Code (CLI), Claude Desktop | CLI 2.1.337 · Desktop 19.9903.1 |
-| Cursor | Cursor (IDE) | 3.34.8 — *partially verified: full real-host inventory pending (V-2201)* |
-| Codex | Codex CLI, Codex Desktop | CLI 0.177.0-alpha.2.1 · Desktop 26.1209.21633 — *partially verified: full real-host inventory pending (V-2201)* |
+| Claude | Claude Code (CLI), Claude Desktop | CLI 2.1.337 · Desktop 19.9903.1 with bundled Claude Code 2.1.341 and 2.1.345 |
+| Cursor | Cursor (IDE) | 3.34.8 |
+| Codex | Codex CLI, Codex Desktop | CLI 0.177.0-alpha.2.1 · Desktop 26.1209.21633 |
 
-"Validated" means the storage layout was checked against that version on the reference Mac. It is not an endorsement or a partnership. Loadvian is not affiliated with Anthropic, Anysphere or OpenAI.
+"Validated" means that the installed, signed Loadvian 1.2.0 completed one full metadata inventory of the **known storage locations** of exactly these versions on the reference Mac. That is what "verified" covers for metadata inventory, and nothing more:
+- root discovery and artifact classification remain *partially verified*: a provider may also store data in locations Loadvian does not know;
+- project attribution remains probable at most;
+- cleanup planning and cleanup execution are not supported for AI data.
+
+It is not an endorsement or a partnership. Loadvian is not affiliated with Anthropic, Anysphere or OpenAI.
 
 **Other versions.** If an installed version differs from the validated one:
 - discovery stays safe and read-only;
@@ -60,7 +60,7 @@ Versions are never promoted automatically. Compatibility rules ship inside the a
 
 Growth is computed only between **comparable complete** scans and is never extrapolated. "Old" means *not modified recently*. **Old does not mean unused**: modification time is not a record of last use.
 
-History is recorded **only when you save a scan** (the Save button, or `loadvian storage ai scan --save`). Nothing is scanned or saved automatically. The background Loadvian service keeps the saved snapshots in its local store: aggregate figures per provider family, at most 90 complete and 10 partial snapshots per family, never individual files. A first save shows "insufficient history"; growth appears after a second comparable complete scan, and scans that cannot be compared say why. Saved figures are measured by the app or CLI and checked by the service for format and limits; the service does not measure provider storage itself. You can reset the history at any time; this deletes only Loadvian's own saved measurements. *(Production behaviour to confirm in M8-F.2 after the store upgrade.)*
+History is recorded **only when you save a scan** (the Save button, or `loadvian storage ai scan --save`). Nothing is scanned or saved automatically. The background Loadvian service keeps the saved snapshots in its local store: aggregate figures per provider family, at most 90 complete and 10 partial snapshots per family, never individual files. A first save shows "insufficient history"; growth appears after a second comparable complete scan, and scans that cannot be compared say why. Saved figures are measured by the app or CLI and checked by the service for format and limits; the service does not measure provider storage itself. You can reset the history at any time; this deletes only Loadvian's own saved measurements. Verified on the reference Mac: saving through the installed service, the first-save baseline with "insufficient history", and persistence across an app and service restart. Measured growth on real data needs a later second comparable scan and is not claimed yet. The command line reports where the figures come from (`measurementOrigin` in JSON: measured by the client, structurally validated by the service, never re-measured).
 
 If the service is not running, or an older Loadvian service is running, the Growth and Projects views say so and nothing is shown or saved.
 
@@ -103,7 +103,8 @@ Loadvian observes AI tools but never terminates, signals or reconfigures them.
   - from 1.0.0, it keeps the verified copy `authority.pre-v6-from-v3.sqlite3`;
   - from 1.1.0, it keeps `authority.pre-v6-from-v5.sqlite3`.
   
-  If the copy cannot be made, nothing is upgraded. *(Production upgrade to be authorized and confirmed in M8-F.2.)*
+  If the copy cannot be made, nothing is upgraded.
+- Verified: a real 1.1.0 installation on the reference Mac was upgraded to 1.2.0; its records were kept unchanged and the backup copy was checked. The upgrade from 1.0.0 was verified with the released 1.0.0 store format in isolated tests, not on a physical 1.0.0 installation.
 - **Older versions refuse a 1.2 store safely and never change it.** To roll back, restore the kept copy. This discards everything recorded after the upgrade.
 - Step-by-step procedure: [docs/upgrade-and-rollback.md](../../docs/upgrade-and-rollback.md) §6–§8.
 
@@ -119,7 +120,8 @@ Loadvian observes AI tools but never terminates, signals or reconfigures them.
 
 ## Known limitations
 
-- Provider layouts are validated for the versions above only. Claude is verified on the reference Mac; real-host inventory of Cursor and Codex is pending (V-2201).
+- Provider layouts are validated for the versions above only, and only for their known storage locations.
+- Figures from the reference Mac are examples of what Loadvian can measure, not a benchmark: duration and sizes depend on each Mac.
 - Scan admission is per macOS user. Loadvian 1.0 and 1.1 do not take part in it.
 - The Review list shows at most 200 rows. Use filters to narrow it.
 - Growth history needs the background service and is recorded only when you save a scan (see above).
