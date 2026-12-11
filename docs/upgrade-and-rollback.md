@@ -30,7 +30,8 @@ If the backup cannot be written or verified (store above 256 MiB, less than stor
 | Combination | Result |
 |---|---|
 | v1.0 app / CLI / MCP → v1.1 service | Works. Requests keep their v1.0 meaning; new v1.1-only refusals arrive as retryable `server_busy`. |
-| v1.1 app / CLI / MCP → v1.0 service | Refused: `unsupported_protocol_version` for every request, nothing is changed. Restart the service with v1.1 (step 1). |
+| v1.1 app → v1.0 service | Connects at protocol 4 and shows status read-only; v1.1-only features are unavailable until the service is restarted with v1.1 (step 1). |
+| v1.1 CLI / MCP → v1.0 service | Refused: `unsupported_protocol_version` for every request, nothing is changed. Restart the service with v1.1 (step 1). |
 | v1.0 and v1.1 services on the same state directory | Never both: the second one exits with `already_running` (exit 75), in either start order. |
 
 ## 4. Rollback to v1.0.0

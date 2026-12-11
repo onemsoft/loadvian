@@ -1,0 +1,96 @@
+# M7-D — v1.1 Entegrasyon ve Sürüm Adayı · Rapor
+
+Tarih: 2026-12-11 · Kararlar: D-160–D-165 · Durum: **M7-D Sürüm Adayı Kabul Kapısında** (kurulum ve yayın PO onayı bekliyor)
+
+## 1. Dal ve soy ağacı
+
+- Dal: `v1.1/m7-d-integration-release`, `e05cde9` (M7-C) üzerinden açıldı; `5288409e981b9c365a91f4a7633aba2b59714c44` (M7-B.2) `--no-ff` ile birleştirildi.
+- Entegrasyon commit'i: **`cd0e66b8a2eed29a083a8e4285473a972bcefd01`** (birleştirme; ebeveynler `e05cde9`, `5288409`). Bu raporun doküman commit'i onun üstündedir ve kaynak kodu değiştirmez.
+- Doğrulandı: `dbe1b96` iki dalın da atası; `v1.0.0` (`1796018a…`) `dbe1b96`'nın atası; dal uçları verilen SHA'larla aynı. Push, etiket, yayın yok.
+
+## 2. Çakışma çözümleri
+
+- Tek metin çakışması `docs/decision-log.md`: M7-C'nin D-143–D-148'i ve M7-B.1/B.2'nin D-150–D-159'u sırasıyla korundu; D-149 kullanılmadı. Hiçbir dosya bir daldan körü körüne alınmadı.
+- Otomatik birleşen ortak dosyalar tek tek incelendi: `AppModel.swift`, `SimulatorsView.swift`, `StorageView.swift`, `Localizable.xcstrings` (geçerli JSON, yinelenen anahtar yok, eksik `tr` yok). M7-C envanter davranışı ve M7-B.2 güvenlik kısıtları değişmedi.
+- Entegrasyonda ortaya çıkan, `5288409`'dan gelen bir L10n test hatası (`"cleanup.reconcile." + code` birleştirmesi katalog testinde yanlış pozitif) interpolasyonla düzeltildi.
+
+## 3. Migration sonuçları (v3 → v5)
+
+- Fikstürler **yayınlanmış v1.0.0 kaynağıyla** (`git archive v1.0.0`, karalama dizininde derlendi) üretildi; `user_version` elle değiştirilmedi. Köken: `Tests/StateStoreTests/Fixtures/v1.0.0/README.md` ve `generator.swift.txt`.
+  - `default-v3.sqlite3` (sha256 `85ae0956…16a4`): aktivasyon açık, 3 kayıtlı sahte cihaz (1'i karantinada), 3 oturum, 2 tahsis, 1 kuyruk isteği, 2 idempotency, 15 denetim olayı.
+  - `test-v3.sqlite3` (sha256 `02a7bfca…9ad3`).
+- `UpgradeFromV100Tests` 8/8 geçti: cihazlar, havuz, aktivasyon, kapsamlar, denetim ve idempotency korunuyor; oturum, tahsis ve kuyruk beklendiği gibi sonlanıyor; test namespace yükseltmesi ve namespace'ler arası ret değişmedi; commit öncesi kesinti v3 bırakıyor ve güvenle yeniden açılıyor; daha yeni şema değiştirilmeden reddediliyor. v4→v5 uyumluluğu M7-B.2 testleriyle korunuyor; kimliksiz belirsiz satırlar M7-B.2 kurtarma testleriyle kapsanıyor.
+- Ek süreç testi: işlem ortasında `os._exit(137)` ile öldürülen yazıcı → depo v3, `quick_check ok`, ardından v1.1 daemon sorunsuz yükseltti.
+- Kurulu üretim deposuna erişilmedi.
+
+## 4. Yedek ve geri dönüş kanıtı (D-161)
+
+- `PreMigrationBackup`: yükseltmeden önce `VACUUM INTO` ile WAL dahil tutarlı kopya → `fsync` → salt okunur doğrulama (`quick_check`, `user_version`) → `authority.pre-v5-from-v3.sqlite3` (0600). Sınır 256 MiB veri + 64 MiB boş alan payı. Yedek başarısızsa migration başlamaz, orijinal dokunulmaz, geçici dosya kalmaz (test edildi). Yalnızca yükseltmede alınır.
+- `PRAGMA data_version` ile yedek ve migration arasında başka yazıcı varsa migration `busy` ile durur.
+- Uçtan uca: v1.1 daemon v1.0 test deposunu yükseltti, yedek yolunu günlüğe yazdı. v1.0 daemon v5 depoda `unsupported_schema` kurtarma modunda açıldı, hiçbir şey vermedi, dosya sha'sı değişmedi; `recover` de reddetti. v5 depo kenara taşınıp yedek geri kopyalanınca v1.0 normal açıldı (şema 3), tahsis çalıştı.
+- Prosedür: `docs/upgrade-and-rollback.md`. Şema sürümü asla elle düşürülmez; geri yükleme yükseltme sonrası tüm v1.1 kayıtlarını atar.
+
+## 5. Karma sürüm sonuçları (yalıtılmış test namespace'leri)
+
+| Senaryo | Sonuç |
+|---|---|
+| A: v1.0 CLI/MCP → v1.1 daemon | Çalışıyor (status, pool, acquire, list, policy, production status). v1.0.0 IPCKit, v1.1'in eşlediği `server_busy` (retryable, `cleanup_reserved`) yanıtlarını v4 `workload.start` ve v3 `workload.submit` için çözüyor. |
+| B: v1.1 CLI/MCP → v1.0 daemon | `unsupported_protocol_version` ile reddedildi (status exit 69, acquire exit 2), oturum oluşmadı. **v1.1 uygulaması ise aşağı müzakere ediyor**: çalışan v1.0 servisine salt okunur bağlandı ("1.0.0 · protocol 4"), hiçbir değişiklik yapmadı. D-163 ve upgrade dokümanı buna göre düzeltildi. |
+| C: önce eski, sonra yeni daemon | Yeni daemon exit 75 `already_running`; depo v3 kaldı. |
+| D: önce yeni, sonra eski daemon | Eski daemon exit 75. |
+
+Tek yazıcı her iki sırada da `loadviand.lock` ile sağlanıyor. Üretim servisine (PID 60027) dokunulmadı.
+
+## 6. Odaklı test sonuçları
+
+Çalıştırılan hedefler (tam regresyon yok): StateStoreTests 45, SRMDaemonTests 58 (cleanup, koordinasyon, çok süreçli, yalıtım, sunucu, üretim, MCP), SRMCLITests 50, SRMAppCoreTests 96, IPCKitTests 24, StorageKitTests 105 (1 opt-in performans testi atlandı, geçti sayılmadı), SimulatorKitTests 28, SRMMCPTests 5. Toplam ~413 test, düzeltme sonrası 0 hata. `UpgradeFromV100Tests` 8/8, son amend sonrası yeniden çalıştırıldı.
+
+## 7. UI doğrulaması
+
+RC'nin yeniden kimliklendirilmiş kopyası (`com.onemsoft.labs.loadvian.m7d-uitest`, ad-hoc imza) ile tek entegre geçiş; üretim uygulaması kullanılmadı.
+
+- EN/açık ve TR/koyu: Genel Bakış, Kaynaklar, Simülatörler (segmentler, runtime/cihaz türü filtreleri, Diğer Filtreler), cihaz ayrıntısı, Yüklü Uygulamalar, Depolama, Temizlik incelemesi, İş Yükleri, Kuyruk, Politikalar, Entegrasyonlar, Ayarlar, Hakkında.
+- Demo/canlı ayrımı: demo bandı, "Demo verisi" etiketleri; demo modunda gerçek simülatör verisi okunmuyor.
+- "Ölçülmedi"/"Bilinmiyor" ile boş durum ayrı; "Paket (bildirilen)" → ölçüm sonrası "Paket (ölçülen)"; "Şimdiye kadar ölçülen" ve "Tam ölçülemeyen klasör" etiketleri.
+- Hakkında: **Sürüm 1.1.0**.
+- Temizlik incelemesi (D-164): "Yalnızca plan" rozeti, tahmin olarak etiketli boyutlar, "Temizlik yürütmesi bu sürümde yer almıyor. Burada seçilen hiçbir şey değiştirilmez." notu; onay düğmesi ve onay sayfası yok. Etkin yıkıcı kontrol yok.
+- Küçük gözlem (kabul edildi): satır özetleri planlanan işlemi anlatıyor ("DerivedData klasörünü Çöp Sepeti'ne taşı", "Kullanılamayan simülatörü sil (geri alınamaz)"); bu bir eylem değil, plan açıklaması.
+- Entegrasyonlar sayfası: MCP araç listesinde temizlik/silme aracı yok.
+- Özel adlar içeren ekran görüntüleri git'e eklenmedi.
+
+## 8. Kaynak gözlemleri
+
+- RC uygulaması (pencere açık, demo): `phys_footprint` 110 MB; ölçüm sonrası 118 MB. Boşta CPU %0–1,4 (30 s, 5 s örnekler).
+- Demo servisi: 5,5 MB footprint, %0,2 CPU, ~7 uyanma/s (sentetik sinyal üreticisi). Yeni ağır yoklama görülmedi.
+- Gerçek uygulama depolama ölçümü: bellek baskısı ölçüm anında **normal (1)** olduğundan bir mevcut **iOS 26.5** simülatöründe (kapalı, açılmadı) yapıldı: 3 uygulama + 3 olası test çalıştırıcısı, ölçülen toplam 140,3 MB, 10 s'den kısa sürede, uygulama CPU'su ölçüm sırasında ihmal edilebilir. iOS 27.2 kullanılmadı, simülatör açılmadı.
+- Oturumun önceki bölümünde baskı WARN (2) idi; ölçüm baskı normale dönünce yapıldı.
+
+## 9. RC paketi ve checksum
+
+- `Loadvian-1.1.0.dmg` (karalama dizininde, `cd0e66b` dışa aktarımından `package-release.sh` ile): SHA-256 **`0f14aaf641258b96461b201ac73678c446e35ef71055b58579b8797006b54cd0`**, 12.069.488 bayt.
+- Sürüm 1.1.0 / 1.1.0; kimlikler `com.onemsoft.labs.loadvian`, `.loadviand`, `.cli` (değişmedi); yalnız arm64; minimum macOS 26.0; Hardened Runtime; Developer ID Application: Onur KIRICI (V8UM4MK8DB); güvenli zaman damgası; `codesign --verify --deep --strict` OK; DMG imzalı.
+- `loadviand version` → `1.1.0 protocol 5`.
+- Gatekeeper: uygulama `accepted (Developer ID)`; DMG `rejected — Unnotarized Developer ID` (beklenen). **Notarization gönderilmedi**; Apple'a yükleme olduğundan PO onayı gerekiyor. Onaydan sonra DMG notarize/staple edilir ve checksum değişir; nihai checksum o zaman kaydedilir.
+- v1.0.0 DMG ve repo `build/` dizini değişmedi.
+
+## 10. Üretim güvenliği
+
+- Release derlemede temizlik yürütmesi derleme dışı: `DerivedDataStager` sembolü 0 (debug'da 49), `trashItem`/`renameatx_np` yok.
+- İmzalı RC daemon'u varsayılan namespace'te (özel dizinlerle): `cleanup.reserve` uygulama ve CLI yüzeyleri için `untrusted_approval_surface`; v4 ile `method_requires_newer_protocol`; defterde 0 satır.
+- CLI ve MCP'de yıkıcı yöntem yok. Özellik kapısı release'te false.
+- Üretim uygulaması (59883), servisi (60027) ve deposu değişmedi; simülatör açma/kapatma/silme yok; açık simülatör yok.
+
+## 11. Sınırlamalar ve engeller
+
+- Engel yok. Kalan PO adımları: notarization onayı, RC kabulü, kurulum ve yayın onayı.
+- Teknik borç (bloklamıyor, yürütme kapalıyken etkisiz): TD-M7B-01 (Yüksek, yeniden başlatma sonrası erken uzlaştırma), TD-M7B-02 (Orta, yeniden denenebilir kalıcılık hatası tamamlanma raporunu atıyor), TD-M7B-03 (Düşük, meta veri yazma hatası görünürlüğü). Q-050–Q-052 açık.
+- v1.1 CLI/MCP eski servise bağlanamıyor (S-2101); uygulamada "servis eski" ipucu yok (S-2102).
+- Yüklü uygulama düzeni yalnız iOS 26.5'te doğrulandı.
+
+## 12. Sürüm notları taslağı
+
+`release/v1.1.0/RELEASE_NOTES.md` (TASLAK) ve dahili `release/v1.1.0/ACCEPTANCE_CHECKLIST.md`. Yol haritası korunuyor: v1.2 AI Workspace Intelligence, v1.3 Intelligent Resource Advisor, v1.4 Premium UI/UX & Product Polish, v1.5 Performance & Everyday Experience (aday). Web sitesi ve pazarlama değişmedi.
+
+## 13. Yerel entegrasyon commit'i
+
+`cd0e66b8a2eed29a083a8e4285473a972bcefd01` — `feat(release): M7-D integration of M7-C and M7-B.2 with upgrade safety for v1.1.0`. RC bu commit'ten üretildi. Rapor ve doküman düzeltmeleri ayrı bir yerel doküman commit'indedir (kaynak değişikliği yok). Push yok.

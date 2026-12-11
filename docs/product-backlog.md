@@ -352,5 +352,5 @@ From the final Codex verification of M7-B.2 (`docs/reviews/m7-b2-codex-verificat
 
 | ID | Item | Origin | Milestone |
 |---|---|---|---|
-| S-2101 | Client-side protocol negotiation down to the daemon's maximum (retry a request refused with `unsupported_protocol_version` once at `max` when the method allows it), so a newer app/CLI/MCP can read an older running service | M7-D mixed-version check | v1.x candidate |
-| S-2102 | Show a clear "the running Loadvian service is older than this app; restart it" state in the app instead of the generic protocol error | M7-D mixed-version check | v1.x candidate |
+| S-2101 | Client-side protocol negotiation down to the daemon's maximum (retry a request refused with `unsupported_protocol_version` once at `max` when the method allows it), so the newer CLI and MCP server can read an older running service (the app already negotiates) | M7-D mixed-version check | v1.x candidate |
+| S-2102 | Show a clear "the running Loadvian service is older than this app; restart it to use v1.1 features" hint in the app when it negotiated down | M7-D mixed-version check | v1.x candidate |
