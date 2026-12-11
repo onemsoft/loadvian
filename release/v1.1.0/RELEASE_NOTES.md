@@ -1,8 +1,8 @@
-# Loadvian 1.1.0 — DRAFT (release candidate, not published)
+# Loadvian 1.1.0 — final release candidate (not published)
 
-> Draft for Product Owner review (M7-D, D-160). Not a public release: no tag, no GitHub Release, no Homebrew change. Checksum and notarization lines are filled in only for the accepted, notarized artifact.
+> Final candidate for Product Owner installation acceptance (M7-D, D-160, D-165). Not a public release: no tag, no GitHub Release, no Homebrew change, no website change.
 
-**Build smarter. Run lighter.** Loadvian 1.1 makes simulators, the apps installed on them and developer storage visible, so you can see where memory and disk go before you decide anything. It still changes nothing on your Mac on its own.
+**Build smarter. Run lighter.** Loadvian 1.1 makes simulators, the apps installed on them and developer storage visible, so you can see where memory and disk go before you decide anything. Storage Intelligence and Cleanup Planning do not move or delete developer files; active management (enrolled simulators, authorized builds) stays off until you turn it on, as in 1.0.
 
 ## What's new
 
@@ -19,7 +19,7 @@
 
 ## Upgrade from 1.0.0
 
-1. Quit Loadvian (this stops the background service it started). Check that no `loadviand` runs: `pgrep -fl loadviand`.
+1. Let active builds, tests and workloads finish and release simulator leases. Then quit Loadvian (this stops the background service it started). Check that no `loadviand` runs: `pgrep -fl loadviand`.
 2. Install 1.1.0 over 1.0.0 and open it.
 3. On first start the service upgrades its store (schema 3 → 5) in one transaction and keeps `authority.pre-v5-from-v3.sqlite3` (verified, owner-only) beside it. Active sessions, leases and queued requests from 1.0 end at the upgrade; enrolled simulators, activation and history are kept.
 
@@ -27,8 +27,7 @@ Rollback to 1.0.0 and mixed-version behaviour: [docs/upgrade-and-rollback.md](..
 
 ## Compatibility
 
-- 1.0 app, CLI and MCP clients keep working against a 1.1 service.
-- The 1.1 app can read a still-running 1.0 service; the 1.1 CLI and MCP server need the 1.1 service.
+- Upgrade the app and the service together. Verified: the 1.0 CLI and the 1.0 MCP server (read-only tools) work against a 1.1 service; the 1.1 CLI and MCP server are refused by a 1.0 service without changes. The 1.0 app against a 1.1 service was not tested. Full matrix: [docs/upgrade-and-rollback.md §3](../../docs/upgrade-and-rollback.md).
 - Requirements unchanged: Apple silicon, macOS 26 or later.
 
 ## Agent compatibility
@@ -41,7 +40,13 @@ Unchanged from 1.0.0: Claude Code verified, Cursor partially verified, Codex not
 - Sizes are estimates until measured; partial measurements are labelled and never presented as totals.
 - Cleanup is planning only (see above).
 - Coordination covers only participating agents configured to use Loadvian.
+- No new performance benchmark was run for 1.1; the 1.0.0 overhead figures are not restated for this version.
+- Cleanup execution, irreversible simulator deletion and WidgetKit are deferred.
 
 ## Install
 
-`Loadvian-1.1.0.dmg` — SHA-256: _to be filled for the notarized artifact_ · Signed with Developer ID · Notarization: _pending PO approval_.
+1. Download `Loadvian-1.1.0.dmg` and `Loadvian-1.1.0.dmg.sha256`.
+2. Verify: `shasum -a 256 -c Loadvian-1.1.0.dmg.sha256` → `Loadvian-1.1.0.dmg: OK`
+3. Follow "Upgrade from 1.0.0" above.
+
+SHA-256: `0d2983a269690c7c68c1210c199793d7dbbf5b60012c5e1efc2d4d5bfe4b11a0` · Size: 12,071,262 bytes · Signed with Developer ID, notarized and stapled. Source commit `cd0e66b`.

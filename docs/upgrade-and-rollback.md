@@ -15,7 +15,7 @@ The store is migrated **only when the v1.1 service first opens it** (not when th
 
 ## 2. Upgrade procedure
 
-1. Quit Loadvian (⌘Q). With the default setting the app stops the service it started. If you started `loadviand run` yourself (terminal), stop it with Ctrl-C. Check: `pgrep -fl loadviand` prints nothing.
+1. Let active builds, tests and workloads finish and release simulator leases first: quitting the service ends them, and the upgrade ends every remaining session, lease and queued request (step 4). Then quit Loadvian (⌘Q). With the default setting the app stops the service it started. If you started `loadviand run` yourself (terminal), stop it with Ctrl-C. Check: `pgrep -fl loadviand` prints nothing.
 2. Install v1.1.0 (replace `Loadvian.app`).
 3. Open Loadvian and start the service. On the first start the service:
    - writes a verified copy of the v1.0 store: `authority/authority.pre-v5-from-v3.sqlite3` (`0600`, consistent, WAL included);
@@ -27,12 +27,17 @@ If the backup cannot be written or verified (store above 256 MiB, less than stor
 
 ## 3. Mixed versions (why step 1 matters)
 
-| Combination | Result |
+Verified in M7-D with v1.0.0 and v1.1.0 built from source, isolated test namespaces and synthetic devices only. Combinations not listed were **not tested** and are not supported.
+
+| Combination | Verified result |
 |---|---|
-| v1.0 app / CLI / MCP → v1.1 service | Works. Requests keep their v1.0 meaning; new v1.1-only refusals arrive as retryable `server_busy`. |
-| v1.1 app → v1.0 service | Connects at protocol 4 and shows status read-only; v1.1-only features are unavailable until the service is restarted with v1.1 (step 1). |
-| v1.1 CLI / MCP → v1.0 service | Refused: `unsupported_protocol_version` for every request, nothing is changed. Restart the service with v1.1 (step 1). |
-| v1.0 and v1.1 services on the same state directory | Never both: the second one exits with `already_running` (exit 75), in either start order. |
+| v1.0 CLI → v1.1 service | Works: `status`, `pool`, lease `acquire` and `list`, `policy`, `production status`. Requests keep their v1.0 meaning. The v1.0.0 IPC decoder reads the v1.1 retryable `server_busy` refusal (cause `cleanup_reserved`) for `workload.start` (protocol 4) and `workload.submit` (protocol 3) payloads. |
+| v1.0 MCP server → v1.1 service | Works for the read-only tools tested (`get_daemon_status`, `list_leases`). |
+| v1.0 app → v1.1 service | **Not tested.** Upgrade the app and the service together (step 2). |
+| v1.1 app → v1.0 service | Observed once against a running v1.0.0 service: connects at protocol 4 and shows status; nothing was changed. v1.1-only features are unavailable. Restart the service with v1.1 (step 1). |
+| v1.1 CLI / MCP server → v1.0 service | Refused with `unsupported_protocol_version` (CLI exit 69 for `status`, 2 for `acquire`; MCP tool result `isError`); no session created, nothing changed. |
+| v1.0 and v1.1 services on the same state directory | Never both: the second one exits with `already_running` (exit 75) in either start order; the running one is not touched and a v1.0-held store stays at schema v3. |
+| v1.0 service on a v5 store | Recovery mode `unsupported_schema`, requests fail with `store_unavailable`, file unchanged (checksum compared); `loadviand recover` refuses too. |
 
 ## 4. Rollback to v1.0.0
 

@@ -9,7 +9,9 @@ Internal. Evidence: `docs/phases/m7-d-report.md`. ✅ verified in M7-D · ⏳ ne
 
 ## Safety (production)
 - ✅ Release build: cleanup execution compiled out (0 `DerivedDataStager` symbols, no `trashItem`/`renameatx_np`).
-- ✅ Default namespace refuses `cleanup.reserve`; untrusted surfaces refused; no cleanup methods in CLI or MCP.
+- ✅ Untrusted-peer refusal verified live on the signed RC daemon (`untrusted_approval_surface`).
+- ✅ Default-namespace refusal verified by unit test with a trusted app peer (`cleanup_namespace_refused`); not exercised live (needs the production install).
+- ✅ No cleanup methods in CLI or MCP.
 - ✅ Cleanup review shows "Plan only"; no approval button or sheet in release builds (D-164).
 - ✅ No simulator boot, delete, erase or shutdown during M7-D; production app/service/store untouched.
 
@@ -18,17 +20,18 @@ Internal. Evidence: `docs/phases/m7-d-report.md`. ✅ verified in M7-D · ⏳ ne
 - ✅ Verified pre-migration backup (WAL-consistent, 0600, bounded, original kept on failure).
 - ✅ Interrupted migration and killed writer leave a readable v3 store.
 - ✅ v1.0.0 refuses a v5 store without changing it; restore from backup works.
-- ✅ Mixed versions A–D (single writer, legacy decoding, safe refusal).
+- ✅ Mixed versions A–D (single writer, legacy decoding, safe refusal); v1.0 app → v1.1 service not tested (see `docs/upgrade-and-rollback.md` §3).
 
 ## Package
 - ✅ `Loadvian-1.1.0.dmg` built from exported `cd0e66b`; version 1.1.0; bundle ids unchanged; arm64; macOS 26.0 minimum; Developer ID V8UM4MK8DB; Hardened Runtime.
-- ⏳ Notarization submission and stapling (needs PO approval).
-- ⏳ Final checksum recorded for the notarized DMG.
+- ✅ Notarized (submission `77dff521-3653-4b68-8a76-17d7b0935ac9`, Accepted), stapled, `stapler validate` OK, Gatekeeper accepts DMG and app (`Notarized Developer ID`).
+- ✅ Final DMG `build/release/v1.1.0/Loadvian-1.1.0.dmg`: SHA-256 `0d2983a269690c7c68c1210c199793d7dbbf5b60012c5e1efc2d4d5bfe4b11a0`, 12,071,262 bytes.
 
 ## Product
 - ✅ Integrated visual pass EN/TR, light/dark, demo/live.
 - ✅ Real installed-app measurement on one iOS 26.5 simulator at normal memory pressure.
-- ⏳ PO acceptance of the release candidate.
+- ✅ PO accepted M7-D and the RC (`cd0e66b`) and authorized notarization (2026-12-11).
+- ⏳ PO physical Mac installation acceptance (upgrade on the reference Mac).
 - ⏳ PO approval for installation over the production app, tag, GitHub Release, Homebrew (not part of M7-D).
 
 ## Known debt (accepted, not blocking)

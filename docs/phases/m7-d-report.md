@@ -1,6 +1,6 @@
 # M7-D — v1.1 Entegrasyon ve Sürüm Adayı · Rapor
 
-Tarih: 2026-12-11 · Kararlar: D-160–D-165 · Durum: **M7-D Sürüm Adayı Kabul Kapısında** (kurulum ve yayın PO onayı bekliyor)
+Tarih: 2026-12-11 · Kararlar: D-160–D-165 · Durum: M7-D ve RC **kabul edildi** (PO, `cd0e66b`); v1.1.0 notarize edildi; **fiziksel Mac kurulum kabul kapısında** (kurulum ve yayın PO onayı bekliyor)
 
 ## 1. Dal ve soy ağacı
 
@@ -34,8 +34,10 @@ Tarih: 2026-12-11 · Kararlar: D-160–D-165 · Durum: **M7-D Sürüm Adayı Kab
 
 | Senaryo | Sonuç |
 |---|---|
-| A: v1.0 CLI/MCP → v1.1 daemon | Çalışıyor (status, pool, acquire, list, policy, production status). v1.0.0 IPCKit, v1.1'in eşlediği `server_busy` (retryable, `cleanup_reserved`) yanıtlarını v4 `workload.start` ve v3 `workload.submit` için çözüyor. |
-| B: v1.1 CLI/MCP → v1.0 daemon | `unsupported_protocol_version` ile reddedildi (status exit 69, acquire exit 2), oturum oluşmadı. **v1.1 uygulaması ise aşağı müzakere ediyor**: çalışan v1.0 servisine salt okunur bağlandı ("1.0.0 · protocol 4"), hiçbir değişiklik yapmadı. D-163 ve upgrade dokümanı buna göre düzeltildi. |
+| A: v1.0 CLI → v1.1 daemon | Çalışıyor (status, pool, acquire, list, policy, production status). v1.0.0 IPCKit, v1.1'in eşlediği `server_busy` (retryable, `cleanup_reserved`) yanıtlarını v4 `workload.start` ve v3 `workload.submit` için çözüyor. |
+| A': v1.0 MCP → v1.1 daemon | Test edilen salt okunur araçlar çalışıyor (`get_daemon_status`, `list_leases`). |
+| v1.0 uygulaması → v1.1 daemon | **Test edilmedi**, iddia edilmiyor. |
+| B: v1.1 CLI/MCP → v1.0 daemon | `unsupported_protocol_version` ile reddedildi (status exit 69, acquire exit 2), oturum oluşmadı. **v1.1 uygulaması ise aşağı müzakere ediyor** (tek gözlem): çalışan v1.0 servisine salt okunur bağlandı ("1.0.0 · protocol 4"), hiçbir değişiklik yapmadı. D-163 ve upgrade dokümanı buna göre düzeltildi. |
 | C: önce eski, sonra yeni daemon | Yeni daemon exit 75 `already_running`; depo v3 kaldı. |
 | D: önce yeni, sonra eski daemon | Eski daemon exit 75. |
 
@@ -43,7 +45,12 @@ Tek yazıcı her iki sırada da `loadviand.lock` ile sağlanıyor. Üretim servi
 
 ## 6. Odaklı test sonuçları
 
-Çalıştırılan hedefler (tam regresyon yok): StateStoreTests 45, SRMDaemonTests 58 (cleanup, koordinasyon, çok süreçli, yalıtım, sunucu, üretim, MCP), SRMCLITests 50, SRMAppCoreTests 96, IPCKitTests 24, StorageKitTests 105 (1 opt-in performans testi atlandı, geçti sayılmadı), SimulatorKitTests 28, SRMMCPTests 5. Toplam ~413 test, düzeltme sonrası 0 hata. `UpgradeFromV100Tests` 8/8, son amend sonrası yeniden çalıştırıldı.
+İki odaklı çalıştırma yapıldı (tam regresyon yok). Sayılar çalıştırma başına raporlanır; filtreler kesişebileceği için toplanıp benzersiz test sayısı olarak sunulmaz.
+
+- Çalıştırma 1: StateStoreTests 45, SRMDaemonTests (cleanup, koordinasyon, çok süreçli, yalıtım filtreleri) 24, SRMCLITests 50, SRMAppCoreTests 96 (1 L10n hatası; düzeltme sonrası LocalizationCatalogTests 4/4), IPCKitTests 24.
+- Çalıştırma 2: SRMDaemonTests (sunucu, üretim, MCP ve diğer filtreler) 34, StorageKitTests 105 (1 opt-in performans testi atlandı, geçti sayılmadı), SimulatorKitTests 28, SRMMCPTests 5.
+- Düzeltme sonrası hata yok. `UpgradeFromV100Tests` 8/8, son amend sonrası yeniden çalıştırıldı.
+- Namespace reddi ve güvenilmeyen eş reddi ayrı test edilir (bkz. §10).
 
 ## 7. UI doğrulaması
 
@@ -60,6 +67,7 @@ RC'nin yeniden kimliklendirilmiş kopyası (`com.onemsoft.labs.loadvian.m7d-uite
 
 ## 8. Kaynak gözlemleri
 
+- Tek seferlik gözlemler, benchmark değil; başka Mac'ler veya tasarruf hakkında iddia değildir.
 - RC uygulaması (pencere açık, demo): `phys_footprint` 110 MB; ölçüm sonrası 118 MB. Boşta CPU %0–1,4 (30 s, 5 s örnekler).
 - Demo servisi: 5,5 MB footprint, %0,2 CPU, ~7 uyanma/s (sentetik sinyal üreticisi). Yeni ağır yoklama görülmedi.
 - Gerçek uygulama depolama ölçümü: bellek baskısı ölçüm anında **normal (1)** olduğundan bir mevcut **iOS 26.5** simülatöründe (kapalı, açılmadı) yapıldı: 3 uygulama + 3 olası test çalıştırıcısı, ölçülen toplam 140,3 MB, 10 s'den kısa sürede, uygulama CPU'su ölçüm sırasında ihmal edilebilir. iOS 27.2 kullanılmadı, simülatör açılmadı.
@@ -70,13 +78,14 @@ RC'nin yeniden kimliklendirilmiş kopyası (`com.onemsoft.labs.loadvian.m7d-uite
 - `Loadvian-1.1.0.dmg` (karalama dizininde, `cd0e66b` dışa aktarımından `package-release.sh` ile): SHA-256 **`0f14aaf641258b96461b201ac73678c446e35ef71055b58579b8797006b54cd0`**, 12.069.488 bayt.
 - Sürüm 1.1.0 / 1.1.0; kimlikler `com.onemsoft.labs.loadvian`, `.loadviand`, `.cli` (değişmedi); yalnız arm64; minimum macOS 26.0; Hardened Runtime; Developer ID Application: Onur KIRICI (V8UM4MK8DB); güvenli zaman damgası; `codesign --verify --deep --strict` OK; DMG imzalı.
 - `loadviand version` → `1.1.0 protocol 5`.
-- Gatekeeper: uygulama `accepted (Developer ID)`; DMG `rejected — Unnotarized Developer ID` (beklenen). **Notarization gönderilmedi**; Apple'a yükleme olduğundan PO onayı gerekiyor. Onaydan sonra DMG notarize/staple edilir ve checksum değişir; nihai checksum o zaman kaydedilir.
+- Gatekeeper (M7-D anında, notarization öncesi; sonucu §14): uygulama `accepted (Developer ID)`; DMG `rejected — Unnotarized Developer ID` (beklenen). **Notarization o aşamada gönderilmedi**; Apple'a yükleme olduğundan PO onayı gerekiyor. Onaydan sonra DMG notarize/staple edilir ve checksum değişir; nihai checksum o zaman kaydedilir.
 - v1.0.0 DMG ve repo `build/` dizini değişmedi.
 
 ## 10. Üretim güvenliği
 
 - Release derlemede temizlik yürütmesi derleme dışı: `DerivedDataStager` sembolü 0 (debug'da 49), `trashItem`/`renameatx_np` yok.
-- İmzalı RC daemon'u varsayılan namespace'te (özel dizinlerle): `cleanup.reserve` uygulama ve CLI yüzeyleri için `untrusted_approval_surface`; v4 ile `method_requires_newer_protocol`; defterde 0 satır.
+- **Güvenilmeyen eş reddi (canlı, imzalı RC):** RC daemon'u varsayılan namespace'te özel dizinlerle çalıştırıldı; test istemcisi güvenilir uygulama eşi olmadığı için `cleanup.reserve` uygulama ve CLI yüzeyleri için `untrusted_approval_surface` ile reddedildi; v4 ile `method_requires_newer_protocol`; defterde 0 satır. Bu test namespace reddine ulaşmaz.
+- **Namespace reddi (birim testi):** `CleanupReservationTests.testDefaultNamespaceRefusesCleanupHolds` güvenilir uygulama eşiyle bile varsayılan namespace'in `cleanup_namespace_refused` döndürdüğünü ve rezervasyon oluşmadığını doğrular (çalıştırma 1'de geçti); `CleanupExecutorTests` yürütücü tarafındaki karşılığını kapsar. Gerçek güvenilir uygulama eşiyle canlı namespace reddi üretim kurulumu gerektirdiğinden yapılmadı.
 - CLI ve MCP'de yıkıcı yöntem yok. Özellik kapısı release'te false.
 - Üretim uygulaması (59883), servisi (60027) ve deposu değişmedi; simülatör açma/kapatma/silme yok; açık simülatör yok.
 
@@ -94,3 +103,13 @@ RC'nin yeniden kimliklendirilmiş kopyası (`com.onemsoft.labs.loadvian.m7d-uite
 ## 13. Yerel entegrasyon commit'i
 
 `cd0e66b8a2eed29a083a8e4285473a972bcefd01` — `feat(release): M7-D integration of M7-C and M7-B.2 with upgrade safety for v1.1.0`. RC bu commit'ten üretildi. Rapor ve doküman düzeltmeleri ayrı bir yerel doküman commit'indedir (kaynak değişikliği yok). Push yok.
+
+## 14. Nihai sürüm adayı (PO kararı 2026-12-11: notarization yetkili)
+
+- Doğrulanan RC: SHA-256 `0f14aaf6…54cd0`, 12.069.488 bayt; beklenenle aynı. Yeniden derlenmedi; `build/release/v1.1.0/` altına kopyalandı (ön-notarization kopyası `Loadvian-1.1.0.pre-notarization.dmg` olarak saklandı, dağıtım için değil).
+- Notarization: `loadvian-notary` profiliyle gönderildi. Submission ID **`77dff521-3653-4b68-8a76-17d7b0935ac9`**, `Accepted`, "Ready for distribution", 0 sorun.
+- Staple ve `stapler validate` başarılı. Gatekeeper: DMG `accepted, source=Notarized Developer ID`; bağlanan DMG içindeki uygulama `accepted, source=Notarized Developer ID`.
+- İmza: `codesign --verify --deep --strict` OK; Developer ID Application: Onur KIRICI (V8UM4MK8DB); Hardened Runtime uygulama, `loadviand` ve `loadvian`'da; sürümler 1.1.0 (`loadviand 1.1.0 protocol 5`); arm64; minimum macOS 26.0; release `loadviand`'da `DerivedDataStager` sembolü 0.
+- **Nihai artefakt:** `build/release/v1.1.0/Loadvian-1.1.0.dmg` — SHA-256 **`0d2983a269690c7c68c1210c199793d7dbbf5b60012c5e1efc2d4d5bfe4b11a0`**, **12.071.262 bayt** (`release/v1.1.0/Loadvian-1.1.0.dmg.sha256`). Ön-notarization checksum'ı dağıtım için kullanılmaz.
+- Kayıt: `docs/release-signing.md` §5. Belge düzeltmeleri: geniş "hiçbir şeyi değiştirmez" iddiaları kaldırıldı; yükseltme öncesi aktif iş/tahsis tamamlama adımı eklendi; doğrulanmış karma sürüm matrisi `docs/upgrade-and-rollback.md` §3'te; v1.0 uygulaması uyumluluğu iddia edilmiyor.
+- Engel yok. Üretim uygulaması, servisi ve deposu değişmedi; kurulum, etiket, push, GitHub Release, Homebrew ve web sitesi yok. **Fiziksel Mac kurulum kabul kapısında duruldu.**

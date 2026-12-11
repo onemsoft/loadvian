@@ -5,7 +5,7 @@ Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/ph
 
 Labels: [V] verified by a test, [A] assumption, [P] proposal, [O] open.
 
-**v1.1.0 (M7-D, D-160, D-164):** analysis and planning only. Production cleanup execution stays disabled and compiled out of release builds; irreversible simulator deletion is unavailable; the default namespace refuses cleanup holds. Execution is deferred until TD-M7B-01/02 (`docs/product-backlog.md`) are fixed and separately accepted.
+**v1.1.0 (M7-D, D-160, D-164):** analysis and planning only: Storage Intelligence and Cleanup Planning never move or delete developer files automatically, and the release build has no execution path for them. Production cleanup execution stays disabled and compiled out of release builds; irreversible simulator deletion is unavailable; the default namespace refuses cleanup holds. Execution is deferred until TD-M7B-01/02 (`docs/product-backlog.md`) are fixed and separately accepted.
 
 ## 1. Developer storage dashboard
 
