@@ -97,6 +97,10 @@ Kept as developer terms: CPU, RAM, swap, swap-in/out, MCP, CLI, Xcode, Simulator
 
 Summary strip, filters (All, Running, Shut down, Managed, Unavailable; Running on first use), search, runtime and device-type filters, sortable table, device detail card and read-only cleanup preparation. Filter, runtime, device type and sort persist in `UserDefaults` (`loadvian.simulators.query`); search text does not. Boot state, runtime availability and management state are separate columns and filters. Measurement semantics, resource cost and the M7-B input: [simulator-intelligence.md](simulator-intelligence.md).
 
+## Storage page (M7-B, D-138–D-141)
+
+Scan Storage (one bounded, cancellable detailed scan; refused in demo mode and under constrained conditions), free space, measured groups ("—" when unknown), largest complete items, Review Cleanup (five classes, no default selection, per-item reasons, impact, data-loss, rebuild cost, reversibility and measurement time), confirmation sheet with irreversible/Trash/race warnings and an explicit acknowledgement, progress, cancellation, per-item results and local history. The dashboard shows a distribution bar of measured groups (runtimes are reported, not measured, and stay out of it), clickable category tiles with contextual details (size kinds, largest complete items), a visible Review Cleanup Opportunities entry and an "About these measurements" disclosure. In demo mode the page shows only the synthetic `DemoStorageFixture` (inventory, volume, coordination facts) with a demo notice and badge; cleanup can never run there (D-142). Device pinning lives in the Simulators device detail. Execution is available only in development builds with `LOADVIAN_DEV_CLEANUP_EXECUTION=1`; release builds show read-only plans. See docs/storage-cleanup.md.
+
 ## Known limitations
 
-No detailed storage scan from the app, no persistent history, ad-hoc signature for local builds (release signing: `scripts/release/package-release.sh`, D-123). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).
+No persistent metric history, ad-hoc signature for local builds (release signing: `scripts/release/package-release.sh`, D-123). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).

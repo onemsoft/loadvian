@@ -424,7 +424,7 @@ public enum StorageInventoryBuilder {
         }.sorted { $0.category < $1.category }
     }
 
-    static func saturatingSum(_ values: [UInt64]) -> UInt64 {
+    public static func saturatingSum(_ values: [UInt64]) -> UInt64 {
         values.reduce(UInt64(0)) { acc, v in
             let (r, o) = acc.addingReportingOverflow(v)
             return o ? UInt64.max : r

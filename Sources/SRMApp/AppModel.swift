@@ -157,6 +157,25 @@ final class AppModel {
     private(set) var lastDeviceStorageScan: SRMCommandLine.DeviceStorageScan?
     @ObservationIgnored private var deviceStorageTask: Task<Void, Never>?
 
+    // M7-B: developer storage scan, cleanup review, pins and limited execution.
+    /// Last on-demand detailed scan (persisted in Caches; never refreshed automatically).
+    var developerStorage: StorageInventory? = StorageScanCache.load(StorageScanCache.url())
+    /// Fixed timestamp of the synthetic demo inventory (stable plan ids while the app runs).
+    let demoStorageEpoch = Date()
+    var developerStorageScanning = false
+    var developerStorageProblem: DiagnosticError?
+    @ObservationIgnored var developerStorageTask: Task<Void, Never>?
+    var pins = DevicePins.load() { didSet { pins.save() } }
+    /// Selected cleanup candidate ids. Always empty after a scan: nothing is selected by default.
+    var cleanupSelection: Set<String> = []
+    var cleanupExecuting = false
+    var cleanupResults: [CleanupItemResult] = []
+    var cleanupHistory = CleanupHistory.load(from: AppModel.cleanupHistoryURL)
+    var cleanupProblem: String?
+    @ObservationIgnored let cleanupApprovals = CleanupApprovalBook()
+    @ObservationIgnored var cleanupTask: Task<Void, Never>?
+    var daemonTransport: DaemonTransport? { transport }
+
     // MARK: Private
 
     private let sampler = LocalHostSampler()

@@ -56,7 +56,10 @@ let package = Package(
         // Phase 06: UI-independent app logic (IPC client, observation, insights, launcher). Testable.
         .target(name: "SRMAppCore",
                 dependencies: ["SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit", "HostIntelKit",
-                               "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"]),
+                               "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"],
+                // M7-B: cleanup execution exists only in debug builds (and stays off without an explicit
+                // development environment variable). Release builds never contain it.
+                swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         .executableTarget(name: "SRMApp",
                           dependencies: ["SRMAppCore", "SRMMCP", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit",
                                          "HostIntelKit", "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"],

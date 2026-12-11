@@ -413,6 +413,11 @@ private struct DeviceDetailCard: View {
     var body: some View {
         Card {
             CardHeader(title: row.name, symbol: "info.circle") {
+                let pinned = model.pins.contains(row.udid)
+                Button { model.togglePin(row.udid) } label: {
+                    Label(pinned ? L("sim.detail.unpin") : L("sim.detail.pin"), systemImage: pinned ? "pin.fill" : "pin")
+                }
+                .controlSize(.small).help(L("sim.detail.pin.help"))
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(row.udid, forType: .string)

@@ -73,6 +73,13 @@ public struct VolumeReading: Sendable, Hashable {
     public var availableBytes: Int64?
     /// What macOS would make available for important use (includes purgeable space).
     public var importantUsageBytes: Int64?
+
+    public init(collectedAt: Date, totalBytes: Int64?, availableBytes: Int64?, importantUsageBytes: Int64?) {
+        self.collectedAt = collectedAt
+        self.totalBytes = totalBytes
+        self.availableBytes = availableBytes
+        self.importantUsageBytes = importantUsageBytes
+    }
 }
 
 /// One point of the bounded in-memory chart history.

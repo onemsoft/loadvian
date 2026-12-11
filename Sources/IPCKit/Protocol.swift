@@ -10,10 +10,11 @@ import SRMCore
 /// workload methods, which require `v: 3`; every v2 method keeps its v2 semantics for v2 and v3.
 /// Version 4 (M4-B) is additive: production activation, approvals, device power and workload
 /// attachment require `v: 4`; earlier methods keep their semantics.
+/// Version 5 (M7-B) is additive: cleanup reservations (trusted app surface only) require `v: 5`.
 public enum IPCProtocol {
-    public static let version = 4
+    public static let version = 5
     public static let minimumSupportedVersion = 2
-    public static let maximumSupportedVersion = 4
+    public static let maximumSupportedVersion = 5
     public static let headerBytes = 4
     /// Requests are small (identifiers and numbers); 64 KiB leaves wide headroom.
     public static let defaultMaxRequestFrameBytes = 64 * 1024
@@ -111,6 +112,9 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     case approvalDecide = "approval.decide"
     case devicePower = "device.power"
     case workloadAttach = "workload.attach"
+    // Protocol v5 (M7-B): cleanup reservations. Trusted app surface only; never an MCP tool or CLI command.
+    case cleanupReserve = "cleanup.reserve"
+    case cleanupRelease = "cleanup.release"
 
     /// Lowest request version that may call this method.
     public var minimumVersion: Int {
@@ -118,6 +122,7 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
         case .policyStatus, .policyEvaluate, .workloadsList, .workloadInspect, .workloadSubmit, .workloadStart,
              .workloadComplete, .workloadCancel: 3
         case .productionStatus, .approvalRequest, .approvalList, .approvalDecide, .devicePower, .workloadAttach: 4
+        case .cleanupReserve, .cleanupRelease: 5
         default: 2
         }
     }
@@ -216,7 +221,7 @@ public struct IPCErrorBody: Codable, Sendable, Hashable, Error {
         switch code {
         case .storeBusy, .rateLimited, .connectionLimit, .noDeviceAvailable, .queueHasWaiters, .queueFull, .requestTimeout,
              .serverBusy, .peerConnectionLimit, .shuttingDown, .workloadQueueFull, .deviceUnverified, .deviceBusy,
-             .executionStillRunning:
+             .executionStillRunning, .cleanupReserved, .cleanupActiveWork, .cleanupReservationConflict:
             true
         default: false
         }

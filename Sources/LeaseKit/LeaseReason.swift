@@ -104,6 +104,12 @@ public enum LeaseReasonCode: String, Codable, Sendable, CaseIterable, Hashable {
     case executionProcessMismatch = "execution_process_mismatch"
     /// The process exists but its identity cannot be read yet (e.g. during `exec`); retry the attach.
     case executionIdentityPending = "execution_identity_pending"
+    // M7-B (protocol v5): cleanup reservations.
+    case cleanupReserved = "cleanup_reserved"
+    case cleanupReservationConflict = "cleanup_reservation_conflict"
+    case cleanupTargetManaged = "cleanup_target_managed"
+    case cleanupActiveWork = "cleanup_active_work"
+    case cleanupReservationNotFound = "cleanup_reservation_not_found"
 
     // Recovery / persistence
     case recoveryMode = "recovery_mode"

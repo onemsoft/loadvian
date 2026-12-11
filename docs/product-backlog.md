@@ -99,7 +99,9 @@ Product Owner feedback after the v1.0.0 release. **Recorded only: no implementat
 
 ### Simulator Intelligence (proposed group: v1.1)
 
-M7-A (D-134, D-135, pending PO acceptance) implements S-106, S-107, S-108 (read-only presentation) and the app-side per-device storage of S-403/S-1604; S-109 pinning/protection and S-202/S-210 per-device resources remain open.
+M7-A (D-134, D-135, committed locally) implements S-106, S-107, S-108 (read-only presentation) and the app-side per-device storage of S-403/S-1604; S-109 pinning/protection and S-202/S-210 per-device resources remain open.
+
+M7-B (D-138–D-141, pending PO acceptance) implements S-109 device pinning, S-402/S-406 for DerivedData (Trash) and unavailable simulators (`simctl delete`) behind a debug-only development gate, the S-412 before/after record, and a developer storage dashboard. Open: production enablement (independent Codex security review + PO acceptance), S-406 follow-up cache cleanup, S-407–S-411, S-202/S-210.
 
 | ID | Capability | Merges / extends | Acceptance evidence |
 |---|---|---|---|

@@ -65,8 +65,8 @@ final class FramingTests: XCTestCase {
 
     func testProtocolMethodSurface() {
         // Phase 05 (v3, D-078): 8 additive policy/workload methods on top of the 18 v2 methods.
-        // M4-B (v4): 6 additive production methods.
-        XCTAssertEqual(IPCMethod.allCases.count, 32)
+        // M4-B (v4): 6 additive production methods. M7-B (v5): 2 cleanup reservation methods.
+        XCTAssertEqual(IPCMethod.allCases.count, 34)
         XCTAssertTrue(IPCMethod.allCases.allSatisfy { !$0.rawValue.contains("exec") && !$0.rawValue.contains("delete") })
         XCTAssertEqual(Set(IPCMethod.allCases.filter(\.isLeaseMutation)),
                        [.leaseAcquire, .leaseRenew, .leaseRelease, .queueCancel, .poolResolveQuarantine])
@@ -81,13 +81,17 @@ final class FramingTests: XCTestCase {
         // Only new-work methods are gated on production activation; give-backs never are.
         XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.productionScope != nil }),
                        [.leaseAcquire, .leaseRenew, .workloadSubmit, .workloadStart])
+        XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.minimumVersion == 5 }), [.cleanupReserve, .cleanupRelease])
+        XCTAssertFalse(IPCMethod.cleanupReserve.requiresSession, "reservations are bound to the trusted app peer")
+        XCTAssertFalse(IPCMethod.cleanupReserve.isLeaseMutation || IPCMethod.cleanupReserve.isWorkloadMutation)
         XCTAssertFalse(IPCMethod.approvalDecide.requiresSession, "decisions are bound to the peer, not a session")
         // v1 clients are refused, never half-served; v2 clients keep the v2 method set.
         XCTAssertTrue(IPCProtocol.supports(2))
         XCTAssertTrue(IPCProtocol.supports(3))
         XCTAssertTrue(IPCProtocol.supports(4))
         XCTAssertFalse(IPCProtocol.supports(1))
-        XCTAssertFalse(IPCProtocol.supports(5))
+        XCTAssertTrue(IPCProtocol.supports(5))
+        XCTAssertFalse(IPCProtocol.supports(6))
         XCTAssertFalse(IPCProtocol.supports(0))
         XCTAssertFalse(IPCMethod.leaseValidate.isLeaseMutation)
         XCTAssertTrue(IPCMethod.leaseValidate.requiresSession)

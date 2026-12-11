@@ -855,6 +855,11 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         }
     }
 
+    /// Admitted or running workloads (M7-B cleanup reservations).
+    public func activeWorkCount() -> Int {
+        lock.withLock { active.values.filter { $0.state == .admitted || $0.state == .running }.count }
+    }
+
     public func executionCounts() -> (running: Int, orphaned: Int) {
         lock.withLock {
             let started = active.values.compactMap { $0.state == .running ? $0.execution : nil }

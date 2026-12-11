@@ -28,6 +28,7 @@ public final class RequestRouter: @unchecked Sendable {
     let approvals: ApprovalBook?
     let trustedSurface: TrustedSurfacePolicy
     let processes: (any ProcessObserving)?
+    let cleanup: CleanupReservationBook?
     let status: @Sendable () -> DaemonStatusResult
     private let expensiveLock = NSLock()
     private var expensiveInFlight = 0
@@ -38,7 +39,9 @@ public final class RequestRouter: @unchecked Sendable {
     public init(authority: LeaseAuthority, snapshots: SnapshotCache, limits: IPCLimits,
                 coordinator: WorkloadCoordinator? = nil, approvals: ApprovalBook? = nil,
                 trustedSurface: TrustedSurfacePolicy = .refuseAll, processes: (any ProcessObserving)? = nil,
+                cleanup: CleanupReservationBook? = nil,
                 status: @escaping @Sendable () -> DaemonStatusResult) {
+        self.cleanup = cleanup
         self.authority = authority
         self.snapshots = snapshots
         self.limits = limits
@@ -129,6 +132,10 @@ public final class RequestRouter: @unchecked Sendable {
         }
         guard header.v >= method.minimumVersion else {
             return fail(id, IPCErrorBody(code: .methodRequiresNewerProtocol, args: ["min_version": String(method.minimumVersion)]))
+        }
+        // M7-B: new participating builds and tests wait while a DerivedData cleanup is reserved.
+        if method == .workloadSubmit || method == .workloadStart, cleanup?.blocksWorkloads() == true {
+            return fail(id, IPCErrorBody(code: .cleanupReserved, retryable: true))
         }
         if method.requiresSession {
             guard let sid = context.sessionId else { return fail(id, IPCErrorBody(code: .sessionRequired)) }
@@ -326,6 +333,7 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, try decide(try params(ApprovalDecideParams.self, data), peer: context.peer))
         case .devicePower:
             let p = try params(DevicePowerParams.self, data)
+            if cleanup?.blocksDevice(p.deviceId) == true { throw LeaseFailure(.cleanupReserved) }
             let sid = context.sessionId ?? ""
             let book = try requireApprovals()
             var trusted = false
@@ -342,7 +350,40 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, try authority.power(sessionId: sid, p, trusted: trusted, observation: observation) { approvalId in
                 _ = try book.consume(approvalId, operation: p.action.approvalOperation, target: p.deviceId, sessionId: sid)
             })
+        case .cleanupReserve:
+            let p = try params(CleanupReserveParams.self, data)
+            try requireAppSurface(context.peer, claimed: p.surface)
+            let book = try requireCleanup()
+            try CleanupReservationBook.validate(p)
+            // Facts are gathered outside the reservation lock; the store read goes through the authority.
+            var leased = false
+            var busy = false
+            if p.kind == .simulator {
+                leased = try !read { try $0.leases(state: .active, deviceId: p.target, limit: 1) }.isEmpty
+                busy = coordinator?.isDeviceBusy(p.target) ?? false
+            }
+            let facts = CleanupReservationBook.WorkFacts(managedDevices: authority.managedDeviceIds(), leasedDevice: leased,
+                                                         deviceBusy: busy, activeWorkloads: coordinator?.activeWorkCount() ?? 0)
+            return ok(id, CleanupReservationResult(reservation: try book.reserve(p, facts: facts)))
+        case .cleanupRelease:
+            let p = try params(CleanupReleaseParams.self, data)
+            try requireAppSurface(context.peer, claimed: p.surface)
+            guard try requireCleanup().release(p.reservationId) else { throw LeaseFailure(.cleanupReservationNotFound) }
+            return ok(id, CleanupReleaseResult(released: true))
         }
+    }
+
+    /// Cleanup reservations come only from the Loadvian app itself (verified peer executable); the CLI and
+    /// MCP have no cleanup surface in this release.
+    private func requireAppSurface(_ peer: PeerCredentials, claimed: ApprovalSurface) throws {
+        guard claimed == .app, case .trusted(.app) = trustedSurface.verify(peer) else {
+            throw LeaseFailure(.untrustedApprovalSurface)
+        }
+    }
+
+    private func requireCleanup() throws -> CleanupReservationBook {
+        guard let cleanup else { throw LeaseFailure(.internalError, ["component": "cleanup"]) }
+        return cleanup
     }
 
     // MARK: - Approvals (M4-B)

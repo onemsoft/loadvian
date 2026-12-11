@@ -220,6 +220,7 @@ public final class DaemonServer: @unchecked Sendable {
         activity.add { [weak authority] in authority?.isPowerInFlight($0) ?? false }
         let router = RequestRouter(authority: authority, snapshots: cache, limits: cfg.ipcLimits, coordinator: coordinator,
                                    approvals: approvals, trustedSurface: trustedSurface, processes: processes,
+                                   cleanup: CleanupReservationBook(clock: clock),
                                    status: { [weak self] in self?.statusResult() ?? Self.placeholderStatus() })
         do { try StaleSocket.clear(path: cfg.socketPath) } catch let e as StaleSocketError {
             store?.close()

@@ -136,3 +136,17 @@ Additive: the daemon accepts v2, v3 and v4; existing methods keep their semantic
 (`workloads`) in the default namespace (`production_not_activated`); give-backs are never gated.
 `workload.submit` accepts an optional `execution` request; `workload.start` returns `launchAuthorized`.
 See docs/production-activation.md.
+
+## 10. Protocol v5 additions (M7-B)
+
+Additive: the daemon accepts v2 to v5; existing methods keep their semantics.
+
+| Method | Session | Notes |
+|---|---|---|
+| `cleanup.reserve` | no | Trusted app surface only (claimed `surface: app` **and** verified `.trusted(.app)`, otherwise `untrusted_approval_surface`). `kind` `derived_data` (target: project folder name) or `simulator` (target: canonical upper-case UDID), `planId`, `ttlSeconds` ≤ 120. Refused with `cleanup_target_managed`, `cleanup_active_work` (leased/busy device, or any admitted/running workload for DerivedData), `cleanup_reservation_conflict`, `invalid_identifier` |
+| `cleanup.release` | no | Same surface rule; `cleanup_reservation_not_found` once released or expired |
+
+While a DerivedData reservation is held, `workload.submit` and `workload.start` return `cleanup_reserved`
+(retryable); `device.power` refuses a reserved device. Reservations are in memory, at most 8, monotonic
+expiry. The daemon never deletes anything: a reservation only holds back participating work while the
+app performs the approved operation (docs/storage-cleanup.md).

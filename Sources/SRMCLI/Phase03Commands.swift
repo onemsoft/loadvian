@@ -171,6 +171,16 @@ extension SRMCommandLine {
         return (c.inventory, c.errors)
     }
 
+    /// M7-B: on-demand detailed scan of every allow-listed developer storage root for the app (the same
+    /// collection as `loadvian storage scan`). Refused unless memory pressure is normal; stopped by task
+    /// cancellation, the budget or a pressure change (partial roots stay marked incomplete).
+    public static func scanDeveloperStorage(_ env: StorageEnvironment, _ deps: CLIDependencies,
+                                            budget: ScanBudget = ScanBudget(maxDurationSeconds: 180, maxEntries: 2_000_000))
+        async -> (inventory: StorageInventory, errors: [DiagnosticError], refusal: DiagnosticError?) {
+        let c = await collectStorage(env, deps, detailed: true, categories: [], budget: budget, interactive: false)
+        return (c.inventory, c.errors, c.refusal)
+    }
+
     /// Result of an on-demand per-device measurement (M7-A, D-135).
     public struct DeviceStorageScan: Sendable {
         public var collectedAt: MeasurementTimestamp
