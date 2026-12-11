@@ -106,3 +106,32 @@ Status: notarized and stapled locally; **not installed, not published** (no tag,
 | Compile-out | 0 `DerivedDataStager` symbols in the release `loadviand` |
 
 The v1.0.0 artifact and its notarization records in `build/release/` were not touched.
+
+## 6. v1.2.0 release-candidate configuration (M8-F.1, 2026-12-11, D-201)
+
+Status: **configuration review only.** Nothing has been built for release, signed, notarized, packaged, uploaded or installed. Signing identities, keychain items and the notarization profile were not touched or read.
+
+| Item | Value | How it is derived | Checked |
+|---|---|---|---|
+| Public version | 1.2.0 | `SRMIdentity.version`; the scripts read it with `sed` | `loadvian --version` → `loadvian 1.2.0`; `loadviand --version` → `loadviand 1.2.0 protocol 5` (debug build) |
+| App bundle version | `CFBundleShortVersionString` 1.2.0, `CFBundleVersion` 1.2.0 | `scripts/build-app.sh` Info.plist template | Template reviewed; not built in release configuration (host memory pressure WARN, deferred to F.2) |
+| Bundle IDs | `com.onemsoft.labs.loadvian`, `.loadviand`, `.cli` | `build-app.sh`, `package-release.sh` | Unchanged since v1.0.0 |
+| Entitlements | none (no JIT, no unsigned memory, no library-validation exceptions) | `package-release.sh` | Unchanged |
+| Hardened Runtime, timestamp | yes, inside-out signing (helper, CLI, app, DMG) | `package-release.sh` | Unchanged |
+| Deployment target / supported | macOS 26.0 (`Package.swift` `.macOS("26.0")`, `LSMinimumSystemVersion` 26.0); tested on macOS 27.2 (reference Mac) | — | Only tested combinations are called supported |
+| Architecture | arm64 (host-native SwiftPM build; Apple silicon only) | — | Unchanged |
+| IPC / JSON / store schema | protocol 5 (accepts 2–5) / JSON schema 1 / store schema 6 | separate constants | Unchanged protocol; schema 6 needs RB-F1-01 |
+| Artifact name | `build/release/Loadvian-1.2.0.dmg` (move to `build/release/v1.2.0/` as for v1.1.0) | `package-release.sh` | — |
+| Checksum | `shasum -a 256` of the stapled DMG into `release/v1.2.0/Loadvian-1.2.0.dmg.sha256` | as §5 | — |
+| Notarization | `NOTARIZE=1 NOTARY_PROFILE=<existing profile>`; staple; `spctl` on the DMG and the app inside | as §5 | Needs explicit PO authorization (upload to Apple) |
+| Install / upgrade / uninstall | Drag-and-drop DMG; no LaunchAgent, no privileged helper, no installer package. Upgrade: `docs/upgrade-and-rollback.md` §7. Uninstall: quit, remove `Loadvian.app`; state stays in `~/Library/Application Support/Loadvian/` until the user removes it (`docs/installation.md`) | — | Procedure only |
+
+Release blockers before a v1.2.0 build:
+- **RB-F1-01:** `StateStore.defaultNamespaceUpgradeAuthorized` must be `true` (PO decision).
+- **RB-F1-02:** update the history-unavailable texts (`ai.history.unavailable.message`, `settings.aiHistory.note`) in EN and TR in the same change. They currently say that the production store is not upgraded, which stops being true when RB-F1-01 is resolved. The new text says history is not recorded in release builds.
+- **RB-F1-03:** the release-configuration compile-out checks:
+  - 0 `DerivedDataStager` symbols in `loadviand`;
+  - `AIHistoryFeatureGate.compiledIn == false`;
+  - no AI cleanup execution path.
+
+  Run these on the candidate build.

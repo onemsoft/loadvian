@@ -110,6 +110,20 @@ Summary strip, filters (All, Running, Shut down, Managed, Unavailable; Running o
 
 Scan Storage (one bounded, cancellable detailed scan; refused in demo mode and under constrained conditions), free space, measured groups ("—" when unknown), largest complete items, Review Cleanup (five classes, no default selection, per-item reasons, impact, data-loss, rebuild cost, reversibility and measurement time), confirmation sheet with irreversible/Trash/race warnings and an explicit acknowledgement, progress, cancellation, per-item results and local history. The dashboard shows a distribution bar of measured groups (runtimes are reported, not measured, and stay out of it), clickable category tiles with contextual details (size kinds, largest complete items), a visible Review Cleanup Opportunities entry and an "About these measurements" disclosure. In demo mode the page shows only the synthetic `DemoStorageFixture` (inventory, volume, coordination facts) with a demo notice and badge; cleanup can never run there (D-142). Device pinning lives in the Simulators device detail. Execution is available only in development builds with `LOADVIAN_DEV_CLEANUP_EXECUTION=1`; release builds show read-only plans. See docs/storage-cleanup.md. **v1.1 (D-164):** when execution is unavailable (every release build, demo included) the review is labelled "Plan only", shows estimates as estimates and offers no Review Cleanup… button and no approval sheet.
 
+## AI Workspace (M8-E, D-190–D-196)
+
+One sidebar destination with six views: Overview, Providers, Growth, Projects, Cleanup Review and Compatibility.
+- **Read-only.** The page reads metadata only. Every scan starts from an explicit button, shows entry counts (never a percentage) and can be cancelled.
+- **Refusals.** A scan is refused under constrained host conditions and while another Loadvian process scans (busy, D-190).
+- **Threshold.** The age threshold has presets of 30/60/90/180/365 days and a custom value from 1 to 3650. A new threshold needs a new scan.
+- **No deletion.** The Cleanup Review has nothing selectable. Its plan preview is not executable and has no apply button.
+- **Compatibility.** The Compatibility view shows the capability evidence per variant, and execution is always "Disabled in this version".
+- **History.** History needs a store upgrade that is not authorized. Release builds therefore show "Not available in this version". Development builds with `LOADVIAN_DEV_AI_HISTORY=1` use an isolated test-namespace store labelled as development data.
+- **Elsewhere in the app.** The Overview page has a summary card, the Storage page links to AI Workspace, and Settings shows the history availability.
+- **Demo mode** never scans.
+
+Details: `docs/ai-workspace-intelligence.md` §15.
+
 ## Known limitations
 
 No persistent metric history, ad-hoc signature for local builds (release signing: `scripts/release/package-release.sh`, D-123). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).

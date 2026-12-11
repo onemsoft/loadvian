@@ -22,6 +22,10 @@
 | `loadvian storage devices [--json]` | as summary | Phase 03. Per-device storage, protection, runtime |
 | `loadvian storage runtimes [--json]` | as summary | Phase 03. Runtime images counted once, dependent devices, always protected |
 | `loadvian storage plan [--category c]… [--max-duration s] [--max-entries n] [--json]` | as scan (normal pressure) or summary | Phase 03. Dry-run plan, `executable: false`; under non-normal pressure falls back to the lightweight inventory (exit 1) |
+| `loadvian storage ai providers\|scan [--provider p]… [--save [--socket path \| --test-namespace --state-dir d]]` | normal pressure (scan) | M8-B/M8-C. Metadata-only AI storage inventory; every item protected; see `docs/ai-workspace-intelligence.md` §12–13 |
+| `loadvian storage ai review [--provider p]… [--older-than N] [--max-duration s] [--max-entries n] [--json]` | normal pressure, one scan per host (D-190) | M8-D. Read-only review: per-scope disposition (`verified_cleanup_candidate`, `review_required`, `protected`, `unknown`), exact age threshold (default 90, 1–3650), runtime builds, provider presence, workspace findings. Changes nothing (§14) |
+| `loadvian storage ai plan [same options] [--json]` | normal pressure | M8-D. Non-executable preview of verified candidates only (`executable: false`, `executionCapability: disabled`, 15-min expiry). No apply/force command exists. Optional `--test-namespace --state-dir` only loads the project registry |
+| `loadvian storage ai history\|growth\|age\|projects list\|register\|unregister`, `history reset --confirm` | — | M8-C/M8-F.2A (D-204). By default through the running service (protocol 6, `--socket path` to override); `--test-namespace --state-dir d` uses an isolated store offline instead. Explicit "service not running" / "incompatible service" errors; registered roots are never printed. |
 | `loadvian daemon status [--socket p] [--json]` | `loadviand` over the Unix socket | Phase 04. Mode (normal/recovery), namespace, epoch, store statistics, connections, clock, process metrics. Daemon not running → exit 69 |
 | `loadvian pool list [--socket p] [--json]` | `loadviand` | Phase 04. Managed (synthetic) devices with effective availability; real devices as `unmanaged` observations |
 | `loadvian sessions list [--state s] [--limit n] [--socket p] [--json]` | `loadviand` | Phase 04. Never shows token hashes |
@@ -34,7 +38,7 @@
 | `loadvian mcp [--socket p] [--enable-coordination]`, `loadvian mcp --print-config claude-code\|codex\|cursor`, `loadvian mcp --list-tools` | stdio | M4-A. MCP server for AI agents, see [mcp.md](mcp.md) and [agent-integration.md](agent-integration.md); stdout carries only MCP messages; `--print-config` never edits client files |
 | `loadvian workloads submit\|start\|complete\|cancel …`, `loadvian workloads run --category c --project x --fixture succeed\|fail\|sleep [--session-file f] [--wait-seconds s]` | `loadviand` (**test namespace only**) | Phase 05. `run` = submit → wait → start → fixed fixture command → complete; no user command, path or argv is accepted. Without `--session-file` the session is bound to the connection. Exit 0 completed; 2 when refused, not admitted within the wait (the queued entry is cancelled) or the fixture failed; 75 retryable |
 
-Options are bounded numbers only (`--interval` 0.5–3600, `--count` 1–10000, `--duration` 1–86400, `--limit` 1–100, `--max-duration` 1–600, `--max-entries` 1000–5000000) or validated category identifiers (`--category`, see `storage-intelligence.md`), and are rejected on commands where they mean nothing. No provider or storage mutation command exists (`storage apply/delete/purge/force-clean` are deliberately absent). No command accepts a path, a command or a device identifier from the user; nothing typed on the
+Options are bounded numbers only (`--interval` 0.5–3600, `--count` 1–10000, `--duration` 1–86400, `--limit` 1–100, `--max-duration` 1–600, `--max-entries` 1000–5000000) or validated category identifiers (`--category`, see `storage-intelligence.md`), and are rejected on commands where they mean nothing. Detailed scans (`storage scan|plan`, `storage ai scan|review|plan`) and the app share one per-user scan admission lock (M8-E, D-190): while another Loadvian process scans, the command is refused with `unsafe_conditions` (context reason `scan_busy_other_process`, exit 75) and never waits. No provider or storage mutation command exists (`storage apply/delete/purge/force-clean` are deliberately absent). No command accepts a path, a command or a device identifier from the user; nothing typed on the
 command line can become a subprocess argument.
 
 ## JSON envelope (`schemaVersion` 1, D-028)
@@ -71,7 +75,7 @@ command line can become a subprocess argument.
 | 65 | Malformed, empty or truncated source data |
 | 69 | Xcode / simctl / CoreSimulator service unavailable |
 | 70 | Internal error |
-| 75 | Timed out (bounded command), or `unsafe_conditions` (detailed storage scan refused because memory pressure is not normal); `loadvian build run`: completion pending (build or related processes still running or uncertain) |
+| 75 | Timed out (bounded command), or `unsafe_conditions` (detailed storage scan refused because memory pressure is not normal or another Loadvian process is scanning, D-190); `loadvian build run`: completion pending (build or related processes still running or uncertain) |
 | 130 | Cancelled (SIGINT) |
 
 ## Side effects to be aware of

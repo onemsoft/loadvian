@@ -164,3 +164,30 @@ only in isolated test namespaces. Workload refusals carry `args.cause` (`cleanup
 **Mixed versions (D-155).** A v5-only error code is never sent to a v2–v4 request: it is mapped to the
 retryable `server_busy` with `args.cause` set to the original code, which every older client decodes.
 Version negotiation is unchanged.
+
+## 11. Protocol v6 additions (M8-F.2A, D-205–D-207)
+
+Additive: the daemon accepts v2 to v6; existing methods keep their semantics. The six methods below own
+AI storage history and the AI project registry in the authoritative store (schema v6). Each requires
+`TrustedSurfacePolicy.verifyHistory`: Loadvian's app next to the daemon, or the `loadvian` CLI next to it
+running the `storage` command group (never `mcp`); otherwise `untrusted_approval_surface`. No session, no
+lease/workload/production authority. Writes need normal mode (`recovery_mode`, `store_unavailable`,
+`shutting_down` otherwise). Validation failures are `invalid_params` with `args.reason` (and `args.field`).
+
+| Method | Notes |
+|---|---|
+| `ai_history.save` | `scanId`, `snapshots` (1–3 JSON payload strings, ≤ 64 KiB each, one per family, same `scanId`). Validated by `AISnapshotValidation` (D-206), re-encoded canonically, inserted with retention pruning in one transaction; all or nothing. Result: `snapshotIds`, `prunedSnapshots`, `provenance: client_reported_validated` |
+| `ai_history.list` | `family` (required), `completeOnly`, `limit` ≤ 100, `before` keyset cursor (`completedAtMs`, `id`). Newest first, ≤ 640 KiB per page measured as the payloads' encoded (escaped) size plus a per-row overhead, so a page always fits the 1 MiB response frame (at least one row; D-208), `next` cursor when more rows exist |
+| `ai_history.reset` | `confirm` must be `true` (`confirmation_required`). Deletes Loadvian's own snapshots only; result `deletedSnapshots`, `providerDataTouched: false` |
+| `ai_projects.list` | Active registrations: id, display name, provider, registration time and canonical root (trusted surfaces only; the CLI never prints it) |
+| `ai_projects.register` | `displayName`, `root` (absolute), optional `provider`. The daemon canonicalizes the root with `realpath` + `lstat` only (`root_not_absolute`, `root_not_a_directory`, `root_too_broad`, `root_too_long`); never lists it. `root_already_registered`, `project_limit_reached` |
+| `ai_projects.unregister` | `projectId` (`prj_…`). Ends the registration; deletes no file. `project_not_found`, `project_already_unregistered` |
+
+**Negotiation.** Clients send `daemon.hello` first. If the service's maximum is below 6 (Loadvian 1.1),
+the client sends nothing else and reports an explicit "incompatible service" state; a service that is not
+running is reported as such. A v5 request for a v6 method is refused with `method_requires_newer_protocol`
+before any handler runs. Request frames may be up to 320 KiB (was 256 KiB).
+
+**Mixed versions.** v1.1 apps and CLIs (protocol 5) work unchanged against a v1.2 daemon. A v1.2 app against
+a v1.1 daemon negotiates v5 for everything else and shows history as incompatible. A v1.2 CLI sends protocol
+6 and is refused by a v1.1 daemon with `unsupported_protocol_version` (upgrade the app as a whole).
