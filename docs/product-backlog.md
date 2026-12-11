@@ -4,7 +4,7 @@ Priority: P0 = MVP-critical, P1 = v1, P2 = later. Phase = target phase. All item
 
 Milestones (D-075, see roadmap): M0 = phases 00–00-A, M1 = 01–03, M2 = 04–05, M3 = 06 (Alpha), M4 = 07–08 (Beta), M5 = 09–10 (v1.0), M6 = 11. Low-risk debt is deferred here instead of opening extra remediation phases (D-074).
 
-Release state (2026-12-10, D-131): Loadvian v1.0.0 is publicly released and development is complete. Every open item below is preserved unchanged as the future backlog; none is scheduled. M6 Onemsoft HQ integration is deferred until HQ is ready (D-132).
+Release state (2026-12-10, D-131): Loadvian v1.0.0 is publicly released and development is complete. Every open item below is preserved unchanged as the future backlog; none is scheduled. M6 Onemsoft HQ integration is deferred until HQ is ready (D-132). Post-v1.0 Product Owner feedback (2026-12-11) is recorded in its own section below as proposed v1.1–v1.3 groupings, not approved milestones (D-133).
 
 ## Epics
 
@@ -92,6 +92,79 @@ These proposals extend existing stories and depend on separate phase approval. T
 | S-411 | Spotlight Advisor | S-211, S-407 | Report observed index status, exclusion visibility, and short CPU/I/O samples with permission gaps. Provide scoped advice without changing macOS settings or promising a measured gain before comparison. |
 | S-406 follow-up | Safe Cache Cleanup | S-402, S-406, Q-016 | Reuse the existing executor gate. Exclude protected state and active or ambiguous caches; revalidate each item and require explicit approval. Cover only identified regenerable items; offer no scheduled cleanup. |
 | S-412 | Before/After Cleanup Verification | S-402, S-406, Q-016 | Record estimated item sizes and observed free-space deltas separately; recheck targets and protected state, and highlight concurrent changes and Trash/APFS limitations. Keep read-only baselines available independently of any executor. |
+
+## Post-v1.0 Product Owner feedback (2026-12-11, D-133, proposed)
+
+Product Owner feedback after the v1.0.0 release. **Recorded only: no implementation, milestone or phase is authorized.** The v1.1/v1.2/v1.3 groups are proposed release groupings, not approved milestones. Overlapping requests are merged into existing stories (marked *expanded*) instead of duplicated; new IDs are used only for scope that no existing story covers. Every item stays subject to the guardrails at the end of this section and, for any mutation, to the trusted approval surface (Q-016, S-1603).
+
+### Simulator Intelligence (proposed group: v1.1)
+
+| ID | Capability | Merges / extends | Acceptance evidence |
+|---|---|---|---|
+| S-106 | Simulator list defaults to **Running**; filters All / Running / Shutdown / Managed / Unavailable; search; runtime filter | S-101, S-103 | Default view shows booted devices only; filters combine with search and runtime; "running" (boot state) and "available" (runtime availability) are separate columns and never merged into one status. |
+| S-107 | Device details: full UDID (copyable), device type, runtime, state, availability, last used where reliable | S-101, S-1614 | Last-used shows its source (for example device metadata timestamp) or `unknown`; never estimated from unrelated file times without labelling. |
+| S-403 / S-1604 *expanded* | Per-device disk usage in the app | S-403, S-1604 | Reuses the existing per-device attribution; shared runtimes never added per device; values carry scan age and coverage. |
+| S-202 / S-210 *expanded* | Per-device resource measurements | S-202, S-210 | Shown only when attribution is `matched/partial` and verified; otherwise `unknown`, never 0. |
+| S-108 | Participating agent and lease information per device | S-101 (ownership), S-601, S-901 | Shows lease holder, client kind and TTL from the daemon; unmanaged devices labelled; coordination claims limited to participating agents (D-130). |
+| S-109 | Protected and pinned simulators | S-603, S-605 | Protected devices are excluded from cleanup, removal, pool shutdown and reset candidates; protection can only restrict, never enable, a mutation; pinning affects ordering/visibility only. Stored locally. |
+
+### Storage Intelligence & Safe Cleanup (proposed group: v1.1)
+
+| ID | Capability | Merges / extends | Acceptance evidence |
+|---|---|---|---|
+| S-1604 *expanded* | Developer-specific storage dashboard (simulators, runtimes, DerivedData, test results, developer caches) | S-401, S-403, S-404, S-1604 | Built from cached daemon snapshots (S-404); categories separate logical / allocated / private sizes; unreadable ≠ 0. |
+| S-403 *expanded* | Per-device, runtime and DerivedData project analysis | S-403 | Existing CLI attribution exposed in the app; runtimes counted once. |
+| S-406 follow-up *expanded* | Selective DerivedData cleanup and safe cache/log cleanup (also covers v1.2 AI cache/log cleanup) | S-402, S-406, S-703, Q-016 | DerivedData of an active build identity or leased workload is never a candidate; only identified regenerable items; per-item revalidation; explicit approval; Trash-first where possible. |
+| S-413 | Unavailable simulator cleanup and explicitly approved simulator removal | S-109, S-601, Q-016 | Per exact UDID, unavailable devices listed first; never a booted, leased, protected or unmanaged-in-use device; approval per device; reported as irreversible. |
+| S-414 | Runtime removal through supported Apple mechanisms only | S-101, S-403, Q-016 | Uses the supported `simctl runtime` / Xcode path, never direct file deletion; blocked while any device or build depends on the runtime; irreversible label; approval required. |
+| S-415 | Test result and developer cache analysis (`.xcresult`, Xcode, CoreSimulator and package caches) | S-401, S-403 | Read-only, fixed allow-listed roots only; regenerable vs. protected classification with confidence. |
+| S-402 *expanded* | Potential reclaimable space estimates | S-402 | Labelled as estimates; shared/cloned (APFS) storage never double-counted; Trash not reported as reclaimed. |
+| S-412 | Before/after cleanup verification | — (existing) | Unchanged; PO feedback confirms scope. |
+| S-406 *expanded* | Cleanup history and local audit records | S-406 (audit) | User-visible, local-only history of approved operations: item, estimate, observed delta, result, recoverable vs. irreversible. |
+
+### AI Workspace Intelligence (proposed group: v1.2)
+
+| ID | Capability | Merges / extends | Acceptance evidence |
+|---|---|---|---|
+| S-407 *expanded* | Claude Code, Cursor and Codex storage analysis | S-407 | Per-client categories; protected state (see guardrails) excluded from candidates by default. |
+| S-408 | AI runtime artifact detection | — (existing) | Unchanged. |
+| S-410 | Cursor snapshot analysis | — (existing) | Unchanged. |
+| S-416 | Project-level storage attribution | S-403, S-407, S-415 | Attributes DerivedData, test results and AI workspace caches to a project identity with confirmed/probable/ambiguous/unknown; workspace paths never printed. |
+| S-409 | Storage growth tracking | — (existing) | Unchanged; warnings added under S-409 in the Resource Advisor group. |
+
+### Resource Advisor (proposed group: v1.3)
+
+| ID | Capability | Merges / extends | Acceptance evidence |
+|---|---|---|---|
+| S-213 | Deterministic local resource recommendations | S-1617 | Pure, rule-based and unit-tested; each recommendation cites its observed evidence; advisory only, never triggers a mutation; no paid AI API. |
+| S-212 | Memory pressure and swap activity | S-201 (done) | Unchanged. |
+| S-211 | Process-level disk I/O where measurable | — (existing) | Unchanged; unknown where counters are inaccessible. |
+| S-214 | Uptime-aware counters | S-201, S-212 | Since-boot counters shown with uptime; rates normalised per interval; reboot counter resets handled. |
+| S-215 | Clean restart baseline comparison | S-201, S-212, S-409 | User-triggered read-only baseline after a restart; later snapshots compared against it with the baseline's age and conditions. |
+| S-409 *expanded* | Storage growth warnings | S-409, S-1801 | Warnings only from sparse samples; no continuous scanning. |
+| S-216 | Simulator reuse recommendations | S-603, S-106 | Suggests reusing an existing compatible device and points out duplicate devices per type/runtime; read-only, never creates or deletes. |
+| S-411 | Spotlight Advisor | — (existing) | Unchanged. |
+| S-1804 | WidgetKit | — (existing) | PO feedback lists it in this group; D-120 deferred it to v1.1. Placement to be confirmed by the PO; S-1804 itself is unchanged. |
+
+### Mandatory safety and efficiency guardrails (apply to all items above)
+
+Most of these restate guarantees that already exist; they are listed so every future item is reviewed against them.
+
+| Guardrail | Existing basis |
+|---|---|
+| No automatic or scheduled destructive cleanup; explicit user approval for every destructive operation | S-402, S-406, Q-016, S-1603 |
+| No root privileges, no privileged helper | Hard safety rules |
+| No modification of protected system files; no arbitrary filesystem deletion (fixed allow-listed roots, no user-provided roots) | Phase 03 storage rules |
+| Never shut down, erase or delete an actively leased simulator; protect active builds and workspaces | S-601, S-602, S-703, S-109 |
+| Revalidate each cleanup candidate immediately before execution; block the mutation when safety cannot be established (fail closed) | S-406 (`(dev, ino)`), D-126 |
+| Distinguish recoverable operations (Trash) from irreversible deletion in plans, approvals and history | S-402, S-406 |
+| Prevent double-counting of shared storage (runtimes, APFS clones) | S-403, S-409 |
+| No continuous or expensive filesystem scans; cancellable scans with cached results; defer expensive analysis under constrained memory pressure | S-404, Phase 03 rules |
+| Protect conversation history, credentials, settings, source code and active workspaces by default | S-407, S-410 |
+| No paid AI API dependency; recommendations are local and deterministic | New (S-213) |
+| Preserve the single authoritative coordination engine (one daemon; widgets and app only read shared snapshots) | S-501, S-1804 |
+
+Onemsoft HQ integration (M6) stays deferred until HQ is ready (D-132).
 
 ## Deferred debt (Phase 04-A, D-074)
 

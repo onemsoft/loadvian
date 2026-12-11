@@ -41,6 +41,19 @@ This sequence is proposed for separate approval after the current roadmap. It as
 
 The measurement and advisory features remain local and read-only. Cleanup stays opt-in and approval-gated. See [Product Backlog](product-backlog.md#future-milestone-candidates-post-v1-unassigned).
 
+### Proposed post-v1.0 release grouping (Product Owner feedback 2026-12-11, D-133)
+
+**Proposed release groupings, not approved implementation milestones.** No phase is opened; each group needs a separate Product Owner decision. The sequence above is preserved; these groups reorganize the same stories plus the new items from the feedback.
+
+| Proposed release | Focus | Product backlog |
+|---|---|---|
+| v1.1 | Simulator & Storage Intelligence | S-106–S-109, S-413–S-415, expanded S-202/S-210, S-402, S-403, S-406, S-1604; S-412; cleanup execution still depends on Q-016 |
+| v1.2 | AI Workspace Intelligence | S-407 (expanded), S-408, S-409, S-410, S-416; cache/log cleanup via the S-406 follow-up |
+| v1.3 | Intelligent Resource Advisor | S-211–S-216, S-409 warnings, S-411; S-1804 placement to be confirmed (D-120 says v1.1) |
+| – | Onemsoft HQ integration | Remains deferred until HQ is ready (D-132) |
+
+Mandatory safety and efficiency guardrails for all groups: [Product Backlog](product-backlog.md#mandatory-safety-and-efficiency-guardrails-apply-to-all-items-above).
+
 Native macOS widgets (WidgetKit, S-1804) were evaluated in M5-B and deferred to v1.1 (D-120). M4-C follow-ups S-1801–S-1803 (notification delivery confirmation, signed identity, optional launch at login) are M5 items. None of these changes M5 exit criteria until separately approved.
 
 ## Phases
