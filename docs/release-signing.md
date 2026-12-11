@@ -135,3 +135,24 @@ Release blockers before a v1.2.0 build:
   - no AI cleanup execution path.
 
   Run these on the candidate build.
+
+## 7. v1.2.0 signed local release candidate (M8-F.2B, 2026-12-12, D-208, D-209)
+
+Status: signed, notarized and stapled locally; **not installed, not published** (no push, tag, GitHub Release, Homebrew or website change). Verified.
+
+| Item | Value |
+|---|---|
+| Source commit | `c3dbe8c3aab6cac888c9ca6c5ca4047e3f350b87` (code in `e162901`; exported with `git archive`, built with `scripts/release/package-release.sh` without `NOTARIZE`) |
+| Pre-notarization DMG | SHA-256 `df1df20ba01d71357222c8095cfb6f69f0f5be2e8756528e9cd9d9a0497db90b`, 16,736,871 bytes (`build/release/v1.2.0/Loadvian-1.2.0.pre-notarization.dmg`; not for distribution) |
+| Notarization | `xcrun notarytool submit … --keychain-profile loadvian-notary --wait` on the verified DMG, no rebuild. Submission ID `b1538589-4978-4c1a-ac83-0af17304eba2`: `Accepted`, log "Ready for distribution", 0 issues |
+| Final artifact | `build/release/v1.2.0/Loadvian-1.2.0.dmg` (git-ignored), ticket stapled |
+| Final SHA-256 / size | `3b9e43466328d2a18cbd819f104e644d6b7186e20dcbdf8514c8c82bb085488c` · 16,738,645 bytes (`release/v1.2.0/Loadvian-1.2.0.dmg.sha256`) |
+| Stapler | `stapler staple` and `stapler validate`: worked |
+| Gatekeeper | DMG: accepted, `source=Notarized Developer ID`; app inside the mounted DMG `spctl -a -t exec`: accepted, `source=Notarized Developer ID` |
+| Signature | `codesign --verify --deep --strict` OK; Developer ID Application: Onur KIRICI (V8UM4MK8DB); secure timestamp; Hardened Runtime (`flags=0x10000(runtime)`) on the app, `loadviand` and `loadvian`; no entitlements |
+| Identifiers / versions | `com.onemsoft.labs.loadvian` (+ `.loadviand`, `.cli`); 1.2.0 (1.2.0); `loadviand 1.2.0 protocol 6`; `loadvian 1.2.0`; store schema 6; arm64; `LSMinimumSystemVersion` / minos 26.0 |
+| Compile-out (RB-F1-03) | 0 `DerivedDataStager` symbols in the app, CLI and `loadviand`; history dev gate and cleanup execution compiled out of release; repository rule catalog without synthetic rules; EN/TR resources present |
+| Smoke test | Signed `loadviand` in an isolated test namespace (temporary directory) with the signed CLI: project register, history list and confirmed reset through the trusted-surface check; clean stop. The installed v1.1 service was not touched |
+| Migration gate | `defaultNamespaceUpgradeAuthorized = true` (RB-F1-01, D-209); verified on isolated v1.0.0/v1.1.0 fixtures only |
+
+A first signing attempt failed with "timestamps differ by 3106 seconds" because the keychain approval prompt kept `codesign` waiting for about 52 minutes; the system clock was in sync (`sntp time.apple.com` offset +0.0002 s). The script was rerun on the same exported source; nothing was uploaded from the failed attempt. The v1.0.0 and v1.1.0 artifacts were not touched.

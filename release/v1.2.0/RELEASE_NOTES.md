@@ -3,8 +3,8 @@
 > Draft prepared in M8-F.1 (2026-12-11, D-201), corrected in M8-F.2A (D-204–D-207). This is not a release. There is no tag, GitHub Release, Homebrew change, website change or artifact.
 >
 > Before this text can be used:
-> - the production store upgrade must be authorized (RB-F1-01);
-> - the real-host verifications V-2107, V-2201 and V-2301 must pass in M8-F.2;
+> - the production store upgrade is enabled in the signed candidate (RB-F1-01, D-209) but not yet performed on a real installation (M8-F.2C);
+> - the real-host verifications V-2107, V-2201, V-2301 and V-2401 must pass in M8-F.2C;
 > - the Product Owner must approve the wording.
 >
 > Statements marked *(to confirm in M8-F.2)* are not yet verified on a real installation. "Verified" below means verified on the reference Mac or in isolated tests as stated; "partially verified" names what is still open.

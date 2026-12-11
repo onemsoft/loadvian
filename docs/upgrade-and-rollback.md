@@ -129,30 +129,37 @@ Protocol 6 is additive (`docs/ipc-protocol.md` §11). Mixed versions:
 
 Rollback: a v1.1 service never sees protocol 6 requests it would execute; the v6 tables are discarded with the v6 store when the kept v5 copy is restored (§8).
 
-## 7. Exact production upgrade sequence for M8-F.2 (proposal, needs PO approval)
+## 7. M8-F.2C physical acceptance checklist (prepared in M8-F.2B; not run; each step needs PO approval)
 
-Run on the reference Mac only after the PO approves each step. Nothing here has been run.
+Candidate: `build/release/v1.2.0/Loadvian-1.2.0.dmg`, SHA-256 `3b9e43466328d2a18cbd819f104e644d6b7186e20dcbdf8514c8c82bb085488c`, from commit `c3dbe8c` (`docs/release-signing.md` §7).
 
-1. Preconditions:
-   - The v1.2.0 candidate is built from an accepted commit with the gate set to `true` (RB-F1-01).
-   - The candidate is signed, notarized and stapled, and its checksum is recorded.
-   - No workloads or leases are active.
-   - At least store size + 64 MiB is free.
-2. Quit Loadvian v1.1.0 (⌘Q). Confirm `pgrep -fl loadviand` prints nothing. The installed service stops only through the app; never signal it.
-3. Take a cold copy of the whole `authority/` directory while no service runs, for example `authority-v1.1.0-pre-v1.2-<date>/` next to it. Keep the existing `authority.pre-v5-from-v3.sqlite3` and `authority-v1.0.0-preupgrade-20261211/`, and never delete them.
-4. Move `/Applications/Loadvian.app` (v1.1.0) aside, keeping it as the rollback bundle. Copy v1.2.0 from the DMG.
-5. Open Loadvian and start the service. Expect the log line `authority store schema upgraded; pre-migration backup kept at …/authority.pre-v6-from-v5.sqlite3`, and `loadvian status` reporting schema 6, protocol 5, version 1.2.0.
-6. Verify:
-   - Overview, Simulators, Storage and Cleanup Planning (V-2107 can be done here).
-   - Production activation is still disabled.
-   - The enrolled devices are the same.
-   - The AI Workspace opens.
-   - One complete app-initiated AI scan at normal pressure covers V-2301 and V-2201 (§9 of the M8-F.1 report).
-7. Record:
-   - checksums of the store before and after
-   - the backup name, size and mode
-   - the versions
-   - screenshots in the git-ignored `private/m8-f2/`
+**A. Before**
+1. Check the DMG: `shasum -a 256` matches; `xcrun stapler validate` and `spctl -a -t open --context context:primary-signature -vv` accept it.
+2. Confirm nothing Loadvian manages would be interrupted: `loadvian status`, `loadvian workloads list`, `loadvian leases list` (no active workload or lease); production activation state noted.
+3. Free space ≥ store size + 64 MiB on the data volume.
+
+**B. Stop v1.1 and back up**
+4. Quit Loadvian v1.1.0 (⌘Q) with "stop the service Loadvian started" on. Confirm `pgrep -fl loadviand` prints nothing. Never signal the service.
+5. Cold copy of the whole state directory while nothing runs: `ditto ~/Library/Application\ Support/Loadvian/authority ~/Library/Application\ Support/Loadvian/authority-v1.1.0-pre-v1.2-<date>`. Keep `authority.pre-v5-from-v3.sqlite3` and `authority-v1.0.0-preupgrade-20261211/`; never delete them.
+6. Record integrity: `shasum -a 256` of `authority.sqlite3` in both copies (must match), and `sqlite3 <copy>/authority.sqlite3 'PRAGMA integrity_check; PRAGMA user_version;'` → `ok`, `5`.
+7. Move `/Applications/Loadvian.app` (v1.1.0) aside, for example to `~/Applications/Loadvian-1.1.0.app`, unchanged (rollback bundle).
+
+**C. Install and migrate**
+8. Copy `Loadvian.app` from the DMG to `/Applications`; first launch shows the standard downloaded-app dialog without a malware warning.
+9. Start the service from the app. Expect the log line `authority store schema upgraded; pre-migration backup kept at …/authority.pre-v6-from-v5.sqlite3`.
+10. Verify: `loadvian --version` → 1.2.0; `loadvian status` → version 1.2.0, protocol 6, schema 6, mode normal; the backup exists (`0600`) and `PRAGMA user_version` on it is 5.
+11. Verify unchanged state: settings, production activation (still disabled), enrolled devices, approvals and audit records match the pre-upgrade values.
+
+**D. Acceptance runs**
+12. V-2107: real-data Cleanup Planning with its original acceptance criteria (planning only; nothing executed).
+13. One complete app-initiated AI inventory at normal memory pressure (V-2201 and V-2301 together only if both contracts are met, D-203). If pressure is not normal, record the refusal; do not force.
+14. Save the inventory (explicit Save). Growth shows a baseline and "insufficient history".
+15. With explicit approval, register one test project; verify it persists, attribution is labelled probable at most, and removing it leaves its files unchanged (compare a listing before and after).
+16. V-2401: service-not-running state (quit the service only through the app), reconnect, reset confirmation dialog; screenshots to git-ignored `private/m8-f2c/`.
+17. Quit and reopen Loadvian: history and registration persist.
+18. Cleanup execution remains unavailable (planning only; no execute control; `LOADVIAN_DEV_CLEANUP_EXECUTION` has no effect).
+
+**E. Rollback conditions** — roll back (§8) if the service starts in recovery mode, the migration log or backup is missing, integrity or prior state differs, protocol is not 6, or any existing feature regresses.
 
 ## 8. Rollback from v1.2.0 to v1.1.0
 
@@ -168,7 +175,7 @@ v1.1.0 refuses a v6 store safely (§6.3), so a rollback must restore a v5 store:
 3. Restore the copy written by v1.2: `cp -p authority.pre-v6-from-v5.sqlite3 authority.sqlite3`. If you came directly from v1.0.0, the file is `authority.pre-v6-from-v3.sqlite3`, and the target is v1.0.0.
 4. Put the saved v1.1.0 `Loadvian.app` back into `/Applications`. The bundle contains the app, helper and CLI, so they roll back together. Start it.
 
-What a restore loses: everything written under v1.2 after the upgrade. That includes changes to activation and devices, audit events, cleanup-ledger rows and, if any exist, AI history snapshots and project registrations. On a release build both history tables are empty (§6.4), so nothing AI-specific is lost there.
+What a restore loses: everything written under v1.2 after the upgrade. That includes changes to activation and devices, audit events, cleanup-ledger rows and, if any exist, AI history snapshots and project registrations. With v1.2 history saved by the user, those snapshots and registrations are lost on rollback (v1.1 has no such tables).
 
 Settings in `UserDefaults` (`com.onemsoft.labs.loadvian`) are unchanged: v1.2 adds no persisted preference keys (AI Workspace view state lives in memory only).
 
