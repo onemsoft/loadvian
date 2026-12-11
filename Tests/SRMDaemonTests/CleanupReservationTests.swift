@@ -1,107 +1,462 @@
 import Foundation
 import IPCKit
 import LeaseKit
+import PolicyKit
 import SRMCore
+import StateStore
 @testable import SRMDaemon
 import XCTest
 
-/// M7-B (protocol v5): cleanup reservations. In-memory only; the daemon deletes nothing.
+/// In-memory stand-in for the authority store (one test also uses the real `StateStore`).
+final class MemoryCleanupPersistence: CleanupPersistence, @unchecked Sendable {
+    private let lock = NSLock()
+    private var rows: [String: CleanupOperationRow] = [:]
+    var failWrites = false
+
+    func cleanupOperations() throws -> [CleanupOperationRow] { lock.withLock { Array(rows.values) } }
+    func saveCleanupOperation(_ row: CleanupOperationRow) throws {
+        try lock.withLock {
+            if failWrites { throw LeaseFailure(.persistenceFailure) }
+            rows[row.id] = row
+        }
+    }
+    func deleteCleanupOperation(_ id: String) throws -> Bool {
+        try lock.withLock {
+            if failWrites { throw LeaseFailure(.persistenceFailure) }
+            return rows.removeValue(forKey: id) != nil
+        }
+    }
+    var states: [String] { lock.withLock { rows.values.map(\.state).sorted() } }
+}
+
+/// M7-B (protocol v5) cleanup reservations and the M7-B.1 lifecycle. The daemon deletes nothing.
 final class CleanupReservationTests: XCTestCase {
     static let dd = "App-abcdefghijklmnopqrstuvwxyzab"
     static let udid = "5F1C0000-0000-4000-8000-00000000000A"
     let idle = CleanupReservationBook.WorkFacts(managedDevices: [], leasedDevice: false, deviceBusy: false, activeWorkloads: 0)
+    let owner = CleanupReservationBook.Owner(appInstanceId: "app-1", pid: 100, startMicroseconds: 7)
+    let stranger = CleanupReservationBook.Owner(appInstanceId: "app-1", pid: 101, startMicroseconds: 7)
 
     func failure(_ body: () throws -> Void) -> LeaseReasonCode? {
-        do { try body(); return nil } catch { return (error as? LeaseFailure)?.code }
+        do { try body(); return nil } catch { return (error as? LeaseFailure)?.code ?? .internalError }
+    }
+
+    func dd(_ app: String = "app-1") -> CleanupReserveParams {
+        CleanupReserveParams(kind: .derivedData, target: Self.dd, planId: "plan-1", operation: .trashDerivedData, appInstanceId: app)
+    }
+
+    func sim(_ target: String = CleanupReservationTests.udid) -> CleanupReserveParams {
+        CleanupReserveParams(kind: .simulator, target: target, planId: "plan-1", operation: .deleteUnavailableSimulator,
+                             appInstanceId: "app-1")
+    }
+
+    func begin(_ r: CleanupReservation, generation: String? = nil, app: String = "app-1") -> CleanupBeginParams {
+        CleanupBeginParams(reservationId: r.id, appInstanceId: app, generation: generation ?? r.generation, kind: r.kind,
+                           target: r.target, operation: r.operation)
+    }
+
+    func book(_ clock: ManualClock, _ persistence: CleanupPersistence? = MemoryCleanupPersistence(), generation: String = "ins_1",
+              alive: Bool = true) -> CleanupReservationBook {
+        CleanupReservationBook(clock: clock, generation: generation, persistence: persistence, ownerAlive: { _ in alive })
     }
 
     func testReservationsRefuseActiveWorkManagedDevicesConflictsAndBadTargets() throws {
         let clock = ManualClock()
-        let book = CleanupReservationBook(clock: clock)
-        let dd = CleanupReserveParams(kind: .derivedData, target: Self.dd, planId: "plan-1")
-        let sim = CleanupReserveParams(kind: .simulator, target: Self.udid, planId: "plan-1")
-
+        let book = book(clock)
         var busy = idle
         busy.activeWorkloads = 1
-        XCTAssertEqual(failure { _ = try book.reserve(dd, facts: busy) }, .cleanupActiveWork)
+        XCTAssertEqual(failure { _ = try book.reserve(dd(), owner: owner, facts: busy) }, .cleanupActiveWork)
         var leased = idle
         leased.leasedDevice = true
-        XCTAssertEqual(failure { _ = try book.reserve(sim, facts: leased) }, .cleanupActiveWork)
-        var deviceBusy = idle
-        deviceBusy.deviceBusy = true
-        XCTAssertEqual(failure { _ = try book.reserve(sim, facts: deviceBusy) }, .cleanupActiveWork)
+        XCTAssertEqual(failure { _ = try book.reserve(sim(), owner: owner, facts: leased) }, .cleanupActiveWork)
         let managed = CleanupReservationBook.WorkFacts(managedDevices: [Self.udid], leasedDevice: false, deviceBusy: false,
                                                        activeWorkloads: 0)
-        XCTAssertEqual(failure { _ = try book.reserve(sim, facts: managed) }, .cleanupTargetManaged)
-
+        XCTAssertEqual(failure { _ = try book.reserve(sim(), owner: owner, facts: managed) }, .cleanupTargetManaged)
         for bad in ["../x", "ModuleCache.noindex", ".hidden-abcdefghijklmnopqrstuvwxyzab", "A/B-abcdefghijklmnopqrstuvwxyzab"] {
-            XCTAssertEqual(failure { _ = try book.reserve(CleanupReserveParams(kind: .derivedData, target: bad, planId: "p"),
-                                                         facts: idle) }, .invalidIdentifier, bad)
+            var p = dd()
+            p.target = bad
+            XCTAssertEqual(failure { _ = try book.reserve(p, owner: owner, facts: idle) }, .invalidIdentifier, bad)
         }
-        XCTAssertEqual(failure { _ = try book.reserve(CleanupReserveParams(kind: .simulator, target: Self.udid.lowercased(),
-                                                                          planId: "p"), facts: idle) }, .invalidIdentifier)
+        XCTAssertEqual(failure { _ = try book.reserve(sim(Self.udid.lowercased()), owner: owner, facts: idle) }, .invalidIdentifier)
+        var mismatched = dd()
+        mismatched.operation = .deleteUnavailableSimulator
+        XCTAssertEqual(failure { _ = try book.reserve(mismatched, owner: owner, facts: idle) }, .invalidParams)
+        XCTAssertEqual(failure { _ = try self.book(clock, nil).reserve(dd(), owner: owner, facts: idle) }, .storeUnavailable,
+                       "no persistence: nothing could survive a restart, so nothing starts")
 
-        let r = try book.reserve(dd, facts: idle)
-        XCTAssertEqual(failure { _ = try book.reserve(dd, facts: idle) }, .cleanupReservationConflict)
+        let r = try book.reserve(dd(), owner: owner, facts: idle)
+        XCTAssertEqual(r.state, .reserved)
+        XCTAssertEqual(r.generation, "ins_1")
+        XCTAssertEqual(failure { _ = try book.reserve(dd(), owner: owner, facts: idle) }, .cleanupReservationConflict)
         XCTAssertTrue(book.blocksWorkloads())
-        XCTAssertTrue(book.release(r.id))
-        XCTAssertFalse(book.release(r.id), "released once")
+        XCTAssertEqual(failure { try book.release(r.id, owner: stranger, appInstanceId: "app-1") }, .cleanupOwnerMismatch)
+        XCTAssertNil(failure { try book.release(r.id, owner: owner, appInstanceId: "app-1") })
+        XCTAssertEqual(failure { try book.release(r.id, owner: owner, appInstanceId: "app-1") }, .cleanupReservationNotFound)
         XCTAssertFalse(book.blocksWorkloads())
-
-        _ = try book.reserve(CleanupReserveParams(kind: .simulator, target: Self.udid, planId: "p", ttlSeconds: 999), facts: idle)
-        XCTAssertTrue(book.blocksDevice(Self.udid))
-        clock.advance(seconds: Double(CleanupReservationBook.maxTTLSeconds) + 1)
-        XCTAssertFalse(book.blocksDevice(Self.udid), "TTL is clamped to 120 s and expires")
     }
 
-    func router(trusted: TrustedSurfacePolicy, book: CleanupReservationBook) -> RequestRouter {
+    /// H1: a started operation stays protected however long it runs; only an unstarted reservation expires.
+    func testExecutingOperationOutlivesTheTTLAndOnlyAnUnstartedReservationExpires() throws {
+        let clock = ManualClock()
+        let store = MemoryCleanupPersistence()
+        let book = book(clock, store)
+        let r = try book.reserve(dd(), owner: owner, facts: idle)
+        let executing = try book.begin(begin(r), owner: owner)
+        XCTAssertEqual(executing.state, .executing)
+        XCTAssertNil(executing.expiresAt)
+        XCTAssertEqual(store.states, ["executing"], "persisted before begin succeeded")
+        clock.advance(seconds: Double(CleanupReservationBook.maxTTLSeconds) * 10)
+        XCTAssertTrue(book.blocksWorkloads(), "a long-running operation is never left unprotected by time")
+        XCTAssertNil(try book.finish(CleanupFinishParams(reservationId: r.id, appInstanceId: "app-1", outcome: .completed),
+                                     owner: owner))
+        XCTAssertFalse(book.blocksWorkloads())
+        XCTAssertEqual(store.states, [])
+
+        let late = try book.reserve(dd(), owner: owner, facts: idle)
+        clock.advance(seconds: Double(CleanupReservationBook.maxTTLSeconds) + 1)
+        XCTAssertFalse(book.blocksWorkloads(), "never started: the hold expires")
+        XCTAssertEqual(failure { _ = try book.begin(begin(late), owner: owner) }, .cleanupReservationNotFound,
+                       "validated immediately before execution: an expired reservation cannot start")
+    }
+
+    /// H1: ownership (verified process + app instance), daemon generation and scope are all checked at begin.
+    func testBeginChecksOwnerInstanceGenerationScopeAndState() throws {
+        let book = book(ManualClock())
+        let r = try book.reserve(dd(), owner: owner, facts: idle)
+        XCTAssertEqual(failure { _ = try book.begin(begin(r), owner: stranger) }, .cleanupOwnerMismatch)
+        XCTAssertEqual(failure { _ = try book.begin(begin(r, app: "app-2"), owner: owner) }, .cleanupOwnerMismatch)
+        XCTAssertEqual(failure { _ = try book.begin(begin(r, generation: "ins_0"), owner: owner) }, .cleanupGenerationMismatch)
+        var wrongTarget = begin(r)
+        wrongTarget.target = "Other-abcdefghijklmnopqrstuvwxyzab"
+        XCTAssertEqual(failure { _ = try book.begin(wrongTarget, owner: owner) }, .cleanupStateConflict)
+        _ = try book.begin(begin(r), owner: owner)
+        XCTAssertEqual(failure { _ = try book.begin(begin(r), owner: owner) }, .cleanupStateConflict, "begins once")
+        XCTAssertEqual(failure { try book.release(r.id, owner: owner, appInstanceId: "app-1") }, .cleanupStateConflict,
+                       "a started operation is finished, never silently released")
+        XCTAssertEqual(failure { _ = try book.finish(CleanupFinishParams(reservationId: r.id, appInstanceId: "app-1",
+                                                                         outcome: .completed), owner: stranger) },
+                       .cleanupOwnerMismatch)
+        XCTAssertEqual(failure { try book.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-2",
+                                                                           resolution: .completed)) },
+                       .cleanupStateConflict, "a live owner's operation cannot be reconciled by someone else")
+    }
+
+    /// H1: daemon restart (new generation) and recovery. Stored operations come back uncertain and keep blocking.
+    func testRestartTurnsStartedOperationsUncertainUntilReconciled() throws {
+        let clock = ManualClock()
+        let store = MemoryCleanupPersistence()
+        let first = book(clock, store, generation: "ins_1")
+        let r = try first.reserve(dd(), owner: owner, facts: idle)
+        _ = try first.reserve(sim(), owner: owner, facts: idle) // reserved only: not persisted, gone after restart
+        _ = try first.begin(begin(r), owner: owner)
+
+        let second = book(clock, store, generation: "ins_2")
+        XCTAssertEqual(second.list().map(\.state), [.uncertain])
+        XCTAssertEqual(second.list().first?.uncertainReason, "daemon_restart")
+        XCTAssertTrue(second.blocksWorkloads())
+        XCTAssertFalse(second.blocksDevice(Self.udid), "an unstarted reservation does not survive a restart")
+        XCTAssertEqual(store.states, ["uncertain"])
+        // The old owner reconnects to the new daemon: its operation is no longer `executing` for it to finish.
+        XCTAssertEqual(failure { _ = try second.finish(CleanupFinishParams(reservationId: r.id, appInstanceId: "app-1",
+                                                                           outcome: .completed), owner: owner) },
+                       .cleanupStateConflict)
+        XCTAssertEqual(failure { _ = try second.reserve(dd(), owner: owner, facts: idle) }, .cleanupReservationConflict)
+        XCTAssertNil(failure { try second.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-9",
+                                                                           resolution: .notApplied)) })
+        XCTAssertFalse(second.blocksWorkloads())
+        XCTAssertEqual(store.states, [])
+    }
+
+    /// H1: the app process ending mid-operation is detected; uncertain outcomes persist; failed writes fail closed.
+    func testOwnerExitUncertainReportsAndPersistenceFailures() throws {
+        let clock = ManualClock()
+        let store = MemoryCleanupPersistence()
+        let dead = book(clock, store, alive: false)
+        let r = try dead.reserve(dd(), owner: owner, facts: idle)
+        _ = try dead.begin(begin(r), owner: owner)
+        dead.tick()
+        XCTAssertEqual(dead.list().first?.state, .uncertain)
+        XCTAssertEqual(dead.list().first?.uncertainReason, "owner_exited")
+        XCTAssertTrue(dead.blocksWorkloads())
+
+        let live = book(clock, MemoryCleanupPersistence())
+        let r2 = try live.reserve(sim(), owner: owner, facts: idle)
+        _ = try live.begin(begin(r2), owner: owner)
+        let u = try live.finish(CleanupFinishParams(reservationId: r2.id, appInstanceId: "app-1", outcome: .uncertain,
+                                                    reason: "../not a code"), owner: owner)
+        XCTAssertEqual(u?.state, .uncertain)
+        XCTAssertEqual(u?.uncertainReason, "unspecified", "reasons are stable codes only")
+        XCTAssertTrue(live.blocksDevice(Self.udid))
+
+        let failing = MemoryCleanupPersistence()
+        let fb = book(clock, failing)
+        let r3 = try fb.reserve(dd(), owner: owner, facts: idle)
+        failing.failWrites = true
+        XCTAssertEqual(failure { _ = try fb.begin(begin(r3), owner: owner) }, .persistenceFailure)
+        XCTAssertEqual(fb.list().first?.state, .reserved, "not started when it could not be recorded")
+        failing.failWrites = false
+        _ = try fb.begin(begin(r3), owner: owner)
+        failing.failWrites = true
+        XCTAssertEqual(failure { _ = try fb.finish(CleanupFinishParams(reservationId: r3.id, appInstanceId: "app-1",
+                                                                       outcome: .completed), owner: owner) }, .persistenceFailure)
+        XCTAssertTrue(fb.blocksWorkloads(), "an unrecorded release keeps the hold; the owner retries")
+    }
+
+    /// Restart recovery with the real authority store (temporary directory, schema v4).
+    func testStoredOperationsSurviveARealStoreReopen() throws {
+        let dirs = DaemonDirs()
+        try FileManager.default.createDirectory(atPath: dirs.state, withIntermediateDirectories: true)
+        let clock = ManualClock()
+        guard case .ready(let s1) = StateStore.open(path: dirs.database, namespaceKind: .test, now: clock.now().wallClock) else {
+            return XCTFail("store")
+        }
+        let b1 = book(clock, s1)
+        let r = try b1.reserve(dd(), owner: owner, facts: idle)
+        _ = try b1.begin(begin(r), owner: owner)
+        s1.close()
+        guard case .ready(let s2) = StateStore.open(path: dirs.database, namespaceKind: .test, now: clock.now().wallClock) else {
+            return XCTFail("store")
+        }
+        defer { s2.close() }
+        let b2 = book(clock, s2, generation: "ins_2")
+        XCTAssertEqual(b2.list().map(\.id), [r.id])
+        XCTAssertEqual(b2.list().first?.state, .uncertain)
+        try b2.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-1", resolution: .completed))
+        XCTAssertEqual(try s2.cleanupOperations(), [])
+    }
+
+    // MARK: - Router
+
+    func router(trusted: TrustedSurfacePolicy, book: CleanupReservationBook,
+                coordinator: WorkloadCoordinator? = nil) -> RequestRouter {
         let authority = LeaseAuthority(store: nil, recovery: nil, clock: ManualClock(), timing: .standard, namespaceKind: .test,
                                        probe: FixtureWorkloadProbe(), instanceId: "ins_t", restart: nil)
+        let c = coordinator ?? WorkloadCoordinator(authority: authority, clock: ManualClock(), observe: { ObservationBox.signals() },
+                                                   cleanup: book)
         return RequestRouter(authority: authority, snapshots: SnapshotCache(sources: .none, clock: ManualClock()),
-                             limits: .standard, trustedSurface: trusted, cleanup: book,
+                             limits: .standard, coordinator: c, trustedSurface: trusted, cleanup: book,
                              status: { DaemonServer.placeholderStatus() })
     }
 
-    func code(_ data: Data) -> String? {
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let err = obj["error"] as? [String: Any] else { return nil }
-        return err["code"] as? String
+    func errorBody(_ data: Data) -> [String: Any]? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return obj["error"] as? [String: Any]
     }
+
+    func code(_ data: Data) -> String? { errorBody(data)?["code"] as? String }
 
     let peer = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(), pidStartMicroseconds: nil)
 
     func reserveRequest(surface: String = "app", v: Int = 5) -> Data {
-        Data(#"{"v":\#(v),"id":"r1","method":"cleanup.reserve","params":{"kind":"derived_data","target":"\#(Self.dd)","planId":"plan-1","surface":"\#(surface)"}}"#.utf8)
+        Data(#"{"v":\#(v),"id":"r1","method":"cleanup.reserve","params":{"kind":"derived_data","target":"\#(Self.dd)","planId":"plan-1","operation":"trash_derived_data","appInstanceId":"app-1","surface":"\#(surface)"}}"#.utf8)
     }
 
-    func testOnlyTheVerifiedAppCanReserveAndReservationsHoldBackNewWork() throws {
-        let book = CleanupReservationBook(clock: ManualClock())
+    func testOnlyTheVerifiedAppCanReserveAndOlderClientsGetACodeTheyKnow() throws {
+        let book = CleanupReservationBook(clock: ManualClock(), generation: "ins_t", persistence: MemoryCleanupPersistence())
         var ctx = ConnectionContext(id: 1, peer: peer)
-
-        // MCP/agent connections and the CLI are never trusted for cleanup, whatever they claim.
         for policy in [TrustedSurfacePolicy.refuseAll, TrustedSurfacePolicy { _ in .trusted(.cli) }] {
             XCTAssertEqual(code(router(trusted: policy, book: book).handle(reserveRequest(), context: &ctx).payload),
                            "untrusted_approval_surface")
         }
         let app = router(trusted: TrustedSurfacePolicy { _ in .trusted(.app) }, book: book)
-        XCTAssertEqual(code(app.handle(reserveRequest(surface: "cli"), context: &ctx).payload), "untrusted_approval_surface",
-                       "claimed surface must match the verified one")
+        XCTAssertEqual(code(app.handle(reserveRequest(surface: "cli"), context: &ctx).payload), "untrusted_approval_surface")
         XCTAssertEqual(code(app.handle(reserveRequest(v: 4), context: &ctx).payload), "method_requires_newer_protocol")
         XCTAssertEqual(book.count, 0)
 
         let out = app.handle(reserveRequest(), context: &ctx).payload
         XCTAssertNil(code(out))
         XCTAssertEqual(book.count, 1)
-        let start = Data(#"{"v":5,"id":"w1","method":"workload.start","params":{"request_id":"q","workload_id":"wl_1"}}"#.utf8)
-        XCTAssertEqual(code(app.handle(start, context: &ctx).payload), "cleanup_reserved")
-        let submit = Data(#"{"v":5,"id":"w2","method":"workload.submit","params":{}}"#.utf8)
-        XCTAssertEqual(code(app.handle(submit, context: &ctx).payload), "cleanup_reserved")
+        let start5 = Data(#"{"v":5,"id":"w1","method":"workload.start","params":{"request_id":"q","workload_id":"wl_1"}}"#.utf8)
+        XCTAssertEqual(code(app.handle(start5, context: &ctx).payload), "cleanup_reserved")
+        // IPC v4/v5 (Medium): a v4 client cannot decode `cleanup_reserved`; it gets retryable `server_busy`.
+        let start4 = Data(#"{"v":4,"id":"w2","method":"workload.start","params":{"request_id":"q","workload_id":"wl_1"}}"#.utf8)
+        let e4 = try XCTUnwrap(errorBody(app.handle(start4, context: &ctx).payload))
+        XCTAssertEqual(e4["code"] as? String, "server_busy")
+        XCTAssertEqual(e4["retryable"] as? Bool, true)
+        XCTAssertEqual((e4["args"] as? [String: String])?["cause"], "cleanup_reserved")
+        let decoded = try SRMJSON.decoder().decode(IPCDecodedResponse<WorkloadResult>.self,
+                                                   from: app.handle(start4, context: &ctx).payload)
+        XCTAssertEqual(decoded.error?.code, .serverBusy, "decodable with the v4 reason-code set")
+        let submit3 = Data(#"{"v":3,"id":"w3","method":"workload.submit","params":{}}"#.utf8)
+        XCTAssertEqual(code(app.handle(submit3, context: &ctx).payload), "server_busy")
 
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: out) as? [String: Any])
         let id = try XCTUnwrap(((obj["result"] as? [String: Any])?["reservation"] as? [String: Any])?["id"] as? String)
-        let release = Data(#"{"v":5,"id":"x","method":"cleanup.release","params":{"reservationId":"\#(id)","surface":"app"}}"#.utf8)
+        let release = Data(#"{"v":5,"id":"x","method":"cleanup.release","params":{"reservationId":"\#(id)","appInstanceId":"app-1","surface":"app"}}"#.utf8)
         XCTAssertNil(code(app.handle(release, context: &ctx).payload))
         XCTAssertEqual(code(app.handle(release, context: &ctx).payload), "cleanup_reservation_not_found")
-        XCTAssertEqual(code(app.handle(start, context: &ctx).payload), "session_required", "no longer held back")
+        XCTAssertEqual(code(app.handle(start5, context: &ctx).payload), "session_required", "no longer held back")
+    }
+
+    func testCompatibilityMappingCoversEveryV5OnlyCode() {
+        for c in IPCErrorBody.protocol5Codes {
+            let b = IPCErrorBody(code: c).compatible(withProtocol: 4)
+            XCTAssertEqual(b.code, .serverBusy)
+            XCTAssertTrue(b.retryable)
+            XCTAssertEqual(IPCErrorBody(code: c).compatible(withProtocol: 5).code, c)
+        }
+        XCTAssertEqual(IPCErrorBody(code: .leaseExpired).compatible(withProtocol: 2).code, .leaseExpired)
+    }
+}
+
+/// H2/H3: reservations and conflicting transitions share the authoritative lock. Deterministic interleavings:
+/// each test performs the "earlier router check" step, then the reservation, then the transition.
+final class CleanupCoordinationTests: XCTestCase {
+    var dirs: DaemonDirs!
+    var clock: ManualClock!
+    var observation: ObservationBox!
+    var authority: LeaseAuthority!
+    var coordinator: WorkloadCoordinator!
+    var book: CleanupReservationBook!
+    var sequence: Int64 = 0
+    let peer = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(), pidStartMicroseconds: nil)
+    let owner = CleanupReservationBook.Owner(appInstanceId: "app-1", pid: 1, startMicroseconds: 1)
+    static let udid = "5F1C0000-0000-4000-8000-00000000000B"
+
+    override func setUp() {
+        dirs = DaemonDirs()
+        clock = ManualClock()
+        observation = ObservationBox(ObservationBox.signals())
+    }
+
+    override func tearDown() {
+        authority?.close(recordStop: true)
+        dirs = nil
+    }
+
+    func make(kind: AuthorityNamespaceKind = .test, fixtures: [FixtureDeviceSpec] = []) throws {
+        try FileManager.default.createDirectory(atPath: dirs.state, withIntermediateDirectories: true)
+        guard case .ready(let store) = StateStore.open(path: dirs.database, namespaceKind: kind, now: clock.now().wallClock) else {
+            throw LeaseFailure(.internalError)
+        }
+        let restart = try store.registerInstance(id: "ins_test", pid: getpid(), bootSession: nil, now: clock.now().wallClock)
+        if kind == .test { _ = try store.enrollFixture(fixtures, now: clock.now().wallClock) }
+        book = CleanupReservationBook(clock: clock, generation: "ins_test", persistence: store, ownerAlive: { _ in true })
+        var timing = LeaseTiming.standard
+        timing.reconcileIntervalMilliseconds = 0
+        authority = LeaseAuthority(store: store, recovery: nil, clock: clock, timing: timing, namespaceKind: kind,
+                                   probe: FixtureWorkloadProbe(), instanceId: "ins_test", restart: restart, cleanup: book)
+        let box = observation!
+        coordinator = WorkloadCoordinator(authority: authority, clock: clock,
+                                          configuration: PolicyConfiguration(heavyAdmissionCooldownMilliseconds: 0,
+                                                                             constrainedExitHoldMilliseconds: 1_000,
+                                                                             startupWarmupMilliseconds: 0),
+                                          observe: { box.get() }, cleanup: book)
+    }
+
+    func session() throws -> String {
+        try authority.openSession(SessionOpenParams(label: "t", clientKind: "test", bindToConnection: false,
+                                                    expectedNamespaceKind: authority.namespaceKind), peer: peer).session.id
+    }
+
+    func code(_ body: () throws -> Void) -> LeaseReasonCode? {
+        do { try body(); return nil } catch { return (error as? LeaseFailure)?.code ?? .internalError }
+    }
+
+    func submit(_ s: String, wait: Int64? = nil) throws -> WorkloadSubmitResult {
+        try coordinator.submit(sessionId: s, WorkloadSubmitParams(requestId: UUID().uuidString, category: .build, project: "proj",
+                                                                  waitMilliseconds: wait))
+    }
+
+    func mutation(_ w: WorkloadRecord?, outcome: WorkloadOutcome? = nil) -> WorkloadMutationParams {
+        WorkloadMutationParams(requestId: UUID().uuidString, workloadId: w?.id ?? "", outcome: outcome)
+    }
+
+    let ddParams = CleanupReserveParams(kind: .derivedData, target: CleanupReservationTests.dd, planId: "plan-1",
+                                        operation: .trashDerivedData, appInstanceId: "app-1")
+
+    func testWorkloadAdmissionStartAndFIFOAreAtomicWithDerivedDataReservations() throws {
+        try make()
+        let s = try session()
+        // Admitted work refuses the reservation (checked under the coordinator lock).
+        let admitted = try submit(s)
+        XCTAssertEqual(admitted.status, .admitted)
+        XCTAssertEqual(code { _ = try self.coordinator.reserveCleanup(self.ddParams, owner: self.owner, book: self.book) },
+                       .cleanupActiveWork)
+        _ = try coordinator.complete(sessionId: s, mutation(admitted.workload, outcome: .succeeded))
+
+        // Queued (not admitted) work does not hold a reservation; FIFO evaluation must not admit it meanwhile.
+        observation.set(.unavailable)
+        let queued = try submit(s, wait: 600_000)
+        XCTAssertEqual(queued.status, .queued)
+        let r = try coordinator.reserveCleanup(ddParams, owner: owner, book: book)
+        observation.set(ObservationBox.signals())
+        coordinator.tick()
+        XCTAssertEqual(try coordinator.inspect(queued.workload!.id).state, .queued, "tick-driven FIFO holds")
+
+        // A request that passed an earlier (router) check before the reservation existed is refused here.
+        XCTAssertEqual(code { _ = try self.submit(s) }, .cleanupReserved)
+
+        // Long-running operation: begin, let any TTL pass, the hold remains.
+        _ = try book.begin(CleanupBeginParams(reservationId: r.id, appInstanceId: "app-1", generation: r.generation,
+                                              kind: r.kind, target: r.target, operation: r.operation), owner: owner)
+        clock.advance(seconds: 300) // beyond the 120 s reservation TTL, within the workload's own 600 s wait
+        coordinator.tick()
+        XCTAssertEqual(try coordinator.inspect(queued.workload!.id).state, .queued)
+        _ = try book.finish(CleanupFinishParams(reservationId: r.id, appInstanceId: "app-1", outcome: .completed), owner: owner)
+        coordinator.tick()
+        XCTAssertEqual(try coordinator.inspect(queued.workload!.id).state, .admitted, "FIFO resumes after release")
+    }
+
+    /// The start transition itself checks the hold: an admitted workload whose start request passed an earlier
+    /// check cannot run once a reservation exists (here inserted directly, as the pre-fix race allowed).
+    func testStartAndCompletionDrivenEvaluationAreGated() throws {
+        try make()
+        let s = try session()
+        let admitted = try submit(s)
+        XCTAssertEqual(admitted.status, .admitted)
+        observation.set(.unavailable)
+        let q1 = try submit(s, wait: 600_000)
+        let q2 = try submit(s, wait: 600_000)
+        XCTAssertEqual([q1.status, q2.status], [.queued, .queued])
+        observation.set(ObservationBox.signals())
+        _ = try book.reserve(ddParams, owner: owner, facts: CleanupReservationBook.WorkFacts(
+            managedDevices: [], leasedDevice: false, deviceBusy: false, activeWorkloads: 0))
+        XCTAssertEqual(code { _ = try self.coordinator.start(sessionId: s, self.mutation(admitted.workload)) }, .cleanupReserved)
+        XCTAssertEqual(try coordinator.inspect(admitted.workload!.id).state, .admitted)
+
+        // Completion and cancellation still work and their queue evaluation admits nothing meanwhile.
+        _ = try coordinator.cancel(sessionId: s, mutation(admitted.workload))
+        _ = try coordinator.cancel(sessionId: s, mutation(q1.workload))
+        XCTAssertEqual(try coordinator.inspect(q2.workload!.id).state, .queued)
+    }
+
+    func testSimulatorTransitionsAreRefusedForAReservedDevice() throws {
+        // A UUID-named synthetic fixture device, reserved directly (simulating the race the atomic reserve prevents).
+        try make(fixtures: [FixtureDeviceSpec(id: Self.udid, name: "Synthetic UUID", pool: "p")])
+        let s = try session()
+        XCTAssertEqual(code { _ = try self.authority.reserveCleanup(
+            CleanupReserveParams(kind: .simulator, target: Self.udid, planId: "p1", operation: .deleteUnavailableSimulator,
+                                 appInstanceId: "app-1"), owner: self.owner, deviceBusy: false, book: self.book) },
+                       .cleanupTargetManaged, "atomic reserve refuses a managed device")
+        _ = try book.reserve(CleanupReserveParams(kind: .simulator, target: Self.udid, planId: "p1",
+                                                  operation: .deleteUnavailableSimulator, appInstanceId: "app-1"),
+                             owner: owner, facts: CleanupReservationBook.WorkFacts(managedDevices: [], leasedDevice: false,
+                                                                                    deviceBusy: false, activeWorkloads: 0))
+        sequence += 1
+        XCTAssertEqual(code { _ = try self.authority.acquire(sessionId: s, AcquireParams(
+            requestId: "a1", sequence: self.sequence, deviceId: Self.udid, project: "proj", ttlMilliseconds: 60_000)) },
+                       .cleanupReserved, "explicit lease.acquire")
+        sequence += 1
+        let pooled = code { _ = try self.authority.acquire(sessionId: s, AcquireParams(
+            requestId: "a2", sequence: self.sequence, pool: "p", project: "proj", ttlMilliseconds: 60_000)) }
+        XCTAssertNotNil(pooled, "automatic pool selection excludes the reserved device")
+        XCTAssertEqual(code { _ = try self.authority.resolveQuarantine(deviceId: Self.udid) }, .cleanupReserved)
+        XCTAssertEqual(code { _ = try self.authority.power(sessionId: s, DevicePowerParams(
+            requestId: "p1", deviceId: Self.udid, action: .boot, phase: .authorize, approvalId: "apr_x"),
+            trusted: true, observation: .init(bootState: nil, hostReferences: nil, trackedExecution: false), consume: { _ in }) },
+                       .cleanupReserved, "power authorization")
+    }
+
+    func testEnrollmentIsRefusedForAReservedUnmanagedDevice() throws {
+        try make(kind: .default)
+        let r = try authority.reserveCleanup(CleanupReserveParams(kind: .simulator, target: Self.udid, planId: "p1",
+                                                                  operation: .deleteUnavailableSimulator, appInstanceId: "app-1"),
+                                             owner: owner, deviceBusy: false, book: book)
+        XCTAssertEqual(r.state, .reserved)
+        XCTAssertEqual(code { _ = try self.authority.enrollDevice(udid: Self.udid, name: "Old", pool: "p", deviceType: nil,
+                                                                  runtime: nil, approvalId: "apr_1") }, .cleanupReserved)
+        XCTAssertEqual(code { _ = try self.authority.unenrollDevice(udid: Self.udid, approvalId: "apr_2") }, .cleanupReserved)
+        XCTAssertEqual(code { _ = try self.authority.resolveQuarantineUser(udid: Self.udid, approvalId: "apr_3") }, .cleanupReserved)
     }
 }

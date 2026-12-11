@@ -208,6 +208,9 @@ public final class StateStore: @unchecked Sendable {
                                       message: "foreign key check failed")
                 }
             }
+            if version < 4 {
+                for statement in StoreSchema.v4 { try conn.execute(statement, operation: "migrate.v4") }
+            }
             try conn.run("UPDATE schema_meta SET value = ? WHERE key = 'schema_version'",
                          [.text(String(StoreSchema.currentVersion))], operation: "migrate.meta_version")
             try conn.execute("PRAGMA user_version = \(StoreSchema.currentVersion)", operation: "migrate.version")
@@ -1296,6 +1299,51 @@ public final class StateStore: @unchecked Sendable {
                           now: now)
                 guard let updated = try deviceLocked(deviceId) else { throw LeaseFailure(.internalError) }
                 return updated
+            }
+        }
+    }
+
+    // MARK: - Cleanup operations (M7-B.1, D-150)
+
+    /// Every stored (executing or uncertain) cleanup operation.
+    public func cleanupOperations() throws -> [CleanupOperationRow] {
+        try lock.withLock {
+            try connection.query("""
+                SELECT id, kind, target, plan_id, operation, state, generation, app_instance_id, owner_pid, owner_start_us,
+                       uncertain_reason, created_at_ms, updated_at_ms FROM cleanup_operations ORDER BY created_at_ms, id LIMIT 64
+                """, operation: "cleanup.list") { r in
+                CleanupOperationRow(id: r.text(0), kind: r.text(1), target: r.text(2), planId: r.text(3), operation: r.text(4),
+                                    state: r.text(5), generation: r.text(6), appInstanceId: r.text(7),
+                                    ownerPid: r.optionalInt(8).map { Int32(clamping: $0) }, ownerStartMicroseconds: r.optionalInt(9),
+                                    uncertainReason: r.optionalText(10), createdAt: Date(milliseconds: r.int(11)),
+                                    updatedAt: Date(milliseconds: r.int(12)))
+            }
+        }
+    }
+
+    /// Inserts or replaces one cleanup operation (one transaction).
+    public func saveCleanupOperation(_ row: CleanupOperationRow) throws {
+        try lock.withLock {
+            try write("cleanup.save") {
+                _ = try connection.run("""
+                    INSERT OR REPLACE INTO cleanup_operations (id, kind, target, plan_id, operation, state, generation,
+                      app_instance_id, owner_pid, owner_start_us, uncertain_reason, created_at_ms, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, [.text(row.id), .text(row.kind), .text(row.target), .text(row.planId), .text(row.operation),
+                          .text(row.state), .text(row.generation), .text(row.appInstanceId),
+                          row.ownerPid.map { .int(Int64($0)) } ?? .null, row.ownerStartMicroseconds.map { .int($0) } ?? .null,
+                          row.uncertainReason.map { .text($0) } ?? .null, .int(row.createdAt.milliseconds),
+                          .int(row.updatedAt.milliseconds)], operation: "cleanup.save")
+            }
+        }
+    }
+
+    /// Removes one cleanup operation; false when it was not stored.
+    @discardableResult
+    public func deleteCleanupOperation(_ id: String) throws -> Bool {
+        try lock.withLock {
+            try write("cleanup.delete") {
+                try connection.run("DELETE FROM cleanup_operations WHERE id = ?", [.text(id)], operation: "cleanup.delete") > 0
             }
         }
     }

@@ -104,3 +104,38 @@ public final class StoreFaults: @unchecked Sendable {
         }
     }
 }
+
+/// One stored cleanup operation (M7-B.1). Raw strings: the store does not depend on the IPC types.
+public struct CleanupOperationRow: Sendable, Hashable {
+    public var id: String
+    public var kind: String
+    public var target: String
+    public var planId: String
+    public var operation: String
+    public var state: String
+    public var generation: String
+    public var appInstanceId: String
+    public var ownerPid: Int32?
+    public var ownerStartMicroseconds: Int64?
+    public var uncertainReason: String?
+    public var createdAt: Date
+    public var updatedAt: Date
+
+    public init(id: String, kind: String, target: String, planId: String, operation: String, state: String,
+                generation: String, appInstanceId: String, ownerPid: Int32?, ownerStartMicroseconds: Int64?,
+                uncertainReason: String?, createdAt: Date, updatedAt: Date) {
+        self.id = id
+        self.kind = kind
+        self.target = target
+        self.planId = planId
+        self.operation = operation
+        self.state = state
+        self.generation = generation
+        self.appInstanceId = appInstanceId
+        self.ownerPid = ownerPid
+        self.ownerStartMicroseconds = ownerStartMicroseconds
+        self.uncertainReason = uncertainReason
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}

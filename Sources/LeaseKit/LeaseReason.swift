@@ -110,6 +110,10 @@ public enum LeaseReasonCode: String, Codable, Sendable, CaseIterable, Hashable {
     case cleanupTargetManaged = "cleanup_target_managed"
     case cleanupActiveWork = "cleanup_active_work"
     case cleanupReservationNotFound = "cleanup_reservation_not_found"
+    // M7-B.1 (protocol v5): operation lifecycle (owner, daemon generation, state).
+    case cleanupOwnerMismatch = "cleanup_owner_mismatch"
+    case cleanupGenerationMismatch = "cleanup_generation_mismatch"
+    case cleanupStateConflict = "cleanup_state_conflict"
 
     // Recovery / persistence
     case recoveryMode = "recovery_mode"

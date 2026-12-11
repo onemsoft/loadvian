@@ -2,7 +2,7 @@
 /// (no build slots, no admission or scheduling tables). Timestamps are wall-clock milliseconds
 /// since 1970 and are informational; monotonic deadlines are never persisted.
 enum StoreSchema {
-    static let currentVersion: Int64 = 3
+    static let currentVersion: Int64 = 4
     static let applicationTag = "simulator-resource-manager.authority"
 
     /// Applied inside one transaction on a fresh database.
@@ -266,9 +266,36 @@ enum StoreSchema {
         "INSERT INTO production_activation (id, enabled, scopes, changed_at_ms, approval_id) VALUES (1, 0, '', NULL, NULL)",
     ]
 
+    /// v3 → v4 (M7-B.1, D-150): cleanup operations that started (`executing`) or whose outcome is not
+    /// established (`uncertain`). They keep blocking conflicting participating work across daemon
+    /// restarts until the trusted app reconciles them. `reserved` (not started) entries are never stored.
+    /// Minimal metadata only: target name or UDID, ids, owner process identity and times.
+    static let v4: [String] = [
+        """
+        CREATE TABLE cleanup_operations (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL CHECK (kind IN ('derived_data', 'simulator')),
+          target TEXT NOT NULL,
+          plan_id TEXT NOT NULL,
+          operation TEXT NOT NULL,
+          state TEXT NOT NULL CHECK (state IN ('executing', 'uncertain')),
+          generation TEXT NOT NULL,
+          app_instance_id TEXT NOT NULL,
+          owner_pid INTEGER,
+          owner_start_us INTEGER,
+          uncertain_reason TEXT,
+          created_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL
+        ) WITHOUT ROWID
+        """,
+    ]
+
     /// Tables of a valid store per schema version (used to detect foreign or half-migrated files).
     static func tables(forVersion version: Int64) -> Set<String> {
-        version >= 3 ? v1Tables.union(["production_activation"]) : v1Tables
+        var t = v1Tables
+        if version >= 3 { t.insert("production_activation") }
+        if version >= 4 { t.insert("cleanup_operations") }
+        return t
     }
 
     /// Tables that a valid v1 store must contain (used to detect foreign or half-migrated files).

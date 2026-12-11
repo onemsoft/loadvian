@@ -115,6 +115,9 @@ public enum LeaseReasonText {
         case .cleanupTargetManaged: "Managed devices are never cleanup targets"
         case .cleanupActiveWork: "Active leases or workloads block this cleanup"
         case .cleanupReservationNotFound: "Cleanup reservation not found or expired"
+        case .cleanupOwnerMismatch: "Cleanup reservation belongs to another app instance"
+        case .cleanupGenerationMismatch: "Cleanup reservation was granted by an earlier service instance"
+        case .cleanupStateConflict: "Cleanup operation is in another state"
         case .unrecognizedReason: "Unrecognized reason code"
         }
     }

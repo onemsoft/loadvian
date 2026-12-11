@@ -10,7 +10,9 @@ import SRMCore
 /// workload methods, which require `v: 3`; every v2 method keeps its v2 semantics for v2 and v3.
 /// Version 4 (M4-B) is additive: production activation, approvals, device power and workload
 /// attachment require `v: 4`; earlier methods keep their semantics.
-/// Version 5 (M7-B) is additive: cleanup reservations (trusted app surface only) require `v: 5`.
+/// Version 5 (M7-B, lifecycle M7-B.1) is additive: the cleanup reservation lifecycle (reserve, begin,
+/// finish, reconcile, release, list; trusted app surface only) requires `v: 5`. Error codes introduced
+/// by v5 are mapped to a retryable `server_busy` for older requests (`IPCErrorBody.compatible`).
 public enum IPCProtocol {
     public static let version = 5
     public static let minimumSupportedVersion = 2
@@ -115,6 +117,11 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     // Protocol v5 (M7-B): cleanup reservations. Trusted app surface only; never an MCP tool or CLI command.
     case cleanupReserve = "cleanup.reserve"
     case cleanupRelease = "cleanup.release"
+    // M7-B.1: the operation lifecycle (reserved → executing → completed | uncertain → reconciled).
+    case cleanupBegin = "cleanup.begin"
+    case cleanupFinish = "cleanup.finish"
+    case cleanupReconcile = "cleanup.reconcile"
+    case cleanupList = "cleanup.list"
 
     /// Lowest request version that may call this method.
     public var minimumVersion: Int {
@@ -122,7 +129,7 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
         case .policyStatus, .policyEvaluate, .workloadsList, .workloadInspect, .workloadSubmit, .workloadStart,
              .workloadComplete, .workloadCancel: 3
         case .productionStatus, .approvalRequest, .approvalList, .approvalDecide, .devicePower, .workloadAttach: 4
-        case .cleanupReserve, .cleanupRelease: 5
+        case .cleanupReserve, .cleanupRelease, .cleanupBegin, .cleanupFinish, .cleanupReconcile, .cleanupList: 5
         default: 2
         }
     }
@@ -215,6 +222,22 @@ public struct IPCErrorBody: Codable, Sendable, Hashable, Error {
 
     public init(_ failure: LeaseFailure) {
         self.init(code: failure.code, args: failure.args, retryable: IPCErrorBody.isRetryable(failure.code))
+    }
+
+    /// M7-B.1: reason codes first sent in protocol v5. A v2–v4 client decodes `LeaseReasonCode` as a closed
+    /// enum, so it could not decode them (`invalidResponse` instead of a retryable refusal).
+    public static let protocol5Codes: Set<LeaseReasonCode> = [
+        .cleanupReserved, .cleanupReservationConflict, .cleanupTargetManaged, .cleanupActiveWork,
+        .cleanupReservationNotFound, .cleanupOwnerMismatch, .cleanupGenerationMismatch, .cleanupStateConflict,
+    ]
+
+    /// The same refusal in a form an older client can decode: a v5-only code becomes the retryable
+    /// `server_busy` it already knows, with the original code kept as an argument.
+    public func compatible(withProtocol version: Int) -> IPCErrorBody {
+        guard version < 5, Self.protocol5Codes.contains(code) else { return self }
+        var a = args
+        a["cause"] = code.rawValue
+        return IPCErrorBody(code: .serverBusy, args: a, retryable: true)
     }
 
     public static func isRetryable(_ code: LeaseReasonCode) -> Bool {

@@ -54,6 +54,9 @@ public final class LeaseAuthority: @unchecked Sendable {
     public let restart: RestartSummary?
     public let maxSessionsPerPeer: Int
     let legacyAuthorityCheck: (@Sendable () -> String?)?
+    /// M7-B.1 (H3): simulator cleanup reservations are checked at every device state transition under this
+    /// lock, and created under it (managed/leased/power facts read atomically with the reservation).
+    let cleanup: CleanupReservationBook?
     private let log: @Sendable (String) -> Void
 
     private var recoveryState: Recovery?
@@ -105,8 +108,9 @@ public final class LeaseAuthority: @unchecked Sendable {
     public init(store: StateStore?, recovery: Recovery?, clock: any SRMClock, timing: LeaseTiming,
                 namespaceKind: AuthorityNamespaceKind, probe: any WorkloadProbe, instanceId: String,
                 restart: RestartSummary?, probeExecution: ProbeExecution = .inline, maxSessionsPerPeer: Int = 32,
-                legacyAuthorityCheck: (@Sendable () -> String?)? = nil,
+                legacyAuthorityCheck: (@Sendable () -> String?)? = nil, cleanup: CleanupReservationBook? = nil,
                 log: @escaping @Sendable (String) -> Void = { _ in }) {
+        self.cleanup = cleanup
         self.legacyAuthorityCheck = legacyAuthorityCheck
         self.store = store
         self.recoveryState = store == nil ? (recovery ?? Recovery(reason: .storeUnavailable, detail: "no store")) : recovery
@@ -624,10 +628,11 @@ public final class LeaseAuthority: @unchecked Sendable {
                                          paramsDigest: digest, sequence: params.sequence)
             let fresh = LeaseAuthorityView(phase: .active, ttlRemainingMilliseconds: ttl,
                                            graceRemainingMilliseconds: max(timing.graceMilliseconds, 0))
+            if let d = params.deviceId, cleanup?.blocksDevice(d) == true { throw LeaseFailure(.cleanupReserved) }
             let outcome = try guarded {
                 try store.acquire(AcquireRequest(sessionId: sessionId, deviceId: params.deviceId, pool: params.pool,
                                                  project: params.project, ttlMilliseconds: ttl, wait: params.wait ?? false,
-                                                 waitMilliseconds: wait, unverified: unverifiedLocked(store, mono)),
+                                                 waitMilliseconds: wait, unverified: excludedLocked(store, mono)),
                                   idempotency: ctx, encode: { try Self.encodeResponse(Self.grantResult($0, fresh)) },
                                   now: clock.now().wallClock)
             }
@@ -656,6 +661,7 @@ public final class LeaseAuthority: @unchecked Sendable {
         try validateCommon(requestId: params.requestId, sequence: params.sequence)
         let ttl = try timing.resolveTTL(params.ttlMilliseconds).get()
         return try leaseMutation(sessionId: sessionId, params, method: .leaseRenew) { store, lease, ctx, mono in
+            if self.cleanup?.blocksDevice(lease.deviceId) == true { throw LeaseFailure(.cleanupReserved) }
             let fresh = LeaseAuthorityView(phase: .active, ttlRemainingMilliseconds: ttl,
                                            graceRemainingMilliseconds: max(self.timing.graceMilliseconds, 0))
             let renewed = try self.guarded {
@@ -818,6 +824,7 @@ public final class LeaseAuthority: @unchecked Sendable {
         guard LeaseIdentifiers.isSafeToken(deviceId) else { throw LeaseFailure(.invalidIdentifier, ["field": "device_id"]) }
         return try lock.withLock {
             guard namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
+            if cleanup?.blocksDevice(deviceId) == true { throw LeaseFailure(.cleanupReserved) }
             let store = try requireMutable(scope: nil)
             let device = try guarded { try store.resolveQuarantineForTest(deviceId: deviceId, now: clock.now().wallClock) }
             clearReconcile(device.id)
@@ -1023,7 +1030,7 @@ public final class LeaseAuthority: @unchecked Sendable {
             var ended: [String] = []
             let result = try? guarded {
                 try store.grantNextQueued(pool: pool, now: clock.now().wallClock,
-                                          excluding: unverifiedLocked(store, clock.now().monotonicNanoseconds)) { head in
+                                          excluding: excludedLocked(store, clock.now().monotonicNanoseconds)) { head in
                     let decision = self.queueGrantDecisionLocked(head)
                     if case .end = decision { ended.append(head.id) }
                     return decision

@@ -205,22 +205,26 @@ public final class DaemonServer: @unchecked Sendable {
         }
         let probe: any WorkloadProbe = probeOverride ?? realProbe
             ?? (cfg.fixture.map { FixtureWorkloadProbe(fixture: $0) } ?? UnverifiedWorkloadProbe())
+        // M7-B.1 (D-150): cleanup operations persist in the authority store; the daemon generation is this
+        // instance. Shared by the coordinator (DerivedData) and the authority (simulators).
+        let cleanup = CleanupReservationBook(clock: clock, generation: instanceId, persistence: store)
         let authority = LeaseAuthority(store: store, recovery: recovery, clock: clock, timing: cfg.timing,
                                        namespaceKind: cfg.namespaceKind, probe: probe, instanceId: instanceId,
                                        restart: restart, probeExecution: .queue(probeQueue),
                                        maxSessionsPerPeer: cfg.maxSessionsPerPeer,
                                        legacyAuthorityCheck: cfg.namespaceKind == .default ? cfg.legacyAuthorityCheck : nil,
-                                       log: log)
+                                       cleanup: cleanup, log: log)
         let approvals = ApprovalBook(clock: clock)
         let coordinator = WorkloadCoordinator(authority: authority, clock: clock, configuration: cfg.policy,
                                               limits: cfg.coordinatorLimits, observe: { cache.policyObservation() },
                                               approvals: approvals, processes: processes, inventory: inventory,
-                                              derivedDataRoot: cfg.stateDirectory + "/" + Self.derivedDataDirectory)
+                                              derivedDataRoot: cfg.stateDirectory + "/" + Self.derivedDataDirectory,
+                                              cleanup: cleanup)
         activity.add { [weak coordinator] in coordinator?.isDeviceBusy($0) ?? false }
         activity.add { [weak authority] in authority?.isPowerInFlight($0) ?? false }
         let router = RequestRouter(authority: authority, snapshots: cache, limits: cfg.ipcLimits, coordinator: coordinator,
                                    approvals: approvals, trustedSurface: trustedSurface, processes: processes,
-                                   cleanup: CleanupReservationBook(clock: clock),
+                                   cleanup: cleanup,
                                    status: { [weak self] in self?.statusResult() ?? Self.placeholderStatus() })
         do { try StaleSocket.clear(path: cfg.socketPath) } catch let e as StaleSocketError {
             store?.close()
@@ -486,6 +490,7 @@ public final class DaemonServer: @unchecked Sendable {
         var sinceInvariantCheck = 0
         while !isStopping {
             authority.tick()
+            coordinator.cleanup?.tick()
             coordinator.tick()
             sinceInvariantCheck += interval
             if sinceInvariantCheck >= 60_000 {

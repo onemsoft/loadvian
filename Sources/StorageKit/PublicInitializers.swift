@@ -36,4 +36,3 @@ extension StorageInventory {
         StorageInventory(snapshotID: snapshotID, collectedAt: collectedAt, pressure: pressure, level: level, volume: volume, roots: roots, items: items, devices: devices, runtimes: runtimes, derivedData: derivedData, scans: scans, categories: categories, activity: activity, issues: issues, notes: notes)
     }
 }
-

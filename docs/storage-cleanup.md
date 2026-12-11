@@ -1,13 +1,13 @@
 # Storage Intelligence & Safe Cleanup (M7-B)
 
 Status: v1.1 / M7-B, implemented on `v1.1/m7-b-storage-cleanup` and awaiting Product Owner acceptance.
-Decisions: D-138 to D-141. **Cleanup execution is disabled in every production build** (D-140).
+Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`). **Cleanup execution is disabled in every production build** (D-140, D-155).
 
 Labels: [V] verified by a test, [A] assumption, [P] proposal, [O] open.
 
 ## 1. Developer storage dashboard
 
-- **Scan.** The Storage page runs one detailed scan when the user presses *Scan Storage*. The scan uses `scanDeveloperStorage` in `SRMCLI`, which wraps the Phase 03 `collectStorage(detailed: true)`. It uses the fixed root allow-list only and has a 180 s / 2,000,000-entry budget. It runs at utility priority on a detached task and can be cancelled.
+- **Scan.** The Storage page runs one detailed scan when the user presses *Scan Storage*. The scan uses `scanDeveloperStorage` in `SRMCLI`, which wraps the Phase 03 `collectStorage(detailed: true)`. It uses the fixed root allow-list only. The 180 s / 2,000,000-entry budget covers the recursive tree walk only (M7-B.1 correction): the inventory pass, root counting and the bounded metadata reads (at most 2,000 `device.plist` files) run before it and are bounded by their own limits, not by that budget. It runs at utility priority on a detached task and can be cancelled.
 - **When a scan is refused.** It is refused in demo mode. It is also refused when memory pressure is not normal, when the host is constrained, or when the service's policy is constrained. There is no periodic or automatic scan. The result is cached in `~/Library/Caches/com.onemsoft.labs.loadvian/developer-storage.json` and shown with its age.
 - **Groups.** The groups are simulator devices, runtimes, DerivedData, test results, caches, archives and other. A group shows only the sum of its **complete** items, together with "measured n of m". An item that was not measured or was measured only partly is shown as unknown ("—"), never as 0, and it is never added to a total. [V `StorageDashboardTests.testUnknownIsNeverZeroAndPartialIsNeverSummed`]
 - **No double counting.** Runtimes are reported once, from the runtime inventory, and are never charged to a device. The allow-listed roots never contain each other, so a file is never counted under two roots. [V `testAllowListedRootsNeverOverlap`]
@@ -46,67 +46,60 @@ A DerivedData project folder (`<Name>-<28 letters>`) is potentially eligible onl
 - **Protected or blocked.** Existing `ProtectionRules` stay authoritative: device data, runtimes, archives, CoreSimulator caches, SwiftPM configuration, active build, test or simulator, and unknown locations. Source code, credentials, AI conversation history and user settings are never under an allow-listed root and cannot be targets.
 - **Not executable.** Only DerivedData project folders and simulator UDIDs have an operation. Everything else is `not_executable`.
 
-## 4. Trusted approvals (resolves Q-016 for this scope)
+## 4. Trusted approvals (resolves Q-016 for this scope; hardened in M7-B.1, D-153)
 
-- **Where an approval comes from.** An approval (`CleanupApproval`) is granted only on the app confirmation surface (`appConfirmation`), after an explicit acknowledgement in the confirmation sheet. The `agent` and `cli` surfaces are refused (`untrusted_surface`). No MCP tool or CLI command can review, approve, reserve or run a cleanup. [V `CleanupExposureTests`, `testAgentsAndCLICannotGrantAndIneligibleItemsCannotBeApproved`]
-- **What it binds.** An approval binds the plan id, the operation, the target and the identity. For a directory, the identity is its canonical path plus `st_dev`/`st_ino`; for a simulator, it is the UDID, name and runtime. It also binds the risk, the estimated size and an expiry (default 5 min, maximum 15 min).
-- **When it is refused.** Validation refuses a plan, operation, target or identity mismatch, expiry, unknown ids and replays. An approval is consumed exactly once, immediately before the operation. A refused preflight does not consume it. [V]
-- **Lifetime.** Approvals live only in the app process (`CleanupApprovalBook`, at most 64 outstanding) and are never persisted. Quitting the app revokes them all.
-- **Limits of the trusted surface.** This model binds approval to deliberate user action in Loadvian's own window. It is not a boundary against hostile code running as the same user (security-model.md). The daemon side relies on the existing peer verification (`TrustedSurfacePolicy`).
+- **Where an approval comes from.** An approval (`CleanupApproval`) is granted only on the app confirmation surface (`appConfirmation`), after an explicit acknowledgement in the confirmation sheet. The `agent` and `cli` surfaces are refused (`untrusted_surface`). No MCP tool or CLI command can review, approve, reserve or run a cleanup. [V `CleanupExposureTests`, `CleanupReviewTests`]
+- **Bound before display.** When the sheet opens, the app observes each selected target once and keeps that identity as the *reviewed* identity; the approve button stays disabled until this finished. `grant` refuses (`changed_since_review`) when the identity observed at grant time differs from the reviewed one, so a substitution while the sheet is open requires a new review. [V]
+- **What it binds.** The plan id, operation, target, identity (directory: canonical path, `st_dev`/`st_ino` and the pinned DerivedData root identity; simulator: UDID, name, runtime), risk, reversibility and estimated size. Validation at consumption compares **all** of them (`scope_mismatch` for risk/reversibility/size, `identity_mismatch` for identity). [V]
+- **Expiry.** The deadline is a monotonic-clock value (`CLOCK_MONOTONIC_RAW`), checked at consumption. Moving the wall clock backwards or forwards cannot extend or shorten it. Default 5 min, maximum 15 min. [V `testApprovalExpiryUsesTheMonotonicClock`]
+- **Single use.** Consumed exactly once, immediately before the operation; a refused preflight does not consume it; replays are refused. Approvals live only in the app process (at most 64) and are never persisted.
+- **Threat model (limit).** This binds the approval to a deliberate user action in Loadvian's own window. It is **not** a boundary against malicious code running as the same user, UI automation (Accessibility/AppleScript) or a modified app bundle: such code can already act as the user. The daemon relies on the existing peer verification (`TrustedSurfacePolicy`).
 
 ## 5. Limited execution behind a development gate
 
-- **The gate.** The gate is the compile-time flag `LOADVIAN_CLEANUP_EXECUTION` (set **only** in debug builds, `Package.swift`) **and** the runtime variable `LOADVIAN_DEV_CLEANUP_EXECUTION=1`. It is also off in demo mode, whatever the development variable says, and the executor refuses synthetic demo targets (`DE000000-` UDIDs, `Demo*` DerivedData folders) with `demo_target` even when the gate is on; in demo mode the page shows only the synthetic `DemoStorageFixture` (D-142). Release builds contain no execution path that can be enabled. With the gate off, the confirmation button is disabled, and the executor refuses every item with `feature_disabled` without reserving or touching anything. [V]
+- **The gate.** The gate is the compile-time flag `LOADVIAN_CLEANUP_EXECUTION` (set **only** in debug builds of `StorageKit` and `SRMAppCore`, `Package.swift`) **and** the runtime variable `LOADVIAN_DEV_CLEANUP_EXECUTION=1`. It is also off in demo mode, whatever the development variable says, and the executor refuses synthetic demo targets (`DE000000-` UDIDs and the three exact fixture folder names in `DemoStorageFixture.directoryNames`; there is no generic `Demo*` rule, corrected in M7-B.1) with `demo_target` even when the gate is on (D-142).
+- **Release builds (D-155).** The staging engine (`DerivedDataStager`, `renameatx_np`, `trashItem`) is compiled out of Release; `LiveCleanupSystem.stageToTrash` is a stub that returns `feature_disabled`, and `CleanupFeatureGate.compiledIn`/`isEnabled` are constant `false`. No caller flag or environment variable can re-enable them. Verified by binary inspection of an isolated Release `SRMApp` (M7-B.1 report §8). [V]
 
 | Operation | How | Reversibility |
 |---|---|---|
-| DerivedData project folder | `FileManager.trashItem` (Finder Trash) | Recoverable from Trash. Space is **not** freed until the user empties the Trash. Loadvian never empties it |
-| Unavailable simulator device | `xcrun simctl delete <UDID>` (argv, canonical UUID only, 120 s timeout) | **Irreversible**: the device and all its app data are lost. A missing runtime does not mean the data is disposable; the sheet warns about this explicitly |
+| DerivedData project folder | Descriptor-based staging, then `FileManager.trashItem` on the staged object (§6) | Recoverable from Trash. Space is **not** freed until the user empties the Trash. Loadvian never empties it |
+| Unavailable simulator device | **Deferred** (D-154). Planning shows the candidate; execution refuses it with `simulator_deletion_deferred`. The `simctl delete` adapter was removed | n/a |
 
-- **Permanent deletion of folders.** This is not offered (Q-028). There is no recursive deletion, no `rm`, no root and no shell.
+- **Permanent deletion.** Not offered for folders (Q-028) nor, since M7-B.1, for simulators. There is no recursive deletion, no `rm`, no root and no shell.
 - **Out of scope.** Runtime removal, archives, AI workspaces, caches, test results, logs, arbitrary paths and anything automatic or scheduled.
 
-## 6. Execution safety
+## 6. Execution safety (M7-B.1, D-150–D-152)
 
-`CleanupExecutor` works through the items one at a time and stops at cancellation before the next item. For each item:
+`CleanupExecutor` works through the items one at a time and stops at cancellation before the next item. Mode, gate and pins are re-read for every item and again immediately before `begin`; entering demo mode cancels the running task (`mode_changed`). For each item:
 
-1. **Reserve** (`cleanup.reserve`, protocol v5, trusted app surface only). The service refuses the reservation:
-   - for managed devices
-   - for leased or busy devices
-   - for DerivedData while any workload is admitted or running
-   - when the same target is already reserved.
-
-   While a reservation exists, `workload.submit`/`workload.start` return `cleanup_reserved` (retryable) and `device.power` refuses the device. Reservations live in memory, expire after at most 120 s by the monotonic clock, and are limited to 8. If the service cannot be reached, the item is refused.
-2. **Observe again.** The executor checks the item again before acting:
-   - *Path:* name validation; a DerivedData root that resolves canonically and is not a symlink; `lstat` shows a directory that is not a symlink, on the root's device; `realpath` equals the path; identity.
-   - *Simulator:* state and availability.
-   - *Coordination facts:* leases, managed devices and workloads from the service.
-   - *Host activity:* Xcode, xcodebuild, XCTest and Simulator.app, which must be fresh.
-   - *Memory pressure* and the pin.
-3. **Preflight.** Any unknown or stale fact blocks the item.
-4. **Consume the approval, operate, verify.** For Trash, the folder must now be missing. For delete, simctl must no longer list the device.
-5. **Record and release.** Record the free space after the operation. Always release the reservation.
+1. **Reserve** (`cleanup.reserve`, protocol v5, trusted app peer only). The reservation is bound to the owner (app instance id + peer pid + process start time), the operation, the target and the daemon generation (daemon instance id). It is created **inside** the authoritative boundary: for DerivedData under the `WorkloadCoordinator` lock (refused while any workload is admitted or running), for simulators under the `LeaseAuthority` lock (refused for managed, leased or busy devices). While a reservation is *reserved*, *executing* or *uncertain*:
+   - `workload.submit`, `workload.start` and every FIFO evaluation (tick, completion, cancellation) admit nothing (`cleanup_reserved`, retryable); queued work keeps waiting and ends by its own deadline;
+   - `lease.acquire` (explicit device) and `lease.renew` refuse the device; automatic pool selection and queued grants skip it; `pool.enroll`/`unenroll`, quarantine resolution and `device.power` authorization refuse it.
+2. **Observe and preflight.** Coordination facts, host activity (Xcode, xcodebuild, XCTest, Simulator.app; fresh), memory pressure, pin and identity; any unknown or stale fact blocks the item. Build/test activity and admitted workloads block every operation kind.
+3. **Consume the approval, then `cleanup.begin`.** `begin` validates owner, generation, operation and target and moves the record to *executing*. The executing record is **persisted** (SQLite `cleanup_operations`, schema v4) before `begin` returns; it has **no TTL**. A refused `begin` (not found, owner or generation mismatch) stops the item before any filesystem access.
+4. **Stage (H4).** Open the DerivedData root with `O_RDONLY|O_DIRECTORY|O_NOFOLLOW_ANY` and compare its `st_dev`/`st_ino` to the approved root identity; open/verify a private staging directory `<root>/.loadvian-cleanup` (0700, owner, same device); `renameatx_np(rootfd, name, stagingfd, token, RENAME_EXCL)` moves the exact directory entry; the staged object's identity must equal the approved one, otherwise it is put back exclusively (`restored`) or, if the original name is taken, left in staging (`preserved`). Only a verified staged object goes to `trashItem`, and the resulting Trash item's identity is verified. Nothing is ever overwritten or deleted.
+5. **Finish.** `cleanup.finish` with `completed` or `not_started` deletes the record; `uncertain` (Trash identity unverifiable, preserved object, cancellation/timeout after launch, unreachable service) keeps it and keeps the hold. Destructive steps are never retried automatically.
+6. **Recovery and reconciliation.** On daemon start every stored record becomes *uncertain* (`daemon_restart`); the tick turns an *executing* record whose owner process exited into *uncertain* (`owner_exited`). Unfinished `finish` reports are retried by the app. The Storage page lists unresolved operations; *Check* reconciles them against the filesystem (`completed`, `not_applied`, `restored`, `preserved`) and only then releases the record; *Acknowledge* is an explicit user release. A store that cannot load the records blocks all DerivedData work (fail-closed).
 
 Known race limitations [A]:
 
-- The checks and the operation are not atomic. A build started outside Loadvian (for example by Xcode) between the last check and the move is not prevented. Process checks narrow this window but do not eliminate it.
-- The reservation holds back only participating clients.
-- `simctl delete` has no compare-and-swap on device state.
+- Holds apply only to participating clients. A build started outside Loadvian (Xcode, a terminal) between preflight and the rename is not prevented; process checks narrow the window but do not close it. Staging closes the *substitution* race (the exact object moves or nothing moves), not the *in-use* race.
+- `trashItem` is a Foundation API without a descriptor form; the staged object is identity-checked before and after, but its Trash destination path is chosen by the system.
+- There is no claim about coordination with Xcode or `simctl` themselves.
 
 ## 7. Results and history
 
-- **Per item.** Each item records its outcome (`moved_to_trash`, `deleted`, `refused`, `failed`, `cancelled`, `uncertain`), the preflight failures and an error code.
+- **Per item.** Outcome (`moved_to_trash`, `refused`, `failed`, `cancelled`, `uncertain`, `preserved`), preflight failures and an error code. `uncertain` is never reported as `failed`.
 - **Size and free space.** The estimate and the free space before and after are kept apart. The observed difference is labelled as including unrelated disk activity.
-- **History.** History is stored in `~/Library/Application Support/Loadvian/app/cleanup-history.json`, capped at 200 entries. It holds sanitized `~/…` locations and no file contents.
+- **History.** `~/Library/Application Support/Loadvian/app/cleanup-history.json`, capped at 200 entries, file mode 0600, read only when ≤ 1 MiB. It holds sanitized `~/…` locations and no file contents. The scan cache (`developer-storage.json`, Caches) is mode 0600 and read only when ≤ 8 MiB. Demo results are never shown on the live page.
 
 ## 8. Protocol v5
 
-`cleanup.reserve` and `cleanup.release` are additive. v2 to v4 clients are unchanged. See ipc-protocol.md §10.
+`cleanup.reserve`, `cleanup.release`, `cleanup.begin`, `cleanup.finish`, `cleanup.reconcile` and `cleanup.list` are additive v5 methods, trusted app peer only. Errors introduced by v5 (`cleanup_reserved`, `cleanup_*`) are sent to a v2–v4 request as the retryable, decodable `server_busy` with `args.cause` (D-155). See ipc-protocol.md §10.
 
 ## 9. Efficiency
 
-- No continuous scans or polling.
+- No continuous scans or polling; the reservation check is an in-memory lookup on existing transitions and the existing 1 s tick.
 - One scan at a time, at utility priority, bounded and cancellable.
-- Results are cached.
-- The review is pure and computed on demand.
+- At most 8 reservations and 64 stored records; SQLite writes only on `begin`, `finish`, restart recovery and reconciliation.
 - Execution runs one item at a time.

@@ -60,6 +60,17 @@ One-transaction v2→v3 migration: `managed_devices.ownership` accepts `user_enr
 (`enabled`, `scopes`, `changed_at_ms`, `approval_id`; `enabled = 0` ⇒ empty scopes), created disabled.
 Approvals and executions are not persisted (in memory, D-080/D-096).
 
+## 3c. Schema v4 (M7-B.1, D-150)
+
+One-transaction v3→v4 migration adds `cleanup_operations` (`WITHOUT ROWID`): `id`, `kind`
+(`derived_data`/`simulator`), `target`, `plan_id`, `operation`, `state` (`executing`/`uncertain` only),
+`generation`, `app_instance_id`, `owner_pid`, `owner_start_us`, `uncertain_reason`, `created_at_ms`,
+`updated_at_ms`. Only executing and uncertain cleanup operations are stored (at most 64 read); *reserved*
+reservations stay in memory. On open every stored row is treated as *uncertain* (`daemon_restart`).
+**Downgrade [O, Q-050]:** a v1.0 daemon refuses a v4 store (`unsupported_schema` →
+recovery). The v1.1 daemon migrates only stores it opens; the installed v1.0 production store is not touched
+unless v1.1 is installed and run.
+
 ## 4. Transactions
 
 | Operation | Writes (one transaction) |

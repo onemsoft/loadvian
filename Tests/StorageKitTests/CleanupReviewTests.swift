@@ -177,77 +177,105 @@ final class CleanupReviewTests: XCTestCase {
     }
 
     let identity = CleanupIdentity.directory(canonicalPath: "/tmp/DerivedData/" + CleanupReviewTests.dd,
-                                             identity: FileIdentity(device: 1, inode: 42))
+                                             identity: FileIdentity(device: 1, inode: 42), root: FileIdentity(device: 1, inode: 1))
 
-    func testApprovalIsSingleUseAndBoundToPlanOperationTargetIdentityAndTime() throws {
+    func err(_ body: () throws -> CleanupApproval) -> CleanupApprovalError? {
+        do { _ = try body(); return nil } catch { return error as? CleanupApprovalError }
+    }
+
+    func testApprovalIsSingleUseAndBoundToPlanScopeIdentityAndMonotonicTime() throws {
+        let (r, c) = try eligible()
+        let clock = ManualClock()
+        let book = CleanupApprovalBook(clock: clock)
+        let a = try book.grant(c, planID: r.planID, reviewed: identity, identity: identity, surface: .appConfirmation)
+        XCTAssertEqual(a.operation, .trashDerivedData)
+        XCTAssertEqual(a.expiresAt.timeIntervalSince(a.issuedAt), CleanupApprovalBook.defaultValidity)
+
+        XCTAssertEqual(err { try book.validate(a.id, planID: "plan-other", candidate: c, identity: identity) }, .planMismatch)
+        var otherOp = c
+        otherOp.operation = .deleteUnavailableSimulator
+        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, candidate: otherOp, identity: identity) }, .operationMismatch)
+        var otherTarget = c
+        otherTarget.target = .derivedData(directory: "Other-abcdefghijklmnopqrstuvwxyzab")
+        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, candidate: otherTarget, identity: identity) }, .targetMismatch)
+        let replaced = CleanupIdentity.directory(canonicalPath: "/tmp/DerivedData/" + Self.dd,
+                                                 identity: FileIdentity(device: 1, inode: 43), root: FileIdentity(device: 1, inode: 1))
+        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, candidate: c, identity: replaced) }, .identityMismatch,
+                       "a replaced folder is refused")
+        let movedRoot = CleanupIdentity.directory(canonicalPath: "/tmp/DerivedData/" + Self.dd,
+                                                  identity: FileIdentity(device: 1, inode: 42), root: FileIdentity(device: 1, inode: 2))
+        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, candidate: c, identity: movedRoot) }, .identityMismatch,
+                       "a substituted root is refused")
+        // Full scope (M7-B.1): risk, reversibility and the shown estimate must be what was approved.
+        var riskier = c
+        riskier.risk = .high
+        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, candidate: riskier, identity: identity) }, .scopeMismatch)
+        var bigger = c
+        bigger.reclaimableUpperBytes = (c.reclaimableUpperBytes ?? 0) + 1
+        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, candidate: bigger, identity: identity) }, .scopeMismatch)
+        XCTAssertNoThrow(try book.consume(a.id, planID: r.planID, candidate: c, identity: identity))
+        XCTAssertEqual(err { try book.consume(a.id, planID: r.planID, candidate: c, identity: identity) }, .replayed)
+
+        // Monotonic expiry: a wall clock moved back cannot extend it; the deadline is checked at consumption.
+        let b = try book.grant(c, planID: r.planID, reviewed: identity, identity: identity, surface: .appConfirmation)
+        clock.advance(seconds: CleanupApprovalBook.defaultValidity - 1)
+        clock.adjustWallClock(seconds: -3600)
+        XCTAssertNoThrow(try book.validate(b.id, planID: r.planID, candidate: c, identity: identity))
+        clock.advance(seconds: 1)
+        XCTAssertEqual(err { try book.consume(b.id, planID: r.planID, candidate: c, identity: identity) }, .expired)
+        XCTAssertEqual(err { try book.validate("cleanup-forged", planID: r.planID, candidate: c, identity: identity) }, .notFound)
+    }
+
+    /// M7-B.1: the identity shown in the confirmation sheet must still be the object at approval time.
+    func testApprovalRequiresTheIdentityShownInTheSheet() throws {
         let (r, c) = try eligible()
         let book = CleanupApprovalBook()
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let a = try book.grant(c, planID: r.planID, identity: identity, surface: .appConfirmation, now: now)
-        XCTAssertEqual(a.operation, .trashDerivedData)
-        XCTAssertEqual(a.expiresAt.timeIntervalSince(now), CleanupApprovalBook.defaultValidity)
-
-        func err(_ body: () throws -> CleanupApproval) -> CleanupApprovalError? {
-            do { _ = try body(); return nil } catch { return error as? CleanupApprovalError }
-        }
-        XCTAssertEqual(err { try book.validate(a.id, planID: "plan-other", operation: a.operation, target: a.target,
-                                               identity: identity, now: now) }, .planMismatch)
-        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, operation: .deleteUnavailableSimulator, target: a.target,
-                                               identity: identity, now: now) }, .operationMismatch)
-        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, operation: a.operation,
-                                               target: .derivedData(directory: "Other-abcdefghijklmnopqrstuvwxyzab"),
-                                               identity: identity, now: now) }, .targetMismatch)
-        let replaced = CleanupIdentity.directory(canonicalPath: "/tmp/DerivedData/" + Self.dd,
-                                                 identity: FileIdentity(device: 1, inode: 43))
-        XCTAssertEqual(err { try book.validate(a.id, planID: r.planID, operation: a.operation, target: a.target,
-                                               identity: replaced, now: now) }, .identityMismatch, "a replaced folder is refused")
-        XCTAssertNoThrow(try book.consume(a.id, planID: r.planID, operation: a.operation, target: a.target,
-                                          identity: identity, now: now))
-        XCTAssertEqual(err { try book.consume(a.id, planID: r.planID, operation: a.operation, target: a.target,
-                                              identity: identity, now: now) }, .replayed)
-
-        let b = try book.grant(c, planID: r.planID, identity: identity, surface: .appConfirmation, now: now)
-        XCTAssertEqual(err { try book.consume(b.id, planID: r.planID, operation: b.operation, target: b.target, identity: identity,
-                                              now: now.addingTimeInterval(CleanupApprovalBook.defaultValidity)) }, .expired)
-        XCTAssertEqual(err { try book.validate("cleanup-forged", planID: r.planID, operation: b.operation, target: b.target,
-                                               identity: identity, now: now) }, .notFound)
+        let shown = CleanupIdentity.directory(canonicalPath: "/tmp/DerivedData/" + Self.dd,
+                                              identity: FileIdentity(device: 1, inode: 41), root: FileIdentity(device: 1, inode: 1))
+        XCTAssertEqual(err { try book.grant(c, planID: r.planID, reviewed: shown, identity: self.identity,
+                                            surface: .appConfirmation) }, .changedSinceReview)
+        XCTAssertEqual(book.outstandingCount, 0)
     }
 
     func testAgentsAndCLICannotGrantAndIneligibleItemsCannotBeApproved() throws {
         let (r, c) = try eligible()
         let book = CleanupApprovalBook()
         for surface in [CleanupApprovalSurface.agent, .cli] {
-            XCTAssertThrowsError(try book.grant(c, planID: r.planID, identity: identity, surface: surface, now: Date())) {
-                XCTAssertEqual($0 as? CleanupApprovalError, .untrustedSurface)
-            }
+            XCTAssertEqual(err { try book.grant(c, planID: r.planID, reviewed: self.identity, identity: self.identity,
+                                                surface: surface) }, .untrustedSurface)
         }
         var blocked = c
         blocked.cleanupClass = .requiresReview
-        XCTAssertThrowsError(try book.grant(blocked, planID: r.planID, identity: identity, surface: .appConfirmation, now: Date()))
-        XCTAssertThrowsError(try book.grant(c, planID: r.planID, identity: identity, surface: .appConfirmation, now: Date(),
-                                            validity: CleanupApprovalBook.maxValidity + 1))
+        XCTAssertNotNil(err { try book.grant(blocked, planID: r.planID, reviewed: self.identity, identity: self.identity,
+                                             surface: .appConfirmation) })
+        XCTAssertNotNil(err { try book.grant(c, planID: r.planID, reviewed: self.identity, identity: self.identity,
+                                             surface: .appConfirmation, validity: CleanupApprovalBook.maxValidity + 1) })
         let wrong = CleanupIdentity.simulator(udid: Self.udidA, name: "x", runtimeIdentifier: "y")
-        XCTAssertThrowsError(try book.grant(c, planID: r.planID, identity: wrong, surface: .appConfirmation, now: Date()))
+        XCTAssertNotNil(err { try book.grant(c, planID: r.planID, reviewed: wrong, identity: wrong, surface: .appConfirmation) })
         XCTAssertEqual(book.outstandingCount, 0)
     }
 
     // MARK: Preflight
 
     func observation(_ id: Result<CleanupIdentity, CleanupPathProblem>?, activity: ActivityObservation = idleActivity(),
-                     running: Int? = 0, pressure: MemoryPressureState = .normal, reservation: Bool = true)
-        -> CleanupObservation {
+                     running: Int? = 0, pressure: MemoryPressureState = .normal) -> CleanupObservation {
         CleanupObservation(identity: id, leased: false, managed: false, runningWorkloads: running, activity: activity,
-                           now: fixedNow, pressure: pressure, pinned: false, reservationHeld: reservation)
+                           now: fixedNow, pressure: pressure, pinned: false)
+    }
+
+    func grantAtFixedNow(_ c: CleanupCandidate, _ planID: String, _ id: CleanupIdentity) throws -> CleanupApproval {
+        try CleanupApprovalBook(clock: FixedClock(fixedNow)).grant(c, planID: planID, reviewed: id, identity: id,
+                                                                    surface: .appConfirmation)
     }
 
     func testPreflightRevalidatesEverythingAndFailsClosed() throws {
         let (r, c) = try eligible()
-        let a = try CleanupApprovalBook().grant(c, planID: r.planID, identity: identity, surface: .appConfirmation,
-                                                now: fixedNow.wallClock)
+        let a = try grantAtFixedNow(c, r.planID, identity)
         XCTAssertEqual(CleanupPreflight.check(a, observation(.success(identity))), [])
         XCTAssertEqual(CleanupPreflight.check(a, observation(.failure(.symbolicLink))), [.pathUnsafe])
         XCTAssertEqual(CleanupPreflight.check(a, observation(.failure(.missing))), [.targetMissing])
-        let other = CleanupIdentity.directory(canonicalPath: "/tmp/DerivedData/" + Self.dd, identity: FileIdentity(device: 1, inode: 7))
+        let other = CleanupIdentity.directory(canonicalPath: "/tmp/DerivedData/" + Self.dd, identity: FileIdentity(device: 1, inode: 7),
+                                              root: FileIdentity(device: 1, inode: 1))
         XCTAssertEqual(CleanupPreflight.check(a, observation(.success(other))), [.identityChanged])
         var busy = idleActivity()
         busy.xcodebuildRunning = true
@@ -258,21 +286,20 @@ final class CleanupReviewTests: XCTestCase {
         XCTAssertTrue(CleanupPreflight.check(a, observation(.success(identity), running: nil)).contains(.coordinationUnknown))
         XCTAssertTrue(CleanupPreflight.check(a, observation(.success(identity), running: 2)).contains(.runningWorkload))
         XCTAssertTrue(CleanupPreflight.check(a, observation(.success(identity), pressure: .warning)).contains(.resourcePressure))
-        XCTAssertTrue(CleanupPreflight.check(a, observation(.success(identity), reservation: false)).contains(.noReservation))
     }
 
-    func testSimulatorPreflightRechecksStateLeaseAndManagement() throws {
+    /// H5: Simulator.app, builds, tests and participating workloads now block a simulator operation too.
+    func testSimulatorPreflightRechecksStateLeaseManagementAndActivity() throws {
         let (item, dev) = device()
         let r = CleanupReviewBuilder.review(inventory([item], devices: [dev]), context: known)
         let c = try XCTUnwrap(candidate(r, "simulator:" + Self.udidA))
         let id = CleanupIdentity.simulator(udid: Self.udidA, name: "Old iPhone", runtimeIdentifier: dev.runtimeIdentifier)
-        let a = try CleanupApprovalBook().grant(c, planID: r.planID, identity: id, surface: .appConfirmation, now: fixedNow.wallClock)
+        let a = try grantAtFixedNow(c, r.planID, id)
         func check(state: String?, availability: String? = "unavailable", leased: Bool? = false, managed: Bool? = false,
-                   pinned: Bool = false) -> [CleanupPreflightFailure] {
+                   pinned: Bool = false, running: Int? = 0, activity: ActivityObservation = idleActivity()) -> [CleanupPreflightFailure] {
             CleanupPreflight.check(a, CleanupObservation(identity: .success(id), deviceState: state, deviceAvailability: availability,
-                                                         leased: leased, managed: managed, runningWorkloads: 0,
-                                                         activity: idleActivity(), now: fixedNow, pressure: .normal,
-                                                         pinned: pinned, reservationHeld: true))
+                                                         leased: leased, managed: managed, runningWorkloads: running,
+                                                         activity: activity, now: fixedNow, pressure: .normal, pinned: pinned))
         }
         XCTAssertEqual(check(state: "Shutdown"), [])
         XCTAssertEqual(check(state: "Booted"), [.deviceNotShutdown], "booted after planning")
@@ -281,6 +308,14 @@ final class CleanupReviewTests: XCTestCase {
         XCTAssertEqual(check(state: "Shutdown", managed: nil), [.coordinationUnknown])
         XCTAssertEqual(check(state: "Shutdown", pinned: true), [.pinned])
         XCTAssertEqual(check(state: nil), [.targetMissing])
+        var sim = idleActivity()
+        sim.simulatorAppRunning = true
+        XCTAssertEqual(check(state: "Shutdown", activity: sim), [.simulatorAppRunning], "previously only an unknown signal blocked")
+        var tests = idleActivity()
+        tests.xctestRunning = true
+        XCTAssertEqual(check(state: "Shutdown", activity: tests), [.activeBuildOrTest])
+        XCTAssertEqual(check(state: "Shutdown", running: 1), [.runningWorkload])
+        XCTAssertEqual(check(state: "Shutdown", running: nil), [.coordinationUnknown])
     }
 
     // MARK: Path boundaries (temporary directories only)
@@ -296,7 +331,7 @@ final class CleanupReviewTests: XCTestCase {
         try FileManager.default.createSymbolicLink(atPath: home.root + "/\(root)/\(linked)",
                                                    withDestinationPath: home.root + "/outside")
         let resolver = StorageRootResolver(homeDirectory: home.root)
-        guard case .success(.directory(let path, _)) = DerivedDataPathGuard.observe(Self.dd, resolver: resolver) else {
+        guard case .success(.directory(let path, _, _)) = DerivedDataPathGuard.observe(Self.dd, resolver: resolver) else {
             return XCTFail("project directory should resolve")
         }
         XCTAssertEqual(path, home.root + "/\(root)/\(Self.dd)")

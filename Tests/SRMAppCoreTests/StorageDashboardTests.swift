@@ -105,4 +105,3 @@ final class StorageDashboardTests: XCTestCase {
         XCTAssertEqual(items.last?.measurement.completeness.status, .partial, "incomplete items last, never ranked")
     }
 }
-

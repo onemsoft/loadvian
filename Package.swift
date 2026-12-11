@@ -37,7 +37,9 @@ let package = Package(
         .target(name: "HostIntelKit", dependencies: ["SRMCore"]),
         .target(name: "ProviderKit", dependencies: ["SRMCore"]),
         // Phase 03: read-only storage intelligence and non-executable cleanup planning.
-        .target(name: "StorageKit", dependencies: ["SRMCore"]),
+        .target(name: "StorageKit", dependencies: ["SRMCore"],
+                // M7-B.1 (H4): the DerivedData staging mover exists only where cleanup execution does.
+                swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         // Phase 04: pure lease model and rules (no I/O).
         .target(name: "LeaseKit"),
         // Phase 04: native SQLite (Darwin SQLite3 module, no package dependency).
@@ -76,7 +78,8 @@ let package = Package(
         .testTarget(name: "ResourceKitTests", dependencies: ["ResourceKit", "SRMCore"]),
         .testTarget(name: "HostIntelKitTests", dependencies: ["HostIntelKit", "SRMCore"]),
         .testTarget(name: "ProviderKitTests", dependencies: ["ProviderKit", "SRMCore"]),
-        .testTarget(name: "StorageKitTests", dependencies: ["StorageKit", "SRMCore"]),
+        .testTarget(name: "StorageKitTests", dependencies: ["StorageKit", "SRMCore"],
+                    swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         .testTarget(name: "LeaseKitTests", dependencies: ["LeaseKit"]),
         .testTarget(name: "PolicyKitTests", dependencies: ["PolicyKit"]),
         .testTarget(name: "StateStoreTests", dependencies: ["StateStore", "LeaseKit"]),
@@ -90,7 +93,8 @@ let package = Package(
         .testTarget(name: "SRMMCPTests",
                     dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
         .testTarget(name: "SRMAppCoreTests",
-                    dependencies: ["SRMAppCore", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"]),
+                    dependencies: ["SRMAppCore", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"],
+                    swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
     ],
     swiftLanguageModes: [.v6]
 )

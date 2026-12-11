@@ -36,6 +36,9 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     }
 
     private let lock = NSLock()
+    /// M7-B.1 (H2): DerivedData cleanup reservations share this lock as their coordination boundary. Every
+    /// transition into `admitted` or `running` checks them here, and reservations are created here.
+    let cleanup: CleanupReservationBook?
     private let authority: LeaseAuthority
     private let clock: any SRMClock
     private let observe: @Sendable () -> PolicyObservation
@@ -79,7 +82,9 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     public init(authority: LeaseAuthority, clock: any SRMClock, configuration: PolicyConfiguration = .standard,
                 limits: CoordinatorLimits = .standard, observe: @escaping @Sendable () -> PolicyObservation,
                 approvals: ApprovalBook? = nil, processes: (any ProcessObserving)? = nil,
-                inventory: @escaping @Sendable () -> DeviceInventoryView? = { nil }, derivedDataRoot: String? = nil) {
+                inventory: @escaping @Sendable () -> DeviceInventoryView? = { nil }, derivedDataRoot: String? = nil,
+                cleanup: CleanupReservationBook? = nil) {
+        self.cleanup = cleanup
         self.authority = authority
         self.clock = clock
         self.configuration = configuration
@@ -291,6 +296,8 @@ public final class WorkloadCoordinator: @unchecked Sendable {
                 if let id = replay.workloadId { result.workload = lookupLocked(id) ?? result.workload }
                 return result
             }
+            // H2: a submit that passed an earlier router check cannot be admitted or queued under a reservation.
+            if cleanup?.blocksWorkloads() == true { throw LeaseFailure(.cleanupReserved) }
             let now = clock.now()
             let nowMs = Self.ms(now.monotonicNanoseconds)
             let lease = leaseState(sessionId: sessionId, leaseId: p.leaseId, fence: p.fence)
@@ -361,6 +368,8 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             guard w.state == .admitted else {
                 throw LeaseFailure(.workloadStateConflict, ["state": w.state.rawValue])
             }
+            // H2: decided under the same lock that creates DerivedData cleanup reservations.
+            if self.cleanup?.blocksWorkloads() == true { throw LeaseFailure(.cleanupReserved) }
             if let e = w.execution {
                 // Validated again immediately before launch: authorization, observed device state.
                 try self.revalidateExecutionLocked(e)
@@ -523,6 +532,9 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     /// No grants during shutdown or recovery.
     private func reevaluateQueueLocked(_ now: MeasurementTimestamp) {
         guard health == .normal else { return }
+        // M7-B.1 (H2): no FIFO admission (tick, completion or cancellation) while a DerivedData cleanup is
+        // reserved, executing or uncertain; queued work keeps waiting and expires by its own deadline.
+        if cleanup?.blocksWorkloads() == true { return }
         // M5-C: no admission without the workloads scope or beside a legacy authority; queued work keeps
         // waiting (and expires by its own deadline) instead of reserving capacity it cannot use.
         guard (try? authority.requireScope(.workloads)) != nil else { return }
@@ -856,6 +868,16 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     }
 
     /// Admitted or running workloads (M7-B cleanup reservations).
+    /// M7-B.1 (H2): creates a DerivedData cleanup reservation atomically with the active-work check.
+    public func reserveCleanup(_ p: CleanupReserveParams, owner: CleanupReservationBook.Owner,
+                               book: CleanupReservationBook) throws -> CleanupReservation {
+        try lock.withLock {
+            let n = active.values.filter { $0.state == .admitted || $0.state == .running }.count
+            return try book.reserve(p, owner: owner, facts: CleanupReservationBook.WorkFacts(
+                managedDevices: [], leasedDevice: false, deviceBusy: false, activeWorkloads: n))
+        }
+    }
+
     public func activeWorkCount() -> Int {
         lock.withLock { active.values.filter { $0.state == .admitted || $0.state == .running }.count }
     }

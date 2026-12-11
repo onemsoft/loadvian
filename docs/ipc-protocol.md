@@ -137,16 +137,27 @@ Additive: the daemon accepts v2, v3 and v4; existing methods keep their semantic
 `workload.submit` accepts an optional `execution` request; `workload.start` returns `launchAuthorized`.
 See docs/production-activation.md.
 
-## 10. Protocol v5 additions (M7-B)
+## 10. Protocol v5 additions (M7-B, lifecycle in M7-B.1)
 
-Additive: the daemon accepts v2 to v5; existing methods keep their semantics.
+Additive: the daemon accepts v2 to v5; existing methods keep their semantics. Every `cleanup.*` method is
+trusted app peer only (claimed `surface: app` **and** verified `.trusted(.app)`, otherwise
+`untrusted_approval_surface`) and needs no session. The owner is `appInstanceId` + peer pid + peer process
+start time; the generation is the daemon instance id.
 
-| Method | Session | Notes |
-|---|---|---|
-| `cleanup.reserve` | no | Trusted app surface only (claimed `surface: app` **and** verified `.trusted(.app)`, otherwise `untrusted_approval_surface`). `kind` `derived_data` (target: project folder name) or `simulator` (target: canonical upper-case UDID), `planId`, `ttlSeconds` ≤ 120. Refused with `cleanup_target_managed`, `cleanup_active_work` (leased/busy device, or any admitted/running workload for DerivedData), `cleanup_reservation_conflict`, `invalid_identifier` |
-| `cleanup.release` | no | Same surface rule; `cleanup_reservation_not_found` once released or expired |
+| Method | Notes |
+|---|---|
+| `cleanup.reserve` | `kind` `derived_data` (target: project folder name) or `simulator` (canonical upper-case UDID), `planId`, `operation` (`trash_derived_data` / `delete_unavailable_simulator`), `appInstanceId`, `ttlSeconds` ≤ 120. Atomic with the workload (DerivedData) or lease (simulator) state. Refused with `cleanup_target_managed`, `cleanup_active_work`, `cleanup_reservation_conflict`, `invalid_identifier`, `store_unavailable` |
+| `cleanup.begin` | `reservationId`, `appInstanceId`, `generation`, `kind`, `target`, `operation`. Moves *reserved* → *executing* (persisted, no TTL). `cleanup_reservation_not_found`, `cleanup_owner_mismatch`, `cleanup_generation_mismatch`, `cleanup_state_conflict` |
+| `cleanup.finish` | `outcome` `not_started`/`completed` (record removed) or `uncertain` (kept, `reason`) |
+| `cleanup.reconcile` | `resolution` `completed`/`not_applied`/`preserved`/`acknowledged` for an *uncertain* record; releases it |
+| `cleanup.release` | Gives back a *reserved* (not executing) reservation of the same owner |
+| `cleanup.list` | Generation and the current records (bounded) |
 
-While a DerivedData reservation is held, `workload.submit` and `workload.start` return `cleanup_reserved`
-(retryable); `device.power` refuses a reserved device. Reservations are in memory, at most 8, monotonic
-expiry. The daemon never deletes anything: a reservation only holds back participating work while the
-app performs the approved operation (docs/storage-cleanup.md).
+While any record is *reserved*, *executing* or *uncertain*, `workload.submit`, `workload.start` and FIFO
+admission are held (`cleanup_reserved`, retryable); for a simulator target, lease acquire/renew, pool
+selection, enroll/unenroll, quarantine resolution and `device.power` authorization refuse the device.
+Stored records become *uncertain* when the daemon starts. The daemon never deletes anything.
+
+**Mixed versions (D-155).** A v5-only error code is never sent to a v2–v4 request: it is mapped to the
+retryable `server_busy` with `args.cause` set to the original code, which every older client decodes.
+Version negotiation is unchanged.

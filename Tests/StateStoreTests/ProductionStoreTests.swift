@@ -53,7 +53,7 @@ final class ProductionStoreTests: XCTestCase {
         c.close()
 
         let s = try open(.test)
-        XCTAssertEqual(try s.statistics().schemaVersion, 3)
+        XCTAssertEqual(try s.statistics().schemaVersion, StoreSchema.currentVersion, "v2 migrates through v3 to the current schema")
         let d = try XCTUnwrap(try s.device("synthetic-a"))
         XCTAssertEqual(d.ownership, .syntheticFixture)
         XCTAssertEqual(d.fenceGeneration, 3)

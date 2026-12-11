@@ -14,7 +14,12 @@ struct SimulatorsView: View {
         Page(title: L("nav.simulators"), subtitle: L("sim.subtitle")) {
             LockedFeatureView(title: L("sim.locked.title"), message: L("sim.locked.message"))
             let rows = model.simulatorRows
-            SimulatorSummaryCard(rows: rows)
+            // M7-B.1: the demo environment shows no host simulator totals or storage capacity.
+            if model.isDemo {
+                NoticeView(level: .info, title: L("sim.summary.demo.title"), message: L("sim.summary.demo"), symbol: "theatermasks")
+            } else {
+                SimulatorSummaryCard(rows: rows)
+            }
             DevicesCard(rows: rows, selection: $selected)
             if let id = selected, let row = rows.first(where: { $0.id == id }) {
                 DeviceDetailCard(row: row)

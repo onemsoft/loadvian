@@ -150,8 +150,12 @@ public enum StorageScanCache {
             .appendingPathComponent("developer-storage.json")
     }
 
+    /// Bounded read (M7-B.1 Low): an inventory within the scan limits is far smaller; a larger file is ignored.
+    public static let maxFileBytes = 8 * 1_048_576
+
     public static func load(_ url: URL?) -> StorageInventory? {
-        guard let url, let data = try? Data(contentsOf: url) else { return nil }
+        guard let url, let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber,
+              size.intValue <= maxFileBytes, let data = try? Data(contentsOf: url) else { return nil }
         return try? SRMJSON.decoder().decode(StorageInventory.self, from: data)
     }
 
@@ -159,5 +163,6 @@ public enum StorageScanCache {
         guard let url, let data = try? SRMJSON.encoder(pretty: false).encode(inv) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: [.atomic])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }

@@ -47,3 +47,13 @@ Constraints carried over from the product (proposal until M5-D GO):
 ### Dependencies
 
 Final app icon and accent (release-identity-checklist items 2–4), rename R1/R2 for command and app names, signing and notarization (Q-012, S-1602) before any download link goes live, repository visibility change (Phase 10, PO action).
+
+## M7-D — v1.1 release acceptance items (recorded by PO, 2026-12-11, M7-B.1)
+
+Mandatory before any v1.1 release; not implemented yet:
+
+1. **Schema v3→v4 migration.** Verify the one-transaction migration of a real-shape v1.0 store copy (isolated namespace, never the installed production store) and that every stored cleanup row becomes `uncertain` on open (D-150).
+2. **Mixed-version upgrade.** v1.0 app/CLI/MCP clients against a v1.1 daemon and the reverse order during upgrade; v5-only errors arrive as retryable `server_busy` (D-155); version negotiation unchanged.
+3. **Safe downgrade and recovery policy.** Decide and document what happens when a v1.0 daemon meets a v4 store (today: `unsupported_schema` → recovery, Q-050); no data loss, no automatic deletion, explicit user-facing guidance.
+
+Production cleanup execution stays disabled and irreversible simulator deletion stays deferred (D-154, Q-051, Q-052) unless a separate PO decision says otherwise.
