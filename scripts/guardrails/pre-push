@@ -1,0 +1,14 @@
+#!/bin/sh
+# Loadvian pre-push hook (docs/engineering-standard.md). Installed by scripts/guardrails/install.sh.
+# The guard is read from the accepted commit, never from the working tree, so an unaccepted change cannot relax it.
+export GIT_NO_REPLACE_OBJECTS=1
+root=$(git rev-parse --show-toplevel) || exit 1
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+sha=$(git config --file "$common/config" --get loadvian.acceptedCommit)
+case "$sha" in
+  *[!0-9a-f]* | "") echo "PUSH BLOCKED: no accepted commit is recorded (loadvian.acceptedCommit)." >&2; exit 1 ;;
+esac
+[ ${#sha} -eq 40 ] || { echo "PUSH BLOCKED: loadvian.acceptedCommit must be a full SHA." >&2; exit 1; }
+guard=$(git cat-file blob "$sha:scripts/guardrails/pre_push.py") && [ -n "$guard" ] || {
+  echo "PUSH BLOCKED: the accepted commit has no pre-push guard." >&2; exit 1; }
+exec /usr/bin/python3 -I -c "$guard" "$root" "$sha" "$1"

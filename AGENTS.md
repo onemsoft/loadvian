@@ -1,14 +1,15 @@
 # AGENTS.md
 
-Instructions for any AI coding agent (Codex, Cursor, Claude Code, others) working in this repository. `CLAUDE.md` contains the same rules; if they ever differ, the stricter rule applies.
+Entry for any AI agent other than Claude Code (Codex, Cursor and others). **`CLAUDE.md` holds the binding project rules, hard limits and current state; read it first.** If two rules differ, the stricter one applies.
 
-1. **Phase gates.** The project is developed in approved phases (`docs/roadmap.md`). Work only within the currently approved phase. Phase 01 was accepted on 2026-12-09; Phase 02 (Resource Intelligence & SimSlim, read-only measurement foundation) was APPROVED WITH EXPLICIT LIMITATIONS on 2026-12-09; Phase 03 (Storage Intelligence & Safe Cleanup, read-only) was APPROVED WITH EXPLICIT LIMITATIONS on 2026-12-09; Phase 04 (Simulator Pool & Exclusive Leasing) is FINAL APPROVED and Phase 04-A is CLOSED (commit `d5829ce`, D-078): foreground `srmd` only (no LaunchAgent), lease mutations only in the test namespace with `synthetic-` fixtures, no simulator mutations, no cleanup executor, no push without approval; the CLI keeps session credentials only in a private `--session-file`, never in environment variables or output. Phase 05 (Resource Policy Engine & Build Coordinator, protocol v3) was implemented on 2026-12-10 and was APPROVED WITH EXPLICIT LIMITATIONS on 2026-12-10 (M2 COMPLETED, D-084): workload mutations only in the test namespace, fixture commands only, no real builds. M3 / Phase 06 (Native macOS App, Alpha: `SRMApp` + `SRMAppCore`, `docs/app.md`) was APPROVED WITH EXPLICIT LIMITATIONS (M3 COMPLETED, Alpha accepted, D-090). M4 is GO; only M4-A / Phase 07 (CLI and MCP integration: `srm mcp`, `docs/mcp.md`) is authorized, COMPLETED on 2026-12-10 (D-093); M4-B / Phase 07 (Real Resource Orchestration, D-094…D-099, `docs/production-activation.md`) was APPROVED WITH EXPLICIT LIMITATIONS after a successful Chessaro generic-build pilot (D-100; pilot findings fixed by D-101…D-103) and stays not activated: production coordination is default-off and only the user can activate it or approve operations (trusted app/CLI surface; agents can only request); stop at the controlled pilot gate (no real builds, enrollment, boot/shutdown or activation without approval); no menu bar app (M4-C) or LaunchAgent. Phases are grouped into milestones M0–M6 (D-075, `docs/roadmap.md`).
-2. **Languages.** English for code and documentation; Turkish for developer-facing reports. Product localization (D-045): English + Turkish; keep user-facing text in presentation layers; never localize CLI commands, JSON keys, error codes, IPC/MCP schemas.
-3. **Safety.** No sudo; no dependency installs without approval; no deletion of files, simulators, runtimes or caches; no process termination; no extra simulators without approval; no edits outside this repository.
-4. **Shell safety.** No `sh -c` with interpolated input. Validate UDIDs (`^[0-9A-F-]{36}$`) and bundle IDs before use.
-5. **Evidence.** Do not invent benchmark numbers. Mark statements as verified / assumption / proposal / open.
-6. **Simulators in tests.** Unit tests must not boot simulators. Integration tests that do are opt-in and use disposable devices named `SRM-Bench-*` or `SRM-Test-*`.
-7. **When using simulators on this machine while the product is not yet available:** pick one device, pass `-destination 'id=<UDID>'` explicitly, shut down only devices you booted, and keep at most one simulator booted on the 16 GB reference Mac.
-8. **Unrelated processes.** Never terminate, suspend or signal browsers, editors, AI agents or any process you did not start.
-9. **Benchmark scripts.** Run `benchmarks/tests/run_tests.sh` after changes. Never run `scenario_single_sim.sh` or `recover_benchmarks.sh --i-approve` without explicit approval.
-10. **Pragmatic development (D-074, permanent).** Fix confirmed critical defects with targeted regression tests; no repeated full suites, audits or benchmarks without a reason (comprehensive benchmarks/stress belong to M5); defer low-risk debt to the backlog; no extra remediation phases for minor issues; no coverage targets; concise reports. Never relax filesystem safety, exclusive leasing or authorization guarantees; never present skipped tests as passed; never weaken tests; never label a self-review as an independent audit.
+## As a developer
+
+Follow `CLAUDE.md` and `docs/engineering-standard.md`. Work only on what the Product Owner asked for.
+
+## As an independent auditor
+
+1. Audit the exact commit SHA you were given, read-only. Do not fix, commit, push, install or start anything on the default state directory.
+2. Do not boot, change or delete simulators; do not run `simslim on/off`. Tests that use fakes and temporary folders are fine.
+3. Check first: authorization and trusted surfaces, exclusion of leases and running work, fail-closed behaviour, state after interruption, reversibility, data loss, and claims in the report that lack evidence.
+4. Report each finding with severity (Critical, High, Medium, Low), `file:line` and a concrete failure scenario. State what you did not check.
+5. Finish with GO, CONDITIONAL GO or NO-GO. The Product Owner decides; an audit is not an acceptance.
