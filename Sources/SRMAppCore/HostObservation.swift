@@ -98,6 +98,9 @@ public struct HostHistoryPoint: Sendable, Hashable, Identifiable {
     public var time: Date
     public var pressureLevel: Int?
     public var usedMemoryBytes: UInt64?
+    public var appBytes: UInt64?
+    public var wiredBytes: UInt64?
+    public var cachedFilesBytes: UInt64?
     public var compressedBytes: UInt64?
     public var swapUsedBytes: UInt64?
     public var swapInBytesPerSecond: Double?
@@ -114,6 +117,9 @@ public struct HostHistoryPoint: Sendable, Hashable, Identifiable {
         case .unknown: nil
         }
         usedMemoryBytes = r.memory?.usedBytes
+        appBytes = r.memory?.appBytes
+        wiredBytes = r.memory?.wiredBytes
+        cachedFilesBytes = r.memory?.cachedFilesBytes
         compressedBytes = r.memory?.compressedBytes
         swapUsedBytes = r.swapUsedBytes
         swapInBytesPerSecond = r.swapInBytesPerSecond

@@ -33,15 +33,22 @@ struct InstalledAppsSection: View {
 
     @ViewBuilder private func header(_ inv: SimulatorAppInventory?) -> some View {
         HStack(spacing: DS.Space.s) {
-            Text(L("apps.title")).font(DS.Font.sectionTitle)
+            Text(L("apps.title")).font(DS.Font.sectionTitle).accessibilityAddTraits(.isHeader)
             if let inv, !inv.cancelled || !inv.apps.isEmpty {
                 StatusPill(level: .neutral, text: countText(inv), showsSymbol: false)
             }
-            if let inv {
-                Text(freshness(inv)).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
-                    .help(L("apps.freshness.help"))
-            }
             Spacer(minLength: 0)
+            if model.appInventoryLoading != key && model.appInventoryMeasuring != key {
+                Button { model.loadApps(udid: key, force: true) } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help(L("apps.refresh")).accessibilityLabel(L("apps.refresh"))
+                    .disabled(model.isDemo)
+            }
+        }
+        if let inv {
+            Text(freshness(inv)).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
+                .help(L("apps.freshness.help"))
+        }
+        HStack(spacing: DS.Space.s) {
             if model.appInventoryLoading == key || model.appInventoryMeasuring == key {
                 ProgressView().controlSize(.small)
                 if model.appInventoryMeasuring == key {
@@ -58,11 +65,6 @@ struct InstalledAppsSection: View {
                     Label(inv.sizes == nil ? L("apps.measure") : L("apps.measure.again"), systemImage: "internaldrive")
                 }
                 .controlSize(.small).disabled(model.isDemo).help(L("apps.measure.help"))
-            }
-            if model.appInventoryLoading != key && model.appInventoryMeasuring != key {
-                Button { model.loadApps(udid: key, force: true) } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help(L("apps.refresh")).accessibilityLabel(L("apps.refresh"))
-                    .disabled(model.isDemo)
             }
         }
     }

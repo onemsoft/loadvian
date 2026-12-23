@@ -88,36 +88,79 @@ private struct DemoControls: View {
     }
 }
 
-// MARK: - Workloads
+// MARK: - Work
 
-struct WorkloadsView: View {
+/// Work Loadvian coordinates, in one page with two views: everything, and what waits and why (the queue).
+struct WorkView: View {
     @Environment(AppModel.self) private var model
-    @State private var selected: String?
 
     var body: some View {
-        Page(title: L("nav.workloads"), subtitle: L("workloads.subtitle")) {
+        @Bindable var model = model
+        Page(title: L("nav.work"), subtitle: model.selection == .queue ? L("queue.subtitle") : L("workloads.subtitle")) {
+            Picker(L("nav.work"), selection: $model.selection) {
+                Text(L("work.scope.all")).tag(Destination.workloads)
+                Text(L("nav.queue")).tag(Destination.queue)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        } content: {
             MutationBoundaryNotice()
             DaemonGate {
-                let all = (model.workloads?.workloads ?? []).sorted { $0.createdAt > $1.createdAt }
-                Card {
-                    CardHeader(title: L("workloads.managed"), symbol: "hammer") {
-                        ProvenanceBadge(freshness: model.daemonFreshness)
-                    }
-                    if all.isEmpty {
-                        EmptyStateView(symbol: "tray", title: L("workloads.empty"),
-                                       message: model.isDemo ? L("workloads.empty.demo") : L("workloads.empty.message"))
-                    } else {
-                        WorkloadTable(workloads: all, selection: $selected)
-                            .frame(minHeight: 240)
-                    }
-                }
-                if let id = selected, let w = all.first(where: { $0.id == id }) {
-                    WorkloadDetail(workload: w)
-                }
+                if let p = model.policy { CapacityCard(policy: p) }
+                if model.selection == .queue { QueueList() } else { WorkList() }
             }
         }
     }
 }
+
+private struct WorkList: View {
+    @Environment(AppModel.self) private var model
+    @State private var selected: String?
+
+    var body: some View {
+        let all = (model.workloads?.workloads ?? []).sorted { $0.createdAt > $1.createdAt }
+        Card {
+            CardHeader(title: L("workloads.managed")) { ProvenanceBadge(freshness: model.daemonFreshness) }
+            if all.isEmpty {
+                EmptyStateView(symbol: "tray", title: L("workloads.empty"),
+                               message: model.isDemo ? L("workloads.empty.demo") : L("workloads.empty.message"))
+            } else {
+                WorkloadTable(workloads: all, selection: $selected).quietTable().frame(minHeight: tableHeight(all.count, row: 40, max: 420))
+            }
+        }
+        if let id = selected, let w = all.first(where: { $0.id == id }) { WorkloadDetail(workload: w) }
+    }
+}
+
+private struct QueueList: View {
+    @Environment(AppModel.self) private var model
+    @State private var selected: String?
+
+    var body: some View {
+        let all = model.workloads?.workloads ?? []
+        let queued = all.filter { $0.state == .queued }.sorted { ($0.queuePosition ?? .max) < ($1.queuePosition ?? .max) }
+        let reserved = all.filter { $0.state.holdsReservation }
+        Card {
+            CardHeader(title: L("queue.waiting")) { ProvenanceBadge(freshness: model.daemonFreshness) }
+            if queued.isEmpty {
+                EmptyStateView(symbol: "checkmark", title: L("queue.empty"), message: L("queue.empty.message"))
+            } else {
+                WorkloadTable(workloads: queued, selection: $selected).quietTable().frame(minHeight: tableHeight(queued.count, row: 40, max: 360))
+            }
+        }
+        if let id = selected, let w = queued.first(where: { $0.id == id }) { WorkloadDetail(workload: w) }
+        Card {
+            CardHeader(L("queue.reservations"))
+            if reserved.isEmpty {
+                Text(L("queue.reservations.empty")).font(DS.Font.body).foregroundStyle(.secondary)
+            } else {
+                WorkloadTable(workloads: reserved, selection: .constant(nil)).quietTable().frame(minHeight: tableHeight(reserved.count, row: 40, max: 300))
+            }
+        }
+    }
+}
+
+/// Height that shows every row of a short table without an inner scroll bar.
+func tableHeight(_ rows: Int, row: CGFloat = 28, max limit: CGFloat = 400) -> CGFloat { min(limit, 44 + CGFloat(rows) * row) }
 
 struct WorkloadTable: View {
     let workloads: [WorkloadRecord]
@@ -244,43 +287,6 @@ struct SignalsRow: View {
     }
 }
 
-// MARK: - Queue
-
-struct QueueView: View {
-    @Environment(AppModel.self) private var model
-    @State private var selected: String?
-
-    var body: some View {
-        Page(title: L("nav.queue"), subtitle: L("queue.subtitle")) {
-            DaemonGate {
-                let all = model.workloads?.workloads ?? []
-                let queued = all.filter { $0.state == .queued }.sorted { ($0.queuePosition ?? .max) < ($1.queuePosition ?? .max) }
-                let reserved = all.filter { $0.state.holdsReservation }
-                if let p = model.policy { CapacityCard(policy: p) }
-                Card {
-                    CardHeader(title: L("queue.waiting"), symbol: "list.number") {
-                        ProvenanceBadge(freshness: model.daemonFreshness)
-                    }
-                    if queued.isEmpty {
-                        EmptyStateView(symbol: "checkmark.circle", title: L("queue.empty"), message: L("queue.empty.message"))
-                    } else {
-                        WorkloadTable(workloads: queued, selection: $selected).frame(minHeight: 200)
-                    }
-                }
-                if let id = selected, let w = queued.first(where: { $0.id == id }) { WorkloadDetail(workload: w) }
-                Card {
-                    CardHeader(L("queue.reservations"), symbol: "lock.square.stack")
-                    if reserved.isEmpty {
-                        Text(L("queue.reservations.empty")).font(DS.Font.body).foregroundStyle(.secondary)
-                    } else {
-                        WorkloadTable(workloads: reserved, selection: .constant(nil)).frame(minHeight: 160)
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Reserved slots against the configured limits (hypotheses, S-1506).
 private struct CapacityCard: View {
     let policy: PolicyStatusResult
@@ -290,24 +296,39 @@ private struct CapacityCard: View {
         let heavy = (policy.reserved[WorkloadCategory.build.rawValue] ?? 0) + (policy.reserved[WorkloadCategory.test.rawValue] ?? 0)
         let total = policy.reserved.values.reduce(0, +)
         Card {
-            CardHeader(L("queue.capacity"), symbol: "square.split.2x2")
-            HStack(spacing: DS.Space.xl) {
+            CardHeader(L("queue.capacity"), help: L("queue.capacity.note"))
+            HStack(alignment: .top, spacing: DS.Space.xl) {
                 gauge(L("queue.heavySlots"), heavy, c.maxConcurrentHeavyWorkloads)
                 gauge(L("queue.allSlots"), total, c.maxConcurrentWorkloads)
                 gauge(L("queue.length"), policy.queueLength, policy.limits.maxQueueLength)
             }
-            Text(L("queue.capacity.note")).font(DS.Font.caption).foregroundStyle(.secondary)
         }
     }
 
+    /// Slots as blocks up to eight, a level above that.
     private func gauge(_ title: String, _ value: Int, _ max: Int) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.xs) {
-            Text(title).font(DS.Font.label).foregroundStyle(.secondary)
-            Text("\(Fmt.count(value)) / \(Fmt.count(max))").font(DS.Font.metricSmall)
-            ProgressView(value: Double(min(value, max)), total: Double(Swift.max(1, max)))
-                .tint(value >= max ? DS.Palette.warning : DS.Palette.accent)
-                .frame(width: 160)
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            Text(title).font(DS.Font.caption).foregroundStyle(.secondary)
+            Text("\(Fmt.count(value)) / \(Fmt.count(max))").font(DS.Font.metricSmall).rollingNumber(value)
+            let full = value >= max
+            if max <= 8 {
+                HStack(spacing: 3) {
+                    ForEach(0..<Swift.max(1, max), id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(i < value ? (full ? DS.Palette.warning : DS.Palette.series1) : DS.Palette.surfaceSunken).frame(height: 10)
+                    }
+                }
+            } else {
+                GeometryReader { geo in
+                    Capsule().fill(DS.Palette.surfaceSunken).overlay(alignment: .leading) {
+                        Capsule().fill(full ? DS.Palette.warning : DS.Palette.series1).frame(width: geo.size.width * CGFloat(min(value, max)) / CGFloat(max))
+                    }
+                }
+                .frame(height: 10)
+            }
         }
+        .frame(maxWidth: 260, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -416,7 +437,7 @@ private struct ConfigurationCard: View {
 
     var body: some View {
         Card {
-            CardHeader(title: L("policies.configuration"), symbol: "slider.horizontal.3") {
+            CardHeader(title: L("policies.configuration"), help: L("policies.configuration.note")) {
                 StatusPill(level: .warning, text: L("policies.uncalibrated"), showsSymbol: false)
             }
             let c = configuration
@@ -433,8 +454,6 @@ private struct ConfigurationCard: View {
                     Fmt.milliseconds(c.maxObservationAgeMilliseconds))
                 row(L("cfg.queueMax"), Fmt.count(limits.maxQueueLength), L("cfg.maxWait"), Fmt.milliseconds(limits.maxWaitMilliseconds))
             }
-            Text(L("policies.configuration.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -479,11 +498,11 @@ struct SessionsView: View {
                             TableColumn(L("col.lastSeen")) { Text(Fmt.time($0.lastSeenAt)).monospacedDigit() }.width(80)
                             TableColumn("PID") { Text($0.peerPID.map(String.init) ?? "—").monospacedDigit() }.width(60)
                         }
-                        .frame(minHeight: min(360, CGFloat(60 + model.sessions.count * 30)))
+                        .quietTable().frame(minHeight: tableHeight(model.sessions.count, row: 38, max: 380))
                     }
                 }
                 Card {
-                    CardHeader(L("sessions.leases"), symbol: "key")
+                    CardHeader(L("sessions.leases"), help: L("sessions.note"))
                     if model.leases.isEmpty {
                         EmptyStateView(symbol: "key", title: L("sessions.leases.empty"), message: L("sessions.leases.empty.message"))
                     } else {
@@ -498,10 +517,8 @@ struct SessionsView: View {
                             TableColumn(L("col.expires")) { Text(Fmt.time($0.expiresAt)).monospacedDigit() }.width(80)
                             TableColumn(L("col.reason")) { Text($0.endReason.map(ReasonText.lease) ?? "—").lineLimit(1) }
                         }
-                        .frame(minHeight: min(320, CGFloat(60 + model.leases.count * 26)))
+                        .quietTable().frame(minHeight: tableHeight(model.leases.count, max: 320))
                     }
-                    Text(L("sessions.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

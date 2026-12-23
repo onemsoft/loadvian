@@ -27,7 +27,7 @@ private struct ClientsCard: View {
             CardHeader(L("integrations.clients"), symbol: "person.crop.rectangle.stack")
             ForEach(IntegrationCatalog.clients) { c in
                 HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
-                    Text(c.displayName).font(DS.Font.body.weight(.semibold)).frame(width: 110, alignment: .leading)
+                    Text(c.displayName).font(DS.Font.bodyStrong).frame(width: 110, alignment: .leading)
                     StatusPill(level: c.verification == .verified ? .normal : c.verification == .partial ? .info : .neutral,
                                text: L("integrations.verification.\(c.verification.rawValue)"))
                     VStack(alignment: .leading, spacing: 2) {
@@ -110,8 +110,7 @@ private struct ToolChips: View {
     let names: [String]
 
     var body: some View {
-        // A simple wrapping layout without a custom Layout: fixed columns are enough for ~20 names.
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), alignment: .leading)], alignment: .leading, spacing: DS.Space.xs) {
+        Flow {
             ForEach(names, id: \.self) { n in
                 Text(n).font(DS.Font.mono).padding(.horizontal, DS.Space.s).padding(.vertical, 2)
                     .background(DS.Palette.surfaceSunken, in: RoundedRectangle(cornerRadius: DS.Radius.control))

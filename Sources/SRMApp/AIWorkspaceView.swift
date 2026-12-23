@@ -15,16 +15,18 @@ struct AIWorkspaceView: View {
     var body: some View {
         @Bindable var model = model
         Page(title: L("nav.aiWorkspace"), subtitle: L("ai.subtitle")) {
+            if !model.isDemo { AIScanControls() }
+        } content: {
             if model.isDemo {
                 NoticeView(level: .info, title: L("ai.demo.title"), message: L("ai.demo.message"), symbol: "theatermasks")
             } else {
-                AIScanBar()
                 Picker(L("ai.tabs"), selection: $model.aiTab) {
                     ForEach(AIWorkspaceTab.allCases) { Text(L($0.titleKey)).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .accessibilityLabel(L("ai.tabs"))
+                AIScanState()
                 switch model.aiTab {
                 case .overview: AIOverviewSection()
                 case .providers: AIProvidersSection()
@@ -46,6 +48,7 @@ struct AIWorkspaceView: View {
 enum AIText {
     /// Localized evidence/reason code; an unknown code stays visible as its technical identifier.
     static func code(_ c: String) -> String {
+        if c.hasPrefix("protected_class_") { return L("ai.class." + c.dropFirst(16).uppercased()) }
         let key = "ai.code.\(c)"
         let v = L(key)
         return v == key ? c : v
@@ -70,6 +73,15 @@ enum AIText {
     }
 
     static func bytes(_ v: UInt64?) -> String { v.map(Fmt.diskBytes) ?? L("ai.value.unavailable") }
+
+    /// Each provider keeps its color on every chart of this page.
+    static func color(_ f: AIProviderFamily) -> Color {
+        switch f {
+        case .claude: DS.Palette.series2
+        case .cursor: DS.Palette.series3
+        case .codex: DS.Palette.series1
+        }
+    }
 
     static func disposition(_ d: AIReviewDisposition) -> String { L("ai.disposition.\(d.rawValue)") }
 
@@ -103,41 +115,27 @@ enum AIText {
 
 // MARK: - Scan bar
 
-private struct AIScanBar: View {
+private struct AIScanControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Card(padding: DS.Space.m) {
-            HStack(spacing: DS.Space.m) {
-                Button {
-                    model.startAIScan()
-                } label: {
-                    Label(model.aiResult == nil ? L("ai.scan") : L("ai.scan.again"), systemImage: "magnifyingglass")
+        HStack(spacing: DS.Space.s) {
+            if model.aiPhase == .scanning {
+                ProgressView().controlSize(.small)
+                // Indeterminate progress with real processed-entry counts; no invented percentage.
+                Text(model.aiProgress.map { L("ai.scan.progress", Fmt.count($0.entries)) } ?? L("ai.phase.scanning"))
+                    .font(DS.Font.caption).foregroundStyle(.secondary).monospacedDigit()
+                Button(L("sim.measure.cancel")) { model.cancelAIScan() }
+            } else {
+                providerMenu
+                Button { model.startAIScan() } label: {
+                    Label(model.aiResult == nil ? L("ai.scan") : L("ai.scan.again"), systemImage: "arrow.triangle.2.circlepath")
                 }
                 .disabled(model.aiPhase.isRunning)
                 .help(L("ai.scan.help"))
-                providerMenu
-                Text(L("ai.scan.threshold", Fmt.count(model.aiThresholdDays))).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).fixedSize()
-                if model.aiPhase == .scanning {
-                    ProgressView().controlSize(.small)
-                    // Indeterminate progress with real processed-entry counts; no invented percentage.
-                    Text(model.aiProgress.map { L("ai.scan.progress", Fmt.count($0.entries)) } ?? L("ai.phase.scanning"))
-                        .font(DS.Font.caption).foregroundStyle(.secondary).monospacedDigit()
-                    Button(L("sim.measure.cancel")) { model.cancelAIScan() }.controlSize(.small)
-                } else {
-                    StatusPill(level: level, text: phaseTitle, showsSymbol: false)
-                }
-                Spacer(minLength: 0)
-            }
-            // Second line, so the bar fits the minimum window width (M8-F.1).
-            if let r = model.aiResult, model.aiPhase != .scanning {
-                Text(L("ai.scan.last", Fmt.dateTime(r.completedAt))).font(DS.Font.caption).foregroundStyle(.secondary)
-            }
-            if let detail = phaseDetail {
-                Text(detail).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .fixedSize()
     }
 
     private var providerMenu: some View {
@@ -156,6 +154,28 @@ private struct AIScanBar: View {
         .fixedSize()
         .disabled(model.aiPhase.isRunning)
         .help(L("ai.filter.providers.help"))
+    }
+
+}
+
+/// How the last scan ended. A complete scan is one quiet line; anything else says what it means.
+private struct AIScanState: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.aiPhase != .scanning, model.aiPhase != .idle {
+            if let detail = phaseDetail {
+                NoticeView(level: level, title: phaseTitle, message: detail)
+            } else {
+                HStack(spacing: DS.Space.s) {
+                    StatusDot(level: level, size: 6)
+                    Text(([phaseTitle] + (model.aiResult.map { [L("ai.scan.last", Fmt.dateTime($0.completedAt)), L("ai.scan.threshold", Fmt.count(model.aiThresholdDays))] } ?? []))
+                        .joined(separator: " · "))
+                }
+                .font(DS.Font.caption).foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 
     private var level: StatusLevel {
@@ -200,43 +220,21 @@ private struct AIOverviewSection: View {
     var body: some View {
         if let report = model.aiShownReport {
             let s = AIWorkspaceSummary.make(report)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: DS.Space.m, alignment: .top)],
-                      alignment: .leading, spacing: DS.Space.m) {
-                tile(L("ai.metric.families"), Fmt.count(s.familyCount), L("ai.metric.families.detail"), symbol: "square.stack.3d.up")
-                tile(L("ai.metric.variants"), "\(s.installedVariants) / \(s.totalVariants)", L("ai.metric.variants.detail"),
-                     symbol: "app.badge")
-                tile(L("ai.metric.logical"), scanned(s, s.logical), L("ai.metric.logical.detail"), symbol: "doc")
-                tile(L("ai.metric.allocated"), scanned(s, s.allocated), L("ai.metric.allocated.detail"), symbol: "internaldrive")
-                tile(L("ai.metric.private"), scanned(s, s.privateBytes), L("ai.metric.private.detail"), symbol: "lock.doc")
-                tile(L("ai.metric.protected"), scanned(s, s.protected), L("ai.metric.protected.detail"), level: .normal,
-                     symbol: "checkmark.shield")
-                tile(L("ai.metric.unknown"), scanned(s, s.unknown), L("ai.metric.unknown.detail"), level: .unknown,
-                     symbol: "questionmark.folder")
-            }
             if !s.scanned {
                 Card {
                     EmptyStateView(symbol: "sparkles.rectangle.stack", title: L("ai.empty.title"), message: L("ai.empty.message"),
                                    actionTitle: model.aiPhase.isRunning ? nil : L("ai.scan"), action: { model.startAIScan() })
+                    Divider()
+                    Stat(title: L("ai.metric.variants"), value: "\(s.installedVariants) / \(s.totalVariants)", detail: L("ai.metric.variants.detail"))
                 }
             } else {
-                StatusCard(report: report, summary: s)
-                ProviderStorageCard(report: report)
+                ProviderStorageCard(report: report, summary: s)
                 if let age = report.totals.age { AgeCard(age: age) }
+                StatusCard(report: report, summary: s)
             }
         } else {
             Card { LoadingStateView(text: L("ai.phase.discovering")) }
         }
-    }
-
-    /// Uniform tiles: every tile has a short explanation and the same minimum content height (M8-F.1).
-    private func tile(_ title: String, _ value: String, _ detail: String, level: StatusLevel = .neutral,
-                      symbol: String) -> some View {
-        MetricTile(title: title, value: value, detail: detail, level: level, symbol: symbol,
-                   minContentHeight: 104, detailLineLimit: 3)
-    }
-
-    private func scanned(_ s: AIWorkspaceSummary, _ v: AIByteValue) -> String {
-        s.scanned ? AIText.bytes(v) : L("ai.value.notScanned")
     }
 }
 
@@ -276,34 +274,40 @@ private struct StatusCard: View {
     }
 }
 
+/// The headline of the page: how much, whose, and what kind.
 private struct ProviderStorageCard: View {
     let report: AIStorageReport
+    let summary: AIWorkspaceSummary
 
     var body: some View {
         let rows = AIWorkspaceSummary.byFamily(report)
+        let measured = rows.compactMap { r in r.allocated.bytes.map { (r.family, $0) } }
         Card {
-            CardHeader(L("ai.byProvider.title"), symbol: "chart.bar")
-            let measured = rows.compactMap { r in r.allocated.bytes.map { (r.family, $0) } }
+            CardHeader(title: L("ai.byProvider.title"), help: L("ai.byProvider.note")) {
+                StatusPill(level: summary.completeness.status == .complete ? .normal : .warning,
+                           text: L("ai.completeness.\(summary.completeness.status.rawValue)"), showsSymbol: false)
+            }
+            Stat(title: L("ai.metric.allocated"), value: AIText.bytes(summary.allocated), detail: L("ai.metric.allocated.detail"), large: true)
             if !measured.isEmpty {
-                Chart(measured, id: \.0) { f, b in
-                    BarMark(x: .value(L("ai.metric.allocated"), Double(b)), y: .value("provider", f.label))
-                        .foregroundStyle(DS.Palette.seriesApp)
-                }
-                .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 3)) { v in
-                        AxisGridLine().foregroundStyle(DS.Palette.stroke.opacity(0.5))
-                        AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.diskBytes(UInt64(max(0, d)))).font(DS.Font.caption) } }
+                CapacityBar(segments: measured.map { .init(id: $0.0.rawValue, label: $0.0.label, value: Double($0.1), color: AIText.color($0.0)) },
+                            total: Double(measured.reduce(0) { $0 + $1.1 }), height: 36, showsLegend: false) { Fmt.diskBytes(UInt64($0)) }
+            }
+            HStack(alignment: .top, spacing: DS.Space.xl) {
+                ForEach(rows, id: \.family) { r in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(AIText.color(r.family)).frame(width: 9, height: 9)
+                        Stat(title: r.family.label, value: AIText.bytes(r.allocated))
                     }
                 }
-                .frame(height: CGFloat(40 + 28 * measured.count))
-                .transaction { $0.animation = nil }
-                .accessibilityLabel(L("ai.byProvider.title"))
             }
-            ForEach(rows, id: \.family) { r in
-                KeyValueRow(key: r.family.label, value: AIText.bytes(r.allocated))
+            Divider()
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: DS.Space.l, alignment: .topLeading)], alignment: .leading, spacing: DS.Space.m) {
+                Stat(title: L("ai.metric.protected"), value: AIText.bytes(summary.protected), detail: L("ai.metric.protected.detail"))
+                Stat(title: L("ai.metric.unknown"), value: AIText.bytes(summary.unknown), detail: L("ai.metric.unknown.detail"), level: .unknown)
+                Stat(title: L("ai.metric.private"), value: AIText.bytes(summary.privateBytes), detail: L("ai.metric.private.detail"))
+                Stat(title: L("ai.metric.logical"), value: AIText.bytes(summary.logical), detail: L("ai.metric.logical.detail"))
+                Stat(title: L("ai.metric.variants"), value: "\(summary.installedVariants) / \(summary.totalVariants)", detail: L("ai.metric.variants.detail"))
             }
-            Text(L("ai.byProvider.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -317,26 +321,24 @@ private struct AgeCard: View {
                 if !age.complete { StatusPill(level: .warning, text: L("ai.completeness.partial"), showsSymbol: false) }
             }
             Chart(age.buckets, id: \.bucket) { b in
-                BarMark(x: .value("age", AIText.bucket(b.bucket)), y: .value(L("ai.metric.allocated"), Double(b.allocatedBytes)))
-                    .foregroundStyle(b.bucket == .unknown ? DS.Palette.unknown : DS.Palette.seriesCached)
+                BarMark(x: .value("age", AIText.bucket(b.bucket)), y: .value(L("ai.metric.allocated"), Double(b.allocatedBytes)), width: .ratio(0.55))
+                    .foregroundStyle(b.bucket == .unknown ? DS.Palette.seriesRest : DS.Palette.series1)
+                    .cornerRadius(DS.Radius.mark)
+                    .annotation(position: .top) {
+                        if b.allocatedBytes > 0 { Text(Fmt.diskBytes(b.allocatedBytes)).font(DS.Font.caption).foregroundStyle(.secondary) }
+                    }
             }
             .chartYAxis {
                 AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                    AxisGridLine().foregroundStyle(DS.Palette.stroke.opacity(0.5))
+                    AxisGridLine().foregroundStyle(DS.Palette.stroke)
                     AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.diskBytes(UInt64(max(0, d)))).font(DS.Font.caption) } }
                 }
             }
-            .frame(height: 150)
+            .frame(height: 180)
             .transaction { $0.animation = nil }
             .accessibilityLabel(L("ai.age.title"))
-            HStack(spacing: DS.Space.l) {
-                ForEach(age.buckets, id: \.bucket) { b in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(AIText.bucket(b.bucket)).font(DS.Font.label).foregroundStyle(.secondary)
-                        Text(Fmt.count(b.files)).font(DS.Font.caption).monospacedDigit()
-                    }
-                }
-            }
+            Text(L("ai.age.files", age.buckets.map { "\(AIText.bucket($0.bucket)): \(Fmt.count($0.files))" }.joined(separator: " · ")))
+                .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if age.futureDatedFiles > 0 {
                 Text(L("ai.age.future", Fmt.count(age.futureDatedFiles))).font(DS.Font.caption).foregroundStyle(DS.Palette.warning)
             }
@@ -522,17 +524,19 @@ private struct HistoryChartCard: View {
                 // Saved snapshots only, as points: no interpolation, no trend line.
                 Chart(points) { p in
                     PointMark(x: .value("t", p.at), y: .value(L("ai.metric.allocated"), Double(p.allocatedBytes)))
+                        .symbolSize(70)
                         .foregroundStyle(by: .value("provider", p.family.label))
                         .symbol(by: .value("state", p.complete ? L("ai.completeness.complete") : L("ai.completeness.partial")))
                 }
                 .chartYAxis {
                     AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
-                        AxisGridLine().foregroundStyle(DS.Palette.stroke.opacity(0.5))
+                        AxisGridLine().foregroundStyle(DS.Palette.stroke)
                         AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.diskBytes(UInt64(max(0, d)))).font(DS.Font.caption) } }
                     }
                 }
+                .chartForegroundStyleScale(domain: AIProviderFamily.allCases.map(\.label), range: AIProviderFamily.allCases.map(AIText.color))
                 .chartLegend(position: .top, alignment: .leading)
-                .frame(height: 170)
+                .frame(height: 190)
                 .transaction { $0.animation = nil }
                 .accessibilityLabel(L("ai.history.chart"))
             }
@@ -548,7 +552,7 @@ private struct GrowthCard: View {
 
     var body: some View {
         Card {
-            CardHeader(family.label, symbol: "arrow.up.right")
+            CardHeader(family.label)
             ForEach(Array(results.enumerated()), id: \.offset) { _, r in
                 VStack(alignment: .leading, spacing: DS.Space.xs) {
                     HStack {
@@ -717,11 +721,10 @@ private struct AICleanupSection: View {
         Card {
             CardHeader(L("ai.cleanup.threshold"), symbol: "calendar.badge.clock")
             HStack(spacing: DS.Space.s) {
-                ForEach(AIAgeThreshold.presets, id: \.self) { d in
-                    Button(L("ai.cleanup.days", Fmt.count(d))) { model.aiThresholdDays = d }
-                        .buttonStyle(.bordered).tint(model.aiThresholdDays == d ? DS.Palette.accent : nil)
-                        .disabled(model.aiPhase.isRunning)
+                Picker(L("ai.cleanup.threshold"), selection: $model.aiThresholdDays) {
+                    ForEach(AIAgeThreshold.presets, id: \.self) { d in Text(L("ai.cleanup.days", Fmt.count(d))).tag(d) }
                 }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().disabled(model.aiPhase.isRunning)
                 Stepper(value: $custom, in: AIAgeThreshold.range) {
                     Text(L("ai.cleanup.custom", Fmt.count(custom))).font(DS.Font.caption).monospacedDigit()
                 }
@@ -764,11 +767,14 @@ private struct ReviewCountsCard: View {
 
     var body: some View {
         let c = review.counts
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: DS.Space.m)], spacing: DS.Space.m) {
-            MetricTile(title: AIText.disposition(.verifiedCleanupCandidate), value: Fmt.count(c.verifiedCandidates), level: .info)
-            MetricTile(title: AIText.disposition(.reviewRequired), value: Fmt.count(c.reviewRequired), level: .warning)
-            MetricTile(title: AIText.disposition(.protected), value: Fmt.count(c.protected), level: .normal)
-            MetricTile(title: AIText.disposition(.unknown), value: Fmt.count(c.unknown), level: .unknown)
+        Card {
+            HStack(alignment: .top, spacing: DS.Space.l) {
+                ForEach([(AIReviewDisposition.verifiedCleanupCandidate, c.verifiedCandidates), (.reviewRequired, c.reviewRequired),
+                         (.protected, c.protected), (.unknown, c.unknown)], id: \.0) { d, n in
+                    Stat(title: AIText.disposition(d), value: Fmt.count(n), level: AIText.dispositionLevel(d), large: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
         if c.verifiedCandidates == 0 {
             NoticeView(level: .info, title: L("ai.cleanup.noCandidates.title"), message: L("ai.cleanup.noCandidates.message"))
@@ -930,81 +936,96 @@ private struct PreviewCard: View {
 
 // MARK: - Compatibility
 
+/// Which part of which tool Loadvian has verified: one matrix, with the evidence behind each row on demand.
 private struct AICompatibilitySection: View {
     @Environment(AppModel.self) private var model
+    @State private var open: Set<String> = []
 
     var body: some View {
         if let report = model.aiShownReport {
-            ForEach(report.providers, id: \.discovery.variant) { p in
-                let c = p.compatibility
-                Card {
-                    CardHeader(title: c.variant.label, symbol: "checkmark.seal") {
-                        StatusPill(level: c.versionMatched ? .normal : .warning,
-                                   text: c.versionMatched ? L("ai.compat.versionMatched") : L("ai.compat.versionNotMatched"),
-                                   showsSymbol: false)
-                    }
-                    KeyValueRow(key: L("ai.compat.installed"), value: c.installedVersions.joined(separator: ", ").nonEmpty ?? L("ai.value.none"))
-                    KeyValueRow(key: L("ai.compat.validated"), value: c.validatedVersions.joined(separator: ", ").nonEmpty ?? L("ai.value.none"))
-                    KeyValueRow(key: L("ai.compat.validationDate"), value: c.validationDate ?? L("ai.value.never"))
-                    Grid(alignment: .leading, horizontalSpacing: DS.Space.l, verticalSpacing: DS.Space.xs) {
-                        ForEach(AICapability.allCases, id: \.self) { cap in
-                            let ev = c.capabilities.first { $0.capability == cap }
-                            let status = c.status(cap)
-                            GridRow {
-                                Text(L("ai.capability.\(cap.rawValue)")).font(DS.Font.body)
-                                StatusPill(level: AIText.compatLevel(status), text: AIText.compat(status), showsSymbol: false)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    if let ev {
-                                        Text(AIText.evidence(ev.method)).font(DS.Font.caption).foregroundStyle(.secondary)
-                                            .help(ev.method)
-                                        if let lim = ev.limitation {
-                                            Text(L("ai.evidence.limitation", AIText.evidence(lim))).font(DS.Font.caption)
-                                                .foregroundStyle(.tertiary).help(lim)
-                                        }
-                                    } else {
-                                        Text("—").font(DS.Font.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                                .fixedSize(horizontal: false, vertical: true)
+            Card {
+                CardHeader(L("ai.compat.matrix"), help: L("ai.compat.note"))
+                Group {
+                    Grid(alignment: .leading, horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.m) {
+                        GridRow(alignment: .bottom) {
+                            Text("")
+                            ForEach(AICapability.allCases, id: \.self) {
+                                Text(L("ai.capability.\($0.rawValue)")).font(DS.Font.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        GridRow {
-                            Text(L("ai.capability.execution")).font(DS.Font.body)
-                            StatusPill(level: .neutral, text: L("ai.compat.disabled"), showsSymbol: false)
-                            Text(L("ai.compat.execution.note")).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
+                        ForEach(report.providers, id: \.discovery.variant) { p in
+                            Divider()
+                            GridRow {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(p.compatibility.variant.label).font(DS.Font.bodyStrong)
+                                    Text(p.discovery.status == .notInstalled ? AIText.install(p.discovery.status)
+                                         : p.compatibility.installedVersions.joined(separator: ", ").nonEmpty ?? L("ai.value.unknown"))
+                                        .font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .frame(minWidth: 112, alignment: .leading)
+                                ForEach(AICapability.allCases, id: \.self) { cell(p.compatibility.status($0)) }
+                            }
                         }
                     }
-                    if !c.versionMatched && p.discovery.status != .notInstalled {
-                        NoticeView(level: .warning, title: L("ai.compat.changed.title"), message: L("ai.compat.changed.message"))
-                    }
                 }
+                Label(L("ai.compat.execution.note"), systemImage: "lock.fill").font(DS.Font.caption).foregroundStyle(.secondary)
             }
-            Text(L("ai.compat.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ForEach(report.providers, id: \.discovery.variant) { p in evidence(p) }
         } else {
             Card { LoadingStateView(text: L("ai.phase.discovering")) }
         }
     }
-}
 
-/// Compact AI storage summary for the Overview page: the last in-memory scan only, with a link.
-struct AIOverviewSummaryCard: View {
-    @Environment(AppModel.self) private var model
+    private func cell(_ s: AICompatibilityStatus) -> some View {
+        let level = AIText.compatLevel(s)
+        let icon = Image(systemName: level == .neutral ? "minus" : level.symbol).font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(level == .neutral ? .secondary : level.color)
+        let text = Text(AIText.compat(s)).font(DS.Font.caption).foregroundStyle(level == .neutral ? .secondary : .primary)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) { icon; text.lineLimit(1) }
+            VStack(alignment: .leading, spacing: 2) { icon; text.minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
 
-    var body: some View {
-        Card {
-            CardHeader(title: L("ai.summary.title"), symbol: "sparkles.rectangle.stack") {
-                Button(L("ai.summary.open")) { model.show(.aiWorkspace) }.controlSize(.small)
-            }
-            if let r = model.aiResult {
-                let s = AIWorkspaceSummary.make(r.report)
-                HStack(spacing: DS.Space.xl) {
-                    KeyValueRow(key: L("ai.metric.allocated"), value: AIText.bytes(s.allocated))
-                    KeyValueRow(key: L("ai.metric.protected"), value: AIText.bytes(s.protected))
-                    KeyValueRow(key: L("ai.status.scannedAt"), value: Fmt.relative(r.completedAt))
+    private func evidence(_ p: AIProviderReport) -> some View {
+        let c = p.compatibility, id = c.variant.label
+        return Card {
+            DisclosureGroup(isExpanded: Binding(get: { open.contains(id) }, set: { if $0 { open.insert(id) } else { open.remove(id) } })) {
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    KeyValueRow(key: L("ai.compat.installed"), value: c.installedVersions.joined(separator: ", ").nonEmpty ?? L("ai.value.none"))
+                    KeyValueRow(key: L("ai.compat.validated"), value: c.validatedVersions.joined(separator: ", ").nonEmpty ?? L("ai.value.none"))
+                    KeyValueRow(key: L("ai.compat.validationDate"), value: c.validationDate ?? L("ai.value.never"))
+                    Divider()
+                    ForEach(AICapability.allCases, id: \.self) { cap in
+                        let ev = c.capabilities.first { $0.capability == cap }
+                        HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+                            Text(L("ai.capability.\(cap.rawValue)")).font(DS.Font.body).frame(width: 170, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(AIText.compat(c.status(cap)) + (ev.map { " · " + AIText.evidence($0.method) } ?? "")).help(ev?.method ?? "")
+                                if let lim = ev?.limitation {
+                                    Text(L("ai.evidence.limitation", AIText.evidence(lim))).help(lim)
+                                }
+                            }
+                            .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
-            } else {
-                Text(L("ai.summary.notScanned")).font(DS.Font.caption).foregroundStyle(.secondary)
+                .padding(.top, DS.Space.s)
+            } label: {
+                HStack {
+                    Text(id).font(DS.Font.sectionTitle)
+                    Spacer()
+                    StatusPill(level: p.discovery.status == .notInstalled ? .neutral : c.versionMatched ? .normal : .warning,
+                               text: p.discovery.status == .notInstalled ? AIText.install(p.discovery.status)
+                                   : c.versionMatched ? L("ai.compat.versionMatched") : L("ai.compat.versionNotMatched"), showsSymbol: false)
+                }
+            }
+            if !c.versionMatched && p.discovery.status != .notInstalled {
+                NoticeView(level: .warning, title: L("ai.compat.changed.title"), message: L("ai.compat.changed.message"))
             }
         }
     }

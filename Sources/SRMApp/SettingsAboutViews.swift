@@ -9,12 +9,55 @@ extension SessionRecord: Identifiable {}
 extension LeaseRecord: Identifiable {}
 extension WorkloadRecord: Identifiable {}
 
+private enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, menuBar, notifications, service, advanced
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .menuBar: "menubar.rectangle"
+        case .notifications: "bell"
+        case .service: "server.rack"
+        case .advanced: "wrench.and.screwdriver"
+        }
+    }
+}
+
+/// Settings inside the main window.
+struct SettingsPage: View {
+    var body: some View {
+        SettingsView().frame(maxWidth: 820).frame(maxWidth: .infinity).background(DS.Palette.canvas)
+    }
+}
+
+/// Settings in panes; the same view serves the main window and the Settings window (⌘,).
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @State private var pane: SettingsPane = .general
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom) {
+                Text(L("nav.settings")).font(DS.Font.pageTitle).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(L("menu.about")) { model.show(.about) }.buttonStyle(.borderless)
+            }
+            .padding(.horizontal, DS.Space.xl).padding(.top, DS.Space.l).padding(.bottom, DS.Space.m)
+            Picker(L("nav.settings"), selection: $pane) {
+                ForEach(SettingsPane.allCases) { p in Text(L("settings.pane.\(p.rawValue)")).tag(p) }
+            }
+            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, DS.Space.xl)
+            Form { content }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+        }
+        .background(DS.Palette.canvas)
+    }
+
+    @ViewBuilder private var content: some View {
         @Bindable var model = model
-        Form {
+        switch pane {
+        case .general:
             Section(L("settings.general")) {
                 Picker(L("settings.language"), selection: $model.preferences.language) {
                     Text(L("settings.language.system")).tag(AppLanguage.system)
@@ -29,38 +72,42 @@ struct SettingsView: View {
                 Picker(L("settings.refresh"), selection: $model.preferences.refreshInterval) {
                     ForEach([1.0, 2, 5, 10], id: \.self) { s in Text(Fmt.duration(seconds: s)).tag(s) }
                 }
-                Text(L("settings.refresh.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                note(L("settings.refresh.note"))
             }
+            StartupSettingsSection()
+        case .menuBar:
             Section(L("settings.menuBar")) {
                 Toggle(L("settings.menuBar.show"), isOn: $model.preferences.menuBarEnabled)
                 Picker(L("settings.menuBar.display"), selection: $model.preferences.menuBarDisplay) {
                     ForEach(MenuBarDisplay.allCases, id: \.self) { d in Text(L("settings.menuBar.display.\(d.rawValue)")).tag(d) }
                 }
                 .disabled(!model.preferences.menuBarEnabled)
-                Text(L("settings.menuBar.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                note(L("settings.menuBar.note"))
             }
-            StartupSettingsSection()
+        case .notifications:
             NotificationSettingsSection()
+        case .service:
             Section(L("settings.daemon")) {
-                Toggle(L("settings.stopOnQuit"), isOn: $model.preferences.stopLaunchedDaemonOnQuit)
-                Text(L("settings.stopOnQuit.note")).font(DS.Font.caption).foregroundStyle(.secondary)
                 HStack {
+                    StatusDot(level: ConnectionPresentation.level(model.connection))
+                    Text(ConnectionPresentation.title(model.connection))
+                    Spacer()
                     if model.connection.isConnected {
                         if model.launchedForTarget != nil {
                             Button(L("daemon.stopLaunched")) { model.stopLaunchedDaemon() }
-                        } else {
-                            Text(L("settings.daemon.external")).font(DS.Font.caption).foregroundStyle(.secondary)
                         }
                     } else {
                         Button(L("daemon.start")) { model.startDaemon() }.disabled(model.startingDaemon)
                     }
-                    Spacer()
                     if let log = model.launchedForTarget?.logPath {
                         Button(L("settings.revealLog")) {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: log)])
                         }
                     }
                 }
+                if model.connection.isConnected, model.launchedForTarget == nil { note(L("settings.daemon.external")) }
+                Toggle(L("settings.stopOnQuit"), isOn: $model.preferences.stopLaunchedDaemonOnQuit)
+                note(L("settings.stopOnQuit.note"))
             }
             // M8-E, M8-F.2A: AI history state, read-only (no preference can authorize the production store upgrade).
             Section(L("settings.aiHistory")) {
@@ -68,12 +115,13 @@ struct SettingsView: View {
                     Text(model.aiHistoryAvailability.isDevelopment ? L("ai.history.dev.title")
                          : model.aiHistoryAvailability.isAvailable ? L("ai.history.service.title") : L("ai.history.unavailable.title"))
                 }
-                Text(L("settings.aiHistory.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+                note(L("settings.aiHistory.note"))
             }
+        case .advanced:
             Section(L("settings.demo")) {
                 Toggle(L("settings.demo.toggle"), isOn: Binding(get: { model.isDemo },
                                                                 set: { $0 ? model.enterDemo() : model.exitDemo() }))
-                Text(L("settings.demo.note", model.demoPaths.root)).font(DS.Font.caption).foregroundStyle(.secondary)
+                note(L("settings.demo.note", model.demoPaths.root))
             }
             Section(L("settings.advanced")) {
                 LabeledContent(L("settings.protocol")) {
@@ -88,8 +136,9 @@ struct SettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
+
+    private func note(_ s: String) -> some View { Text(s).font(DS.Font.caption).foregroundStyle(.secondary) }
 }
 
 /// M4-C notification preferences: master switch (asks for permission when turned on), per-category
@@ -169,22 +218,19 @@ struct AboutView: View {
 
     var body: some View {
         Page(title: L("nav.about")) {
-            Card {
-                HStack(alignment: .center, spacing: DS.Space.xl) {
-                    BrandSymbol(size: 72)
-                    VStack(alignment: .leading, spacing: DS.Space.xs) {
-                        HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
-                            Text(SRMIdentity.productName).font(.system(size: 26, weight: .semibold))
-                        }
-                        Text(L("about.byline")).font(DS.Font.body.weight(.medium)).foregroundStyle(.secondary)
-                        Text(L("about.tagline")).font(DS.Font.body).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("\(L("daemon.version")) \(SRMIdentity.version)")
-                            .font(DS.Font.caption).foregroundStyle(.tertiary).textSelection(.enabled)
-                    }
-                    Spacer(minLength: 0)
+            HStack(alignment: .center, spacing: DS.Space.xl) {
+                BrandSymbol(size: 72)
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    Text(SRMIdentity.productName).font(DS.Font.hero)
+                    Text(L("about.tagline")).font(DS.Font.body).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("\(L("daemon.version")) \(SRMIdentity.version) · \(L("about.byline"))")
+                        .font(DS.Font.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
+                Spacer(minLength: 0)
             }
+            .padding(DS.Space.xl)
+            .midnight()
             Card {
                 CardHeader(L("about.safety"), symbol: "lock.shield")
                 VStack(alignment: .leading, spacing: DS.Space.s) {

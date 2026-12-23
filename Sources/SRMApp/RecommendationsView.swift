@@ -54,28 +54,38 @@ enum AdviceText {
     }
 }
 
+/// The advisor's report as a list: what to do, why, and what it rests on. Evidence, limits and confidence open in place.
 struct RecommendationsView: View {
     @Environment(AppModel.self) private var model
     @State private var priority: RecommendationPriority?
     @State private var category: RecommendationCategory?
+    @State private var open: Set<String> = []
 
     var body: some View {
         Page(title: L("nav.recommendations"), subtitle: L("advice.subtitle")) {
+            if let report = model.advice, !report.recommendations.isEmpty { filters }
+        } content: {
             if let report = model.advice {
-                NoticeView(level: AdviceText.level(report.state), title: L("advice.state.\(report.state.rawValue).title"),
-                           message: L("advice.state.\(report.state.rawValue).body"))
-                if !report.recommendations.isEmpty { filters(report) }
-                let shown = report.recommendations.filter { (priority == nil || $0.priority == priority) && (category == nil || $0.category == category) }
-                if shown.isEmpty, !report.recommendations.isEmpty {
-                    EmptyStateView(symbol: "line.3.horizontal.decrease.circle", title: L("advice.filter.none"), message: "",
-                                   actionTitle: L("advice.filter.reset")) { priority = nil; category = nil }
+                if report.recommendations.isEmpty {
+                    EmptyStateView(symbol: AdviceText.level(report.state).symbol, title: L("advice.state.\(report.state.rawValue).title"),
+                                   message: L("advice.state.\(report.state.rawValue).body")).surface()
+                } else {
+                    stateLine(report)
+                    let shown = report.recommendations.filter { (priority == nil || $0.priority == priority) && (category == nil || $0.category == category) }
+                    if shown.isEmpty {
+                        EmptyStateView(symbol: "line.3.horizontal.decrease.circle", title: L("advice.filter.none"), message: "",
+                                       actionTitle: L("advice.filter.reset")) { priority = nil; category = nil }.surface()
+                    }
+                    ForEach(shown) { item in
+                        RecommendationCard(item: item, open: Binding(get: { open.contains(item.id) || item.id == report.recommendations.first?.id && !open.contains("-") },
+                                                                     set: { toggle(item, $0, report) }))
+                    }
                 }
-                ForEach(shown) { RecommendationCard(item: $0) }
                 if report.omitted > 0 {
                     Text(L("advice.omitted", Fmt.count(report.omitted))).font(DS.Font.caption).foregroundStyle(.secondary)
                 }
                 if !report.gaps.isEmpty { GapsCard(gaps: report.gaps) }
-                Text(L("advice.adviceOnly")).font(DS.Font.caption).foregroundStyle(.secondary)
+                Label(L("advice.adviceOnly"), systemImage: "hand.raised").font(DS.Font.caption).foregroundStyle(.secondary)
             } else {
                 Card { LoadingStateView(text: L("advice.state.insufficient.title")) }
             }
@@ -83,87 +93,118 @@ struct RecommendationsView: View {
         .onAppear { model.openRecommendations() }
     }
 
-    private func filters(_ report: AdvisorReport) -> some View {
-        HStack(spacing: DS.Space.l) {
+    /// The first recommendation starts open; "-" records that the person closed it.
+    private func toggle(_ item: Recommendation, _ on: Bool, _ report: AdvisorReport) {
+        if on { open.insert(item.id) } else { open.remove(item.id) }
+        if item.id == report.recommendations.first?.id { if on { open.remove("-") } else { open.insert("-") } }
+    }
+
+    private func stateLine(_ report: AdvisorReport) -> some View {
+        let level = AdviceText.level(report.state)
+        return HStack(spacing: DS.Space.s) {
+            Image(systemName: level.symbol).foregroundStyle(level.color)
+            Text(L("advice.state.\(report.state.rawValue).title")).font(DS.Font.bodyStrong)
+            Text(L("advice.state.\(report.state.rawValue).body")).font(DS.Font.body).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var filters: some View {
+        HStack(spacing: DS.Space.s) {
             Picker(L("advice.filter.priority"), selection: $priority) {
-                Text(L("advice.filter.all")).tag(RecommendationPriority?.none)
+                Text(L("advice.filter.allPriorities")).tag(RecommendationPriority?.none)
                 ForEach(RecommendationPriority.allCases, id: \.self) { Text(L("advice.priority.\($0.rawValue)")).tag(Optional($0)) }
             }
             Picker(L("advice.filter.category"), selection: $category) {
-                Text(L("advice.filter.all")).tag(RecommendationCategory?.none)
+                Text(L("advice.filter.allCategories")).tag(RecommendationCategory?.none)
                 ForEach(RecommendationCategory.allCases, id: \.self) { Text(L("advice.category.\($0.rawValue)")).tag(Optional($0)) }
             }
-            Spacer()
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .labelsHidden()
+        .fixedSize()
     }
 }
 
 private struct RecommendationCard: View {
-    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let item: Recommendation
+    @Binding var open: Bool
 
     var body: some View {
-        Card {
-            CardHeader(title: AdviceText.title(item.rule), symbol: "lightbulb") {
-                Text(L("advice.category.\(item.category.rawValue)")).font(DS.Font.caption).foregroundStyle(.secondary)
-                StatusPill(level: AdviceText.level(item.priority), text: L("advice.priority.\(item.priority.rawValue)"))
+        let level = AdviceText.level(item.priority)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: DS.Space.m) {
+                Image(systemName: AdviceText.symbol(item.category)).font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(level == .neutral ? .secondary : level.color)
+                    .frame(width: 36, height: 36)
+                    .background((level == .neutral ? DS.Palette.surfaceSunken : level.color.opacity(0.14)), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    HStack(spacing: DS.Space.s) {
+                        Text(AdviceText.title(item.rule)).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                        StatusPill(level: level, text: L("advice.priority.\(item.priority.rawValue)"), showsSymbol: false)
+                    }
+                    Text(AdviceText.body(item.rule)).font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Label(AdviceText.benefit(item.benefit), systemImage: "arrow.up.right").font(DS.Font.body.weight(.medium)).padding(.top, 2)
+                }
+                Spacer(minLength: DS.Space.m)
+                VStack(alignment: .trailing, spacing: DS.Space.s) {
+                    AdviceActionButton(action: item.action, subjects: item.subjects)
+                    Button { withAnimation(reduceMotion ? nil : DS.Motion.quick) { open.toggle() } } label: {
+                        HStack(spacing: 4) {
+                            Text(open ? L("advice.less") : L("advice.why"))
+                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 180 : 0))
+                        }
+                        .font(DS.Font.caption)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                }
             }
-            text(AdviceText.body(item.rule))
+            if open { details.padding(.leading, 48).padding(.top, DS.Space.l) }
+        }
+        .padding(DS.Space.l)
+        .surface()
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
             if !item.subjects.isEmpty {
                 let names = item.subjects.map(\.name).joined(separator: ", ")
                 let more = item.subjectCount - item.subjects.count
-                text(L("advice.section.subjects") + ": " + names + (more > 0 ? " " + L("advice.subjects.more", Fmt.count(more)) : ""))
+                part(L("advice.section.subjects"), names + (more > 0 ? " " + L("advice.subjects.more", Fmt.count(more)) : ""))
             }
             if !item.evidence.isEmpty {
-                SectionLabel(text: L("advice.section.evidence"))
-                ForEach(item.evidence, id: \.key) { e in
-                    HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
-                        KeyValueRow(key: L("advice.evidence.\(e.key.rawValue)"), value: AdviceText.value(e))
-                        Text(L("advice.kind.\(e.kind.rawValue)")).font(DS.Font.caption).foregroundStyle(.secondary)
-                            .frame(width: 130, alignment: .leading)
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    SectionLabel(text: L("advice.section.evidence"))
+                    Grid(alignment: .leading, horizontalSpacing: DS.Space.l, verticalSpacing: DS.Space.xs) {
+                        ForEach(item.evidence, id: \.key) { e in
+                            GridRow {
+                                Text(L("advice.evidence.\(e.key.rawValue)")).foregroundStyle(.secondary)
+                                Text(AdviceText.value(e)).fontWeight(.medium).monospacedDigit().textSelection(.enabled)
+                                Text(L("advice.kind.\(e.kind.rawValue)")).font(DS.Font.caption).foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
                     }
-                    .accessibilityElement(children: .combine)
+                    .font(DS.Font.body)
                 }
             }
-            SectionLabel(text: L("advice.section.benefit"))
-            text(AdviceText.benefit(item.benefit))
             if !item.limitations.isEmpty {
-                SectionLabel(text: L("advice.section.limits"))
-                ForEach(item.limitations, id: \.self) { text(L("advice.limit.\($0.rawValue)")) }
+                part(L("advice.section.limits"), item.limitations.map { L("advice.limit.\($0.rawValue)") }.joined(separator: "\n"))
             }
-            if !item.includes.isEmpty {
-                text(L("advice.section.includes") + ": " + item.includes.map(AdviceText.title).joined(separator: "; "))
-            }
-            Divider()
-            HStack(alignment: .center, spacing: DS.Space.m) {
-                VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                    Text(L("advice.confidence.\(item.confidence.rawValue)") + " · " + L("advice.observed", Fmt.relative(item.observedAt)))
-                    Text(([L("advice.availability.\(item.action.availability.rawValue)") + "."]
-                          + item.action.reasons.map { L("advice.reason.\($0.rawValue)") }).joined(separator: " "))
-                }
+            if !item.includes.isEmpty { part(L("advice.section.includes"), item.includes.map(AdviceText.title).joined(separator: "; ")) }
+            Text((["\(L("advice.confidence.\(item.confidence.rawValue)")) · \(L("advice.observed", Fmt.relative(item.observedAt))).",
+                   L("advice.availability.\(item.action.availability.rawValue)") + "."]
+                  + item.action.reasons.map { L("advice.reason.\($0.rawValue)") }).joined(separator: " "))
                 .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                ActionButton(action: item.action, subjects: item.subjects)
-            }
         }
     }
 
-    private func text(_ s: String) -> some View {
-        Text(s).font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-private struct ActionButton: View {
-    @Environment(AppModel.self) private var model
-    let action: RecommendedAction
-    var subjects: [RecommendationSubject] = []
-
-    var body: some View {
-        Button(L("advice.action.\(action.kind.rawValue)")) { model.open(action, subjects: subjects) }
-            .controlSize(.small)
-            .disabled(action.availability == .blocked)
-            .help(L("advice.command", action.command))
+    private func part(_ title: String, _ body: String) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            SectionLabel(text: title)
+            Text(body).font(DS.Font.body).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -172,10 +213,11 @@ private struct GapsCard: View {
 
     var body: some View {
         Card {
-            CardHeader(L("advice.section.gaps"), symbol: "questionmark.circle")
-            Text(L("advice.gaps.note")).font(DS.Font.caption).foregroundStyle(.secondary)
+            CardHeader(L("advice.section.gaps"))
+            Text(L("advice.gaps.note")).font(DS.Font.body).foregroundStyle(.secondary)
             ForEach(gaps) { g in
-                HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
+                Divider()
+                HStack(alignment: .center, spacing: DS.Space.m) {
                     VStack(alignment: .leading, spacing: DS.Space.xxs) {
                         Text(L("advice.gap.\(g.code.rawValue)")).font(DS.Font.body)
                         if let at = g.observedAt {
@@ -187,47 +229,8 @@ private struct GapsCard: View {
                         }
                     }
                     Spacer()
-                    if let a = g.action { ActionButton(action: a) }
+                    if let a = g.action { AdviceActionButton(action: a) }
                 }
-            }
-        }
-    }
-}
-
-/// The first recommendations on the Overview page.
-struct AdviceSummaryCard: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Card {
-            CardHeader(title: L("overview.insights"), symbol: "lightbulb") {
-                if let r = model.advice {
-                    Button(r.recommendations.isEmpty ? L("nav.recommendations") : L("advice.showAll", Fmt.count(r.recommendations.count))) {
-                        model.show(.recommendations)
-                    }
-                    .controlSize(.small)
-                }
-            }
-            if let r = model.advice {
-                if r.recommendations.isEmpty || r.state == .insufficient {
-                    row(AdviceText.level(r.state), L("advice.state.\(r.state.rawValue).title"), L("advice.state.\(r.state.rawValue).body"))
-                }
-                ForEach(r.recommendations.prefix(3)) { i in
-                    row(AdviceText.level(i.priority), AdviceText.title(i.rule), AdviceText.body(i.rule))
-                }
-            } else {
-                Text(L("advice.state.insufficient.title")).font(DS.Font.body).foregroundStyle(.secondary)
-            }
-        }
-        .onAppear { model.refreshAdvice(force: true) }
-    }
-
-    private func row(_ level: StatusLevel, _ title: String, _ body: String) -> some View {
-        HStack(alignment: .top, spacing: DS.Space.s) {
-            Image(systemName: level.symbol).foregroundStyle(level.color)
-            VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                Text(title).font(DS.Font.body.weight(.semibold))
-                Text(body).font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

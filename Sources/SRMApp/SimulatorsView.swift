@@ -6,33 +6,68 @@ import SRMCore
 import StorageKit
 import SwiftUI
 
+/// The list of simulators with the selected one beside it. Everything Loadvian knows or can do about one simulator
+/// lives in that inspector.
 struct SimulatorsView: View {
     @Environment(AppModel.self) private var model
     @State private var selected: String?
 
     var body: some View {
+        let rows = model.simulatorRows
+        let row = selected.flatMap { id in rows.first { $0.id == id } }
+        // Beside the list when there is room for both, over it in a narrow window.
+        GeometryReader { geo in
+            let beside = geo.size.width >= 900
+            HStack(spacing: 0) {
+                page(rows)
+                if beside, let row { inspector(row) }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .overlay(alignment: .trailing) {
+                if !beside, let row { inspector(row).shadow(color: .black.opacity(0.3), radius: 18, x: -4) }
+            }
+        }
+        .onAppear {
+            model.openSimulators()
+            takeRequest()
+        }
+        .onChange(of: model.simulatorToShow) { takeRequest() }
+    }
+
+    private func inspector(_ row: SimulatorRow) -> some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(DS.Palette.stroke).frame(width: 1)
+            DeviceInspector(row: row) { selected = nil }.id(row.id).frame(width: 370)
+        }
+    }
+
+    private func page(_ rows: [SimulatorRow]) -> some View {
         Page(title: L("nav.simulators"), subtitle: L("sim.subtitle")) {
-            LockedFeatureView(title: L("sim.locked.title"), message: L("sim.locked.message"))
-            let rows = model.simulatorRows
+            HStack(spacing: DS.Space.s) {
+                if model.simulatorsLoading { ProgressView().controlSize(.small) }
+                ProvenanceBadge(freshness: model.simulators == nil ? .unavailable
+                    : DataFreshness.evaluate(observedAt: model.simulatorsAt, now: Date(), staleAfterSeconds: 120), source: "simctl")
+            }
+        } content: {
             // M7-B.1: the demo environment shows no host simulator totals or storage capacity.
             if model.isDemo {
                 NoticeView(level: .info, title: L("sim.summary.demo.title"), message: L("sim.summary.demo"), symbol: "theatermasks")
             } else {
-                SimulatorSummaryCard(rows: rows)
+                SimulatorSummaryStrip(rows: rows)
             }
-            DevicesCard(rows: rows, selection: $selected)
-            if let id = selected, let row = rows.first(where: { $0.id == id }) {
-                DeviceDetailCard(row: row)
-            }
+            DeviceList(rows: rows, selection: $selected)
             if model.isDemo || !(model.pool?.devices.isEmpty ?? true) { ManagedPoolCard() }
             RuntimesCard()
             ProviderCard()
+            Label { Text(L("sim.locked.title") + ". " + L("sim.locked.message")) } icon: { Image(systemName: "lock.fill") }
+                .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .onAppear {
-            model.openSimulators()
-            if let udid = model.simulatorToShow { selected = model.simulatorRows.first { $0.id.uppercased() == udid }?.id }
-            model.simulatorToShow = nil
-        }
+    }
+
+    private func takeRequest() {
+        guard let udid = model.simulatorToShow else { return }
+        selected = model.simulatorRows.first { $0.id.uppercased() == udid }?.id
+        model.simulatorToShow = nil
     }
 }
 
@@ -109,15 +144,15 @@ enum SimText {
 
 // MARK: - Summary
 
-private struct SimulatorSummaryCard: View {
+private struct SimulatorSummaryStrip: View {
     @Environment(AppModel.self) private var model
     let rows: [SimulatorRow]
 
     var body: some View {
         let s = SimulatorSummary.make(rows: rows, daemonObserved: model.daemonObserved, runtimes: model.storage?.runtimes)
         let known = model.simulators != nil
-        Card(padding: DS.Space.m) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: DS.Space.m, alignment: .topLeading)],
+        Card {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: DS.Space.l, alignment: .topLeading)],
                       alignment: .leading, spacing: DS.Space.s) {
                 stat(L("sim.summary.total"), known ? Fmt.count(s.total) : Fmt.dash,
                      known && s.unavailable > 0 ? L("sim.summary.unavailableCount", Fmt.count(s.unavailable)) : nil)
@@ -146,37 +181,20 @@ private struct SimulatorSummaryCard: View {
     }
 
     private func stat(_ title: String, _ value: String, _ detail: String?, level: StatusLevel = .neutral) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: DS.Space.xs) {
-                Text(title).font(DS.Font.label).foregroundStyle(.secondary).lineLimit(1)
-                if level != .neutral { StatusDot(level: level, size: 6) }
-            }
-            Text(value).font(DS.Font.metricSmall).lineLimit(1).minimumScaleFactor(0.7)
-            Text(detail ?? " ").font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
+        Stat(title: title, value: value, detail: detail ?? " ", level: level)
     }
 }
 
 // MARK: - Devices
 
-private struct DevicesCard: View {
+private struct DeviceList: View {
     @Environment(AppModel.self) private var model
     let rows: [SimulatorRow]
     @Binding var selection: String?
+    @FocusState private var focused: Bool
 
     var body: some View {
-        @Bindable var model = model
         Card {
-            CardHeader(title: L("sim.devices.title"), symbol: "iphone") {
-                if model.simulatorsLoading { ProgressView().controlSize(.small) }
-                ProvenanceBadge(freshness: model.simulators == nil ? .unavailable
-                    : DataFreshness.evaluate(observedAt: model.simulatorsAt, now: Date(), staleAfterSeconds: 120),
-                    source: "simctl")
-                Button { model.refreshSimulators(force: true) } label: { Image(systemName: "arrow.clockwise") }
-                    .accessibilityLabel(L("action.refresh"))
-                    .buttonStyle(.borderless).help(L("action.refresh"))
-            }
             if let e = model.simulatorsError, model.simulators == nil {
                 NoticeView(level: .critical, title: L("sim.error"), message: e.code.rawValue)
             } else if model.simulators != nil {
@@ -185,17 +203,40 @@ private struct DevicesCard: View {
                 if visible.isEmpty {
                     emptyState
                 } else {
-                    DeviceTable(rows: visible, selection: $selection)
-                        .frame(minHeight: min(380, CGFloat(64 + visible.count * 34)))
+                    LazyVStack(spacing: 2) {
+                        ForEach(visible) { r in
+                            DeviceRow(row: r, selected: selection == r.id, pinned: model.pins.contains(r.udid)) {
+                                focused = true
+                                selection = selection == r.id ? nil : r.id
+                            }
+                        }
+                    }
+                    .padding(.horizontal, -DS.Space.s)
+                    .focusable()
+                    .focused($focused)
+                    .focusEffectDisabled()
+                    .onKeyPress(.downArrow) { move(1, visible) }
+                    .onKeyPress(.upArrow) { move(-1, visible) }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(L("sim.devices.title"))
                 }
-                MeasureBar()
                 if model.simulators?.isPartial == true { NoticeView(level: .warning, title: L("sim.partial")) }
-                Text(L("sim.devices.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                HStack(spacing: DS.Space.s) {
+                    MeasureBar()
+                    HelpTip(title: L("sim.devices.title"), text: L("sim.devices.note"))
+                }
             } else {
                 LoadingStateView(text: L("state.loading"))
             }
         }
+    }
+
+    private func move(_ step: Int, _ visible: [SimulatorRow]) -> KeyPress.Result {
+        let at = visible.firstIndex { $0.id == selection }
+        let next = at.map { min(visible.count - 1, max(0, $0 + step)) } ?? 0
+        selection = visible[next].id
+        return .handled
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -230,7 +271,7 @@ private struct DevicesCard: View {
     }
 }
 
-extension DevicesCard {
+extension DeviceList {
     @MainActor func refinementMessage(_ r: SimulatorRefinement) -> String {
         switch r {
         case .testClones:
@@ -256,9 +297,9 @@ private struct FilterBar: View {
                     Text("\(SimText.filter(f)) \(count(f))").tag(f)
                 }
             }
-            .pickerStyle(.segmented).labelsHidden().controlSize(.small)
+            .pickerStyle(.segmented).labelsHidden()
             .help(L("sim.filter.help"))
-            HStack(spacing: DS.Space.s) {
+            Flow {
                 HStack(spacing: DS.Space.xs) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                     TextField(L("sim.search.placeholder"), text: $model.simulatorSearch)
@@ -271,21 +312,38 @@ private struct FilterBar: View {
                 }
                 .padding(.horizontal, DS.Space.s).padding(.vertical, 4)
                 .background(RoundedRectangle(cornerRadius: 6).fill(DS.Palette.surfaceSunken))
-                .frame(minWidth: 140, maxWidth: 260)
-                Picker(L("col.runtime"), selection: $model.simulatorQuery.runtime) {
+                .frame(width: 190)
+                Picker("", selection: $model.simulatorQuery.runtime) {
                     Text(L("sim.filter.allRuntimes")).tag(String?.none)
                     ForEach(SimulatorBrowser.runtimeOptions(rows), id: \.id) { Text($0.name).tag(String?.some($0.id)) }
                 }
-                .controlSize(.small).fixedSize()
-                Picker(L("sim.col.deviceType"), selection: $model.simulatorQuery.deviceType) {
+                .labelsHidden().frame(maxWidth: 170).accessibilityLabel(L("col.runtime"))
+                Picker("", selection: $model.simulatorQuery.deviceType) {
                     Text(L("sim.filter.allDeviceTypes")).tag(String?.none)
                     ForEach(SimulatorBrowser.deviceTypeOptions(rows), id: \.id) { Text($0.name).tag(String?.some($0.id)) }
                 }
-                .controlSize(.small).frame(maxWidth: 220)
+                .labelsHidden().frame(maxWidth: 190).accessibilityLabel(L("sim.col.deviceType"))
                 refinementMenu
-                Spacer(minLength: 0)
+                sortMenu
             }
         }
+    }
+
+    private var sortMenu: some View {
+        let q = model.simulatorQuery
+        let keys: [(SimulatorSortKey, String)] = [(.name, L("col.name")), (.runtime, L("col.runtime")), (.state, L("col.state")), (.storage, L("sim.col.storage"))]
+        return Menu {
+            ForEach(keys, id: \.0) { key, title in
+                Toggle(title, isOn: Binding(get: { q.sort == key }, set: { _ in model.simulatorQuery.sort = key }))
+            }
+            Divider()
+            Toggle(L("sim.sort.ascending"), isOn: Binding(get: { q.ascending }, set: { model.simulatorQuery.ascending = $0 }))
+        } label: {
+            Label(keys.first { $0.0 == q.sort }?.1 ?? "", systemImage: q.ascending ? "arrow.up" : "arrow.down")
+        }
+        .fixedSize()
+        .help(L("sim.sort"))
+        .accessibilityLabel(L("sim.sort"))
     }
 
     /// Compact secondary filters (M7-C); one at a time, on top of the main filter.
@@ -313,7 +371,7 @@ private struct FilterBar: View {
             Label(current.map(SimText.refinement) ?? L("sim.refine.more"),
                   systemImage: current == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
-        .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
+        .fixedSize()
         .help(L("sim.refine.help"))
     }
 
@@ -331,100 +389,61 @@ private struct FilterBar: View {
     }
 }
 
-/// Sort keys for the table header. Ordering itself is done by `SimulatorBrowser.apply`
-/// (unknown storage always after known values in ascending order).
-extension SimulatorRow {
-    var sortName: String { name }
-    var sortRuntime: String { runtimeName }
-    var sortState: Int { isRunning ? 0 : 1 }
-    var sortStorage: UInt64 { storage.sortBytes ?? 0 }
-}
-
-private struct DeviceTable: View {
-    @Environment(AppModel.self) private var model
-    let rows: [SimulatorRow]
-    @Binding var selection: String?
-
-    private static let keys: [(PartialKeyPath<SimulatorRow>, SimulatorSortKey)] = [
-        (\SimulatorRow.sortName, .name), (\SimulatorRow.sortRuntime, .runtime), (\SimulatorRow.sortState, .state),
-        (\SimulatorRow.sortStorage, .storage),
-    ]
-
-    private var sortOrder: Binding<[KeyPathComparator<SimulatorRow>]> {
-        Binding {
-            let q = model.simulatorQuery
-            let order: SortOrder = q.ascending ? .forward : .reverse
-            switch q.sort {
-            case .name: return [KeyPathComparator(\SimulatorRow.sortName, order: order)]
-            case .runtime: return [KeyPathComparator(\SimulatorRow.sortRuntime, order: order)]
-            case .state: return [KeyPathComparator(\SimulatorRow.sortState, order: order)]
-            case .storage: return [KeyPathComparator(\SimulatorRow.sortStorage, order: order)]
-            }
-        } set: { new in
-            guard let first = new.first, let key = Self.keys.first(where: { $0.0 == first.keyPath })?.1 else { return }
-            model.simulatorQuery.sort = key
-            model.simulatorQuery.ascending = first.order == .forward
-        }
-    }
+private struct DeviceRow: View {
+    let row: SimulatorRow
+    let selected: Bool
+    let pinned: Bool
+    let action: () -> Void
+    @State private var hovered = false
 
     var body: some View {
-        Table(rows, selection: $selection, sortOrder: sortOrder) {
-            TableColumn(L("col.name"), value: \.sortName) { r in
-                HStack(spacing: DS.Space.s) {
-                    StatusDot(level: SimText.stateLevel(r), size: 7)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(r.name).lineLimit(1).truncationMode(.middle)
-                        if let t = r.deviceTypeName ?? r.deviceTypeIdentifier {
-                            Text(t).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
+        Button(action: action) {
+            HStack(spacing: DS.Space.m) {
+                DeviceGlyph(row: row, size: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: DS.Space.xs) {
+                        Text(row.name).font(DS.Font.bodyStrong).lineLimit(1).truncationMode(.middle)
+                        if pinned { Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.secondary).accessibilityLabel(L("sim.detail.pin")) }
                     }
+                    Text(subtitle).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .help(r.name)
-            }
-            .width(min: 120, ideal: 150)
-            TableColumn(L("col.runtime"), value: \.sortRuntime) { r in
-                Text(r.runtimeName).lineLimit(1).help(r.runtimeIdentifier)
-            }
-            .width(min: 60, ideal: 66)
-            TableColumn(L("col.state"), value: \.sortState) { r in
-                Text(DeviceStateText.text(r.state.rawValue)).foregroundStyle(r.isRunning ? .primary : .secondary)
-                    .lineLimit(1)
-            }
-            .width(min: 60, ideal: 72)
-            TableColumn(L("col.availability")) { r in
-                HStack(spacing: 3) {
-                    if r.isUnavailable {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StatusLevel.warning.color)
-                            .accessibilityHidden(true)
-                    }
-                    Text(SimText.availability(r.availability)).foregroundStyle(r.isAvailable ? .secondary : .primary)
-                        .lineLimit(1)
+                Spacer(minLength: DS.Space.s)
+                if row.isUnavailable {
+                    StatusPill(level: .warning, text: SimText.availability(row.availability)).help(unavailableReason ?? L("sim.availability.help"))
+                } else if row.state != .shutdown {
+                    StatusPill(level: SimText.stateLevel(row), text: DeviceStateText.text(row.state.rawValue), showsSymbol: false)
                 }
-                .help(unavailableReason(r) ?? L("sim.availability.help"))
+                if case .managed = row.management {
+                    StatusPill(level: SimText.managementLevel(row.management), text: SimText.management(row.management), showsSymbol: false)
+                        .help(L("sim.management.help"))
+                }
+                storage.frame(minWidth: 74, alignment: .trailing)
             }
-            .width(min: 66, ideal: 76)
-            TableColumn(L("col.management")) { r in
-                StatusPill(level: SimText.managementLevel(r.management), text: SimText.management(r.management),
-                           showsSymbol: false)
-                    .help(L("sim.management.help"))
-            }
-            .width(min: 80, ideal: 90)
-            TableColumn(L("sim.col.storage"), value: \.sortStorage) { r in
-                storageCell(r.storage)
-            }
-            .width(min: 60, ideal: 70)
+            .padding(.horizontal, DS.Space.s).padding(.vertical, 7)
+            .background(selected ? DS.Palette.accent.opacity(0.16) : hovered ? DS.Palette.surfaceSunken : .clear,
+                        in: RoundedRectangle(cornerRadius: DS.Radius.control + 2, style: .continuous))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func unavailableReason(_ r: SimulatorRow) -> String? {
-        if case .unavailable(let reason) = r.availability { return reason }
+    private var subtitle: String {
+        [row.runtimeName, row.deviceTypeName.flatMap { $0 == row.name ? nil : $0 }, row.lease.map { L("overview.sim.leased", $0.project) }]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var unavailableReason: String? {
+        if case .unavailable(let reason) = row.availability { return reason }
         return nil
     }
 
-    @ViewBuilder private func storageCell(_ v: DeviceStorageValue) -> some View {
-        let text = Text(SimText.storage(v)).monospacedDigit().lineLimit(1)
+    @ViewBuilder private var storage: some View {
+        let text = Text(SimText.storage(row.storage)).font(DS.Font.body).monospacedDigit().lineLimit(1)
         Group {
-            switch v {
+            switch row.storage {
             case .measured(_, _, _, _, let stale):
                 HStack(spacing: 3) {
                     text
@@ -434,10 +453,10 @@ private struct DeviceTable: View {
                     }
                 }
             case .reported: text.italic().foregroundStyle(.secondary)
-            case .incomplete, .unknown: text.foregroundStyle(.tertiary)
+            case .incomplete, .unknown: text.foregroundStyle(.secondary)
             }
         }
-        .help(SimText.storageHelp(v))
+        .help(SimText.storageHelp(row.storage))
     }
 }
 
@@ -477,55 +496,69 @@ private struct MeasureBar: View {
 
 // MARK: - Detail
 
-private struct DeviceDetailCard: View {
+private struct DeviceInspector: View {
     @Environment(AppModel.self) private var model
     let row: SimulatorRow
+    let close: () -> Void
 
     var body: some View {
-        Card {
-            CardHeader(title: row.name, symbol: "info.circle") {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Space.l) {
+                header
+                Divider()
+                SimulatorOptimizationSection(udid: row.udid)
+                Divider()
+                section(L("sim.detail.storage")) { storageRows }
+                Divider()
+                InstalledAppsSection(row: row)
+                Divider()
+                section(L("sim.detail.lease")) { leaseRows }
+                Divider()
+                section(L("sim.detail.identity")) {
+                    KeyValueRow(key: L("sim.col.deviceType"), value: row.deviceTypeName ?? row.deviceTypeIdentifier ?? L("state.unknown"))
+                    KeyValueRow(key: L("sim.detail.runtimeAvailability"), value: availabilityText)
+                    KeyValueRow(key: L("col.management"), value: SimText.management(row.management))
+                    KeyValueRow(key: L("sim.detail.lastUsed"), value: row.lastUsedDate.map { Fmt.dateTime($0) } ?? L("state.unknown"))
+                        .help(L("sim.detail.lastUsed.help"))
+                    udidRow
+                }
+                Divider()
+                cleanupSection
+            }
+            .padding(DS.Space.l)
+        }
+        .background(DS.Palette.surface)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            HStack(alignment: .center, spacing: DS.Space.m) {
+                DeviceGlyph(row: row, size: 64)
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    Text(row.name).font(DS.Font.sectionHeadline).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    Text(row.runtimeName).font(DS.Font.body).foregroundStyle(.secondary)
+                    StatusPill(level: SimText.stateLevel(row), text: DeviceStateText.text(row.state.rawValue), showsSymbol: false)
+                }
+                Spacer(minLength: 0)
+                Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)) }
+                    .buttonStyle(.borderless).keyboardShortcut(.cancelAction)
+                    .help(L("sim.detail.close")).accessibilityLabel(L("sim.detail.close"))
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+            HStack(spacing: DS.Space.s) {
                 let pinned = model.pins.contains(row.udid)
                 Button { model.togglePin(row.udid) } label: {
-                    Label(pinned ? L("sim.detail.unpin") : L("sim.detail.pin"), systemImage: pinned ? "pin.fill" : "pin")
+                    Label(pinned ? L("sim.detail.unpin") : L("sim.detail.pin"), systemImage: pinned ? "pin.slash" : "pin")
                 }
-                .controlSize(.small).help(L("sim.detail.pin.help"))
+                .help(L("sim.detail.pin.help"))
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(row.udid, forType: .string)
                 } label: { Label(L("sim.detail.copyUDID"), systemImage: "doc.on.doc") }
-                    .controlSize(.small).help(L("sim.detail.copyUDID"))
-                Button { model.revealDeviceDirectory(udid: row.udid) } label: {
-                    Label(L("sim.detail.reveal"), systemImage: "folder")
-                }
-                .controlSize(.small).disabled(model.isDemo).help(L("sim.detail.reveal.help"))
+                Button { model.revealDeviceDirectory(udid: row.udid) } label: { Image(systemName: "folder") }
+                    .disabled(model.isDemo).help(L("sim.detail.reveal") + ". " + L("sim.detail.reveal.help")).accessibilityLabel(L("sim.detail.reveal"))
             }
-            Grid(alignment: .leading, horizontalSpacing: DS.Space.xl, verticalSpacing: DS.Space.m) {
-                GridRow(alignment: .top) {
-                    section(L("sim.detail.identity")) {
-                        KeyValueRow(key: L("col.name"), value: row.name)
-                        KeyValueRow(key: L("sim.col.deviceType"), value: row.deviceTypeName ?? row.deviceTypeIdentifier ?? L("state.unknown"))
-                        KeyValueRow(key: L("col.runtime"), value: row.runtimeName)
-                        udidRow
-                    }
-                    section(L("sim.detail.state")) {
-                        KeyValueRow(key: L("sim.detail.bootState"), value: DeviceStateText.text(row.state.rawValue))
-                        KeyValueRow(key: L("sim.detail.runtimeAvailability"), value: availabilityText)
-                        KeyValueRow(key: L("col.management"), value: SimText.management(row.management))
-                        KeyValueRow(key: L("sim.detail.lastUsed"), value: row.lastUsedDate.map { Fmt.dateTime($0) } ?? L("state.unknown"))
-                            .help(L("sim.detail.lastUsed.help"))
-                    }
-                }
-                GridRow(alignment: .top) {
-                    section(L("sim.detail.storage")) { storageRows }
-                    section(L("sim.detail.lease")) { leaseRows }
-                }
-            }
-            Divider()
-            InstalledAppsSection(row: row)
-            Divider()
-            SimulatorOptimizationSection(udid: row.udid)
-            Divider()
-            cleanupSection
+            .controlSize(.small)
         }
     }
 
@@ -682,7 +715,7 @@ private struct ManagedPoolCard: View {
                     TableColumn(L("col.reason")) { Text(ReasonText.lease($0.reason)).lineLimit(2).help($0.reason.rawValue) }
                     TableColumn(L("col.lease")) { Text($0.lease).font(DS.Font.mono).lineLimit(1) }.width(min: 80, ideal: 120)
                 }
-                .frame(minHeight: CGFloat(60 + rows.count * 26))
+                .quietTable().frame(minHeight: tableHeight(rows.count))
             }
         }
     }
@@ -705,7 +738,7 @@ private struct RuntimesCard: View {
 
     var body: some View {
         Card {
-            CardHeader(L("sim.runtimes.title"), symbol: "shippingbox")
+            CardHeader(L("sim.runtimes.title"), help: L("sim.runtimes.note"))
             if let inv = model.simulators {
                 let sizes = Dictionary((model.storage?.runtimes.runtimes ?? []).map { ($0.runtimeIdentifier, $0.reportedBytes) },
                                        uniquingKeysWith: { a, _ in a })
@@ -733,10 +766,8 @@ private struct RuntimesCard: View {
                                        text: r.available ? L("sim.available") : L("sim.unavailable"), showsSymbol: false)
                         }.width(min: 90, ideal: 100)
                     }
-                    .frame(minHeight: CGFloat(60 + rows.count * 26))
+                    .quietTable().frame(minHeight: tableHeight(rows.count))
                 }
-                Text(L("sim.runtimes.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 LoadingStateView(text: L("state.loading"))
             }

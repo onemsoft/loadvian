@@ -8,47 +8,11 @@ struct StorageView: View {
     @State private var reviewOpen = false
 
     var body: some View {
-        Page(title: L("nav.storage"), subtitle: L("storage.subtitle")) {
-            if model.isDemo {
-                NoticeView(level: .info, title: L("storage.demo.title"), message: L("storage.demo.message"),
-                           symbol: "theatermasks")
-            }
-            ScanBar()
-            VolumeCard()
-            // M8-E: AI provider storage lives in its own destination; only a link here (no duplicate view).
-            if !model.isDemo {
-                Card(padding: DS.Space.m) {
-                    HStack {
-                        Label(L("ai.storageLink.title"), systemImage: "sparkles.rectangle.stack").font(DS.Font.body)
-                        Text(L("ai.storageLink.message")).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
-                        Spacer()
-                        Button(L("ai.summary.open")) { model.show(.aiWorkspace) }.controlSize(.small)
-                    }
-                }
-            }
-            if let inv = model.shownDeveloperStorage {
-                let review = model.cleanupReview
-                let dashboard = StorageDashboard.make(inv, review: review)
-                DashboardCard(inventory: inv, dashboard: dashboard, review: review, reviewOpen: $reviewOpen)
-                if let review, reviewOpen { CleanupReviewCard(review: review, open: $reviewOpen) }
-                LargestCard(dashboard: dashboard)
-                // Live results only: demo mode never shows (or produces) real cleanup results.
-                if !model.isDemo && !model.cleanupResults.isEmpty {
-                    ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
-                }
-                if !model.isDemo && !(model.cleanupLeftovers.isEmpty && model.cleanupUnrecognized.isEmpty) { LeftoverCard() }
-                if !model.isDemo && (!model.cleanupUnresolved.isEmpty || !model.cleanupPreserved.isEmpty
-                                     || !model.cleanupAttention.isEmpty || model.cleanupLedgerUnavailable) {
-                    UnresolvedCleanupCard()
-                }
-                if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable > 0) {
-                    ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.prefix(10)),
-                                unreadable: model.cleanupHistoryUnreadable)
-                }
-            } else if let inv = model.storage {
-                CategoriesCard(inventory: inv)
-            } else if model.storageLoading {
-                Card { LoadingStateView(text: L("storage.loading")) }
+        Group {
+            if reviewOpen, let review = model.cleanupReview {
+                CleanupReviewPage(review: review, open: $reviewOpen)
+            } else {
+                overview
             }
         }
         .onAppear {
@@ -57,6 +21,103 @@ struct StorageView: View {
             if model.cleanupReviewRequested { reviewOpen = true }
             model.cleanupReviewRequested = false
         }
+        .onChange(of: model.cleanupReviewRequested) { _, asked in
+            if asked { reviewOpen = true; model.cleanupReviewRequested = false }
+        }
+    }
+
+    private var overview: some View {
+        Page(title: L("nav.storage"), subtitle: L("storage.subtitle")) { ScanBar() } content: {
+            if model.isDemo {
+                NoticeView(level: .info, title: L("storage.demo.title"), message: L("storage.demo.message"),
+                           symbol: "theatermasks")
+            }
+            // Anything unresolved comes first: it can hold work back.
+            if !model.isDemo && !(model.cleanupLeftovers.isEmpty && model.cleanupUnrecognized.isEmpty) { LeftoverCard() }
+            if !model.isDemo && (!model.cleanupUnresolved.isEmpty || !model.cleanupPreserved.isEmpty
+                                 || !model.cleanupAttention.isEmpty || model.cleanupLedgerUnavailable) {
+                UnresolvedCleanupCard()
+            }
+            if let inv = model.shownDeveloperStorage {
+                let review = model.cleanupReview
+                let dashboard = StorageDashboard.make(inv, review: review)
+                DashboardCard(inventory: inv, dashboard: dashboard)
+                ReviewEntry(review: review) { reviewOpen = true }
+                VolumeCard()
+                if !model.isDemo { aiLink }
+                LargestCard(dashboard: dashboard)
+                // Live results only: demo mode never shows (or produces) real cleanup results.
+                if !model.isDemo && !model.cleanupResults.isEmpty {
+                    ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
+                }
+                if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable > 0) {
+                    ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.prefix(10)),
+                                unreadable: model.cleanupHistoryUnreadable)
+                }
+            } else {
+                VolumeCard()
+                if !model.isDemo && !model.developerStorageScanning {
+                    EmptyStateView(symbol: "internaldrive", title: L("storage.first.title"), message: L("storage.first.message"),
+                                   actionTitle: L("storage.scan")) { model.scanDeveloperStorage() }.surface()
+                }
+                if !model.isDemo { aiLink }
+                if let inv = model.storage {
+                    CategoriesCard(inventory: inv)
+                } else if model.storageLoading {
+                    Card { LoadingStateView(text: L("storage.loading")) }
+                }
+            }
+        }
+    }
+
+    /// M8-E: AI provider storage lives in its own destination; only a link here (no duplicate view).
+    private var aiLink: some View {
+        LinkRow(title: L("ai.storageLink.title"), detail: L("ai.storageLink.message")) { model.show(.aiWorkspace) } leading: {
+            Image(systemName: Destination.aiWorkspace.symbol).font(.system(size: 15)).foregroundStyle(DS.Palette.accent).frame(width: 28)
+        } trailing: { EmptyView() }
+        .padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.xs)
+        .surface()
+    }
+}
+
+/// The way into Cleanup review, with what it could free at most.
+private struct ReviewEntry: View {
+    @Environment(AppModel.self) private var model
+    let review: CleanupReview?
+    let open: () -> Void
+
+    var body: some View {
+        let eligible = review?.count(.potentiallyEligible) ?? 0
+        HStack(spacing: DS.Space.l) {
+            Image(systemName: "checklist").font(.system(size: 18, weight: .medium)).foregroundStyle(DS.Palette.accent)
+                .frame(width: 40, height: 40)
+                .background(DS.Palette.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: DS.Space.s) {
+                    Text(L("cleanup.title")).font(DS.Font.sectionTitle).accessibilityAddTraits(.isHeader)
+                    CleanupGatePill()
+                }
+                Text(eligible == 0 ? L("storage.review.none") : L("storage.review.summary", Fmt.count(eligible), Fmt.diskBytes(review?.eligibleUpperBytes ?? 0)))
+                    .font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: DS.Space.m)
+            Button(L("storage.review.open"), action: open).disabled(review == nil)
+        }
+        .padding(DS.Space.l)
+        .surface()
+    }
+}
+
+/// What cleanup may do in this build: plan only, read-only, or development execution.
+private struct CleanupGatePill: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        StatusPill(level: model.cleanupExecutionEnabled ? .warning : .neutral,
+                   text: model.cleanupExecutionEnabled ? L("cleanup.gate.dev")
+                       : model.cleanupPlanningOnly ? L("cleanup.gate.plan") : L("cleanup.gate.readOnly"),
+                   showsSymbol: false)
+            .help(model.cleanupPlanningOnly ? L("cleanup.gate.help.plan") : L("cleanup.gate.help"))
     }
 }
 
@@ -71,7 +132,7 @@ private struct LeftoverCard: View {
             Text(L("cleanup.leftover.message")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(model.cleanupUnrecognized, id: \.self) { path in
-                Text(L("cleanup.leftover.unrecognized", path)).font(DS.Font.caption).foregroundStyle(.orange)
+                Text(L("cleanup.leftover.unrecognized", path)).font(DS.Font.caption).foregroundStyle(DS.Palette.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(model.cleanupLeftovers) { c in
@@ -105,7 +166,7 @@ private struct UnresolvedCleanupCard: View {
             Text(L("cleanup.unresolved.message")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if model.cleanupLedgerUnavailable {
-                Text(L("cleanup.ledger.unavailable")).font(DS.Font.caption).foregroundStyle(.orange)
+                Text(L("cleanup.ledger.unavailable")).font(DS.Font.caption).foregroundStyle(DS.Palette.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(model.cleanupUnresolved, id: \.id) { op in
@@ -142,36 +203,34 @@ private struct ScanBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Card(padding: DS.Space.m) {
-            HStack(spacing: DS.Space.m) {
-                Button {
-                    model.scanDeveloperStorage()
-                } label: {
-                    Label(model.developerStorage == nil ? L("storage.scan") : L("storage.scan.again"),
-                          systemImage: "magnifyingglass")
-                }
-                .disabled(model.developerStorageScanning || model.isDemo)
-                .help(L("storage.scan.help"))
+        HStack(spacing: DS.Space.m) {
+            Group {
                 if model.developerStorageScanning {
                     ProgressView().controlSize(.small)
-                    Text(L("storage.scan.running")).font(DS.Font.caption).foregroundStyle(.secondary)
-                    Button(L("sim.measure.cancel")) { model.cancelDeveloperStorageScan() }.controlSize(.small)
+                    Text(L("storage.scan.running"))
                 } else if model.isDemo {
-                    Text(L("storage.scan.demo")).font(DS.Font.caption).foregroundStyle(.secondary)
+                    Text(L("storage.scan.demo"))
                 } else if let p = model.developerStorageProblem {
-                    Text(problem(p)).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(problem(p))
                 } else if let inv = model.shownDeveloperStorage {
                     let at = inv.collectedAt.wallClock
                     let stale = DeviceStorageCache.isStale(at, now: Date())
+                    if stale { Image(systemName: "clock").foregroundStyle(DS.Palette.warning) }
                     Text(L("storage.scan.last", Fmt.relative(at)) + (stale ? " · " + L("sim.storage.stale") : "")
                          + (model.developerStorageNotSaved ? " · " + L("storage.scan.notSaved") : ""))
-                        .font(DS.Font.caption).foregroundStyle(stale ? DS.Palette.warning : .secondary)
-                } else {
-                    Text(L("storage.scan.never")).font(DS.Font.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
+            }
+            .font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.trailing)
+            if model.developerStorageScanning {
+                Button(L("sim.measure.cancel")) { model.cancelDeveloperStorageScan() }
+            } else {
+                Button { model.scanDeveloperStorage() } label: {
+                    Label(model.developerStorage == nil ? L("storage.scan") : L("storage.scan.again"), systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(model.isDemo).help(L("storage.scan.help")).fixedSize()
             }
         }
+        .frame(maxWidth: 420, alignment: .trailing)
     }
 
     private func problem(_ e: DiagnosticError) -> String {
@@ -192,7 +251,7 @@ private struct VolumeCard: View {
         // Demo mode shows the synthetic volume only, labelled as demo data.
         let v = model.isDemo ? DemoStorageFixture.volume(at: model.demoStorageEpoch) : model.volume
         Card {
-            CardHeader(title: L("storage.volume"), symbol: "internaldrive") {
+            CardHeader(title: L("storage.volume"), help: L("storage.volume.note")) {
                 ProvenanceBadge(freshness: model.isDemo ? .demo
                                 : DataFreshness.evaluate(observedAt: v?.collectedAt, now: Date(), staleAfterSeconds: 90))
             }
@@ -200,7 +259,7 @@ private struct VolumeCard: View {
                 let used = max(0, total - avail)
                 let purgeable = max(0, (v.importantUsageBytes ?? avail) - avail)
                 CapacityBar(segments: [
-                    .init(id: "used", label: L("storage.used"), value: Double(used), color: DS.Palette.seriesApp),
+                    .init(id: "used", label: L("storage.used"), value: Double(used), color: DS.Palette.series3),
                     .init(id: "purgeable", label: L("storage.purgeable"), value: Double(purgeable),
                           color: DS.Palette.seriesCached),
                 ], total: Double(total), valueText: { Fmt.bytes(Int64($0)) })
@@ -221,15 +280,7 @@ private struct VolumeCard: View {
 private struct DashboardCard: View {
     let inventory: StorageInventory
     let dashboard: StorageDashboard
-    let review: CleanupReview?
-    @Binding var reviewOpen: Bool
     @State private var selected: StorageGroup?
-
-    static let colors: [StorageGroup: Color] = [
-        .simulatorDevices: DS.Palette.seriesApp, .derivedData: DS.Palette.seriesWired,
-        .testResults: DS.Palette.seriesCompressed, .caches: DS.Palette.seriesCached, .archives: DS.Palette.seriesSwapOut,
-        .other: DS.Palette.seriesFree,
-    ]
 
     var body: some View {
         Card {
@@ -250,7 +301,6 @@ private struct DashboardCard: View {
             if let g = selected, let summary = dashboard.groups.first(where: { $0.group == g }) {
                 GroupDetail(summary: summary, items: StorageDashboard.items(in: g, of: inventory))
             }
-            reviewEntry
             DisclosureGroup(L("storage.about")) {
                 VStack(alignment: .leading, spacing: DS.Space.xs) {
                     Text(L("storage.dashboard.note"))
@@ -268,17 +318,24 @@ private struct DashboardCard: View {
     /// Measured (allocated) developer storage by group. Runtimes are reported sizes, not measured, so they
     /// stay out of the bar and keep their own tile.
     private var distribution: some View {
-        let measured = dashboard.groups.filter { $0.group != .runtimes && ($0.allocatedBytes ?? 0) > 0 }
-        let total = StorageInventoryBuilder.saturatingSum(measured.compactMap(\.allocatedBytes))
-        return VStack(alignment: .leading, spacing: DS.Space.xs) {
+        let measured = dashboard.measuredGroups
+        let total = dashboard.measuredBytes ?? 0
+        return VStack(alignment: .leading, spacing: DS.Space.m) {
             if total > 0 {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Fmt.diskBytes(total)).font(DS.Font.metric).rollingNumber(total)
+                    Text(L(dashboard.distributionScope.isPartial ? "storage.distribution.captionSoFar" : "storage.distribution.caption",
+                           Fmt.diskBytes(total)))
+                        .font(DS.Font.caption).foregroundStyle(.secondary)
+                }
                 CapacityBar(segments: measured.map {
                     .init(id: $0.group.rawValue, label: L("storage.group.\($0.group.rawValue)"),
-                          value: Double($0.allocatedBytes ?? 0), color: Self.colors[$0.group] ?? DS.Palette.seriesFree)
-                }, total: Double(total), valueText: { Fmt.diskBytes(UInt64($0)) })
-                Text(L(dashboard.distributionScope.isPartial ? "storage.distribution.captionSoFar" : "storage.distribution.caption",
-                       Fmt.diskBytes(total)))
-                    .font(DS.Font.caption).foregroundStyle(.secondary)
+                          value: Double($0.allocatedBytes ?? 0), color: StorageText.color($0.group))
+                }, total: Double(total), height: 36, showsLegend: false, valueText: { Fmt.diskBytes(UInt64($0)) },
+                            selected: selected?.rawValue) { id in
+                    let g = StorageGroup(rawValue: id)
+                    selected = selected == g ? nil : g
+                }
             }
         }
     }
@@ -290,7 +347,7 @@ private struct DashboardCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: DS.Space.xs) {
                     if g.group != .runtimes {
-                        RoundedRectangle(cornerRadius: 2).fill(Self.colors[g.group] ?? DS.Palette.seriesFree)
+                        RoundedRectangle(cornerRadius: 2).fill(StorageText.color(g.group))
                             .frame(width: 8, height: 8)
                     }
                     Text(L("storage.group.\(g.group.rawValue)")).font(DS.Font.label).foregroundStyle(.secondary).lineLimit(1)
@@ -309,28 +366,13 @@ private struct DashboardCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(DS.Space.s)
-            .background(selected == g.group ? DS.Palette.surfaceSunken : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(selected == g.group ? DS.Palette.surfaceSunken : Color.clear, in: RoundedRectangle(cornerRadius: DS.Radius.control + 2, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(g.isComplete ? L("storage.group.complete.help") : L("storage.group.partial.help"))
         .accessibilityElement(children: .combine)
         .accessibilityHint(L("storage.group.details.hint"))
-    }
-
-    private var reviewEntry: some View {
-        let eligible = review?.count(.potentiallyEligible) ?? 0
-        let upper = review?.eligibleUpperBytes ?? 0
-        return HStack(spacing: DS.Space.m) {
-            Image(systemName: "checklist").foregroundStyle(.secondary)
-            Text(eligible == 0 ? L("storage.review.none")
-                 : L("storage.review.summary", Fmt.count(eligible), Fmt.diskBytes(upper)))
-                .font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
-            Spacer()
-            Button(reviewOpen ? L("storage.review.hide") : L("storage.review.open")) { reviewOpen.toggle() }
-                .disabled(review == nil)
-        }
-        .padding(.top, DS.Space.xs)
     }
 }
 
@@ -364,7 +406,7 @@ private struct GroupDetail: View {
         }
         .padding(DS.Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DS.Palette.surfaceSunken, in: RoundedRectangle(cornerRadius: 8))
+        .background(DS.Palette.surfaceSunken, in: RoundedRectangle(cornerRadius: DS.Radius.control + 2, style: .continuous))
     }
 }
 
@@ -398,7 +440,7 @@ private struct LargestCard: View {
                         Text(ReasonText.protection(r.protection)).foregroundStyle(.secondary).lineLimit(1)
                     }.width(min: 80, ideal: 100)
                 }
-                .frame(minHeight: CGFloat(40 + rows.count * 26))
+                .quietTable().frame(minHeight: tableHeight(rows.count))
             }
         }
     }
@@ -406,7 +448,8 @@ private struct LargestCard: View {
 
 // MARK: - Cleanup review
 
-private struct CleanupReviewCard: View {
+/// Cleanup review as its own mode of the Storage page: choose, compare, then approve in a separate sheet.
+private struct CleanupReviewPage: View {
     @Environment(AppModel.self) private var model
     let review: CleanupReview
     @Binding var open: Bool
@@ -415,42 +458,44 @@ private struct CleanupReviewCard: View {
     @State private var confirming = false
 
     var body: some View {
-        @Bindable var model = model
-        Card {
-            CardHeader(title: L("cleanup.title"), symbol: "checklist") {
-                StatusPill(level: model.cleanupExecutionEnabled ? .warning : .neutral,
-                           text: model.cleanupExecutionEnabled ? L("cleanup.gate.dev")
-                               : model.cleanupPlanningOnly ? L("cleanup.gate.plan") : L("cleanup.gate.readOnly"),
-                           showsSymbol: false)
-                    .help(model.cleanupPlanningOnly ? L("cleanup.gate.help.plan") : L("cleanup.gate.help"))
-                Button { open = false } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless).foregroundStyle(.secondary).accessibilityLabel(L("storage.review.hide"))
+        Page(title: L("cleanup.title"), subtitle: L(model.cleanupPlanningOnly ? "cleanup.intro.plan" : "cleanup.intro")) {
+            HStack(spacing: DS.Space.m) {
+                CleanupGatePill()
+                Button { open = false } label: { Label(L("cleanup.back"), systemImage: "chevron.left") }.keyboardShortcut(.cancelAction)
             }
-            Text(L(model.cleanupPlanningOnly ? "cleanup.intro.plan" : "cleanup.intro")).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Picker("", selection: $filter) {
-                ForEach(CleanupClass.allCases.sorted(), id: \.self) { c in
-                    Text(L("cleanup.class.\(c.rawValue)") + " (\(review.count(c)))").tag(c)
+        } content: {
+            Card {
+                Picker(L("cleanup.detail.class"), selection: $filter) {
+                    ForEach(CleanupClass.allCases.sorted(), id: \.self) { c in
+                        Text(L("cleanup.class.\(c.rawValue)") + " (\(review.count(c)))").tag(c)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                let rows = review.candidates.filter { $0.cleanupClass == filter }
+                if rows.isEmpty {
+                    EmptyStateView(symbol: "checkmark", title: L("cleanup.empty"), message: "")
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(rows.prefix(50)) { c in
+                            row(c)
+                            if focused == c.id { CandidateDetail(candidate: c).padding(.vertical, DS.Space.xs) }
+                            Divider()
+                        }
+                    }
+                    if rows.count > 50 {
+                        Text(L("cleanup.more", Fmt.count(rows.count - 50))).font(DS.Font.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .fixedSize()
-            let rows = review.candidates.filter { $0.cleanupClass == filter }
-            if rows.isEmpty {
-                Text(L("cleanup.empty")).font(DS.Font.body).foregroundStyle(.secondary)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(rows.prefix(50)) { c in row(c) }
-                }
-                if rows.count > 50 {
-                    Text(L("cleanup.more", Fmt.count(rows.count - 50))).font(DS.Font.caption).foregroundStyle(.secondary)
-                }
+            Card {
+                selectionBar
+                if let p = model.cleanupProblem { NoticeView(level: .warning, title: p) }
             }
-            if let id = focused, let c = review.candidates.first(where: { $0.id == id }) { CandidateDetail(candidate: c) }
-            selectionBar
-            if let p = model.cleanupProblem { Text(p).font(DS.Font.caption).foregroundStyle(DS.Palette.warning) }
         }
+        // Opens on the first group that has something in it.
+        .onAppear { filter = CleanupClass.allCases.sorted().first { review.count($0) > 0 } ?? .potentiallyEligible }
         .sheet(isPresented: Binding(get: { confirming && !model.cleanupPlanningOnly }, set: { confirming = $0 })) {
             ConfirmCleanupSheet(planID: review.planID, selected: review.candidates.filter { model.cleanupSelection.contains($0.id) })
         }
@@ -472,10 +517,12 @@ private struct CleanupReviewCard: View {
             Spacer()
             Text(c.allocatedBytes.map { Fmt.diskBytes($0) } ?? L("storage.notMeasured"))
                 .font(DS.Font.body).monospacedDigit().foregroundStyle(.secondary)
-            Button { focused = focused == c.id ? nil : c.id } label: { Image(systemName: "info.circle") }
-                .buttonStyle(.borderless).accessibilityLabel(L("cleanup.details"))
+            Button { focused = focused == c.id ? nil : c.id } label: {
+                Image(systemName: "chevron.down").rotationEffect(.degrees(focused == c.id ? 180 : 0)).frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless).accessibilityLabel(L("cleanup.details")).help(L("cleanup.details"))
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, DS.Space.s)
     }
 
     private func summary(_ c: CleanupCandidate) -> String {
@@ -490,13 +537,12 @@ private struct CleanupReviewCard: View {
         let build = selected.filter { $0.operation == .deleteBuildProducts }
         func sum(_ c: [CleanupCandidate]) -> String { Fmt.diskBytes(StorageInventoryBuilder.saturatingSum(c.compactMap(\.reclaimableUpperBytes))) }
         return VStack(alignment: .leading, spacing: DS.Space.xs) {
-            Divider()
-            HStack(alignment: .top, spacing: DS.Space.m) {
+            HStack(alignment: .center, spacing: DS.Space.m) {
                 VStack(alignment: .leading, spacing: 2) {
                     if selected.isEmpty {
                         Text(L("cleanup.selection.none"))
                     } else {
-                        Text(L("cleanup.selection.count", Fmt.count(selected.count))).foregroundStyle(.primary)
+                        Text(L("cleanup.selection.count", Fmt.count(selected.count))).font(DS.Font.bodyStrong).foregroundStyle(.primary)
                         let plan = model.cleanupPlanningOnly
                         if !build.isEmpty {
                             Text(L(plan ? "cleanup.plan.selection.build" : "cleanup.selection.build", Fmt.count(build.count), sum(build)))
@@ -509,7 +555,7 @@ private struct CleanupReviewCard: View {
                         }
                     }
                 }
-                .font(DS.Font.caption).foregroundStyle(.secondary)
+                .font(DS.Font.body).foregroundStyle(.secondary)
                 Spacer()
                 if model.cleanupExecuting {
                     ProgressView().controlSize(.small)
@@ -521,6 +567,7 @@ private struct CleanupReviewCard: View {
                         .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 260, alignment: .trailing)
                 } else {
                     Button(L("cleanup.review")) { confirming = true }
+                        .buttonStyle(.borderedProminent)
                         .disabled(selected.isEmpty || model.cleanupExecuting)
                 }
             }
@@ -548,7 +595,7 @@ private struct CandidateDetail: View {
             KeyValueRow(key: L("sim.storage.measuredAt"), value: c.measuredAt.map { Fmt.dateTime($0) } ?? L("storage.notMeasured"))
         }
         .padding(DS.Space.m)
-        .background(DS.Palette.surfaceSunken, in: RoundedRectangle(cornerRadius: 8))
+        .background(DS.Palette.surfaceSunken, in: RoundedRectangle(cornerRadius: DS.Radius.control + 2, style: .continuous))
     }
 }
 
@@ -568,8 +615,8 @@ private struct ConfirmCleanupSheet: View {
         let build = selected.contains { $0.operation == .deleteBuildProducts }
         let unreadable = reviewed.map { r in selected.contains { r[$0.target.key] == nil } } ?? false
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            Text(L("cleanup.confirm.title")).font(.title3.weight(.semibold))
-            ForEach(selected) { c in
+            Text(L("cleanup.confirm.title")).font(DS.Font.sectionHeadline).accessibilityAddTraits(.isHeader)
+            ScrollView { VStack(alignment: .leading, spacing: DS.Space.m) { ForEach(selected) { c in
                 HStack {
                     Image(systemName: c.reversibility == .irreversible ? "exclamationmark.triangle.fill" : "trash")
                         .foregroundStyle(c.reversibility == .irreversible ? DS.Palette.critical : .secondary)
@@ -588,7 +635,9 @@ private struct ConfirmCleanupSheet: View {
                     Spacer()
                     Text(impactText(c)).font(DS.Font.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                 }
-            }
+            } }.padding(DS.Space.m) }
+            .frame(maxHeight: 220).fixedSize(horizontal: false, vertical: true)
+            .surface(DS.Radius.control + 2)
             if build {
                 NoticeView(level: .critical, title: L("cleanup.warn.build.title"), message: L("cleanup.warn.build"))
             }
@@ -615,11 +664,14 @@ private struct ConfirmCleanupSheet: View {
                     model.executeCleanup(selected, reviewed: reviewed ?? [:], planID: planID)
                     dismiss()
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(irreversible ? DS.Palette.critical : DS.Brand.accent)
                 .disabled(!acknowledged || !model.cleanupExecutionEnabled || reviewed == nil || unreadable)
             }
         }
-        .padding(DS.Space.l)
-        .frame(width: 480)
+        .padding(DS.Space.xl)
+        .frame(width: 560)
+        .background(DS.Palette.canvas)
         .task {
             // Only when execution can happen at all (development gate); the review itself stays read-only.
             guard model.cleanupExecutionEnabled else { return }
@@ -705,7 +757,7 @@ private struct CategoriesCard: View {
                     TableColumn(L("col.items")) { Text(Fmt.count($0.items)).monospacedDigit() }.width(60)
                     TableColumn(L("col.reported")) { Text($0.reported).monospacedDigit() }.width(min: 90, ideal: 110)
                 }
-                .frame(minHeight: CGFloat(60 + rows.count * 26))
+                .quietTable().frame(minHeight: tableHeight(rows.count))
             }
             Text(L("storage.categories.lightweight")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

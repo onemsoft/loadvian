@@ -162,7 +162,7 @@ struct SimulatorOptimizationSection: View {
         let s = o.statuses[udid]
         VStack(alignment: .leading, spacing: DS.Space.s) {
             HStack(spacing: DS.Space.xs) {
-                Text(L("opt.title")).font(DS.Font.sectionTitle)
+                Text(L("opt.title")).font(DS.Font.sectionTitle).accessibilityAddTraits(.isHeader)
                 if let s { StatusPill(level: OptimizationText.level(s.state), text: L("opt.state.\(s.state.rawValue)"), showsSymbol: false) }
                 Spacer()
                 if o.loading.contains(udid) { ProgressView().controlSize(.small) }
@@ -245,7 +245,7 @@ struct SimulatorOptimizationSection: View {
         // Restoring has fewer conditions than optimizing: these do not stop it.
         let restoreAllowed = refusal.map { !$0.preventsRestore } ?? true
         HStack {
-            Button(L("opt.optimize")) { sheet = .optimize }
+            Button { sheet = .optimize } label: { Label(L("opt.optimize"), systemImage: "wand.and.stars") }
                 .disabled(s == nil || refusal != nil || o.running != nil)
             if s?.restorable == true {
                 Button(L("opt.restore")) { sheet = .restore }.disabled(!restoreAllowed || o.running != nil)
@@ -280,7 +280,7 @@ private struct OptimizationSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             Text(L(kind == .optimize ? "opt.sheet.optimize" : "opt.sheet.restore", preview?.name ?? model.optimization.statuses[udid]?.name ?? udid))
-                .font(.title3.weight(.semibold))
+                .font(DS.Font.sectionHeadline).accessibilityAddTraits(.isHeader)
             if kind == .optimize { optimizeContent } else { restoreContent }
             if let problem { NoticeView(level: .warning, title: L("opt.problem.title"), message: OptimizationText.refusal(problem)) }
             if preview != nil {
@@ -297,11 +297,13 @@ private struct OptimizationSheet: View {
                     if let preview { model.optimization.execute(preview) }
                     dismiss()
                 }
+                .buttonStyle(.borderedProminent)
                 .disabled(!acknowledged || preview == nil || model.optimization.running != nil)
             }
         }
-        .padding(DS.Space.l)
-        .frame(width: 520)
+        .padding(DS.Space.xl)
+        .frame(width: 560)
+        .background(DS.Palette.canvas)
         .task { await model.optimization.loadCatalog() }
         .task(id: Choice(profile: profile, keep: keep)) { await load() }
     }
@@ -349,8 +351,10 @@ private struct OptimizationSheet: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(DS.Space.m)
             }
-            .frame(height: 230)
+            .frame(height: 250)
+            .surface(DS.Radius.control + 2)
         }
     }
 

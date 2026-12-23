@@ -81,19 +81,16 @@ struct MenuBarPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
-            header
-            resources
-            Divider()
-            coordination
-            Divider()
+            condition
             advice
             Divider()
-            navigation
+            coordination
             Divider()
             footer
         }
         .padding(DS.Space.m)
-        .frame(width: 330)
+        .frame(width: 344)
+        .background(DS.Palette.canvas)
         .onAppear { model.setPanelOpen(true) }
         .onDisappear { model.setPanelOpen(false) }
     }
@@ -104,51 +101,55 @@ struct MenuBarPanel: View {
         model.show(d)
     }
 
-    // MARK: Header
+    // MARK: Condition
 
-    private var header: some View {
-        HStack(spacing: DS.Space.s) {
-            BrandSymbol(size: 18)
-            Text(SRMIdentity.productName).font(DS.Font.sectionTitle).lineLimit(1)
-            Spacer(minLength: DS.Space.xs)
-            StatusPill(level: MenuBarPresentation.status(model.menuBarLevel),
-                       text: MenuBarPresentation.levelText(model.menuBarLevel))
-        }
-    }
-
-    // MARK: Resources
-
-    private var resources: some View {
+    /// The same condition the Overview leads with, then memory as layers and the vital signs.
+    private var condition: some View {
         let freshness = model.hostFreshness
         let r = freshness == .unavailable ? nil : model.reading
         let pressure = ReasonText.pressure(r?.pressure)
-        let mem = MenuBarStatus.memoryPercent(r)
         let disk = model.volume.flatMap { $0.importantUsageBytes ?? $0.availableBytes }
-        return VStack(alignment: .leading, spacing: DS.Space.s) {
-            HStack {
-                SectionCaption(L("menubar.section.resources"))
-                Spacer()
+        return VStack(alignment: .leading, spacing: DS.Space.m) {
+            HStack(spacing: DS.Space.s) {
+                BrandSymbol(size: 18)
+                Text(SRMIdentity.productName).font(DS.Font.label)
+                Spacer(minLength: DS.Space.xs)
                 ProvenanceBadge(freshness: freshness)
             }
-            Grid(alignment: .leading, horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
+                Image(systemName: MenuBarPresentation.status(model.menuBarLevel).symbol)
+                    .foregroundStyle(MenuBarPresentation.status(model.menuBarLevel).color)
+                    .accessibilityLabel(MenuBarPresentation.levelText(model.menuBarLevel))
+                Text(L("overview.condition.\(model.hostCondition.rawValue)")).font(.system(size: 16, weight: .bold).width(.expanded))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let m = r?.memory {
+                VStack(alignment: .leading, spacing: DS.Space.xs + 2) {
+                    CapacityBar(segments: [
+                        .init(id: "wired", label: L("mem.wired"), value: Double(m.wiredBytes), color: DS.Palette.seriesWired),
+                        .init(id: "app", label: L("mem.app"), value: Double(m.appBytes), color: DS.Palette.seriesApp),
+                        .init(id: "compressed", label: L("mem.compressed"), value: Double(m.compressedBytes), color: DS.Palette.seriesCompressed),
+                    ], total: Double(m.physicalBytes), height: 12, showsLegend: false) { Fmt.bytes(UInt64($0)) }
+                    Text(L("overview.memory.of", Fmt.bytes(m.usedBytes), Fmt.bytes(m.physicalBytes))).font(DS.Font.caption).foregroundStyle(.secondary)
+                }
+            }
+            Grid(alignment: .topLeading, horizontalSpacing: DS.Space.l, verticalSpacing: DS.Space.m) {
                 GridRow {
-                    PanelMetric(title: L("metric.pressure"), value: pressure.1, level: pressure.0)
-                    PanelMetric(title: L("menubar.ram"), value: Fmt.percent(mem),
-                                detail: r?.memory.map { L("menubar.ofTotal", Fmt.bytes($0.usedBytes), Fmt.bytes($0.physicalBytes)) })
+                    metric(L("metric.pressure"), pressure.1, nil, pressure.0)
+                    metric(L("metric.cpu"), Fmt.percent(r?.cpuBusyPercent), r?.loadAverage1m.map { L("menubar.load", Fmt.number($0)) }, .neutral)
                 }
                 GridRow {
-                    PanelMetric(title: L("metric.cpu"), value: Fmt.percent(r?.cpuBusyPercent),
-                                detail: r?.loadAverage1m.map { L("menubar.load", Fmt.number($0)) })
-                    PanelMetric(title: L("menubar.swap"), value: Fmt.bytes(r?.swapUsedBytes),
-                                detail: swapActivity(r))
-                }
-                GridRow {
-                    PanelMetric(title: L("menubar.disk"), value: Fmt.bytes(disk), detail: L("menubar.disk.available"),
-                                level: diskLevel(disk))
-                    Color.clear.frame(height: 0)
+                    metric(L("menubar.swap"), Fmt.bytes(r?.swapUsedBytes), swapActivity(r), .neutral)
+                    metric(L("menubar.disk"), Fmt.bytes(disk), L("menubar.disk.available"), diskLevel(disk))
                 }
             }
         }
+        .padding(DS.Space.l)
+        .midnight(DS.Radius.card)
+    }
+
+    private func metric(_ title: String, _ value: String, _ detail: String?, _ level: StatusLevel) -> some View {
+        Stat(title: title, value: value, detail: detail, level: level).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func swapActivity(_ r: HostReading?) -> String {
@@ -166,7 +167,7 @@ struct MenuBarPanel: View {
     // MARK: Coordination
 
     private var coordination: some View {
-        VStack(alignment: .leading, spacing: DS.Space.s) {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
             HStack(spacing: DS.Space.s) {
                 SectionCaption(L("menubar.section.coordination"))
                 Spacer()
@@ -223,35 +224,30 @@ struct MenuBarPanel: View {
         }
     }
 
-    // MARK: Navigation and footer
+    // MARK: Footer
 
-    private var navigation: some View {
-        Grid(horizontalSpacing: DS.Space.s, verticalSpacing: DS.Space.s) {
-            GridRow {
-                NavButton(symbol: "gauge.with.dots.needle.33percent", title: L("menubar.open.dashboard")) { open(.overview) }
-                NavButton(symbol: "hammer", title: L("nav.workloads")) { open(.workloads) }
+    private var footer: some View {
+        VStack(spacing: DS.Space.s) {
+            HStack(spacing: DS.Space.s) {
+                Button { open(.overview) } label: { Text(L("menubar.open")).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                shortcut(.simulators)
+                shortcut(.storage)
+                shortcut(.aiWorkspace)
             }
-            GridRow {
-                NavButton(symbol: Destination.simulators.symbol, title: L("nav.simulators")) { open(.simulators) }
-                NavButton(symbol: Destination.storage.symbol, title: L("nav.storage")) { open(.storage) }
+            .controlSize(.large)
+            HStack {
+                Button(L("nav.settings")) { open(.settings) }
+                Button(L("action.refresh")) { model.refreshNow() }
+                Spacer()
+                Button(L("menubar.quit")) { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
             }
-            GridRow {
-                NavButton(symbol: "checkmark.shield", title: L("menubar.open.approvals")) { open(.production) }
-                NavButton(symbol: "puzzlepiece.extension", title: L("nav.integrations")) { open(.integrations) }
-            }
+            .buttonStyle(.borderless)
+            .font(DS.Font.body)
         }
     }
 
-    private var footer: some View {
-        HStack {
-            Button { open(.settings) } label: { Label(L("nav.settings"), systemImage: "gearshape") }
-            Button { model.refreshNow() } label: { Label(L("action.refresh"), systemImage: "arrow.clockwise") }
-            Spacer()
-            Button(L("menubar.quit")) { NSApp.terminate(nil) }
-                .keyboardShortcut("q", modifiers: .command)
-        }
-        .buttonStyle(.borderless)
-        .font(DS.Font.body)
+    private func shortcut(_ d: Destination) -> some View {
+        Button { open(d) } label: { Image(systemName: d.symbol) }.help(L(d.titleKey)).accessibilityLabel(L(d.titleKey))
     }
 }
 
@@ -259,32 +255,7 @@ private struct SectionCaption: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text.uppercased()).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-    }
-}
-
-private struct PanelMetric: View {
-    let title: String
-    let value: String
-    var detail: String?
-    var level: StatusLevel = .neutral
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: DS.Space.xs) {
-                Text(title).font(DS.Font.label).foregroundStyle(.secondary).lineLimit(1)
-                if level != .neutral { StatusDot(level: level, size: 6) }
-            }
-            Text(value).font(DS.Font.metricSmall).lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(level == .critical ? level.color : .primary)
-            if let detail {
-                Text(detail).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DS.Space.s)
-        .background(DS.Palette.surface, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
-        .accessibilityElement(children: .combine)
+        Text(text).font(DS.Font.label).foregroundStyle(.secondary)
     }
 }
 
@@ -294,35 +265,25 @@ private struct PanelRow: View {
     let value: String
     let level: StatusLevel
     let action: () -> Void
+    @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: DS.Space.s) {
-                Image(systemName: symbol).frame(width: 16).foregroundStyle(.secondary)
-                Text(title).font(DS.Font.body)
+                Image(systemName: symbol).frame(width: 18).foregroundStyle(.secondary)
+                Text(title).font(DS.Font.body).lineLimit(1)
                 Spacer()
                 if level != .neutral { StatusDot(level: level, size: 6) }
                 Text(value).font(DS.Font.body.weight(.semibold)).monospacedDigit()
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary)
             }
+            .padding(.horizontal, DS.Space.s).padding(.vertical, 5)
+            .background(hovered ? DS.Palette.surfaceSunken : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.horizontal, -DS.Space.s)
+        .onHover { hovered = $0 }
         .accessibilityElement(children: .combine)
-    }
-}
-
-private struct NavButton: View {
-    let symbol: String
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol).font(DS.Font.body).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
     }
 }

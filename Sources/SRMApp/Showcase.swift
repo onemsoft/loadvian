@@ -400,12 +400,15 @@ enum ShowcaseDriver {
                 if let a = o["look"].flatMap(AppAppearance.init(rawValue:)) { model.preferences.appearance = a }
                 if let s = o["scene"].flatMap(ShowcaseScene.init(rawValue:)) { await model.applyShowcase(s) }
                 if let t = o["ai"].flatMap(AIWorkspaceTab.init(rawValue:)) { model.aiTab = t }
-                model.simulatorToShow = o["device"].flatMap(Int.init).map(ShowcaseFactory.udid)
-                model.cleanupReviewRequested = o["review"] == "1"
                 if let p = o["page"].flatMap(Destination.init(rawValue:)) {
                     if o["fresh"] != "0" { model.selection = p == .about ? .overview : .about; try? await Task.sleep(for: .milliseconds(120)) }
+                    model.simulatorToShow = o["device"].flatMap(Int.init).map(ShowcaseFactory.udid)
+                    model.cleanupReviewRequested = o["review"] == "1"
+                    if p == .simulators, let f = o["filter"].flatMap(SimulatorFilter.init(rawValue:)) { model.simulatorQuery.filter = f }
                     model.selection = p
                 }
+                model.paletteOpen = o["palette"] == "1"
+                model.welcomeOpen = o["welcome"] == "1"
                 NSApp.activate()
                 let panel = o["panel"] == "1"
                 if panel { showPanel(model) } else { panelWindow?.orderOut(nil) }
@@ -431,6 +434,7 @@ enum ShowcaseDriver {
             rootView: MenuBarPanel().environment(model).tint(DS.Brand.accent).environment(\.locale, Loc.locale)))
         w.styleMask = [.titled, .fullSizeContentView]
         w.titlebarAppearsTransparent = true
+        w.titleVisibility = .hidden
         w.isReleasedWhenClosed = false
         panelWindow = w
         w.center()
@@ -465,7 +469,7 @@ struct ShowcaseBanner: View {
             .foregroundStyle(DS.Palette.demo)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 5)
-            .background(DS.Palette.demo.opacity(0.12))
+            .background(DS.Palette.demo.opacity(0.06))
     }
 }
 #endif

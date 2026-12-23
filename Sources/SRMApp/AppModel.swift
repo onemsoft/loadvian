@@ -207,6 +207,12 @@ final class AppModel {
     var simulatorToShow: String?
     var cleanupReviewRequested = false
 
+    // MARK: Shell (M13)
+
+    /// The ⌘K panel: pages, simulators and harmless commands.
+    var paletteOpen = false
+    var welcomeOpen = false
+
     // MARK: Private
 
     private let sampler = LocalHostSampler()
@@ -240,6 +246,10 @@ final class AppModel {
         }
         restartLoops()
         refreshSimulators(force: true)
+        if !UserDefaults.standard.bool(forKey: "loadvian.welcomeSeen") {
+            UserDefaults.standard.set(true, forKey: "loadvian.welcomeSeen")
+            welcomeOpen = true
+        }
         // M5-C: opt-in only. startDaemon() probes the socket first and never starts a second authority.
         if preferences.startServiceOnLaunch, target == .standard {
             Task {

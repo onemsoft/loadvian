@@ -19,8 +19,14 @@ struct ProductionView: View {
                                           message: L("gate.v4.message")) }
                 } else {
                     if let m = model.approvalMessage { NoticeView(level: .info, title: m) }
-                    ActivationCard()
-                    ApprovalsCard()
+                    // A waiting request leads the page; otherwise the activation state does.
+                    if model.approvals.contains(where: { $0.state == .pending }) {
+                        ApprovalsCard()
+                        ActivationCard()
+                    } else {
+                        ActivationCard()
+                        ApprovalsCard()
+                    }
                     ManagedDevicesCard()
                     ExecutionsCard()
                 }
@@ -68,7 +74,7 @@ private struct ActivationCard: View {
                     if active {
                         Button(L("production.deactivate")) { confirmDeactivate = true }.disabled(model.deciding)
                     } else {
-                        Button(L("production.activate")) { confirmActivate = true }.disabled(model.deciding)
+                        Button(L("production.activate")) { confirmActivate = true }.buttonStyle(.borderedProminent).disabled(model.deciding)
                     }
                     Spacer()
                 }
@@ -104,11 +110,11 @@ private struct ApprovalsCard: View {
                 Text(L("approvals.empty")).font(DS.Font.body).foregroundStyle(.secondary)
             }
             ForEach(open, id: \.id) { r in
-                HStack(alignment: .top) {
+                HStack(alignment: .center, spacing: DS.Space.s) {
                     ApprovalRow(record: r)
                     Spacer()
                     Button(L("approvals.deny")) { pending = (r, false) }.disabled(model.deciding)
-                    Button(L("approvals.approve")) { pending = (r, true) }.disabled(model.deciding)
+                    Button(L("approvals.approve")) { pending = (r, true) }.buttonStyle(.borderedProminent).disabled(model.deciding)
                 }
             }
             if !recent.isEmpty {
@@ -175,7 +181,7 @@ private struct ManagedDevicesCard: View {
             ForEach(managed, id: \.device.id) { d in
                 HStack {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(d.device.name)
+                        Text(d.device.name).font(DS.Font.bodyStrong)
                         Text(d.device.id).font(DS.Font.mono).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                     Spacer()
@@ -206,7 +212,7 @@ private struct ManagedDevicesCard: View {
             ForEach(unmanaged, id: \.udid) { d in
                 HStack {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(d.name)
+                        Text(d.name).font(DS.Font.bodyStrong)
                         Text(d.udid).font(DS.Font.mono).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                     Spacer()

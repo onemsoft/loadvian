@@ -9,26 +9,21 @@ struct ResourcesView: View {
     var body: some View {
         let h = model.history.elements
         Page(title: L("nav.resources"), subtitle: L("resources.subtitle")) {
-            HStack {
-                Text(L("resources.historyNote", Fmt.count(model.history.capacity)))
-                    .font(DS.Font.caption).foregroundStyle(.secondary)
-                Spacer()
-                ProvenanceBadge(freshness: model.hostFreshness, source: L("source.local"))
-            }
+            ProvenanceBadge(freshness: model.hostFreshness, source: L("source.local")).help(L("resources.historyNote", Fmt.count(model.history.capacity)))
+        } content: {
+            VitalStrip().padding(DS.Space.l).surface()
             MemoryCard(history: h)
             HStack(alignment: .top, spacing: DS.Space.l) {
                 Card {
-                    CardHeader(L("resources.pressure"), symbol: "gauge.with.dots.needle.50percent")
-                    PressureChart(history: h, height: 110)
-                    Text(L("resources.pressure.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Card {
-                    CardHeader(L("resources.cpu"), symbol: "cpu")
+                    CardHeader(L("resources.cpu"))
                     TimeSeriesChart(points: h.series([(L("cpu.user"), { $0.cpuUserPercent }),
                                                       (L("cpu.system"), { $0.cpuSystemPercent })]),
                                     colors: [L("cpu.user"): DS.Palette.seriesUser, L("cpu.system"): DS.Palette.seriesSystem],
-                                    style: .area, yLabel: { Fmt.percent($0) }, yDomain: 0...100, height: 110)
+                                    style: .area, yLabel: { Fmt.percent($0) }, yDomain: 0...100, height: 130)
+                }
+                Card {
+                    CardHeader(L("resources.pressure"), help: L("resources.pressure.note"))
+                    PressureChart(history: h, height: 130)
                 }
             }
             SwapCard(history: h)
@@ -43,11 +38,16 @@ private struct MemoryCard: View {
 
     var body: some View {
         Card {
-            CardHeader(L("resources.memory"), symbol: "memorychip")
+            CardHeader(title: L("resources.memory"), help: L("resources.memory.note")) {
+                if let m = model.reading?.memory {
+                    Text(L("overview.memory.of", Fmt.bytes(m.usedBytes), Fmt.bytes(m.physicalBytes))).font(DS.Font.body).foregroundStyle(.secondary)
+                }
+            }
             if let m = model.reading?.memory {
+                StrataChart(history: history, ceiling: Double(m.physicalBytes), height: 190)
                 CapacityBar(segments: [
-                    .init(id: "app", label: L("mem.app"), value: Double(m.appBytes), color: DS.Palette.seriesApp),
                     .init(id: "wired", label: L("mem.wired"), value: Double(m.wiredBytes), color: DS.Palette.seriesWired),
+                    .init(id: "app", label: L("mem.app"), value: Double(m.appBytes), color: DS.Palette.seriesApp),
                     .init(id: "compressed", label: L("mem.compressed"), value: Double(m.compressedBytes),
                           color: DS.Palette.seriesCompressed),
                     .init(id: "cached", label: L("mem.cached"), value: Double(m.cachedFilesBytes),
@@ -56,14 +56,6 @@ private struct MemoryCard: View {
             } else {
                 Text(L("state.unavailable")).font(DS.Font.body).foregroundStyle(.secondary)
             }
-            TimeSeriesChart(points: history.series([
-                (L("mem.used"), { $0.usedMemoryBytes.map { Double($0) } }),
-                (L("mem.compressed"), { $0.compressedBytes.map { Double($0) } }),
-            ]), colors: [L("mem.used"): DS.Palette.seriesApp, L("mem.compressed"): DS.Palette.seriesCompressed],
-                            yLabel: { Fmt.bytes(UInt64(max(0, $0))) },
-                            yDomain: model.reading?.memory.map { 0...Double($0.physicalBytes) })
-            Text(L("resources.memory.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -76,14 +68,12 @@ private struct SwapCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: DS.Space.l) {
             Card {
-                CardHeader(L("resources.swapOccupancy"), symbol: "externaldrive")
+                CardHeader(L("resources.swapOccupancy"), help: L("resources.swapOccupancy.note"))
                 KeyValueRow(key: L("metric.swapUsed"),
                             value: "\(Fmt.bytes(model.reading?.swapUsedBytes)) / \(Fmt.bytes(model.reading?.swapTotalBytes))")
                 TimeSeriesChart(points: history.series([(L("swap.used"), { $0.swapUsedBytes.map { Double($0) } })]),
                                 colors: [L("swap.used"): DS.Palette.seriesCompressed],
                                 yLabel: { Fmt.bytes(UInt64(max(0, $0))) }, height: 100)
-                Text(L("resources.swapOccupancy.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             Card {
                 CardHeader(L("resources.swapActivity"), symbol: "arrow.up.arrow.down")
@@ -119,7 +109,7 @@ private struct AttributionCard: View {
 
     var body: some View {
         Card {
-            CardHeader(title: L("resources.attribution"), symbol: "square.stack.3d.up") {
+            CardHeader(title: L("resources.attribution"), help: L("resources.attribution.note")) {
                 if let a = model.attribution {
                     Text(L("resources.attribution.meta", Fmt.count(a.processesRead), Fmt.count(a.processesListed)))
                         .font(DS.Font.caption).foregroundStyle(.secondary)
@@ -146,9 +136,7 @@ private struct AttributionCard: View {
                         Text($0.confidence).font(DS.Font.mono).foregroundStyle(.secondary)
                     }.width(80)
                 }
-                .frame(minHeight: 260)
-                Text(L("resources.attribution.note")).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .quietTable().frame(minHeight: 260)
             } else if model.attributionUnavailable {
                 NoticeView(level: .warning, title: L("resources.attribution.unavailable"))
             } else {
