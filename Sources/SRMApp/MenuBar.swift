@@ -181,7 +181,7 @@ struct MenuBarPanel: View {
                 PanelRow(symbol: "hammer", title: L("menubar.activeWorkloads"), value: Fmt.count(s.activeWorkloads),
                          level: .neutral) { open(.workloads) }
                 PanelRow(symbol: "hourglass", title: L("menubar.waitingWorkloads"), value: Fmt.count(s.waitingWorkloads),
-                         level: s.waitingWorkloads > 0 ? .warning : .neutral) { open(.queue) }
+                         level: (s.waitingWorkloads ?? 0) > 0 ? .warning : .neutral) { open(.queue) }
                 PanelRow(symbol: "lock.iphone", title: L("menubar.activeLeases"), value: Fmt.count(s.activeLeases),
                          level: .neutral) { open(.sessions) }
                 PanelRow(symbol: "hand.raised", title: L("menubar.pendingApprovals"), value: Fmt.count(s.pendingApprovals),

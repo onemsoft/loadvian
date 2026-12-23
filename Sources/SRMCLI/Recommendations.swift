@@ -12,19 +12,27 @@ import StorageKit
 // mapping. Nothing here scans the disk, starts the service or changes anything.
 
 extension AdvisorCoordination {
-    /// One read of the service. An answer that failed or is not offered is nil and stays unknown. `leases` must hold every
-    /// active lease.
+    /// Page sizes of the requests below. A full page can hide older entries, also active ones.
+    public static let leasePage = 100, workloadPage = 200
+
+    /// One read of the service. An answer that failed or is not offered is nil and stays unknown.
+    /// - `leases`: a page of at most `leasePage`; a full one proves nothing about other simulators.
+    /// - `workloads`: the newest `workloadPage` with ended ones. The policy counts all reserved work, so its number is used.
+    /// - `pendingApprovals`: the service's own count.
     public static func make(at: Date, mode: AuthorityMode, devices: [PoolDeviceView]?, leases: [LeaseRecord]?, policy: PolicyStatusResult?,
-                            workloads: [WorkloadRecord]?, approvals: [ApprovalRecord]?) -> AdvisorCoordination {
-        let queued = (workloads ?? []).filter { $0.state == .queued }.sorted { ($0.queuePosition ?? .max, $0.id) < ($1.queuePosition ?? .max, $1.id) }
+                            workloads: WorkloadsListResult?, pendingApprovals: Int?) -> AdvisorCoordination {
+        let listIsComplete = workloads.map { $0.workloads.count < workloadPage } ?? false
+        let listed = workloads?.workloads.filter(\.state.holdsReservation).count
+        // Two reads at slightly different times: the larger number is the careful one.
+        let active: Int? = if let p = policy { max(p.reserved.values.reduce(0, +), listed ?? 0) } else { listIsComplete ? listed : nil }
+        let queued = (workloads?.workloads ?? []).filter { $0.state == .queued }.sorted { ($0.queuePosition ?? .max, $0.id) < ($1.queuePosition ?? .max, $1.id) }
         return AdvisorCoordination(
             observedAt: at, recovery: mode == .recovery || policy?.health == .recovery, constrained: policy?.constrained,
-            activeWorkloads: workloads.map { $0.filter { $0.state == .admitted || $0.state == .running }.count },
-            queuedWorkloads: workloads == nil ? policy?.queueLength : max(queued.count, policy?.queueLength ?? 0),
-            waitReasons: queued.first?.lastEvaluation.reasons.filter(\.blocking).map(\.code) ?? [],
-            pendingApprovals: approvals.map { $0.filter { $0.state == .pending }.count },
+            activeWorkloads: active, queuedWorkloads: [workloads?.queueLength, policy?.queueLength].compactMap { $0 }.max(),
+            waitReasons: queued.first.flatMap { listIsComplete || $0.queuePosition == 1 ? $0 : nil }?.lastEvaluation.reasons.filter(\.blocking).map(\.code) ?? [],
+            pendingApprovals: pendingApprovals,
             quarantinedDevices: devices.map { $0.filter { $0.effectiveAvailability == .quarantined }.count },
-            leasedDevices: leases.map { Set($0.filter { $0.state == .active }.map(\.deviceId)) },
+            leasedDevices: leases.flatMap { $0.count < leasePage ? $0 : nil }.map { Set($0.filter { $0.state == .active }.map(\.deviceId)) },
             managedDevices: devices.map { Set($0.map(\.device.id)) })
     }
 }
@@ -129,10 +137,10 @@ enum RecommendationsCLI {
         }
         guard let status = call(.daemonStatus, EmptyParams(), DaemonStatusResult.self) else { return nil }
         return .make(at: deps.clock.now().wallClock, mode: status.mode, devices: call(.poolList, EmptyParams(), PoolListResult.self)?.devices,
-                     leases: call(.leasesList, ListParams(state: "active", limit: 100), LeasesListResult.self)?.leases,
+                     leases: call(.leasesList, ListParams(state: "active", limit: AdvisorCoordination.leasePage), LeasesListResult.self)?.leases,
                      policy: call(.policyStatus, EmptyParams(), PolicyStatusResult.self),
-                     workloads: call(.workloadsList, WorkloadsListParams(limit: 200), WorkloadsListResult.self)?.workloads,
-                     approvals: call(.approvalList, ApprovalListParams(limit: 100), ApprovalListResult.self)?.approvals)
+                     workloads: call(.workloadsList, WorkloadsListParams(limit: AdvisorCoordination.workloadPage), WorkloadsListResult.self),
+                     pendingApprovals: call(.productionStatus, EmptyParams(), ProductionStatusResult.self)?.pendingApprovals)
     }
 
     // MARK: Text

@@ -108,12 +108,12 @@ private struct ConditionCard: View {
 
     private var workloadFact: some View {
         let value: String = {
-            guard model.connection.isConnected, let w = model.workloads else { return Fmt.dash }
-            return L("overview.fact.workloads.value", Fmt.count(w.workloads.filter { $0.state.holdsReservation }.count),
-                     Fmt.count(w.queueLength))
+            guard model.connection.isConnected, let f = model.coordinationFacts else { return Fmt.dash }
+            return L("overview.fact.workloads.value", Fmt.count(f.activeWorkloads),
+                     Fmt.count(f.queuedWorkloads))
         }()
         return ConditionFact(title: L("overview.fact.workloads"), value: value,
-                             level: model.workloads == nil ? .unknown : .neutral, symbol: "hammer")
+                             level: model.coordinationFacts?.activeWorkloads == nil ? .unknown : .neutral, symbol: "hammer")
     }
 }
 
@@ -375,10 +375,9 @@ private struct WorkloadSummaryCard: View {
                 ProvenanceBadge(freshness: model.workloads == nil ? .unavailable : model.daemonFreshness)
             }
             if let w = model.workloads {
-                let active = w.workloads.filter { $0.state.holdsReservation }.count
                 HStack(spacing: DS.Space.xl) {
                     VStack(alignment: .leading) {
-                        Text(Fmt.count(active)).font(DS.Font.metricSmall)
+                        Text(Fmt.count(model.coordinationFacts?.activeWorkloads)).font(DS.Font.metricSmall)
                         Text(L("workloads.active")).font(DS.Font.caption).foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading) {

@@ -95,13 +95,14 @@ public enum MenuBarStatus {
 /// Coordination counts for the menu bar panel. Computed from the snapshots the app already polls;
 /// never a second source of truth (the daemon stays the only coordination authority).
 public struct CoordinationSummary: Sendable, Hashable {
-    public var activeWorkloads: Int
-    public var waitingWorkloads: Int
+    /// Nil when the service did not say, never shown as zero.
+    public var activeWorkloads: Int?
+    public var waitingWorkloads: Int?
     public var activeLeases: Int
     public var pendingApprovals: Int
     public var quarantinedDevices: Int
 
-    public init(activeWorkloads: Int = 0, waitingWorkloads: Int = 0, activeLeases: Int = 0, pendingApprovals: Int = 0,
+    public init(activeWorkloads: Int? = 0, waitingWorkloads: Int? = 0, activeLeases: Int = 0, pendingApprovals: Int = 0,
                 quarantinedDevices: Int = 0) {
         self.activeWorkloads = activeWorkloads
         self.waitingWorkloads = waitingWorkloads

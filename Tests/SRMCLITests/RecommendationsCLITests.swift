@@ -2,6 +2,8 @@ import AdvisorKit
 import Darwin
 import Foundation
 import IPCKit
+import LeaseKit
+import PolicyKit
 import ResourceKit
 import SimulatorKit
 @testable import SRMCLI
@@ -74,8 +76,58 @@ final class RecommendationsCLITests: XCTestCase {
         }
     }
 
-    /// A real isolated service behind a relay that lets single requests fail, like a busy store or a timeout would.
-    func testAFailedServiceRequestStaysUnknown() throws {
+    /// The workload list holds the newest 200 entries, ended ones included. Older running work is outside of it.
+    func testActiveWorkOutsideAFullPageIsNeverZero() throws {
+        func work(_ n: Int, _ state: WorkloadState) -> WorkloadRecord {
+            WorkloadRecord(id: "wkl_\(n)", sessionId: "ses_x", requestId: "r\(n)", category: .build, projectId: "p", buildIdentity: nil, leaseId: nil,
+                           deviceId: nil, label: nil, state: state, lastEvaluation: PolicyEvaluation(decision: .allow, reasons: []), createdAt: Date())
+        }
+        func policy(_ reserved: [String: Int]) -> PolicyStatusResult {
+            PolicyStatusResult(namespaceKind: .test, health: .normal, mutationsEnabled: true, observation: .unavailable,
+                               constrained: false, reserved: reserved, queueLength: 0, lastHeavyAdmissionAgoMilliseconds: nil, configuration: .standard, limits: CoordinatorLimits())
+        }
+        let full = WorkloadsListResult(workloads: (0..<200).map { work($0, .completed) }, queueLength: 0)
+        let short = WorkloadsListResult(workloads: Array(full.workloads.prefix(199)), queueLength: 0)
+        func read(_ list: WorkloadsListResult?, _ p: PolicyStatusResult?, leases: [LeaseRecord]? = []) -> AdvisorCoordination {
+            .make(at: Date(), mode: .normal, devices: [], leases: leases, policy: p, workloads: list, pendingApprovals: 0)
+        }
+        XCTAssertEqual(read(full, policy(["build": 1])).activeWorkloads, 1, "the service's own count wins")
+        XCTAssertEqual(read(nil, policy(["build": 1])).activeWorkloads, 1)
+        XCTAssertNil(read(full, nil).activeWorkloads, "a full page proves nothing")
+        XCTAssertEqual(read(short, nil).activeWorkloads, 0)
+        XCTAssertEqual(read(WorkloadsListResult(workloads: [work(1, .running)], queueLength: 0), policy([:])).activeWorkloads, 1)
+        XCTAssertEqual(read(full, policy([:])).activeWorkloads, 0)
+
+        // Recommendations and the cleanup review take the same number.
+        let now = Date(), inv = DemoStorageFixture.inventory(at: now)
+        func eligible(_ c: AdvisorCoordination) -> Int {
+            CleanupReviewBuilder.review(inv, context: CleanupReviewContext(leasedDevices: c.leasedDevices, managedDevices: c.managedDevices, runningWorkloads: c.activeWorkloads))
+                .candidates.filter { $0.target.projectDirectory != nil && $0.cleanupClass == .potentiallyEligible }.count
+        }
+        XCTAssertGreaterThan(eligible(read(short, nil)), 0)
+        XCTAssertEqual(eligible(read(full, nil)), 0)
+        XCTAssertEqual(eligible(read(full, policy(["build": 1]))), 0)
+        XCTAssertFalse(read(full, nil).useIsKnown)
+
+        // The same for a full page of leases.
+        let lease = LeaseRecord(id: "lse_x", deviceId: "D", sessionId: "ses_x", project: "p", epoch: 1, fence: 1, state: .active, endReason: nil, createdAt: now,
+                                expiresAt: now, renewedAt: nil, endedAt: nil, ttlMilliseconds: 1, renewCount: 0)
+        XCTAssertNil(read(short, nil, leases: Array(repeating: lease, count: 100)).leasedDevices)
+        XCTAssertEqual(read(short, nil, leases: Array(repeating: lease, count: 99)).leasedDevices?.count, 1)
+
+        // Through the socket, as the CLI reads it.
+        try withService { socket, base in
+            let list = try SRMJSON.encoder(pretty: false).encode(full)
+            for (failing, answers, expected) in [(Set<String>(), ["policy.status": try SRMJSON.encoder(pretty: false).encode(policy(["build": 1]))], 1), (["policy.status"], [:], nil)]
+                as [(Set<String>, [String: Data], Int?)] {
+                let relay = try FailingRelay(path: base + "/relay.sock", to: socket, failing: failing, answers: answers.merging(["workloads.list": list]) { a, _ in a })
+                defer { relay.stop() }
+                XCTAssertEqual(try XCTUnwrap(RecommendationsCLI.observe(relay.path, deps())).activeWorkloads, expected)
+            }
+        }
+    }
+
+    private func withService(_ body: (_ socket: String, _ base: String) throws -> Void) throws {
         let base = "/private/tmp/adv-\(UUID().uuidString.prefix(8))"
         try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: base) }
@@ -84,7 +136,12 @@ final class RecommendationsCLITests: XCTestCase {
                                   trustedSurface: .refuseAll)
         try server.start()
         defer { server.stop() }
-        let socket = base + "/run/" + SRMPaths.socketFileName
+        try body(base + "/run/" + SRMPaths.socketFileName, base)
+    }
+
+    /// A real isolated service behind a relay that lets single requests fail, like a busy store or a timeout would.
+    func testAFailedServiceRequestStaysUnknown() throws {
+        try withService { socket, base in
         func read(_ failing: Set<String>) throws -> AdvisorCoordination {
             let relay = try FailingRelay(path: base + "/relay.sock", to: socket, failing: failing)
             defer { relay.stop() }
@@ -103,13 +160,14 @@ final class RecommendationsCLITests: XCTestCase {
         XCTAssertNil(work.queuedWorkloads)
         XCTAssertNil(work.constrained)
         XCTAssertEqual(work.leasedDevices, [])
-        let pool = try read(["pool.list", "approval.list"])
+        let pool = try read(["pool.list", "production.status"])
         XCTAssertNil(pool.managedDevices)
         XCTAssertNil(pool.quarantinedDevices)
         XCTAssertNil(pool.pendingApprovals)
         for x in [leases, work, pool] {
             XCTAssertTrue(x.partial)
             XCTAssertFalse(x.useIsKnown)
+        }
         }
     }
 
@@ -122,19 +180,19 @@ final class RecommendationsCLITests: XCTestCase {
     }
 }
 
-/// Forwards frames to a service and answers the named methods with an error.
+/// Forwards frames to a service; answers the `failing` methods with an error and those in `answers` with a given result.
 final class FailingRelay: @unchecked Sendable {
     let path: String
     private let listener: Int32
 
-    init(path: String, to target: String, failing: Set<String>) throws {
+    init(path: String, to target: String, failing: Set<String>, answers: [String: Data] = [:]) throws {
         self.path = path
         unlink(path)
         listener = try UnixSocket.listen(path: path)
         let listener = listener
         Thread {
             while let fd = try? UnixSocket.accept(listener, timeoutMilliseconds: 5_000) {
-                Thread { Self.serve(fd, target, failing) }.start()
+                Thread { Self.serve(fd, target, failing, answers) }.start()
             }
         }.start()
     }
@@ -145,7 +203,7 @@ final class FailingRelay: @unchecked Sendable {
         unlink(path)
     }
 
-    private static func serve(_ fd: Int32, _ target: String, _ failing: Set<String>) {
+    private static func serve(_ fd: Int32, _ target: String, _ failing: Set<String>, _ answers: [String: Data]) {
         defer { close(fd) }
         guard let up = try? UnixSocket.connect(path: target) else { return }
         defer { close(up) }
@@ -161,6 +219,9 @@ final class FailingRelay: @unchecked Sendable {
             if let m = o["method"] as? String, failing.contains(m) {
                 let e = #"{"v":\#(IPCProtocol.version),"id":"\#(o["id"] as? String ?? "")","ok":false,"error":{"code":"store_busy","args":{},"retryable":true}}"#
                 guard write(fd, Data(e.utf8)) else { return }
+            } else if let m = o["method"] as? String, let result = answers[m] {
+                let head = #"{"v":\#(IPCProtocol.version),"id":"\#(o["id"] as? String ?? "")","ok":true,"result":"#
+                guard write(fd, Data(head.utf8) + result + Data("}".utf8)) else { return }
             } else {
                 guard write(up, request), let answer = read(up), write(fd, answer) else { return }
             }

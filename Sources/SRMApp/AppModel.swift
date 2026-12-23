@@ -396,7 +396,7 @@ final class AppModel {
             connection = .connected(negotiated, mode: s.mode)
         case .failure(let f): return f
         }
-        var devices: [PoolDeviceView]?, active: [LeaseRecord]?, state: PolicyStatusResult?, work: [WorkloadRecord]?, requests: [ApprovalRecord]?
+        var devices: [PoolDeviceView]?, active: [LeaseRecord]?, state: PolicyStatusResult?, work: WorkloadsListResult?, requests: Int?
         if case .success(let p) = await t.call(.poolList, EmptyParams(), as: PoolListResult.self) {
             pool = p
             devices = p.devices
@@ -404,13 +404,15 @@ final class AppModel {
         if case .success(let s) = await t.call(.sessionsList, ListParams(limit: 100), as: SessionsListResult.self) {
             sessions = s.sessions
         }
-        if case .success(let l) = await t.call(.leasesList, ListParams(limit: 100), as: LeasesListResult.self) {
-            leases = l.leases
+        if case .success(let l) = await t.call(.leasesList, ListParams(limit: AdvisorCoordination.leasePage), as: LeasesListResult.self) {
             active = l.leases
             // The page holds ended leases too; a full one can hide an active lease.
-            if l.leases.count >= 100 {
-                active = try? await t.call(.leasesList, ListParams(state: "active", limit: 100), as: LeasesListResult.self).get().leases
+            if l.leases.count >= AdvisorCoordination.leasePage {
+                active = try? await t.call(.leasesList, ListParams(state: "active", limit: AdvisorCoordination.leasePage),
+                                           as: LeasesListResult.self).get().leases
             }
+            let shown = Set(l.leases.map(\.id))
+            leases = l.leases + (active ?? []).filter { !shown.contains($0.id) }
         }
         if negotiated.supportsCoordination {
             if case .success(let p) = await t.call(.policyStatus, EmptyParams(), as: PolicyStatusResult.self) {
@@ -418,10 +420,21 @@ final class AppModel {
                 state = p
                 updateMenuBar()
             }
-            if case .success(let w) = await t.call(.workloadsList, WorkloadsListParams(limit: 200),
+            if case .success(let w) = await t.call(.workloadsList, WorkloadsListParams(limit: AdvisorCoordination.workloadPage),
                                                    as: WorkloadsListResult.self) {
-                workloads = w
-                work = w.workloads
+                work = w
+                // Ended work can push older open work out of the page; the lists must still show it.
+                var all = w
+                if w.workloads.count >= AdvisorCoordination.workloadPage {
+                    var shown = Set(w.workloads.map(\.id))
+                    for s in [WorkloadState.queued, .admitted, .running] {
+                        if case .success(let more) = await t.call(.workloadsList, WorkloadsListParams(state: s.rawValue, limit: AdvisorCoordination.workloadPage),
+                                                                  as: WorkloadsListResult.self) {
+                            all.workloads += more.workloads.filter { shown.insert($0.id).inserted }
+                        }
+                    }
+                }
+                workloads = all
             }
         } else {
             policy = nil
@@ -430,10 +443,10 @@ final class AppModel {
         if negotiated.supportsProduction {
             if case .success(let p) = await t.call(.productionStatus, EmptyParams(), as: ProductionStatusResult.self) {
                 production = p
+                requests = p.pendingApprovals
             }
             if case .success(let a) = await t.call(.approvalList, ApprovalListParams(limit: 100), as: ApprovalListResult.self) {
                 approvals = a.approvals
-                requests = a.approvals
             }
         } else {
             production = nil
@@ -441,7 +454,7 @@ final class AppModel {
         }
         let at = Date()
         coordinationFacts = daemonStatus.map {
-            .make(at: at, mode: $0.mode, devices: devices, leases: active, policy: state, workloads: work, approvals: requests)
+            .make(at: at, mode: $0.mode, devices: devices, leases: active, policy: state, workloads: work, pendingApprovals: requests)
         }
         daemonObservedAt = at
         lastPollSucceeded = true
@@ -786,8 +799,12 @@ final class AppModel {
     /// Counts for the menu bar panel; nil without a successful poll (never shown as zero).
     var coordinationSummary: CoordinationSummary? {
         guard connection.isConnected, daemonObservedAt != nil else { return nil }
-        return CoordinationSummary.make(workloads: workloads?.workloads ?? [], leases: leases, approvals: approvals,
-                                        devices: pool?.devices ?? [])
+        var s = CoordinationSummary.make(workloads: workloads?.workloads ?? [], leases: leases, approvals: approvals,
+                                         devices: pool?.devices ?? [])
+        s.activeWorkloads = coordinationFacts?.activeWorkloads
+        s.waitingWorkloads = coordinationFacts?.queuedWorkloads
+        if let n = coordinationFacts?.pendingApprovals { s.pendingApprovals = n }
+        return s
     }
 
     // MARK: Menu bar and notifications (M4-C)
