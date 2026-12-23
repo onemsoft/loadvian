@@ -1,6 +1,6 @@
 # Loadvian 1.3.0 — local release candidate manifest (M14, 2026-12-23)
 
-Not published. **Not installed.** Installation needs a separate Product Owner approval of exactly this source commit and artifact.
+Not published. **Installed on the reference Mac on 2026-12-23** with Product Owner approval of exactly this source commit and artifact (see "Installation record").
 
 | Item | rc-0510304 |
 |---|---|
@@ -40,3 +40,22 @@ Common: app, CLI and service 1.3.0, IPC 8, store schema 6 (no migration from 1.2
 ## Rollback to 1.2.0 rc2
 
 `docs/upgrade-and-rollback.md` §11: `loadvian optimize downgrade-check` must report that an older version can be used; otherwise `optimize recover` and restore (a restart of that simulator) first. Stop the service, put the kept rc2 bundle back, start it. If it reports `unsupported_schema`, return to 1.3.0 and repeat the check. Restoring the store backup is the last resort and bypasses the fence: run the check first.
+
+## Installation record (2026-12-23)
+
+| Step | Result |
+|---|---|
+| Before | App and service of 1.2.0 rc2 were not running. Store read-only: schema 6, `integrity_check` ok, 0 leases, 0 sessions, 0 queued requests, 0 open operations, production activation off, no optimization record |
+| Backup | `~/Library/Application Support/Loadvian/authority-v1.2.0-rc2-pre-v1.3.0-20261223`: all three store files identical by SHA-256 (store `735a6f8f…d89bb898`), `integrity_check` ok on the copy. Older backups untouched |
+| rc2 kept | Moved to `~/Applications/Loadvian-1.2.0-rc2.app`, signature valid |
+| Install | DMG checksum matched; app copied from the DMG; `codesign --verify --strict --deep` and `spctl` (Notarized Developer ID) passed on `/Applications/Loadvian.app` |
+| Service | `loadviand 1.3.0 protocol 8`, default namespace, mode normal, store schema v6, 0 active leases |
+| Records | Audit events 159 → 160 (the start), registered AI projects 2, activation row and app settings unchanged; no AI snapshots existed before or after |
+| Recommendations | App page and `loadvian recommendations` agree: nothing urgent, unknowns named. `optimize eligibility`: the three iOS 27.2 simulators are refused as `runtime_unsupported`; `downgrade-check` exit 0 |
+| Screens | Overview, Recommendations, Simulators, Storage, AI Workspace open with the service connected |
+| Menu bar | The status item exists. Its panel was not opened in this check |
+| Cleanup | Review page says "plan only" and offers no removal; `loadvian storage plan` produced a non-executable preview. Nothing was deleted |
+| Accessibility, basic | Sidebar, toolbar, filters and review rows expose roles and titles to the accessibility interface. No VoiceOver or keyboard-only pass (V-2901 stays open) |
+| Performance, short | Idle after about one minute: app 0.3–0.6 % CPU and 91 MB, service about 1 % CPU and 6.6 MB `phys_footprint`. One observation, not a measurement series (V-2902 stays open) |
+
+Not done here: no simulator was started, optimized or changed; no optimization on production (no iOS 26.5 simulator exists); no scan was saved.
