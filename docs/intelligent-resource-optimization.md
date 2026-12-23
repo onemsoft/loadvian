@@ -1,6 +1,6 @@
 # Intelligent Resource Optimization (v1.4.0 plan)
 
-Status: **proposal, v1.4.0 M15-A, 2026-12-24.** Research and planning only: no production code, gate, store or host data was changed, and no host scan was run. Every item needs Product Owner approval of its milestone.
+Status: **plan accepted (D-289); M15-B conditionally accepted at `f2aae05` (D-293); M15-C not started.** Written in M15-A, 2026-12-24: research and planning only: no production code, gate, store or host data was changed, and no host scan was run. Every item needs Product Owner approval of its milestone.
 Naming: "M15" alone means the public release of v1.3.0 (closed, D-288). The milestones here are always written **v1.4.0 M15-A, M15-B, M15-C**, then M16–M18.
 Labels: [V] verified in source, tests or official documentation, [C] community source, [A] assumption, [P] proposal, [O] open.
 
@@ -248,10 +248,10 @@ Read pressure, swap-out rate and the target's footprint before; repeat after the
 | Milestone | Scope | Done when | Risk |
 |---|---|---|---|
 | **v1.4.0 M15-B** Production readiness | §4.1–§4.3, gate stays closed; V-2602 | Failure-path tests pass, release configuration still refuses, audit without open High findings | High |
-| **v1.4.0 M15-C** Smart Optimize | §7 for build output; V-2601 with the pilot path | Planner tests, screens EN and TR, one real folder cleaned and rebuilt | High |
+| **v1.4.0 M15-C** Smart Optimize | First TD-3103 with a regression test, then TD-3104; §7 for build output; V-2601 with the pilot path | Planner tests, screens EN and TR, one real folder cleaned and rebuilt | High |
 | **M16** More categories | Guided commands (§5.3, runtimes); spikes for unavailable simulators, preview devices and test clones | Each category has its own proof or stays as it is | Medium to high |
 | **M17** Memory | TD-M9-01, idle detection, before/after measurement; shutdown and normal quit only after PO-2 and PO-3 | Physical checks on disposable iOS 26.5 devices and a test app made for this | High |
-| **M18** Acceptance and release | Independent audit, V-2603 for the current Xcode, V-3101, signed candidate, opening the gate, publication | PO accepts an exact SHA | High |
+| **M18** Acceptance and release | Independent Codex audit (D-293), V-2603 for the current Xcode, V-3101, signed candidate, opening the gate, publication | PO accepts an exact SHA | High |
 
 **Must be in v1.4.0:** M15-B, M15-C, M18, and TD-M9-01 from M17. **May be in it:** everything else in M16 and M17; an item without proof is left out and does not delay the release.
 

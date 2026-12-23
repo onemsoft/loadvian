@@ -266,6 +266,8 @@ Only the user starts it: `loadvian cleanup prune` (lists of file names), `cleanu
 
 The latest of Xcode's `LastAccessedDate` and the newest change in the project folder counts. Within 14 days the project is `recent`; without Xcode's date, or without a complete measurement, it is `unknown`. Both can be chosen by hand and carry a warning. Only `unused` projects may ever be preselected (`CleanupCandidate.isSuggested`); today nothing is preselected. The one-hour protection stays a hard block.
 
+**Known limit (TD-3103, audit of `f2aae05`):** both are established when the storage is scanned, not again at approval or execution. The CLI scans for every command; the app can use a saved scan, so use after that scan is missed there. Fixed first in M15-C, before V-2601 and before the gate is opened.
+
 ### 10.12 Physical evidence of M15-B (2026-12-24)
 
 Synthetic Xcode project in a marked test home, isolated service, development build, Xcode 27.3 (27C47), macOS 27.3.1. No file of the user was involved.

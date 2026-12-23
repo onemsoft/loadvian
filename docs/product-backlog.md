@@ -526,6 +526,8 @@ Plan: `docs/intelligent-resource-optimization.md`. Nothing here is started; each
 | S-3104 | Pilot path for exactly one real project folder with an isolated service; then V-2601 | P0, M15-C |
 | TD-3101 | An unreadable cleanup record blocks removing old records entirely; the only way out is by hand. Records with the result `uncertain` or `preserved` are never removable | P3 |
 | TD-3102 | After a cleanup the measured totals of the Storage page stay as scanned until the next scan (the deleted item itself is no longer offered) | P3 |
+| TD-3103 | Audit finding F1 (Medium): the app judges the 14-day use and the one-hour block at the time of the saved storage scan (`CleanupReview.swift:259`, `AppModel+Cleanup.swift:107`), and nothing checks them again at approval or execution, so a project used after the scan is offered and deleted without the warning or the block. The CLI scans fresh. Establish the use again at approval and before execution; unknown refuses or warns as in D-291. Add a regression test: scan, use the project, approve from the old scan | P0, **first mandatory item of M15-C**, before V-2601, any preselection and opening the gate (D-293) |
+| TD-3104 | Audit finding F2 (Low): `cleanup plan` says "can be removed after your approval" while the gate is closed (`CleanupCommands.swift:444`) | P2, small fix in M15-C (D-293) |
 | S-3105 | Smart Optimize: `SpaceGoalPlanner` in `AdvisorKit`, Storage page, `loadvian cleanup goal` (plan §7) | P0, M15-C |
 | S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them | P1, M16 |
 | S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones | P1, M16 |
