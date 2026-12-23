@@ -33,8 +33,10 @@ Phases keep their identifiers and are grouped into milestones. This is a plannin
 | M8-F.1 | Release Hardening | **Accepted (D-204):** scan admission hardening, UI polish, TR terminology, localized compatibility evidence and refusal reasons, v1.1.0→v1.2 migration evidence and rollback procedure, v1.2.0 RC configuration (version 1.2.0), draft release notes, release path proposal. Report `docs/phases/m8-f1-report.md` |
 | M8-F.2A | Production History & Registry Integration | **Implemented (D-204–D-207), pending PO acceptance:** service-owned AI history and project registry over additive IPC protocol 6, service-side snapshot validation, app and CLI on the service path, explicit incompatible/not-running states. Report `docs/phases/m8-f2a-report.md` |
 | M8-F.2B | Signed Local Release Candidate | **Implemented (D-208, D-209), pending PO acceptance:** source `c3dbe8c`, gate enabled in the candidate, signed, notarized (Accepted) and stapled DMG `build/release/v1.2.0/Loadvian-1.2.0.dmg` (SHA-256 `3b9e4346…5488c`), not installed. Report `docs/phases/m8-f2b-report.md` |
-| M8-F.2 | Local Production Acceptance | Not authorized. RB-F1-01/02/03, signed and notarized candidate, upgrade on the reference Mac (`docs/upgrade-and-rollback.md` §7), V-2107, V-2201 and V-2301 (D-203) |
-| M8-F.3 | Public Release | Not authorized. Proposed path D-202 (direct v1.0.0 → v1.2.0) |
+| M8-F.2C | Local Production Installation | **Accepted (D-212):** v1.2.0 installed on the reference Mac, store migrated v5 → v6, V-2107/V-2201/V-2301 passed, V-2401 passed (production scope). Report `docs/phases/m8-f2c-report.md` |
+| M8-F.2D | Final Release Candidate Update | **Accepted (D-214):** TD-M8F2C-01…04 resolved, rc2 from `be978f5` notarized, stapled and installed (SHA-256 `c35f0183…96a1`). Report `docs/phases/m8-f2d-report.md`. **Status: DEVELOPMENT COMPLETE — LOCAL PRODUCTION READY — PRODUCT OWNER EVALUATION** (UX findings S-2220, S-2221) |
+| M8-F.2 | Local Production Acceptance | Superseded by F.2A–F.2D (all accepted). RB-F1-01/02/03, signed and notarized candidate, upgrade on the reference Mac (`docs/upgrade-and-rollback.md` §7), V-2107, V-2201 and V-2301 (D-203) |
+| M8-F.3 | Public Release | **On hold** until explicit PO approval after the evaluation period (D-214). Proposed path D-202 (direct v1.0.0 → v1.2.0) |
 
 Future releases are unchanged: v1.3 Intelligent Resource Advisor, v1.4 Premium UI/UX & Product Polish, v1.5 candidate Performance & Everyday Experience, Onemsoft HQ integration when HQ is ready, Android Emulator support in a future release.
 

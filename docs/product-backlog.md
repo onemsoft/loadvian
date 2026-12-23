@@ -238,6 +238,7 @@ Contextual right-side inspector, native three-column layouts where appropriate, 
 | S-1803 *expanded* | Improved menu bar experience | S-1803, D-119 | P1 |
 | S-2008 | Onboarding and contextual guidance (local only, no account, no network) | — | P1 |
 | S-2009 | Professional product screenshots from demo or synthetic data only (no host data); public website/README asset changes need approval | D-118, D-130 | P1 |
+| S-2221 | **Contextual help and feature discoverability (PO evaluation, D-214; evaluate for v1.4):** contextual information buttons; clear explanations of technical metrics; user-friendly EN/TR terminology; explanations of measurement limitations; first-use guidance; feature-specific empty states; clear explanations of unavailable functionality; consistent destructive-action confirmation dialogs; privacy-safe history reset audit improvements. Backlog only, not implemented | S-2006, S-2008, S-2220 | P1 |
 | S-2007 | Accessible, efficient animations: short, purposeful, respect Reduce Motion, no continuous or idle animation | — | P2 |
 | S-1804 *note* | Widget visual consistency, only if WidgetKit is implemented (stays a v1.1 P1 candidate, D-120, D-134) | S-1804 | P2 |
 
@@ -405,6 +406,15 @@ From the final Codex verification of M7-B.2 (`docs/reviews/m7-b2-codex-verificat
 | TD-M8F2C-04 | `storage ai history --json` does not print the service provenance (`client_reported_validated`); the app shows it as text. | D-211 | **resolved:** `measurementOrigin` added to history/growth/age JSON (D-212) |
 | RB-F1-03 | **Release check v1.2.0 — passed on a release build of the M8-F.2B working tree (D-208):** 0 `DerivedDataStager` symbols in the app, CLI and `loadviand`; no cleanup executor execution symbols; `AIHistoryFeatureGate.compiledIn` is `#if DEBUG` (release ignores `LOADVIAN_DEV_AI_HISTORY`); `LOADVIAN_CLEANUP_EXECUTION` defined only for debug; repository rule catalog has no synthetic rules; Info.plist 1.2.0/1.2.0, minimum macOS 26.0, arm64; `loadviand 1.2.0 protocol 6`. Repeated on the signed candidate from `c3dbe8c`: passed. | D-201, D-208 | Done |
 | TD-M8F1-01 | Scan admission is per user and not honoured by v1.0/v1.1 binaries. If a cross-version or system-wide guarantee is ever needed, it requires daemon-mediated admission (IPC v6). | D-198 | Later |
+
+## M8-F.2D Product Owner evaluation findings (D-214)
+
+Backlog only; nothing is implemented during the PO evaluation period. The PO may prioritize specific usability fixes before public release after the evaluation.
+
+| ID | Item | Source | P |
+|---|---|---|---|
+| S-2220 | **History reset UX:** rename ambiguous reset actions; explain exactly which records are removed (Loadvian's saved AI storage measurement snapshots only); show the number of affected snapshots; state that provider files, AI conversations, project files and application data are not deleted; state that deleted measurement history cannot be restored; use explicit confirmation wording (EN/TR) | PO manual reset, D-213/D-214 | P1 (pre-release candidate, PO decides) |
+| S-2221 | Contextual help and feature discoverability (v1.4 evaluation; see the v1.4 section) | D-214 | P1 |
 
 ## Future AI cleanup capabilities (PO request; M8-D status in the last column, D-183–D-188)
 
