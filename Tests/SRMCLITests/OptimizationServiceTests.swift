@@ -21,19 +21,17 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
     var catalogValue: OptimizationCatalog
     var boot = "Booted"
     var runtime = "iOS 26.5"
-    /// Like launchd's store: turning a service on again leaves an explicit "enabled" behind.
-    var disabled: Set<String> = [] {
-        didSet { enabled = enabled.union(oldValue).subtracting(disabled) }
-    }
-    var always: Set<String> = []
-    var other: Set<String> = []
-    /// Every managed service has an override, so that the way back is exact.
-    var enabled: Set<String> = ["com.apple.w1", "com.apple.w2", "com.apple.s1"]
-    var otherEnabled: Set<String> = []
+    /// Each start of the simulator has its own number.
+    var start: Int32 = 100
+    /// Loaded before anything is stopped, and again after each restart.
+    var atBoot: Set<String> = ["com.apple.w1", "com.apple.w2", "com.apple.s1"]
+    var stopped: Set<String> = []
+    var overrides = ServiceOverrides(on: ["com.apple.watch"])
     var exists = true
     var partialInventory = false
     var observeProblem: OptimizationToolProblem?
-    /// What the tool does: result and the state it leaves.
+    /// What the commands do, given everything that should be stopped afterwards (nothing: a restart): result and the
+    /// services that are stopped then. When none is, a restart took place.
     var onApply: (Set<String>) -> (OptimizationToolRun, Set<String>) = { (.finished, $0) }
     var applied: [Set<String>] = []
     var holdsNow: [OptimizationHold] = []
@@ -51,25 +49,37 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
 
     static let tool = OptimizationToolIdentity(version: "0.16.0", executableSHA256: "e", catalogSHA256: "c")
 
-    init(instanceId: String = "opt-me", restoreOnly: Bool = false) {
+    init(instanceId: String = "opt-me") {
         self.instanceId = instanceId
-        catalogValue = OptimizationCatalog(tool: Self.tool, restoreOnly: restoreOnly, categories: [
+        catalogValue = OptimizationCatalog(tool: Self.tool, categories: [
             OptimizationCategory(id: "widgets", name: "Widgets", downside: "no widgets", approxMemoryMB: 10, labels: ["com.apple.w1", "com.apple.w2"]),
-            OptimizationCategory(id: "store", name: "Store", downside: "no push", approxMemoryMB: 5, labels: ["com.apple.s1"]),
-        ], alwaysEnabled: ["com.apple.always"])
+            OptimizationCategory(id: "store", name: "Store", downside: "no push", approxMemoryMB: 5, labels: ["com.apple.s1", "com.apple.never-loaded"]),
+        ])
     }
 
-    func catalog() async -> Result<OptimizationCatalog, OptimizationToolProblem> { .success(catalogValue) }
-    func observe(udid: String, booted: Bool, catalog: OptimizationCatalog) async -> Result<OptimizationObservation, OptimizationToolProblem> {
-        observeProblem.map { .failure($0) } ?? .success(OptimizationObservation(
-            disabled: disabled, disabledAlwaysEnabled: always, disabledOther: other, explicitlyEnabled: enabled,
-            enabledOther: otherEnabled, booted: booted))
+    /// The later client of the same simulator.
+    func follow(_ w: World) { (start, atBoot, stopped, overrides, holdsNow) = (w.start, w.atBoot, w.stopped, w.overrides, w.holdsNow) }
+
+    var catalogProblem: OptimizationToolProblem?
+    func catalog() async -> Result<OptimizationCatalog, OptimizationToolProblem> { catalogProblem.map { .failure($0) } ?? .success(catalogValue) }
+    func session(udid: String) -> Result<SimulatorBootSession?, OptimizationToolProblem> {
+        .success(boot == "Booted" ? SimulatorBootSession(processID: start, startMicroseconds: Int64(start)) : nil)
     }
-    func apply(udid: String, target: Set<String>, catalog: OptimizationCatalog) async -> OptimizationToolRun {
+    func observe(udid: String, booted: Bool, services: Set<String>) async -> Result<OptimizationObservation, OptimizationToolProblem> {
+        observeProblem.map { .failure($0) } ?? .success(OptimizationObservation(
+            session: try? session(udid: udid).get(), loaded: booted ? atBoot.subtracting(stopped).intersection(services) : [], overrides: overrides))
+    }
+    func stop(udid: String, services: Set<String>) async -> OptimizationToolRun {
+        XCTAssertTrue(services.isDisjoint(with: stopped), "nothing is stopped twice")
+        return change(stopped.union(services))
+    }
+    func restart(udid: String) async -> OptimizationToolRun { change([]) }
+    private func change(_ target: Set<String>) -> OptimizationToolRun {
         log.append("apply")
         applied.append(target)
         let (run, state) = onApply(target)
-        disabled = state
+        stopped = state
+        if target.isEmpty, state.isEmpty { start += 1 }
         return run
     }
 
@@ -158,7 +168,7 @@ final class OptimizationServiceTests: XCTestCase {
         let w = w ?? world
         return SimulatorOptimizationService(
             tool: w, coordination: w, journal: j ?? journal, inventory: { w.inventory() }, pressure: { w.pressure },
-            measure: { _, _ in SimulatorMemoryReading(systemBytes: UInt64(2000 - 400 * w.disabled.count) << 20, appBytes: 0, appProcessCount: 0,
+            measure: { _, _ in SimulatorMemoryReading(systemBytes: UInt64(2000 - 400 * w.stopped.count) << 20, appBytes: 0, appProcessCount: 0,
                                                       processCount: 9, secondsSinceBoot: 60, complete: true) },
             sleep: { _ in })
     }
@@ -180,30 +190,40 @@ final class OptimizationServiceTests: XCTestCase {
         XCTAssertEqual(e.code, code, line: line)
     }
 
-    func testOptimizeThenRestoreReturnsToThePreviousStateNotToTheStandard() async throws {
-        world.disabled = ["com.apple.s1"] // changed by the user with another tool before
-        let s = service()
-        let r = try await optimize(s)
+    func testOptimizeThenRestoreByRestart() async throws {
+        let s = service(), settings = world.overrides
+        let r = try await optimize(s, .balanced)
         XCTAssertEqual(r.outcome, .verified)
         XCTAssertEqual(r.comparison?.quality, .comparable)
         XCTAssertEqual(r.comparison?.differenceBytes, 800 << 20)
         XCTAssertEqual(world.finished, [.completed])
-        XCTAssertEqual(record()?.original.disabled, ["com.apple.s1"])
-        let st = try await s.status(udid: udid).get()
+        XCTAssertEqual(world.stopped, ["com.apple.w1", "com.apple.w2"])
+        XCTAssertEqual(record()?.original.loaded, world.atBoot)
+        var st = try await s.status(udid: udid).get()
         XCTAssertEqual(st.state, .optimized)
         XCTAssertTrue(st.restorable)
+        XCTAssertEqual(st.disabledServices, 2)
 
-        // Another profile keeps the first baseline.
-        _ = try await optimize(s, .balanced)
-        XCTAssertEqual(record()?.original.disabled, ["com.apple.s1"])
-        XCTAssertEqual(world.disabled, ["com.apple.w1", "com.apple.w2"])
+        // Another profile stops the rest only and keeps the first state; one that needs a stopped service is refused.
+        _ = try await optimize(s, .maximum)
+        XCTAssertEqual(record()?.original.loaded, world.atBoot)
+        XCTAssertEqual(record()?.target, ["com.apple.s1", "com.apple.w1", "com.apple.w2"], "a service that was never loaded is no target")
+        assertRefused(await s.preview(udid: udid, profile: .balanced), .restoreFirst)
+        assertRefused(await s.preview(udid: udid, profile: .maximum), .alreadyInState)
 
-        let back = try await s.restorePreview(udid: udid).get()
-        XCTAssertEqual(back.target, ["com.apple.s1"])
-        let restored = try await s.execute(back).get()
+        // Going back needs neither SimSlim nor its catalog.
+        world.catalogProblem = .notInstalled
+        st = try await s.status(udid: udid).get()
+        XCTAssertTrue(st.restorable)
+        XCTAssertEqual(st.refusal.flatMap(OptimizationRefusal.Code.init(rawValue:))?.preventsRestore, false)
+        let before = world.start
+        let restored = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
         XCTAssertEqual(restored.outcome, .verified)
-        XCTAssertEqual(world.disabled, ["com.apple.s1"])
+        XCTAssertEqual(world.start, before + 1)
+        XCTAssertEqual(world.stopped, [])
+        XCTAssertEqual(world.overrides, settings, "no stored setting was written")
         assertClosed()
+        assertRefused(await s.restorePreview(udid: udid), .noRecordedState)
     }
 
     func testPreviousStateIsOnDiskBeforeTheToolStarts() async throws {
@@ -237,18 +257,16 @@ final class OptimizationServiceTests: XCTestCase {
             assertRefused(await service(w).preview(udid: udid, profile: .maximum), code, line: line)
             XCTAssertEqual(w.applied, [], line: line)
         }
-        await refused(.runtimeUnsupported) { $0.runtime = "iOS 18.4" }
+        await refused(.runtimeUnsupported) { $0.runtime = "iOS 26.4" }
         await refused(.runtimeUnsupported) { $0.runtime = "iOS 28.0" }
         await refused(.runtimeUnsupported) { $0.runtime = "tvOS 26.5" }
         await refused(.deviceChanging) { $0.boot = "Booting" }
         await refused(.memoryPressure) { $0.pressure = .critical }
         await refused(.memoryPressure) { $0.pressure = .unknown(rawLevel: nil) }
-        await refused(.memoryPressure) { $0.boot = "Shutdown"; $0.pressure = .warning }
-        await refused(.stateUnreadable) { $0.observeProblem = .contradictoryState }
-        await refused(.providerAuto) { $0.observeProblem = .managedByAuto }
-        await refused(.baselineNotRestorable) { $0.always = ["com.apple.always"] }
-        await refused(.alreadyInState) { $0.disabled = $0.catalogValue.labels }
-        assertRefused(await service(World(restoreOnly: true)).preview(udid: udid, profile: .maximum), .providerRestoreOnly)
+        await refused(.notRunning) { $0.boot = "Shutdown" }
+        await refused(.stateUnreadable) { $0.observeProblem = .unreadableState }
+        await refused(.alreadyInState) { $0.atBoot = [] }
+        await refused(.providerIncompatible) { $0.catalogProblem = .incompatible }
         assertRefused(await s.preview(udid: udid, profile: .maximum, keeping: ["nope"]), .unknownCategory)
         assertRefused(await s.restorePreview(udid: udid), .noRecordedState)
         assertRefused(await s.preview(udid: "FA4E0000-0000-4000-8000-000000000002", profile: .maximum), .deviceNotFound)
@@ -258,11 +276,14 @@ final class OptimizationServiceTests: XCTestCase {
         assertRefused(await s.execute(p), .activeLease)
         world.reserveRefusal = nil
         // The simulator changed between the approval and the hold.
-        world.onReserve = { self.world.disabled = ["com.apple.w1"] }
+        world.onReserve = { self.world.stopped = ["com.apple.w1"] }
         assertRefused(await s.execute(p), .planChanged)
         XCTAssertEqual(world.finished, [.notStarted])
+        // It was restarted in between: the approval was for the earlier start.
+        world.onReserve = { (self.world.stopped, self.world.start) = ([], 200) }
+        assertRefused(await s.execute(p), .planChanged)
         world.onReserve = {}
-        world.disabled = []
+        world.start = 100
         world.beginRefusal = OptimizationRefusal(.deviceInUse)
         assertRefused(await s.execute(p), .deviceInUse)
         assertClosed()
@@ -284,7 +305,7 @@ final class OptimizationServiceTests: XCTestCase {
         world.onApply = { (.finished, $0) }
         let back = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
         XCTAssertEqual(back.outcome, .verified)
-        XCTAssertEqual(world.disabled, [])
+        XCTAssertEqual(world.stopped, [])
     }
 
     func testInterruptionKeepsTheHoldUntilRecovery() async throws {
@@ -302,8 +323,7 @@ final class OptimizationServiceTests: XCTestCase {
 
         // A later process of the user: refused while the old owner or its tool may still run.
         let later = World(instanceId: "opt-later")
-        later.disabled = world.disabled
-        later.holdsNow = world.holdsNow
+        later.follow(world)
         let l = service(later)
         assertRefused(await l.recover(udid: udid), .operationStillRunning)
         later.holdsNow[0].ownerState = .exited
@@ -315,7 +335,7 @@ final class OptimizationServiceTests: XCTestCase {
         XCTAssertEqual(after.state, .partial)
         XCTAssertEqual(later.applied, [], "recovery changes no simulator")
         _ = try await l.execute(try await l.restorePreview(udid: udid).get()).get()
-        XCTAssertEqual(later.disabled, [])
+        XCTAssertEqual(later.stopped, [])
         assertClosed()
     }
 
@@ -329,21 +349,32 @@ final class OptimizationServiceTests: XCTestCase {
         XCTAssertEqual(st.state, .optimized, "the wanted state was read from the simulator")
     }
 
-    func testRestartOfTheMacForeignChangesAndUnreadableRecord() async throws {
+    /// Every start of the simulator ends the optimization by itself.
+    func testRestartsForeignChangesAndUnreadableRecord() async throws {
         let s = service()
         _ = try await optimize(s)
-        world.disabled = []
+        (world.stopped, world.start) = ([], 300)
         var st = try await s.status(udid: udid).get()
         XCTAssertEqual(st.state, .reverted)
-        // Restoring now only closes the record.
-        let count = world.applied.count
-        let r = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
-        XCTAssertEqual(r.outcome, .verified)
-        XCTAssertEqual(world.applied.count, count)
-        assertClosed()
-
+        XCTAssertFalse(st.restorable)
+        assertRefused(await s.restorePreview(udid: udid), .noRecordedState)
+        // The outdated record is simply replaced, with the state of this start.
+        world.atBoot = ["com.apple.w1", "com.apple.s1"]
         _ = try await optimize(s)
-        world.disabled = ["com.apple.w2"]
+        XCTAssertEqual(record()?.original.loaded, world.atBoot)
+        XCTAssertEqual(record()?.original.session.processID, 300)
+        world.boot = "Shutdown"
+        st = try await s.status(udid: udid).get()
+        XCTAssertEqual(st.state, .reverted)
+        XCTAssertEqual(st.refusal, "not_running")
+        world.boot = "Booted"
+
+        world.stopped = ["com.apple.s1"]
+        st = try await s.status(udid: udid).get()
+        XCTAssertEqual(st.state, .changed)
+        XCTAssertTrue(st.restorable)
+        world.stopped = ["com.apple.w1", "com.apple.s1"]
+        world.overrides.off = ["com.apple.other"]
         st = try await s.status(udid: udid).get()
         XCTAssertEqual(st.state, .changed)
 
@@ -374,116 +405,115 @@ final class OptimizationServiceTests: XCTestCase {
         XCTAssertNil(record())
         world.catalogValue.tool = World.tool
         _ = try await s.execute(p).get()
-        // Another build may define its services differently: it neither restores nor optimizes over the record.
+        // Another build may group the services differently: it does not optimize over the record. A restart is the same.
         world.catalogValue.tool.executableSHA256 = "other"
-        assertRefused(await s.restorePreview(udid: udid), .journalIncompatible)
         assertRefused(await s.preview(udid: udid, profile: .balanced), .journalIncompatible)
         let st = try await s.status(udid: udid).get()
-        XCTAssertFalse(st.restorable)
-        XCTAssertNotNil(record())
+        XCTAssertEqual(st.refusal, "journal_incompatible")
+        XCTAssertTrue(st.restorable)
+        _ = try await s.restorePreview(udid: udid).get()
     }
 
-    /// H-02: turning a service on again writes "enabled". Where there was no override before, that is another state, so
-    /// the way there is refused as well.
-    func testNoOptimizationWithoutAnExactWayBack() async throws {
+    /// Q-057: a simulator without any stored setting, as a new one is, can be optimized, and none is stored.
+    func testASimulatorWithoutStoredSettingsIsOptimized() async throws {
+        world.overrides = ServiceOverrides()
         let s = service()
-        world.enabled = []
-        assertRefused(await s.preview(udid: udid, profile: .maximum), .baselineNotRestorable)
-        assertRefused(await s.preview(udid: udid, profile: .balanced), .baselineNotRestorable)
-        var st = try await s.status(udid: udid).get()
-        XCTAssertEqual(st.refusal, "baseline_not_restorable")
-        XCTAssertNil(record())
-        // Only what can come back may go: here the widgets, not the store service.
-        world.enabled = ["com.apple.w1", "com.apple.w2"]
-        assertRefused(await s.preview(udid: udid, profile: .maximum), .baselineNotRestorable)
-        st = try await s.status(udid: udid).get()
-        XCTAssertNil(st.refusal)
-        let r = try await s.execute(try await s.preview(udid: udid, profile: .maximum, keeping: ["store"]).get()).get()
+        let r = try await optimize(s)
         XCTAssertEqual(r.outcome, .verified)
-        // A second profile is measured against the original state, not against the present one.
-        assertRefused(await s.preview(udid: udid, profile: .maximum), .baselineNotRestorable)
+        XCTAssertEqual(r.foreignChanges, 0)
         let back = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
         XCTAssertEqual(back.outcome, .verified)
-        XCTAssertEqual(world.enabled, ["com.apple.w1", "com.apple.w2"])
-        XCTAssertEqual(world.applied.count, 2)
+        XCTAssertEqual(world.overrides, ServiceOverrides())
+        // Turned off by its owner: shown, never touched.
+        world.overrides.off = ["com.apple.s1"]
+        let st = try await s.status(udid: udid).get()
+        XCTAssertEqual(st.state, .external)
+        XCTAssertNil(st.refusal)
     }
 
-    /// H-02: one differing override of any kind is enough: nothing is verified, nothing is resolved, the record stays.
-    func testARestoreIsVerifiedOnlyAgainstEveryOverride() async throws {
-        let differences: [(String, (World) -> Void, foreign: Int, managed: Int)] = [
-            ("always-enabled service off", { $0.always = ["com.apple.always"] }, 0, 1),
-            ("always-enabled service explicitly on", { $0.enabled.insert("com.apple.always") }, 0, 1),
-            ("managed override gone", { $0.enabled.remove("com.apple.w2") }, 0, 1),
-            ("foreign service on", { $0.other = [] }, 1, 0),
-            ("foreign service explicitly on", { $0.other = []; $0.otherEnabled.insert("com.foreign.off") }, 1, 0),
-            ("another foreign service off", { $0.other.insert("com.foreign.new") }, 1, 0),
-            ("foreign enabled override gone", { $0.otherEnabled = [] }, 1, 0),
-            ("foreign enabled override new", { $0.otherEnabled.insert("com.foreign.new") }, 1, 0),
-        ]
-        for (name, change, foreign, managed) in differences {
-            let w = World()
-            w.other = ["com.foreign.off"]
-            w.otherEnabled = ["com.foreign.on"]
-            let s = service(w)
-            try? FileManager.default.removeItem(at: dir)
-            _ = try await optimize(s)
-            XCTAssertEqual(record()?.original.enabledOther, ["com.foreign.on"], name)
-            let (enabled, always, other, otherEnabled) = (Set(["com.apple.w1", "com.apple.w2", "com.apple.s1"]), w.always, w.other, w.otherEnabled)
-            w.onApply = { t in (.finished, t) }
-            let p = try await s.restorePreview(udid: udid).get()
-            // Applied by the tool, disturbed by something else before the state is read back.
-            w.onApply = { t in w.disabled = t; change(w); return (.finished, t) }
-            let r = try await s.execute(p).get()
-            XCTAssertEqual(r.outcome, .partial, name)
-            XCTAssertEqual(r.foreignChanges, foreign, name)
-            XCTAssertEqual(r.unrestoredServices, managed, name)
-            XCTAssertEqual(record()?.state, .partial, name)
-            var st = try await s.status(udid: udid).get()
-            XCTAssertEqual(st.refusal, "foreign_change", name)
-            XCTAssertNotEqual(st.state, .standard, name)
-            assertRefused(await s.preview(udid: udid, profile: .maximum), .foreignChange)
-            // The tool can only bring back an always-enabled service that is off, and not even that exactly.
-            if w.always.isEmpty { assertRefused(await s.restorePreview(udid: udid), .originalNotReachable) }
-            XCTAssertNotNil(journal.load(udid).active, name)
-            // Once the other change is undone, closing the record is all that is left.
-            (w.enabled, w.always, w.other, w.otherEnabled) = (enabled, always, other, otherEnabled)
-            let count = w.applied.count
-            let closed = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
-            XCTAssertEqual(closed.outcome, .verified, name)
-            XCTAssertEqual(w.applied.count, count, name)
-            st = try await s.status(udid: udid).get()
-            XCTAssertEqual(st.state, .standard, name)
-            assertClosed()
-        }
-    }
-
-    /// H-02: the same for an optimization, and for recovery, which has no "before" to compare with.
-    func testForeignChangesAreNeverAccepted() async throws {
+    /// Verified means a new start with every service from before.
+    func testARestoreIsVerifiedOnlyWithEveryServiceBack() async throws {
         let s = service()
-        world.onApply = { [world] t in world.other = ["com.foreign"]; return (.finished, t) }
+        _ = try await optimize(s)
+        // One does not come back.
+        world.onApply = { [world] t in world.atBoot.remove("com.apple.w2"); return (.finished, t) }
+        let r = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        XCTAssertEqual(r.outcome, .partial)
+        XCTAssertEqual(r.unrestoredServices, 1)
+        assertClosed()
+
+        // Its owner turned it off in the meantime: their setting counts, and it is reported.
+        world.onApply = { (.finished, $0) }
+        _ = try await optimize(s)
+        world.onApply = { [world] t in
+            world.atBoot.remove("com.apple.s1")
+            world.overrides.off = ["com.apple.s1"]
+            return (.finished, t)
+        }
+        let own = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        XCTAssertEqual(own.outcome, .verified)
+        XCTAssertEqual(own.foreignChanges, 1)
+        XCTAssertEqual(world.overrides.off, ["com.apple.s1"])
+
+        // Shut down, but not started again.
+        world.onApply = { (.finished, $0) }
+        _ = try await optimize(s)
+        world.onApply = { [world] t in world.boot = "Shutdown"; return (.failed, t) }
+        let down = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        XCTAssertEqual(down.outcome, .partial)
+        XCTAssertTrue(down.bootStateChanged)
+        assertClosed()
+
+        // The restart did not happen at all: still optimized, and it can be tried again.
+        world.boot = "Booted"
+        world.onApply = { (.finished, $0) }
+        _ = try await optimize(s)
+        let stopped = world.stopped
+        world.onApply = { _ in (.failed, stopped) }
+        let none = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        XCTAssertEqual(none.outcome, .notApplied)
+        XCTAssertEqual(record()?.state, .optimized)
+    }
+
+    /// What happens besides the stopping is never called a success.
+    func testUnexpectedChangesDuringAnOptimization() async throws {
+        let s = service()
+        // A stored setting changed.
+        world.onApply = { [world] t in world.overrides.off = ["com.apple.w1"]; return (.finished, t) }
         let r = try await optimize(s)
         XCTAssertEqual(r.outcome, .partial)
         XCTAssertEqual(r.foreignChanges, 1)
         XCTAssertEqual(record()?.state, .partial)
-        let st = try await s.status(udid: udid).get()
-        XCTAssertEqual(st.refusal, "foreign_change")
-        XCTAssertTrue(st.restorable)
-        // Restoring still turns the services on again, but does not claim the original state.
-        world.onApply = { (.finished, $0) }
-        let back = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
-        XCTAssertEqual(back.outcome, .partial)
-        XCTAssertEqual(world.disabled, [])
 
-        for state in [OptimizationDeviceState.optimized, .partial] {
+        // A service came back by itself after the first reading; the measurement does not count then.
+        for (back, expected) in [(Set(["com.apple.w1"]), OptimizationReport.Outcome.partial), (World().atBoot, .notApplied)] {
             let w = World()
-            let s = service(w)
             try? FileManager.default.removeItem(at: dir)
-            w.onApply = { t in (.interrupted, t) }
-            _ = try await optimize(s)
-            if state == .partial { w.otherEnabled = ["com.foreign"] }
-            _ = try await s.recover(udid: udid).get()
-            XCTAssertEqual(record()?.state, state == .partial ? .partial : .optimized)
+            let t = SimulatorOptimizationService(
+                tool: w, coordination: w, journal: journal, inventory: { w.inventory() }, pressure: { .normal },
+                measure: { _, _ in SimulatorMemoryReading(systemBytes: 1 << 30, appBytes: 0, appProcessCount: 0, processCount: 9,
+                                                          secondsSinceBoot: 60, complete: true) },
+                sleep: { if $0 == .seconds(45) { w.stopped.subtract(back) } })
+            let r = try await optimize(t)
+            XCTAssertEqual(r.outcome, expected)
+            XCTAssertNil(r.comparison)
+            XCTAssertEqual(record()?.state, expected == .partial ? .partial : .resolved)
         }
+
+        // Something else restarted the simulator meanwhile: nothing is left of the operation.
+        let w = World()
+        try? FileManager.default.removeItem(at: dir)
+        w.onApply = { _ in w.start = 500; return (.failed, []) }
+        let gone = try await optimize(service(w))
+        XCTAssertEqual(gone.outcome, .notApplied)
+        assertClosed()
+        // The same for an interrupted one: recovery finds a new start.
+        w.onApply = { t in (.interrupted, t) }
+        _ = try await optimize(service(w))
+        (w.start, w.stopped) = (600, [])
+        let st = try await service(w).recover(udid: udid).get()
+        XCTAssertEqual(st.state, .standard)
+        assertClosed()
     }
 
     // MARK: - H-03: journal and hold
@@ -599,14 +629,15 @@ final class OptimizationServiceTests: XCTestCase {
             func release(_ h: OptimizationHold) async -> Result<Void, OptimizationRefusal> { live() ? await w.release(h) : .failure(gone) }
             func holds() async -> Result<[OptimizationHold], OptimizationRefusal> { await w.holds() }
             func catalog() async -> Result<OptimizationCatalog, OptimizationToolProblem> { await w.catalog() }
-            func observe(udid: String, booted: Bool, catalog: OptimizationCatalog) async -> Result<OptimizationObservation, OptimizationToolProblem> {
-                await w.observe(udid: udid, booted: booted, catalog: catalog)
+            func session(udid: String) -> Result<SimulatorBootSession?, OptimizationToolProblem> { w.session(udid: udid) }
+            func observe(udid: String, booted: Bool, services: Set<String>) async -> Result<OptimizationObservation, OptimizationToolProblem> {
+                await w.observe(udid: udid, booted: booted, services: services)
             }
-            func apply(udid: String, target: Set<String>, catalog: OptimizationCatalog) async -> OptimizationToolRun {
-                live() ? await w.apply(udid: udid, target: target, catalog: catalog) : .interrupted
+            func stop(udid: String, services: Set<String>) async -> OptimizationToolRun {
+                live() ? await w.stop(udid: udid, services: services) : .interrupted
             }
+            func restart(udid: String) async -> OptimizationToolRun { live() ? await w.restart(udid: udid) : .interrupted }
         }
-        let original = Set(["com.apple.w1", "com.apple.w2", "com.apple.s1"])
         for operation in [SimulatorOptimizationOperation.optimize, .restore] {
             var completed = false
             for steps in 0..<12 where !completed {
@@ -625,14 +656,14 @@ final class OptimizationServiceTests: XCTestCase {
 
                 // The next process. A reservation that never began expires; everything else is still held.
                 let later = World(instanceId: "opt-later")
-                later.disabled = w.disabled
+                later.follow(w)
                 later.holdsNow = w.holdsNow.filter { $0.state != .reserved }
                 for i in later.holdsNow.indices { (later.holdsNow[i].state, later.holdsNow[i].ownerState) = (.uncertain, .exited) }
                 let n = service(later)
                 if !later.holdsNow.isEmpty {
                     XCTAssertEqual(record()?.operationId, later.holdsNow[0].id, at)
                     assertRefused(await n.preview(udid: udid, profile: .maximum), .recoveryNeeded)
-                } else if w.disabled != [], operation == .optimize {
+                } else if w.stopped != [], operation == .optimize {
                     XCTAssertTrue(completed, "changed, but neither held nor finished: \(at)")
                 }
                 let st = try await n.recover(udid: udid).get()
@@ -642,8 +673,8 @@ final class OptimizationServiceTests: XCTestCase {
                     let back = try await n.execute(try await n.restorePreview(udid: udid).get()).get()
                     XCTAssertEqual(back.outcome, .verified, at)
                 }
-                XCTAssertEqual(later.disabled, [], at)
-                XCTAssertEqual(later.enabled, original, at)
+                XCTAssertEqual(later.stopped, [], at)
+                XCTAssertEqual(later.overrides, World().overrides, at)
             }
             XCTAssertTrue(completed, "the last round ran to its end")
         }
@@ -742,7 +773,7 @@ final class OptimizationServiceTests: XCTestCase {
         let s = SimulatorOptimizationService(
             tool: w, coordination: w, journal: journal, inventory: { w.inventory() }, pressure: { .normal },
             measure: { _, _ in
-                calls.next() == 2 ? nil : SimulatorMemoryReading(systemBytes: UInt64(2000 - 400 * w.disabled.count) << 20, appBytes: 0,
+                calls.next() == 2 ? nil : SimulatorMemoryReading(systemBytes: UInt64(2000 - 400 * w.stopped.count) << 20, appBytes: 0,
                                                                  appProcessCount: 0, processCount: 9, secondsSinceBoot: 60, complete: true)
             }, sleep: { _ in })
         let r = try await optimize(s)
@@ -762,6 +793,11 @@ final class OptimizationServiceTests: XCTestCase {
         _ = try await optimize(s)
         c = try await s.downgradeCheck().get()
         XCTAssertEqual(c.changed, [udid])
+        // After a restart nothing of it is left.
+        (world.start, world.stopped) = (700, [])
+        c = try await s.downgradeCheck().get()
+        XCTAssertTrue(c.isSafe)
+        _ = try await optimize(s)
         world.onApply = { _ in (.interrupted, []) }
         _ = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
         c = try await s.downgradeCheck().get()
@@ -774,14 +810,6 @@ final class OptimizationServiceTests: XCTestCase {
         world.holdsNow = []
         c = try await s.downgradeCheck().get()
         XCTAssertEqual(c.unreadable, [udid])
-    }
-
-    func testShutDownSimulatorHasNoInventedMemoryNumbers() async throws {
-        world.boot = "Shutdown"
-        let r = try await optimize(service())
-        XCTAssertEqual(r.outcome, .verified)
-        XCTAssertNil(r.before)
-        XCTAssertNil(r.comparison)
     }
 
     func testUnconfirmedFinishIsReportedAndRecoverable() async throws {
@@ -898,14 +926,14 @@ final class OptimizationServiceTests: XCTestCase {
         assertRefused(await client().preview(udid: udid, profile: .maximum), .serviceUnavailable)
         var server = try daemon()
         assertRefused(await client(.app).preview(udid: udid, profile: .maximum), .untrustedSurface)
-        let r = try await optimize(client())
+        let r = try await optimize(client(), .balanced)
         XCTAssertEqual(r.outcome, .verified)
         XCTAssertFalse(r.holdPending)
 
         // Interrupted, then the service restarts: still protected, and recoverable.
-        w.onApply = { _ in (.interrupted, ["com.apple.w1"]) }
+        w.onApply = { _ in (.interrupted, ["com.apple.w1", "com.apple.w2"]) }
         let s = client()
-        let cut = try await optimize(s, .balanced)
+        let cut = try await optimize(s)
         XCTAssertEqual(cut.outcome, .uncertain)
         server.stop()
         server = try daemon()
@@ -917,7 +945,7 @@ final class OptimizationServiceTests: XCTestCase {
         let restored = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
         XCTAssertEqual(restored.outcome, .verified)
         XCTAssertFalse(restored.holdPending)
-        XCTAssertEqual(w.disabled, [])
+        XCTAssertEqual(w.stopped, [])
     }
 
     // MARK: - CLI

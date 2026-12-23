@@ -297,6 +297,12 @@ final class AttributionTests: XCTestCase {
         XCTAssertEqual(r.appBytes, 500 * MB)
         XCTAssertEqual(r.processCount, 4)
         XCTAssertEqual(r.appProcessCount, 2, "the installed app and Safari")
+        let hosts = FakeProcessProbe(records + [rec(147, 140, runtime + "/Applications/PosterBoard.app/PosterBoard", footprint: MB),
+                                                rec(148, 140, runtime + "/Applications/WidgetRenderer_Default.app/WidgetRenderer_Default", footprint: MB)],
+                                     simArgs: [140: [udidA], 150: [udidB]])
+        let h = try XCTUnwrap(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: hosts, now: now))
+        XCTAssertEqual(h.appProcessCount, 2, "wallpaper and widgets are not apps somebody opened")
+        XCTAssertEqual(h.systemBytes, 392 * MB)
         XCTAssertTrue(r.complete)
         XCTAssertEqual(try XCTUnwrap(r.secondsSinceBoot), 60, accuracy: 0.01)
         XCTAssertNil(SimulatorFootprintReader.read(udid: udidB, bootedUDIDs: [udidA], probe: probe), "not booted")
@@ -319,5 +325,20 @@ final class AttributionTests: XCTestCase {
         XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: ended)?.complete, true)
         let orphan = FakeProcessProbe(records + [rec(146, 1, runtime + "/usr/libexec/y", footprint: MB)], simArgs: [140: [udidA], 150: [udidB]])
         XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: orphan)?.complete, false, "no simulator can be told")
+    }
+
+    /// D-231: one start of a simulator is its `launchd_sim` process; an unreadable process of this user hides one.
+    func testSimulatorRoots() {
+        let records = table()
+        let probe = FakeProcessProbe(records, simArgs: [140: [udidA], 150: [udidB]])
+        XCTAssertEqual(SimulatorFootprintReader.roots(udid: udidA, probe: probe)?.map(\.pid), [140])
+        XCTAssertEqual(SimulatorFootprintReader.roots(udid: "FA4E0000-0000-4000-8000-0000000000FF", probe: probe), [])
+        XCTAssertNil(SimulatorFootprintReader.roots(udid: udidA, probe: FakeProcessProbe(records, simArgs: [140: [udidA]])), "whose is 150?")
+        for (owner, readable) in [(ProcessOwner.user(me), false), (.unknown, false), (.user(0), true), (.gone, true)] {
+            let hidden = FakeProcessProbe(records, simArgs: [140: [udidA], 150: [udidB]])
+            hidden.table[145] = .denied
+            hidden.owners = [145: owner]
+            XCTAssertEqual(SimulatorFootprintReader.roots(udid: udidA, probe: hidden) != nil, readable, "\(owner)")
+        }
     }
 }

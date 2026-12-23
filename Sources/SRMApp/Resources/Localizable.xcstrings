@@ -5889,13 +5889,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I understand that the simulator's services will be changed."
+            "value": "I understand that the simulator restarts and running apps close."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatörün servislerinin değiştirileceğini anlıyorum."
+            "value": "Simülatörün yeniden başlatılacağını ve çalışan uygulamaların kapanacağını anlıyorum."
           }
         }
       }
@@ -6280,13 +6280,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turned off"
+            "value": "Stopped or off"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kapalı olanlar"
+            "value": "Durdurulan ya da kapalı"
           }
         }
       }
@@ -6909,13 +6909,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reading the settings back…"
+            "value": "Reading the services back…"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ayarlar geri okunuyor…"
+            "value": "Servisler geri okunuyor…"
           }
         }
       }
@@ -7215,13 +7215,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator already has these settings."
+            "value": "The simulator is already in this state."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör zaten bu ayarlarda."
+            "value": "Simülatör zaten bu durumda."
           }
         }
       }
@@ -7239,23 +7239,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Başka bir işlem sürüyor."
-          }
-        }
-      }
-    },
-    "opt.refusal.baseline_not_restorable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SimSlim could not bring this simulator's service settings back exactly as they are now, so Loadvian does not optimize it. This is the case when a service to be turned off has no stored setting yet, as on a new simulator."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SimSlim bu simülatörün servis ayarlarını bugünkü hâline birebir döndüremez; bu nedenle Loadvian onu optimize etmez. Kapatılacak bir servisin henüz kayıtlı ayarı yoksa durum budur; yeni bir simülatörde de böyledir."
           }
         }
       }
@@ -7368,13 +7351,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The record of the original state belongs to another SimSlim build. Nothing is changed."
+            "value": "The current optimization was made with another SimSlim build. Restore the simulator first."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Özgün durum kaydı başka bir SimSlim derlemesine ait. Hiçbir şey değiştirilmez."
+            "value": "Geçerli optimizasyon başka bir SimSlim derlemesiyle yapıldı. Önce simülatörü geri yükleyin."
           }
         }
       }
@@ -7402,13 +7385,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian's record of the original state cannot be read. Nothing is changed, and the record is kept."
+            "value": "Loadvian's record of the previous state cannot be read. Nothing is changed, and the record is kept."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian'ın özgün durum kaydı okunamıyor. Hiçbir şey değiştirilmez ve kayıt saklanır."
+            "value": "Loadvian'ın önceki durum kaydı okunamıyor. Hiçbir şey değiştirilmez ve kayıt saklanır."
           }
         }
       }
@@ -7436,13 +7419,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian has no record of an earlier state of this simulator, so it restores nothing."
+            "value": "Loadvian has stopped nothing in this simulator since its last start, so there is nothing to restore."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian'da bu simülatörün önceki durumuna ait kayıt yok; bu nedenle geri yükleme yapılmaz."
+            "value": "Loadvian bu simülatörde son başlatmadan beri hiçbir şey durdurmadı; geri yüklenecek bir şey yok."
           }
         }
       }
@@ -7477,23 +7460,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Önizlemeden bu yana simülatör değişti. Yeniden gözden geçirin."
-          }
-        }
-      }
-    },
-    "opt.refusal.provider_auto_active": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SimSlim's own automatic mode manages this simulator. Turn it off in SimSlim first."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu simülatörü SimSlim'in kendi otomatik modu yönetiyor. Önce SimSlim'de kapatın."
           }
         }
       }
@@ -7538,30 +7504,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SimSlim is not installed. It is an optional tool; Loadvian does not install it."
+            "value": "SimSlim is not installed. Loadvian takes the reviewed service list from this optional tool and does not install it."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SimSlim kurulu değil. İsteğe bağlı bir araçtır; Loadvian onu kurmaz."
-          }
-        }
-      }
-    },
-    "opt.refusal.provider_restore_only": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The installed SimSlim is no longer the verified build (0.16.0). Loadvian's verified copy can still restore, but not optimize."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kurulu SimSlim artık doğrulanmış derleme (0.16.0) değil. Loadvian'ın doğrulanmış kopyası geri yükleyebilir ama optimize edemez."
+            "value": "SimSlim kurulu değil. Loadvian incelenmiş servis listesini bu isteğe bağlı araçtan alır; aracı kendisi kurmaz."
           }
         }
       }
@@ -7589,13 +7538,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optimization supports iOS 18.5 to 27. This simulator has another system version."
+            "value": "Optimization supports iOS 26.5 to 27. This simulator has another system version."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optimizasyon iOS 18.5 – 27 sürümlerini destekler. Bu simülatörün sistem sürümü farklı."
+            "value": "Optimizasyon iOS 26.5 – 27 sürümlerini destekler. Bu simülatörün sistem sürümü farklı."
           }
         }
       }
@@ -7657,13 +7606,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator's current settings could not be read reliably, so nothing is changed."
+            "value": "The simulator's current state could not be read reliably, so nothing is changed."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatörün geçerli ayarları güvenilir biçimde okunamadı; bu nedenle hiçbir şey değiştirilmez."
+            "value": "Simülatörün geçerli durumu güvenilir biçimde okunamadı; bu nedenle hiçbir şey değiştirilmez."
           }
         }
       }
@@ -7725,30 +7674,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator goes back to the state it had before Loadvian optimized it."
+            "value": "The simulator is restarted. All background services then run again, as its own settings say."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör, Loadvian optimize etmeden önceki durumuna döner."
-          }
-        }
-      }
-    },
-    "opt.restore.remaining": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Still turned off afterwards, as before: %@"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Önceden olduğu gibi kapalı kalacaklar: %@"
+            "value": "Simülatör yeniden başlatılır. Ardından tüm arka plan servisleri, simülatörün kendi ayarlarına göre yeniden çalışır."
           }
         }
       }
@@ -7759,13 +7691,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator is not in the running state it had before."
+            "value": "The simulator is not running."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör, önceki çalışma durumunda değil."
+            "value": "Simülatör çalışmıyor."
           }
         }
       }
@@ -7776,13 +7708,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Something other than Loadvian changed %@ more services. Loadvian cannot bring them back."
+            "value": "%@ stored service settings changed meanwhile. Loadvian writes none and leaves them as they are."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian dışında bir şey %@ servisi daha değiştirdi. Loadvian bunları geri getiremez."
+            "value": "Bu sırada kayıtlı %@ servis ayarı değişti. Loadvian ayar yazmaz ve bunları olduğu gibi bırakır."
           }
         }
       }
@@ -7844,13 +7776,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The change failed. The simulator still has its previous settings."
+            "value": "The simulator is in its previous state."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Değişiklik başarısız oldu. Simülatör önceki ayarlarında."
+            "value": "Simülatör önceki durumunda."
           }
         }
       }
@@ -7919,23 +7851,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sonucu denetleyene kadar simülatör ayrılmış kalır."
-          }
-        }
-      }
-    },
-    "opt.result.verified.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The settings were read back from the simulator and match."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ayarlar simülatörden geri okundu ve eşleşiyor."
           }
         }
       }
@@ -8031,13 +7946,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Something other than Loadvian changed the services since the last optimization."
+            "value": "Something other than Loadvian changed the services or their settings since the last optimization."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Son optimizasyondan sonra servisler Loadvian dışında değiştirildi."
+            "value": "Son optimizasyondan sonra servisler ya da ayarları Loadvian dışında değiştirildi."
           }
         }
       }
@@ -8048,13 +7963,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changed by another tool"
+            "value": "Services turned off"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Başka araçla değiştirilmiş"
+            "value": "Servisler kapalı"
           }
         }
       }
@@ -8065,13 +7980,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Services are turned off, but not by Loadvian. Optimizing remembers this state for restoring."
+            "value": "Some services are turned off in the simulator's own settings, not by Loadvian. Loadvian leaves these settings as they are."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bazı servisler kapalı ama bunu Loadvian yapmadı. Optimize ederseniz geri yükleme için bu durum saklanır."
+            "value": "Bazı servisler Loadvian tarafından değil, simülatörün kendi ayarlarında kapatılmış. Loadvian bu ayarlara dokunmaz."
           }
         }
       }
@@ -8167,13 +8082,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The services of the chosen profile are turned off. The setting stays after restarting the simulator."
+            "value": "The services of the chosen profile are stopped until the simulator is shut down or restarted."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seçilen profilin servisleri kapalı. Ayar, simülatör yeniden başlatılınca da korunur."
+            "value": "Seçilen profilin servisleri, simülatör kapatılana ya da yeniden başlatılana kadar durduruldu."
           }
         }
       }
@@ -8235,13 +8150,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator is back at the standard without Loadvian. A Mac restart can cause this."
+            "value": "The simulator was shut down or restarted since, so all services run again. You can optimize it again."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör Loadvian dışında standarda döndü. Mac'in yeniden başlatılması buna yol açabilir."
+            "value": "Simülatör o zamandan beri kapatıldı ya da yeniden başlatıldı; tüm servisler yeniden çalışır. Yeniden optimize edebilirsiniz."
           }
         }
       }
@@ -8269,13 +8184,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All background services are at the Apple standard."
+            "value": "Loadvian has stopped nothing, and no known background service is turned off."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tüm arka plan servisleri Apple standardında."
+            "value": "Loadvian hiçbir şey durdurmadı ve bilinen hiçbir arka plan servisi kapalı değil."
           }
         }
       }
@@ -8327,74 +8242,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Optimizasyon"
-          }
-        }
-      }
-    },
-    "opt.warn.booted": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apps running in it close; save your work first. Apps and data are not deleted. The change cannot be cancelled once it has started."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "İçinde çalışan uygulamalar kapanır; önce işinizi kaydedin. Uygulamalar ve veriler silinmez. Başladıktan sonra iptal edilemez."
-          }
-        }
-      }
-    },
-    "opt.warn.booted.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The simulator restarts"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simülatör yeniden başlatılır"
-          }
-        }
-      }
-    },
-    "opt.warn.shutdown": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "It is started to verify the change and then shut down again. Apps and data are not deleted. The change cannot be cancelled once it has started."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Değişikliği doğrulamak için başlatılır, sonra yeniden kapatılır. Uygulamalar ve veriler silinmez. Başladıktan sonra iptal edilemez."
-          }
-        }
-      }
-    },
-    "opt.warn.shutdown.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The simulator starts briefly"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simülatör kısa süreliğine başlatılır"
           }
         }
       }
@@ -29961,47 +29808,149 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ services do not have exactly their original setting."
+            "value": "%@ services from before are not loaded after the restart."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ servisin ayarı özgün ayarıyla birebir aynı değil."
+            "value": "Önceki servislerden %@ tanesi yeniden başlatmadan sonra yüklenmedi."
           }
         }
       }
     },
-    "opt.refusal.foreign_change": {
+    "opt.refusal.not_running": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Something else changed service settings of this simulator since Loadvian recorded its original state. It can be restored, but not optimized further."
+            "value": "The simulator is not running. Only a running simulator can be optimized."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian özgün durumu kaydettikten sonra başka bir şey bu simülatörün servis ayarlarını değiştirdi. Geri yüklenebilir ama yeniden optimize edilemez."
+            "value": "Simülatör çalışmıyor. Yalnızca çalışan bir simülatör optimize edilebilir."
           }
         }
       }
     },
-    "opt.refusal.original_not_reachable": {
+    "opt.refusal.restore_first": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The services Loadvian turned off are on again, but other settings still differ from the original state and Loadvian cannot change those. The record is kept."
+            "value": "This choice needs services that are stopped now. Restore the simulator first, then optimize it again."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian’ın kapattığı servisler yeniden açık; ancak başka ayarlar özgün durumdan hâlâ farklı ve Loadvian bunları değiştiremez. Kayıt korunur."
+            "value": "Bu seçim, şu anda durdurulmuş servisleri gerektiriyor. Önce simülatörü geri yükleyin, sonra yeniden optimize edin."
+          }
+        }
+      }
+    },
+    "opt.warn.restore.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator restarts"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör yeniden başlatılır"
+          }
+        }
+      }
+    },
+    "opt.warn.restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps running in it close; save your work first. Apps and data are not deleted. This cannot be cancelled once it has started."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçinde çalışan uygulamalar kapanır; önce işinizi kaydedin. Uygulamalar ve veriler silinmez. Başladıktan sonra iptal edilemez."
+          }
+        }
+      }
+    },
+    "opt.warn.optimize.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lasts until the simulator restarts"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör yeniden başlatılana kadar geçerlidir"
+          }
+        }
+      }
+    },
+    "opt.warn.optimize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator keeps running, and no setting is stored in it. Open apps may lose functions that use these services. To get them back, the simulator has to be restarted."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör çalışmaya devam eder ve içine hiçbir ayar yazılmaz. Açık uygulamalar bu servisleri kullanan işlevlerini kaybedebilir. Servislerin geri gelmesi için simülatörün yeniden başlatılması gerekir."
+          }
+        }
+      }
+    },
+    "opt.result.verified.optimize.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The services are stopped until the simulator is shut down or restarted. This was read back from the simulator twice."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servisler, simülatör kapatılana ya da yeniden başlatılana kadar durduruldu. Bu, simülatörden iki kez geri okunarak doğrulandı."
+          }
+        }
+      }
+    },
+    "opt.result.verified.restore.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator was restarted, and every service from before is loaded again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör yeniden başlatıldı ve önceki tüm servisler yeniden yüklendi."
           }
         }
       }

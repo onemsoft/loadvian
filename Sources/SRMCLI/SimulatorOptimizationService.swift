@@ -5,48 +5,43 @@ import IPCKit
 import ProviderKit
 import SRMCore
 
-// M9 (D-215–D-218): the one pipeline behind the app's Optimize sheet and `loadvian optimize`.
+// M9 (D-215–D-218, D-231): the one pipeline behind the app's Optimize sheet and `loadvian optimize`.
 //
 //   preview → explicit user approval → reserve → preview again under the hold (must be identical) → measure
-//   → journal (previous state) → begin → run the tool once → read the real state back → journal → measure → finish
+//   → journal (previous state) → begin → stop the services, or restart → read the real state back → journal
+//   → measure and read again → finish
 //
-// The result is always what was read from the simulator, never what the tool claimed. Nothing is retried
-// automatically, and nothing changes without a hold of the running service.
+// Services are stopped for the current start of the simulator only; no stored setting is ever written. The way back is a
+// restart of the simulator, and it ends running apps, so it needs its own approval.
 //
-// M9-R1 (D-220–D-222): the approval is bound to the exact tool build; the original state is recorded completely; the
-// hold ends only after the state was read back and durably recorded, never the other way round.
-//
-// M9-R2 (D-227, D-228): the original state means every override, and what cannot be brought back exactly is not
-// optimized. Every journal write happens under the hold of the operation that makes it and replaces only what that
-// operation knows; nothing is written or deleted after the hold ended.
+// The result is always what was read from the simulator, never what a command claimed. Nothing is retried automatically,
+// and nothing changes without a hold of the running service. The approval is bound to the exact service catalog and to
+// this start of the simulator. The hold ends only after the state was read back and durably recorded, never the other way
+// round; every journal write happens under the hold of its operation and replaces only what that operation knows
+// (D-220–D-222, D-228).
 
 /// Why something was refused. Stable codes; the CLI and the app render them.
 public struct OptimizationRefusal: Error, Sendable, Hashable {
     public enum Code: String, Sendable, Hashable, CaseIterable {
         case providerNotInstalled = "provider_not_installed"
         case providerIncompatible = "provider_incompatible"
-        /// Restoring works with this tool version, optimizing does not.
-        case providerRestoreOnly = "provider_restore_only"
         case providerFailed = "provider_failed"
-        case providerAuto = "provider_auto_active"
         case deviceNotFound = "device_not_found"
         case deviceNotAvailable = "device_not_available"
         case deviceChanging = "device_changing"
         case runtimeUnsupported = "runtime_unsupported"
         case stateUnreadable = "state_unreadable"
-        /// The way back would not be exact, so there is no way there either.
-        case baselineNotRestorable = "baseline_not_restorable"
-        /// Something else changed overrides since Loadvian recorded the original state.
-        case foreignChange = "foreign_change"
-        /// What still differs from the original state is nothing Loadvian's tool can change.
-        case originalNotReachable = "original_not_reachable"
+        /// Only a running simulator has services to stop.
+        case notRunning = "not_running"
+        /// The new choice needs services that are stopped; only a restart brings them back.
+        case restoreFirst = "restore_first"
         case journalUnreadable = "journal_unreadable"
         case journalFailed = "journal_failed"
-        /// Loadvian has no record of an original state to go back to.
+        /// Loadvian stopped nothing here since the simulator's last start.
         case noRecordedState = "no_recorded_state"
         /// An operation was started, but its record is gone: what it changed is unknown.
         case journalMissing = "journal_missing"
-        /// The record belongs to another tool build, whose services may differ.
+        /// The record belongs to another catalog build, whose services may differ.
         case journalIncompatible = "journal_incompatible"
         case memoryPressure = "memory_pressure"
         case unknownCategory = "unknown_category"
@@ -63,6 +58,14 @@ public struct OptimizationRefusal: Error, Sendable, Hashable {
         case activityUnknown = "activity_unknown"
         case anotherOperation = "another_operation"
         case operationStillRunning = "operation_still_running"
+
+        /// Going back is a restart of the simulator: it needs neither SimSlim nor a possible optimization.
+        public var preventsRestore: Bool {
+            switch self {
+            case .providerNotInstalled, .providerIncompatible, .providerFailed, .journalIncompatible: false
+            default: true
+            }
+        }
     }
 
     public var code: Code
@@ -78,25 +81,24 @@ public struct OptimizationRefusal: Error, Sendable, Hashable {
         case .notInstalled: .providerNotInstalled
         case .incompatible: .providerIncompatible
         case .failed: .providerFailed
-        case .unreadableState, .contradictoryState: .stateUnreadable
-        case .managedByAuto: .providerAuto
+        case .unreadableState: .stateUnreadable
         }
         self.init(code, detail: p.rawValue)
     }
 }
 
 public enum OptimizationDeviceState: String, Codable, Sendable, Hashable, CaseIterable {
-    /// No managed service is disabled.
+    /// Loadvian stopped nothing, and no service of the catalog is turned off in the settings.
     case standard
     /// Exactly what Loadvian applied.
     case optimized
     /// Loadvian's operation ended in between; restore or optimize again.
     case partial
-    /// Loadvian optimized it, but nothing is disabled any more (for example after a Mac restart).
+    /// Loadvian optimized it, and it was shut down or restarted since: everything runs again.
     case reverted
     /// Loadvian optimized it and something else changed it since.
     case changed
-    /// Services are disabled, but not by Loadvian.
+    /// Services are turned off in the simulator's stored settings, but not by Loadvian.
     case external
     /// An operation is running now.
     case inProgress = "in_progress"
@@ -112,7 +114,7 @@ public struct OptimizationStatus: Codable, Sendable, Hashable {
     public var bootState: String
     public var state: OptimizationDeviceState
     public var profile: OptimizationProfile?
-    /// Categories with at least one disabled service.
+    /// Categories with at least one service that is stopped or turned off.
     public var affectedCategories: [String]
     public var disabledServices: Int?
     public var providerVersion: String?
@@ -146,10 +148,12 @@ public struct OptimizationPreview: Codable, Sendable, Hashable, Identifiable {
     public var keptCategories: [String]
     /// Functions that will not work after the operation.
     public var effects: [OptimizationEffect]
-    /// Services now disabled / disabled afterwards.
+    /// Services stopped by Loadvian now / afterwards.
     public var current: [String]
     public var target: [String]
-    /// The exact tool build that will run, and its catalog.
+    /// The start of the simulator this applies to.
+    public var session: SimulatorBootSession
+    /// The verified SimSlim build whose catalog names the services.
     public var tool: OptimizationToolIdentity
 
     /// `plan-` and the first 192 bits of the SHA-256 over the content without the identifier.
@@ -182,7 +186,7 @@ public struct OptimizationReport: Codable, Sendable, Hashable {
     public enum Outcome: String, Codable, Sendable, Hashable, CaseIterable {
         /// The wanted state was read back from the simulator.
         case verified
-        /// The tool failed and the simulator still has its previous settings.
+        /// It failed, and the simulator is in its previous state.
         case notApplied = "not_applied"
         /// Neither the previous nor the wanted state.
         case partial
@@ -198,11 +202,11 @@ public struct OptimizationReport: Codable, Sendable, Hashable {
     public var comparison: FootprintComparison?
     /// Why there is no difference although the operation was verified.
     public var comparisonObstacles: [FootprintComparison.Obstacle] = []
-    /// Services SimSlim never touches whose override is not the original one: something else changed them.
+    /// Stored settings that changed during the operation. Loadvian writes none, so something else did.
     public var foreignChanges = 0
-    /// Restore: services SimSlim can touch whose override is not exactly the original one. Never above 0 when verified.
+    /// Restore: services that were loaded before and are not after the restart. Never above 0 when verified.
     public var unrestoredServices = 0
-    /// The simulator is not in the boot state it had before.
+    /// The simulator is not running any more.
     public var bootStateChanged: Bool
     /// The service did not confirm the end of the operation; `recover` releases the hold.
     public var holdPending: Bool
@@ -212,8 +216,10 @@ public struct SimulatorOptimizationService: Sendable {
     public struct Timing: Sendable {
         public var readings = 5
         public var readingInterval = Duration.seconds(3)
-        /// Services keep starting for a while after a boot.
+        /// Memory settles, and a service that comes back by itself had time to.
         public var settle = Duration.seconds(45)
+        /// How often the services are read after a restart until all are back.
+        public var returnReadings = 20
         public init() {}
     }
 
@@ -246,7 +252,11 @@ public struct SimulatorOptimizationService: Sendable {
 
     public static func live(_ deps: CLIDependencies, surface: ApprovalSurface, socketPath: String? = nil) -> SimulatorOptimizationService {
         SimulatorOptimizationService(
-            tool: SimSlimOptimizer(runner: deps.commandRunner),
+            tool: SessionOptimizer(runner: deps.commandRunner, sessions: { udid in
+                SimulatorFootprintReader.roots(udid: udid)?.map {
+                    SimulatorBootSession(processID: $0.pid, startMicroseconds: $0.startMicroseconds)
+                }
+            }),
             coordination: DaemonOptimizationCoordination(socketPath: socketPath ?? deps.socketPath(), surface: surface),
             journal: FileOptimizationJournal.live(),
             inventory: { try? await deps.inventory() },
@@ -316,58 +326,39 @@ public struct SimulatorOptimizationService: Sendable {
             s.refusal = s.refusal ?? e.code.rawValue
         }
         guard s.refusal != OptimizationRefusal.Code.deviceChanging.rawValue else { return .success(s) }
-        let catalog: OptimizationCatalog
-        switch await self.catalog() {
-        case .success(let c): catalog = c
-        case .failure(let e):
-            s.refusal = s.refusal ?? e.code.rawValue
-            return .success(s)
-        }
-        s.providerVersion = catalog.providerVersion
-        guard d.supported else { return .success(s) }
-        switch await tool.observe(udid: udid, booted: d.booted, catalog: catalog) {
+        // Without the catalog a recorded optimization can still be judged and ended.
+        let found = await self.catalog()
+        let catalog = try? found.get()
+        if case .failure(let e) = found { s.refusal = s.refusal ?? e.code.rawValue }
+        s.providerVersion = catalog?.providerVersion
+        let record = entry.active
+        guard d.supported, catalog != nil || record != nil else { return .success(s) }
+        switch await tool.observe(udid: udid, booted: d.booted, services: (catalog?.labels ?? []).union(record?.original.loaded ?? [])) {
         case .failure(let e): s.refusal = s.refusal ?? OptimizationRefusal(e).code.rawValue
         case .success(let o):
-            s.disabledServices = o.disabled.count
-            s.affectedCategories = catalog.categories.filter { !o.disabled.isDisjoint(with: $0.labels) }.map(\.id)
-            s.state = Self.state(entry, o)
-            s.restorable = entry.active.map { !$0.isUnresolved && $0.tool == catalog.tool } ?? false
+            let labels = catalog?.labels ?? []
+            var off = o.overrides.off.intersection(labels)
+            if let record, record.isCurrent(o.session) { off.formUnion(record.original.loaded.subtracting(o.loaded)) }
+            s.disabledServices = off.count
+            s.affectedCategories = (catalog?.categories ?? []).filter { !off.isDisjoint(with: $0.labels) }.map(\.id)
+            s.state = Self.state(entry, o, labels)
+            s.restorable = record.map { !$0.isUnresolved && $0.isCurrent(o.session) } ?? false
             if s.state == .needsRecovery { s.refusal = s.refusal ?? OptimizationRefusal.Code.recoveryNeeded.rawValue }
-            if catalog.restoreOnly {
-                s.refusal = s.refusal ?? OptimizationRefusal.Code.providerRestoreOnly.rawValue
-            }
             if entry == .unreadable { s.refusal = s.refusal ?? OptimizationRefusal.Code.journalUnreadable.rawValue }
-            if let r = entry.active, r.tool != catalog.tool {
+            if let record, let catalog, record.isCurrent(o.session), record.tool != catalog.tool {
                 s.refusal = s.refusal ?? OptimizationRefusal.Code.journalIncompatible.rawValue
             }
-            if let r = entry.active, !r.original.isReachable(from: o) {
-                s.refusal = s.refusal ?? OptimizationRefusal.Code.foreignChange.rawValue
-            } else if !Self.canOptimizeAnything(entry.active?.original ?? OptimizationRecord.Original(o), catalog) {
-                s.refusal = s.refusal ?? OptimizationRefusal.Code.baselineNotRestorable.rawValue
-            }
+            if !d.booted { s.refusal = s.refusal ?? OptimizationRefusal.Code.notRunning.rawValue }
         }
         return .success(s)
     }
 
-    static func state(_ entry: JournalEntry, _ o: OptimizationObservation) -> OptimizationDeviceState {
-        let standard = o.affectedDisabled.isEmpty
-        guard let r = entry.active else { return standard ? .standard : .external }
-        switch r.state {
-        case .applying, .restoring: return .needsRecovery
-        case .partial: return .partial
-        case .optimized, .resolved:
-            if r.matchesTarget(o) { return .optimized }
-            return standard ? .reverted : .changed
-        }
-    }
-
-    /// Whether the smallest possible choice, one single category, could be undone exactly.
-    private static func canOptimizeAnything(_ original: OptimizationRecord.Original, _ catalog: OptimizationCatalog) -> Bool {
-        let all = Set(catalog.categories.map(\.id))
-        return OptimizationProfile.reviewedCategories.contains { id in
-            let target = catalog.disabled(keeping: all.subtracting([id]))
-            return !target.isEmpty && original.canReturn(from: target)
-        }
+    static func state(_ entry: JournalEntry, _ o: OptimizationObservation, _ labels: Set<String>) -> OptimizationDeviceState {
+        guard let r = entry.active else { return o.overrides.off.isDisjoint(with: labels) ? .standard : .external }
+        if r.isUnresolved { return .needsRecovery }
+        guard r.isCurrent(o.session) else { return .reverted }
+        if r.state == .partial { return .partial }
+        return r.matchesTarget(o) ? .optimized : .changed
     }
 
     // MARK: - Preview
@@ -383,11 +374,13 @@ public struct SimulatorOptimizationService: Sendable {
 
     private struct Plan {
         var preview: OptimizationPreview
-        var catalog: OptimizationCatalog
+        /// Every service the operation reads back.
+        var services: Set<String>
+        var original: OptimizationRecord.Original
         var observed: OptimizationObservation
         /// What the journal held: the first write of the operation replaces exactly this.
         var entry: JournalEntry
-        /// The record of a change that is still in effect.
+        /// The record of a change that is still in effect: made since the simulator's last start.
         var previous: OptimizationRecord?
     }
 
@@ -410,55 +403,53 @@ public struct SimulatorOptimizationService: Sendable {
                 return refuse(h.udid == udid && h.state == .uncertain ? .recoveryNeeded : .anotherOperation)
             }
         }
-        // A shut-down simulator is booted for verification, which needs memory; a booted one is only restarted.
+        guard d.booted else { return refuse(operation == .optimize ? .notRunning : .noRecordedState) }
         let p = pressure()
-        guard d.booted ? (p == .normal || p == .warning) : p == .normal else { return refuse(.memoryPressure) }
-        let catalog: OptimizationCatalog
-        switch await self.catalog() {
-        case .success(let c): catalog = c
-        case .failure(let e): return .failure(e)
+        guard p == .normal || p == .warning else { return refuse(.memoryPressure) }
+        // An unreadable record hides what was stopped: neither optimizing over it nor guessing a state is allowed.
+        let entry = journal.load(udid)
+        guard entry != .unreadable else { return refuse(.journalUnreadable) }
+        if let r = entry.active, r.isUnresolved { return refuse(.recoveryNeeded) }
+
+        var catalog: OptimizationCatalog?
+        if operation == .optimize {
+            switch await self.catalog() {
+            case .success(let c): catalog = c
+            case .failure(let e): return .failure(e)
+            }
+            guard let catalog, keeping.isSubset(of: catalog.categories.map(\.id)) else { return refuse(.unknownCategory) }
         }
-        if operation == .optimize, catalog.restoreOnly { return refuse(.providerRestoreOnly) }
-        guard keeping.isSubset(of: catalog.categories.map(\.id)) else { return refuse(.unknownCategory) }
+        let services = (catalog?.labels ?? []).union(entry.active?.original.loaded ?? [])
         let observed: OptimizationObservation
-        switch await tool.observe(udid: udid, booted: d.booted, catalog: catalog) {
+        switch await tool.observe(udid: udid, booted: true, services: services) {
         case .success(let o): observed = o
         case .failure(let e): return .failure(OptimizationRefusal(e))
         }
-        // An unreadable record hides the original state: neither optimizing over it nor guessing a state is allowed.
-        let entry = journal.load(udid)
-        guard entry != .unreadable else { return refuse(.journalUnreadable) }
-        let previous = entry.active
-        if let previous {
-            guard !previous.isUnresolved else { return refuse(.recoveryNeeded) }
-            guard previous.tool == catalog.tool else { return refuse(.journalIncompatible) }
-        }
+        guard let session = observed.session else { return refuse(.stateUnreadable) }
+        // A record from before the simulator's last start describes nothing any more; the next one replaces it.
+        let previous = entry.active.flatMap { $0.isCurrent(session) ? $0 : nil }
+        let original = OptimizationRecord.Original(session: session, loaded: previous?.original.loaded ?? observed.loaded,
+                                                   overrides: observed.overrides)
+        let stopped = original.loaded.subtracting(observed.loaded)
 
-        let target: Set<String>
-        if let profile, operation == .optimize {
-            let original = previous?.original ?? OptimizationRecord.Original(observed)
-            guard original.isReachable(from: observed) else { return refuse(.foreignChange) }
-            target = profile.target(in: catalog, alsoKeeping: keeping)
-            guard target != observed.affectedDisabled else { return refuse(.alreadyInState) }
-            guard original.canReturn(from: target) else { return refuse(.baselineNotRestorable, "no_exact_way_back") }
+        let target: Set<String>, identity: OptimizationToolIdentity
+        if let catalog, let profile {
+            if let previous, previous.tool != catalog.tool { return refuse(.journalIncompatible) }
+            target = profile.target(in: catalog, alsoKeeping: keeping).intersection(original.loaded)
+            guard stopped.isSubset(of: target) else { return refuse(.restoreFirst) }
+            guard stopped != target else { return refuse(.alreadyInState) }
+            identity = catalog.tool
         } else {
             guard let previous else { return refuse(.noRecordedState) }
-            target = Set(previous.original.disabled)
-            guard target.isSubset(of: catalog.labels), previous.original.disabledAlwaysEnabled.isEmpty else {
-                return refuse(.baselineNotRestorable)
-            }
-            // The tool only turns services off or on: it would have nothing to do, and the state would stay different.
-            guard previous.original.matches(observed) || observed.affectedDisabled != target else {
-                return refuse(.originalNotReachable)
-            }
+            (target, identity) = ([], previous.tool)
         }
         var preview = OptimizationPreview(
             id: "", operation: operation, udid: udid, name: d.device.name, runtime: d.runtimeName,
-            booted: d.booted, profile: profile, keptCategories: keeping.sorted(), effects: Self.effects(target, catalog),
-            current: observed.affectedDisabled.sorted(), target: target.sorted(), tool: catalog.tool)
+            booted: d.booted, profile: profile, keptCategories: keeping.sorted(), effects: catalog.map { Self.effects(target, $0) } ?? [],
+            current: stopped.sorted(), target: target.sorted(), session: session, tool: identity)
         guard let id = OptimizationPreview.identifier(preview) else { return refuse(.stateUnreadable) }
         preview.id = id
-        return .success(Plan(preview: preview, catalog: catalog, observed: observed, entry: entry, previous: previous))
+        return .success(Plan(preview: preview, services: services, original: original, observed: observed, entry: entry, previous: previous))
     }
 
     public static func effects(_ target: Set<String>, _ catalog: OptimizationCatalog) -> [OptimizationEffect] {
@@ -471,7 +462,7 @@ public struct SimulatorOptimizationService: Sendable {
     // MARK: - Execution
 
     /// Runs exactly the approved preview. Call only after the user's explicit approval of `approved`.
-    /// Once the tool started, the operation runs to its end; the caller must not cancel it.
+    /// Once it started, the operation runs to its end; the caller must not cancel it.
     public func execute(_ approved: OptimizationPreview, progress: @Sendable (OptimizationPhase) -> Void = { _ in }) async
         -> Result<OptimizationReport, OptimizationRefusal> {
         progress(.checking)
@@ -499,26 +490,17 @@ public struct SimulatorOptimizationService: Sendable {
         guard plan == approved else { return await giveBack(OptimizationRefusal(.planChanged)) }
         let previous = current.previous
 
-        // Restoring a simulator that already has its original state changes nothing: only the record is closed.
-        if plan.operation == .restore, var record = previous, record.original.matches(current.observed) {
-            record.state = .resolved
-            guard write(record, hold, over: current.entry) else { return await giveBack(OptimizationRefusal(.journalFailed)) }
-            var report = OptimizationReport(operation: plan.operation, udid: plan.udid, outcome: .verified, before: nil, after: nil,
-                                            comparison: nil, comparisonObstacles: [.notMeasured], bootStateChanged: false, holdPending: false)
-            Self.compareOverrides(&report, record.original, current.observed)
-            report.holdPending = await !coordination.finish(hold.id, outcome: .notStarted, reason: nil)
-            return .success(report)
+        var before: SimulatorFootprint?
+        if plan.operation == .optimize {
+            progress(.measuringBefore)
+            before = await readings(plan.udid)
         }
 
-        progress(.measuringBefore)
-        let before = plan.booted ? await readings(plan.udid) : nil
-
-        // The original state is on disk before anything can change. The first one is kept across profiles.
+        // What was loaded before is on disk before anything can change. The first state since the start is kept.
         var record = OptimizationRecord(
             udid: plan.udid, name: plan.name, runtime: plan.runtime, state: plan.operation == .optimize ? .applying : .restoring,
             profile: plan.profile ?? previous?.profile ?? .balanced, keptCategories: plan.keptCategories,
-            original: previous?.original ?? OptimizationRecord.Original(current.observed), target: plan.target,
-            tool: plan.tool, updatedAt: now(), before: before, after: nil)
+            original: current.original, target: plan.target, tool: plan.tool, updatedAt: now(), before: before, after: nil)
 
         /// Nothing ran. The record must say so again before the hold may end.
         func undo() async -> (recorded: Bool, released: Bool) {
@@ -537,13 +519,14 @@ public struct SimulatorOptimizationService: Sendable {
             }
             return await giveBack(OptimizationRefusal(.journalFailed))
         }
-        // The service looks for other work once more in `begin`; the tool starts right after its answer.
+        // The service looks for other work once more in `begin`; the first command starts right after its answer.
         progress(.applying)
         if case .failure(let e) = await whileInventoryRefreshes({ await coordination.begin(hold) }) {
             // The answer may have been lost: nothing ran, and `not_started` releases the hold in either state.
             return .failure(await undo().recorded ? e : OptimizationRefusal(.journalFailed))
         }
-        let run = await tool.apply(udid: plan.udid, target: Set(plan.target), catalog: current.catalog)
+        let run = plan.operation == .restore ? await tool.restart(udid: plan.udid)
+            : await tool.stop(udid: plan.udid, services: Set(plan.target).subtracting(plan.current))
         var report = OptimizationReport(operation: plan.operation, udid: plan.udid, outcome: .uncertain, before: before, after: nil,
                                         comparison: nil, bootStateChanged: false, holdPending: false)
         if run == .notStarted {
@@ -552,43 +535,51 @@ public struct SimulatorOptimizationService: Sendable {
             report.holdPending = !undone.released
             return .success(report)
         }
+        /// The record stays `applying`/`restoring`, the hold becomes uncertain; `recover` resolves both.
+        func uncertain(_ reason: String) async -> Result<OptimizationReport, OptimizationRefusal> {
+            report.holdPending = true
+            _ = await coordination.finish(hold.id, outcome: .uncertain, reason: reason)
+            return .success(report)
+        }
         progress(.verifying)
-        // An interrupted tool may still have a command running: its state is not final and is never judged here.
-        guard run != .interrupted, let observed = await observeStable(plan.udid, current.catalog) else {
-            // The record stays `applying`/`restoring`, the hold becomes uncertain; `recover` resolves both.
-            report.holdPending = true
-            _ = await coordination.finish(hold.id, outcome: .uncertain, reason: run == .interrupted ? "tool_interrupted" : "state_unreadable")
-            return .success(report)
+        // An interrupted command may still be running: the state is not final and is never judged here.
+        guard run != .interrupted else { return await uncertain("tool_interrupted") }
+        guard let observed = plan.operation == .restore ? await observeReturn(plan.udid, current) : await observeStable(plan.udid, current.services)
+        else { return await uncertain("state_unreadable") }
+        let changing = record
+        func settle(_ o: OptimizationObservation) -> Bool {
+            report.bootStateChanged = o.session == nil
+            report.foreignChanges = current.observed.overrides.differences(o.overrides)
+            if plan.operation == .restore, !changing.isCurrent(o.session) { report.unrestoredServices = changing.original.missing(in: o).count }
+            let after = record.after
+            (record, report.outcome) = Self.settle(changing, observed: o, start: current.observed, previous: previous)
+            if report.outcome == .verified { record.after = after }
+            return write(record, hold, over: current.entry)
         }
-        report.bootStateChanged = observed.booted != plan.booted
-        Self.compareOverrides(&report, record.original, observed)
-        record = Self.settle(record, observed: observed, start: current.observed, previous: previous, outcome: &report.outcome)
-        guard write(record, hold, over: current.entry) else {
-            // The simulator's state is known but not recorded: the hold stays, so that `recover` writes it.
-            report.holdPending = true
-            _ = await coordination.finish(hold.id, outcome: .uncertain, reason: "journal_failed")
-            return .success(report)
-        }
-        if report.outcome == .verified {
-            if observed.booted, plan.booted {
-                progress(.measuringAfter)
-                await sleep(timing.settle)
-                report.after = await readings(plan.udid)
-                if plan.operation == .optimize {
-                    // Only the measurement is added: without it the record is still complete.
-                    record.after = report.after
-                    _ = write(record, hold, over: current.entry)
-                }
+        // The simulator's state is known but not recorded: the hold stays, so that `recover` writes it.
+        guard settle(observed) else { return await uncertain("journal_failed") }
+        if plan.operation == .optimize, report.outcome == .verified {
+            progress(.measuringAfter)
+            await sleep(timing.settle)
+            report.after = await readings(plan.udid)
+            record.after = report.after
+            // Read again: verified means that nothing came back by itself either.
+            guard let later = await observeStable(plan.udid, current.services) else {
+                report.outcome = .uncertain
+                return await uncertain("state_unreadable")
             }
-            report.comparison = FootprintComparison.compare(before: before, after: report.after)
-            report.comparisonObstacles = FootprintComparison.obstacles(before: before, after: report.after)
+            guard settle(later) else { return await uncertain("journal_failed") }
+            if report.outcome == .verified {
+                report.comparison = FootprintComparison.compare(before: before, after: report.after)
+                report.comparisonObstacles = FootprintComparison.obstacles(before: before, after: report.after)
+            }
         }
         // The final entry is on disk. Nothing touches the journal any more: from here on it belongs to the next hold.
         report.holdPending = await !coordination.finish(hold.id, outcome: .completed, reason: nil)
         return .success(report)
     }
 
-    /// The record when nothing was changed: the one from before, or "back in the original state".
+    /// The record when nothing was changed: the one from before, or "nothing of Loadvian's is left".
     private func unchanged(_ record: OptimizationRecord, _ previous: OptimizationRecord?) -> OptimizationRecord {
         var r = previous ?? record
         if previous == nil { r.state = .resolved }
@@ -607,28 +598,18 @@ public struct SimulatorOptimizationService: Sendable {
         return journal.replace(stored, with: next) != nil
     }
 
-    /// The record that describes the observed state, and what the operation achieved. Verified means every override:
-    /// for a restore exactly the original ones, for an optimization exactly what the tool leaves behind.
+    /// The record that describes the observed state, and what the operation achieved.
     private static func settle(_ record: OptimizationRecord, observed: OptimizationObservation, start: OptimizationObservation,
-                               previous: OptimizationRecord?, outcome: inout OptimizationReport.Outcome) -> OptimizationRecord {
+                               previous: OptimizationRecord?) -> (OptimizationRecord, OptimizationReport.Outcome) {
         var r = record
         r.state = record.settled(by: observed)
-        if record.state == .restoring ? r.state == .resolved : record.matchesTarget(observed) {
-            outcome = .verified
-        } else if OptimizationRecord.Original(observed) == OptimizationRecord.Original(start) {
-            outcome = .notApplied
-            if let previous { r = previous }
-        } else {
-            outcome = .partial
+        if record.state == .restoring, !record.isCurrent(observed.session) {
+            return (r, observed.session != nil && record.original.missing(in: observed).isEmpty ? .verified : .partial)
         }
-        return r
-    }
-
-    private static func compareOverrides(_ report: inout OptimizationReport, _ original: OptimizationRecord.Original,
-                                         _ observed: OptimizationObservation) {
-        let d = original.differences(observed)
-        report.foreignChanges = d.foreign
-        if report.operation == .restore { report.unrestoredServices = d.managed }
+        if record.state == .applying, record.matchesTarget(observed) { return (r, .verified) }
+        // Unchanged, or something else ended this start of the simulator: nothing of the operation is left.
+        if observed == start { return (previous ?? r, .notApplied) }
+        return (r, record.isCurrent(observed.session) ? .partial : .notApplied)
     }
 
     // MARK: - Recovery
@@ -658,13 +639,6 @@ public struct SimulatorOptimizationService: Sendable {
         if found == nil, !known.isUnresolved { return await status(udid: udid) }
         // The record of another operation says nothing about what this one changed.
         if let found, known.operationId != found.id { return refuse(.journalMissing) }
-        let catalog: OptimizationCatalog
-        switch await self.catalog() {
-        case .success(let c): catalog = c
-        case .failure(let e): return .failure(e)
-        }
-        guard known.tool == catalog.tool else { return refuse(.journalIncompatible) }
-
         let hold: OptimizationHold
         if let found {
             // The service checks that no process still works on the simulator: only then is what is read next final.
@@ -685,7 +659,7 @@ public struct SimulatorOptimizationService: Sendable {
             if found == nil { _ = await coordination.finish(hold.id, outcome: .notStarted, reason: nil) }
             return refuse(c)
         }
-        guard let observed = await observeStable(udid, catalog) else { return await stop(.stateUnreadable) }
+        guard let observed = await observeStable(udid, known.original.loaded) else { return await stop(.stateUnreadable) }
         // Read again now that nobody else can write it.
         let current = journal.load(udid)
         guard case .record(var r) = current else { return await stop(.journalUnreadable) }
@@ -751,7 +725,11 @@ public struct SimulatorOptimizationService: Sendable {
             case .none: break
             case .unreadable: check.unreadable.insert(udid)
             case .record(let r) where r.isUnresolved: check.unresolved.insert(udid)
-            case .record(let r): if r.state != .resolved { check.changed.insert(udid) }
+            case .record(let r) where r.state == .resolved: break
+            case .record(let r):
+                // After a restart of the simulator nothing is left to restore; an unknown state counts as optimized.
+                if case .success(let session) = tool.session(udid: udid), !r.isCurrent(session) { break }
+                check.changed.insert(udid)
             }
         }
         return .success(check)
@@ -770,13 +748,25 @@ public struct SimulatorOptimizationService: Sendable {
         return await body()
     }
 
-    private func observeStable(_ udid: String, _ catalog: OptimizationCatalog) async -> OptimizationObservation? {
+    private func observeStable(_ udid: String, _ services: Set<String>) async -> OptimizationObservation? {
         for attempt in 0..<3 {
             if attempt > 0 { await sleep(.seconds(2)) }
             guard case .success(let d) = await device(udid), d.device.state == .booted || d.device.state == .shutdown else { continue }
-            if case .success(let o) = await tool.observe(udid: udid, booted: d.booted, catalog: catalog) { return o }
+            if case .success(let o) = await tool.observe(udid: udid, booted: d.booted, services: services) { return o }
         }
         return nil
+    }
+
+    /// After a restart: waits until every service from before is loaded again, or for as long as `timing` allows.
+    private func observeReturn(_ udid: String, _ plan: Plan) async -> OptimizationObservation? {
+        var last: OptimizationObservation?
+        for attempt in 0..<timing.returnReadings {
+            if attempt > 0 { await sleep(.seconds(2)) }
+            guard let o = await observeStable(udid, plan.services) else { continue }
+            last = o
+            if o.session == plan.original.session || (o.session != nil && plan.original.missing(in: o).isEmpty) { break }
+        }
+        return last
     }
 
     private func reading(_ d: Device) -> SimulatorMemoryReading? { measure(d.device.udid, d.allBooted) }

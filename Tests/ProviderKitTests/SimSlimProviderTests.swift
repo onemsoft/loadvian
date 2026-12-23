@@ -44,14 +44,12 @@ private let udid = "FA4E0000-0000-4000-8000-000000000001"
 struct FakeTrust: SimSlimVerifying {
     var identity = OptimizationToolIdentity(version: "0.16.0", executableSHA256: "e", catalogSHA256: "c")
     var untrusted: Set<String> = []
-    var kept = false
     func identify(_ path: String) -> OptimizationToolIdentity? { untrusted.contains(path) ? nil : identity }
     func verifiedCopy(_ i: OptimizationToolIdentity, source: String?) -> String? { i == identity ? "/opt/homebrew/bin/simslim" : nil }
-    func retained() -> OptimizationToolIdentity? { kept ? identity : nil }
 
-    static func catalog(_ profiles: String, untrusted: Set<String> = [], kept: Bool = false) -> FakeTrust {
+    static func catalog(_ profiles: String, untrusted: Set<String> = []) -> FakeTrust {
         FakeTrust(identity: OptimizationToolIdentity(version: "0.16.0", executableSHA256: "e",
-                                                     catalogSHA256: SimSlimTrust.sha256(Data(profiles.utf8))), untrusted: untrusted, kept: kept)
+                                                     catalogSHA256: SimSlimTrust.sha256(Data(profiles.utf8))), untrusted: untrusted)
     }
 }
 
@@ -96,7 +94,7 @@ final class SimSlimProviderTests: XCTestCase {
     /// H-01: a file that is not the verified release is not executed at all, not even for its version.
     func testAnUnverifiedExecutableIsNeverRun() async {
         let runner = RecordingRunner([:])
-        let s = await provider(runner, trust: .catalog(profilesJSON, untrusted: [exe], kept: true)).status(includeCatalog: true)
+        let s = await provider(runner, trust: .catalog(profilesJSON, untrusted: [exe])).status(includeCatalog: true)
         XCTAssertEqual(s.availability, .incompatible)
         XCTAssertNil(s.version)
         XCTAssertEqual(s.errors.first?.code, .providerIncompatible)

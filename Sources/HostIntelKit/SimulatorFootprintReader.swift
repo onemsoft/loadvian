@@ -6,7 +6,7 @@ public struct SimulatorMemoryReading: Sendable, Hashable {
     public var systemBytes: UInt64
     /// Apps installed in the simulator (its `Containers/Bundle/Application`), not part of `systemBytes`.
     public var appBytes: UInt64
-    /// Running apps, installed or part of the system (without their extensions).
+    /// Running apps, installed or part of the system (without their extensions and `systemHosts`).
     public var appProcessCount: Int
     public var processCount: Int
     public var secondsSinceBoot: Double?
@@ -24,6 +24,31 @@ public struct SimulatorMemoryReading: Sendable, Hashable {
 }
 
 public enum SimulatorFootprintReader {
+    /// Packaged as apps, but started by the system to draw wallpapers and widgets, never opened by a user. They belong to
+    /// the background services an optimization stops, so they are memory to compare and no workload (V-2501).
+    static let systemHosts = ["/RuntimeRoot/Applications/PosterBoard.app/", "/RuntimeRoot/Applications/WidgetRenderer_"]
+
+    /// The `launchd_sim` processes of one simulator: none when it is not running, one when it is. Nil when a process that
+    /// could be one cannot be read.
+    public static func roots(udid: String, probe: any ProcessProbe = DarwinProcessProbe()) -> [ProcessIdentity]? {
+        guard case .success(let pids) = probe.listPIDs() else { return nil }
+        let uid = probe.currentUID
+        var out: [ProcessIdentity] = []
+        for pid in pids {
+            guard case .record(let r) = probe.read(pid: pid) else {
+                switch probe.owner(pid: pid) {
+                case .gone: continue
+                case .user(let owner) where owner != uid: continue
+                case .user, .unknown: return nil
+                }
+            }
+            guard r.name == "launchd_sim", r.uid == uid else { continue }
+            guard case .success(let udids) = probe.launchdSimUDIDs(pid: pid), !udids.isEmpty else { return nil }
+            if udids.contains(where: { $0.uppercased() == udid }) { out.append(r.identity) }
+        }
+        return out
+    }
+
     /// Nil when the simulator's process tree cannot be attributed exactly: no number is better than a wrong one.
     public static func read(udid: String, bootedUDIDs: Set<String>, probe: any ProcessProbe = DarwinProcessProbe(),
                             now: Date = Date()) -> SimulatorMemoryReading? {
@@ -65,7 +90,8 @@ public enum SimulatorFootprintReader {
                 continue
             }
             reading.processCount += 1
-            if let path = r.executablePath, path.contains(apps) || path.contains("/RuntimeRoot/Applications/"), !path.contains(".appex/") {
+            if let path = r.executablePath, path.contains(apps) || path.contains("/RuntimeRoot/Applications/"), !path.contains(".appex/"),
+               !systemHosts.contains(where: path.contains) {
                 reading.appProcessCount += 1
             }
             guard let bytes = r.footprintBytes.value else {

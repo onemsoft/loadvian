@@ -113,9 +113,9 @@ enum OptimizationText {
     static func level(_ s: OptimizationDeviceState) -> StatusLevel {
         switch s {
         case .optimized: .normal
-        case .standard, .external: .neutral
+        case .standard, .external, .reverted: .neutral
         case .inProgress: .info
-        case .partial, .reverted, .changed, .needsRecovery: .warning
+        case .partial, .changed, .needsRecovery: .warning
         case .unknown: .unknown
         }
     }
@@ -205,12 +205,12 @@ struct SimulatorOptimizationSection: View {
     @ViewBuilder private func result(_ r: OptimizationReport) -> some View {
         let op = r.operation.rawValue
         let title = r.outcome == .verified ? L("opt.result.verified.\(op)") : L("opt.result.\(r.outcome.rawValue)")
-        let notes = [L("opt.result.\(r.outcome.rawValue).detail"),
+        let notes = [L(r.outcome == .verified ? "opt.result.verified.\(op).detail" : "opt.result.\(r.outcome.rawValue).detail"),
                      r.bootStateChanged ? L("opt.result.bootStateChanged") : nil,
                      r.holdPending && r.outcome != .uncertain ? L("opt.result.holdPending") : nil,
                      r.foreignChanges > 0 ? L("opt.result.foreignChanges", String(r.foreignChanges)) : nil,
                      r.unrestoredServices > 0 ? L("opt.result.unrestored", String(r.unrestoredServices)) : nil,
-                     r.outcome == .verified && r.comparison == nil ? noComparison(r.comparisonObstacles) : nil]
+                     r.outcome == .verified && r.operation == .optimize && r.comparison == nil ? noComparison(r.comparisonObstacles) : nil]
         NoticeView(level: r.outcome == .verified ? .normal : .warning, title: title,
                    message: notes.compactMap { $0 }.joined(separator: " "))
         if let c = r.comparison { comparison(c) }
@@ -220,7 +220,7 @@ struct SimulatorOptimizationSection: View {
         let o = model.optimization
         let refusal = s?.refusal.flatMap(OptimizationRefusal.Code.init(rawValue:))
         // Restoring has fewer conditions than optimizing: these do not stop it.
-        let restoreAllowed = refusal.map { [.providerRestoreOnly, .foreignChange, .baselineNotRestorable].contains($0) } ?? true
+        let restoreAllowed = refusal.map { !$0.preventsRestore } ?? true
         HStack {
             Button(L("opt.optimize")) { sheet = .optimize }
                 .disabled(s == nil || refusal != nil || o.running != nil)
@@ -260,9 +260,9 @@ private struct OptimizationSheet: View {
                 .font(.title3.weight(.semibold))
             if kind == .optimize { optimizeContent } else { restoreContent }
             if let problem { NoticeView(level: .warning, title: L("opt.problem.title"), message: OptimizationText.refusal(problem)) }
-            if let p = preview {
-                NoticeView(level: p.booted ? .warning : .info, title: L(p.booted ? "opt.warn.booted.title" : "opt.warn.shutdown.title"),
-                           message: L(p.booted ? "opt.warn.booted" : "opt.warn.shutdown"))
+            if preview != nil {
+                NoticeView(level: kind == .restore ? .warning : .info, title: L("opt.warn.\(kind.rawValue).title"),
+                           message: L("opt.warn.\(kind.rawValue)"))
             }
             Toggle(L(kind == .optimize ? "opt.ack.optimize" : "opt.ack.restore"), isOn: $acknowledged)
                 .toggleStyle(.checkbox).disabled(preview == nil)
@@ -332,12 +332,6 @@ private struct OptimizationSheet: View {
     }
 
     @ViewBuilder private var restoreContent: some View {
-        if let p = preview {
-            Text(L("opt.restore.previous")).fixedSize(horizontal: false, vertical: true)
-            if !p.effects.isEmpty {
-                Text(L("opt.restore.remaining", p.effects.map { OptimizationText.category($0.id) }.joined(separator: ", ")))
-                    .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
+        if preview != nil { Text(L("opt.restore.previous")).fixedSize(horizontal: false, vertical: true) }
     }
 }

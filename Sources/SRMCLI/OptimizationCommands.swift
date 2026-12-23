@@ -139,7 +139,7 @@ enum OptimizationCLI {
 
     static func exitCode(_ c: OptimizationRefusal.Code) -> ExitCode {
         switch c {
-        case .providerNotInstalled, .providerIncompatible, .providerRestoreOnly, .serviceUnavailable, .serviceOutdated: .unavailable
+        case .providerNotInstalled, .providerIncompatible, .serviceUnavailable, .serviceOutdated: .unavailable
         case .deviceChanging, .memoryPressure, .inventoryNotReady, .activeLease, .deviceInUse, .activityUnknown, .anotherOperation,
              .operationStillRunning: .tempFailure
         case .unknownCategory: .usage
@@ -195,14 +195,14 @@ enum OptimizationCLI {
             }
             s += "\nCategories:\n"
             for c in d.categories { s += "  \(c.id): \(c.downside)\n" }
-            return s + "\nKeep single categories with --keep <id,...>. 'optimize restore' goes back to the previous state.\n"
+            return s + "\nKeep single categories with --keep <id,...>. The services stay off until the simulator restarts.\n"
         }
 
         static func status(_ s: OptimizationStatus) -> String {
             var out = "\(s.name) (\(s.udid))\n  runtime:  \(s.runtime), \(s.bootState)\n  state:    \(s.state.rawValue)"
             if let p = s.profile { out += " (profile: \(p.rawValue))" }
             out += "\n"
-            if let n = s.disabledServices { out += "  disabled: \(n) services\(s.affectedCategories.isEmpty ? "" : " in " + s.affectedCategories.joined(separator: ", "))\n" }
+            if let n = s.disabledServices { out += "  stopped or off: \(n) services\(s.affectedCategories.isEmpty ? "" : " in " + s.affectedCategories.joined(separator: ", "))\n" }
             if let m = s.memory?.medianBytes { out += "  memory:   \(megabytes(m)) now (one reading, installed apps excluded)\n" }
             if s.comparison == nil, !s.comparisonObstacles.isEmpty {
                 out += "  last optimization: no memory comparison (\(obstacles(s.comparisonObstacles)))\n"
@@ -216,15 +216,16 @@ enum OptimizationCLI {
         static func preview(_ p: OptimizationPreview) -> String {
             var s = p.operation == .optimize
                 ? "Optimize \(p.name) (\(p.udid), \(p.runtime)) with profile \(p.profile?.rawValue ?? "-")\n"
-                : "Restore \(p.name) (\(p.udid), \(p.runtime)) to its state before Loadvian\n"
-            s += "  tool: SimSlim \(p.tool.version), verified build \(p.tool.executableSHA256.prefix(12))\n"
-            s += "  background services turned off: \(p.current.count) now, \(p.target.count) afterwards\n"
+                : "Restore \(p.name) (\(p.udid), \(p.runtime)): restart it, so that all its services run again\n"
+            if p.operation == .optimize { s += "  service list: SimSlim \(p.tool.version), verified build \(p.tool.executableSHA256.prefix(12))\n" }
+            s += "  background services stopped: \(p.current.count) now, \(p.target.count) afterwards\n"
             if !p.effects.isEmpty {
                 s += "  will not work or may fail afterwards:\n"
                 for e in p.effects { s += "    \(e.id): \(e.downside)\n" }
             }
-            s += p.booted ? "  The simulator restarts: apps running in it close. Save your work first.\n"
-                : "  The simulator is started for verification and shut down again.\n"
+            s += p.operation == .restore ? "  The simulator restarts: apps running in it close. Save your work first.\n"
+                : "  The simulator keeps running. This lasts until it is shut down or restarted; no setting is stored.\n"
+                + "  Apps already open may lose functions that use these services. Going back later needs a restart of the simulator.\n"
             s += "  Apps and data in the simulator are not deleted. It takes up to a few minutes and cannot be cancelled.\n"
             return s
         }
@@ -259,20 +260,20 @@ enum OptimizationCLI {
 
         static func report(_ r: OptimizationReport) -> String {
             var s: String = switch r.outcome {
-            case .verified: r.operation == .optimize ? "Optimized. The new settings were read back from the simulator.\n"
-                : "Restored. The previous settings were read back from the simulator.\n"
-            case .notApplied: "Nothing changed: the simulator still has its previous settings.\n"
+            case .verified: r.operation == .optimize ? "Optimized until the simulator is shut down or restarted. The stopped services were read back twice.\n"
+                : "Restored. The simulator was restarted and every service from before is loaded again.\n"
+            case .notApplied: "Nothing changed.\n"
             case .partial: "Only a part was applied. Run 'optimize restore' to go back, or 'optimize apply' again.\n"
             case .uncertain: "The result could not be verified. The simulator stays reserved; run 'optimize recover \(r.udid)'.\n"
             }
-            if let c = r.comparison { s += "Memory: \(comparison(c))\n" } else if r.outcome == .verified {
+            if let c = r.comparison { s += "Memory: \(comparison(c))\n" } else if r.outcome == .verified, r.operation == .optimize {
                 s += "Memory: no before/after comparison (\(obstacles(r.comparisonObstacles))).\n"
             }
             if r.foreignChanges > 0 {
-                s += "Note: \(r.foreignChanges) services SimSlim never touches were changed by something else. Loadvian cannot bring them back.\n"
+                s += "Note: \(r.foreignChanges) stored service settings changed meanwhile. Loadvian writes none and leaves them as they are.\n"
             }
-            if r.unrestoredServices > 0 { s += "Note: \(r.unrestoredServices) services do not have exactly their original setting.\n" }
-            if r.bootStateChanged { s += "The simulator is not in the running state it had before.\n" }
+            if r.unrestoredServices > 0 { s += "Note: \(r.unrestoredServices) services from before are not loaded after the restart.\n" }
+            if r.bootStateChanged { s += "The simulator is not running.\n" }
             if r.holdPending, r.outcome != .uncertain { s += "The service did not confirm the end. Run 'optimize recover \(r.udid)'.\n" }
             return s
         }
@@ -282,34 +283,31 @@ enum OptimizationCLI {
             case .checking: "Checking the simulator..."
             case .measuringBefore: "Measuring memory..."
             case .applying: "Changing the simulator (up to a few minutes)..."
-            case .verifying: "Reading the settings back..."
+            case .verifying: "Reading the services back..."
             case .measuringAfter: "Waiting for the simulator to settle, then measuring memory..."
             }
         }
 
         static func refusal(_ c: OptimizationRefusal.Code) -> String {
             switch c {
-            case .providerNotInstalled: "SimSlim is not installed. It is an optional tool; Loadvian does not install it."
+            case .providerNotInstalled: "SimSlim is not installed. Loadvian takes the reviewed service list from this optional tool and does not install it."
             case .providerIncompatible: "The installed SimSlim is not the exact build Loadvian verified (\(SimSlimProvider.testedRange), Homebrew). It was not run."
-            case .providerRestoreOnly: "The installed SimSlim is no longer the verified build (\(SimSlimProvider.testedRange)). Loadvian's verified copy can still restore, but not optimize."
             case .providerFailed: "SimSlim did not answer as expected."
-            case .providerAuto: "SimSlim's own automatic mode manages this simulator. Turn it off in SimSlim first."
             case .deviceNotFound: "No simulator with this UDID."
             case .deviceNotAvailable: "The simulator is not available."
             case .deviceChanging: "The simulator is starting or stopping. Try again when it has finished."
             case .runtimeUnsupported: "This simulator's system version is not supported (\(OptimizationRuntimeGate.range))."
-            case .stateUnreadable: "The simulator's current settings could not be read reliably."
-            case .baselineNotRestorable: "SimSlim could not bring this simulator's service settings back exactly as they are now, so Loadvian does not optimize it. This is the case when a service to be turned off has no stored setting yet, as on a new simulator."
-            case .foreignChange: "Something else changed service settings of this simulator since Loadvian recorded its original state. It can be restored, but not optimized further."
-            case .originalNotReachable: "The services Loadvian turned off are on again, but other settings still differ from the original state and Loadvian cannot change those. The record is kept."
-            case .journalUnreadable: "Loadvian's record of the original state cannot be read. Nothing is changed, and the record is kept."
+            case .stateUnreadable: "The simulator's current state could not be read reliably."
+            case .notRunning: "The simulator is not running. Only a running simulator can be optimized."
+            case .restoreFirst: "This choice needs services that are stopped now. Restore the simulator first, then optimize it again."
+            case .journalUnreadable: "Loadvian's record of the previous state cannot be read. Nothing is changed, and the record is kept."
             case .journalFailed: "Loadvian could not save its record of the previous state."
-            case .noRecordedState: "Loadvian has no record of an earlier state of this simulator, so it restores nothing."
+            case .noRecordedState: "Loadvian has stopped nothing in this simulator since its last start, so there is nothing to restore."
             case .journalMissing: "An operation was started, but its record is gone. The simulator stays reserved; deleting it in Xcode and running 'optimize recover' again ends this."
-            case .journalIncompatible: "The record of the original state belongs to another SimSlim build. Nothing is changed."
+            case .journalIncompatible: "The current optimization was made with another SimSlim build. Restore the simulator first."
             case .memoryPressure: "The Mac is short of memory. Close something and try again."
             case .unknownCategory: "Unknown category (see 'optimize profiles')."
-            case .alreadyInState: "The simulator already has these settings."
+            case .alreadyInState: "The simulator is already in this state."
             case .recoveryNeeded: "An earlier operation was interrupted. Check it with 'optimize recover' first."
             case .planChanged: "The simulator changed since the preview. Review it again."
             case .serviceUnavailable: "The Loadvian service is not running. It protects the simulator during the change."

@@ -1,6 +1,6 @@
 # SimSlim Integration
 
-Status: M9 (D-215–D-218) — Loadvian can optimize and restore a simulator through SimSlim after the user's approval; see §10, which is the current contract. Not yet run on a real simulator (V-2501). Sections 1–5 are the Phase 00 review, 6–9 the read-only provider of Phase 02 and the installation record; they are kept as history, and §10 replaces the rules in §4.
+Status: M9 (D-215–D-218, D-231–D-234) — Loadvian can optimize a running simulator until its next start after the user's approval; §10 is the current contract. Verified on a disposable iOS 26.5 simulator (V-2504, V-2501). SimSlim supplies only the list of services. Sections 1–5 are the Phase 00 review, 6–9 the read-only provider of Phase 02 and the installation record; they are kept as history, and §10 replaces the rules in §4.
 
 Sections 1–5 are the Phase 00 design review (kept for traceability; §2 is superseded by `compatibility-profiles.md`). Sections 6–9 are Phase 02.
 
@@ -140,33 +140,29 @@ Not authorized in Phase 02. The approval package (disposable device, conditions,
 
 ## 10. Active optimization (M9)
 
-### 10.1 Upstream review (2026-12-23)
+### 10.1 Method (D-231)
 
-| Topic | Finding (source read at v0.16.0, changes to v0.18.1 reviewed) |
+Loadvian stops an explicit list of background services in a **running** simulator with Apple's own commands. The services stay stopped until the simulator is shut down or restarted, then all of them start again.
+
+| Topic | Rule |
 |---|---|
-| License, maintenance | MIT, © 2026 Interlap. Active; latest v0.18.1 (2026-12-22); fast releases, one organization |
-| Mechanism | `launchctl disable`/`enable` of an allow-list of launchd services inside the simulator, then a restart of the simulator. No root, no Full Disk Access, no network, no change to the runtime or to app data |
-| Persistence | CoreSimulator keeps the overrides in `/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>/disabled.plist`. They survive a simulator restart and an erase, not a clone. A Mac restart may clear them (indirect evidence, not verified) |
-| `off` | Turns on **all** managed services. This is the Apple standard, not the previous state |
-| `on --keep …` | Sets the managed set exactly: listed labels on, the rest off |
-| Way back | Turning a service on again writes an explicit "enabled" override. SimSlim cannot remove an override, so a service that had none before does not return to its original state |
-| Always enabled | Three labels are always turned on again; a simulator where they are disabled cannot be restored exactly and is refused |
-| 0.17+ | `simslim auto` can manage simulators in the background; Loadvian refuses a simulator it manages |
+| Stop | `/usr/bin/xcrun simctl spawn <UDID> launchctl bootout system/<label>`, one fixed argv per service, at most four at a time |
+| Way back | `xcrun simctl shutdown <UDID>`, then `xcrun simctl boot <UDID>`, after a separate approval because running apps close |
+| Never | `launchctl disable`/`enable`, `unload -w`, `simctl --disabledJob`, a written or replaced override file, a shell |
+| SimSlim | Supplies the reviewed service groups (`profiles --json`) and is asked nothing else. It never changes a simulator for Loadvian |
 
-Decision: keep SimSlim as an optional external tool (D-215). Rewriting it would copy a fast-moving allow-list; vendoring would add a Go toolchain. Loadvian owns what SimSlim does not provide: approval, coordination with leases and running work, the previous state, read-back, recovery and comparable measurement.
+The method of M9 to M9-R2 (SimSlim's persistent overrides) was removed: SimSlim cannot delete an override, so a simulator without stored overrides had no exact way back (Q-057). Writing CoreSimulator's private override file was rejected by the PO.
 
 ### 10.2 Gates (everything else refuses)
 
 | Gate | Value |
 |---|---|
-| Tool | Exactly the verified SimSlim 0.16.0 build: SHA-256 of the executable and of its `profiles --json` output (`SimSlimTrust.releases`). Any other file is never executed, not even for its version |
-| Restore after an update | Loadvian runs a private copy of the verified build (`~/Library/Application Support/Loadvian/tools`, 0700/0500, hashed before every use). When the installed file changes, that copy still restores but does not optimize |
-| Runtime | iOS/iPadOS 18.5 up to, not including, 28. Supported by the upstream source, **not yet verified live by Loadvian** |
-| Boot state | Booted or Shutdown |
-| Way back (D-227) | Every service to be turned off already has an override (disabled or explicitly enabled) in the original state. Otherwise `baseline_not_restorable`. **A simulator without a store is refused; that is the case for all three on the reference Mac** (2026-12-23; Q-057, proposal in §11) |
-| Foreign changes | The same services have an override as in the original state, and those SimSlim never touches have the same one. Otherwise `foreign_change`: restoring is possible, optimizing is not |
-| Memory pressure | Booted: normal or warning. Shutdown (it is booted for verification): normal |
-| State | Store and launchd must agree for a booted simulator; links, foreign owners and unreadable files are refused |
+| Service list | Exactly the verified SimSlim 0.16.0 build: SHA-256 of the executable and of its `profiles --json` output (`SimSlimTrust.releases`), run from a private copy (`~/Library/Application Support/Loadvian/tools`, 0700/0500, hashed before every use). Needed to optimize, not to restore |
+| Runtime | iOS/iPadOS 26.5 up to, not including, 28. **Measured on 26.5 only;** 27.2 was read statically, other versions rely on the checks below (D-233) |
+| Boot state | Booted; otherwise `not_running` |
+| Memory pressure | Normal or warning |
+| State | Exactly one `launchd_sim` process, the same before and after reading, and a complete `launchctl list`. The override store is read without following links; foreign owners and unknown content are refused |
+| Second choice | May stop more. One that needs a stopped service is `restore_first` |
 
 ### 10.3 Profiles
 
@@ -175,96 +171,69 @@ Decision: keep SimSlim as an optional external tool (D-215). Rewriting it would 
 | `balanced` | search, icloud, store (push, StoreKit), pim, web (universal links), photos |
 | `maximum` | nothing of the 16 reviewed groups |
 
-The user can keep further groups. A service shared with a kept group stays on. A group Loadvian has not reviewed is never disabled. "Standard" is reached by restoring.
+The user can keep further groups. A service shared with a kept group stays on. A group Loadvian has not reviewed is never stopped. Five catalog entries are XPC services inside system frameworks; apps register them again whenever they load the framework, so they are no targets (`SessionOptimizer.onDemand`, D-232). On iOS 26.5 `balanced` stops 106 services.
 
 ### 10.4 Operation
 
-`preview → approval → optimization.reserve → same preview again under the hold → measure → record of the original state on disk → optimization.begin → SimSlim once → read back → record → measure → optimization.finish`
+`preview → approval → optimization.reserve → same preview again under the hold → measure → record on disk → optimization.begin → stop → read back → record → wait 45 s → measure → read back again → record → optimization.finish`
 
-**Approval (D-220).** The preview holds the tool identity (version, executable and catalog digest) and its `id` is a digest of the whole content. The hold carries that `id`. A different tool, catalog, target or simulator state is `plan_changed`.
+**Approval (D-220).** The preview holds the start of the simulator, the service list and the catalog identity, and its `id` is a digest of the whole content. The hold carries that `id`. Another catalog, target or start of the simulator is `plan_changed`.
+
+**First service.** One service is stopped alone and the override store is compared. If it changed, nothing else is stopped.
 
 | Result | Meaning | Record | Hold |
 |---|---|---|---|
-| `verified` | exactly the wanted overrides were read back | `optimized`, or `resolved` after a restore | released |
-| `not_applied` | the previous state was read back | as before | released |
-| `partial` | a known state in between | `partial`; restore or optimize again | released |
-| `uncertain` | timeout, interruption or unreadable state | stays `applying`/`restoring` | kept until recovery |
+| `verified` | Optimize: exactly the chosen services are not loaded, twice, in the same start, with an unchanged override store. Restore: a new start with every service from before, except those the user turned off since | `optimized`; `resolved` after a restore | released |
+| `not_applied` | The previous state was read back, or something else restarted the simulator | as before, or `resolved` | released |
+| `partial` | A known state in between | `partial`; `resolved` after a restart | released |
+| `uncertain` | Timeout, interruption or unreadable state | stays `applying`/`restoring` | kept until recovery |
 
-SimSlim's exit status never decides the result. Nothing is retried automatically. A started operation cannot be cancelled.
+A command's exit status never decides the result. Nothing is retried automatically. A started operation cannot be cancelled.
 
-**Record.** One private file per simulator, `~/Library/Application Support/Loadvian/optimization/<UDID>.json` (0600, atomic, flushed to disk and read back). It holds every stored override before Loadvian's first change (managed, always-enabled and foreign; off and explicit "enabled") and the tool identity; another profile keeps that first original state. A missing, unreadable or incompatible record refuses optimizing **and** restoring and is never deleted. There is no fallback to the Apple standard (D-221).
+**Record (version 4).** One private file per simulator, `~/Library/Application Support/Loadvian/optimization/<UDID>.json` (0600, atomic, flushed to disk and read back): the start of the simulator (`launchd_sim` process and start time), the catalog services that were loaded, the stored overrides at the start of the operation, the target and the catalog identity. It describes that one start only. After a restart it is out of date (`reverted`), and the next optimization replaces it. An unreadable record refuses optimizing and restoring and is never deleted.
 
-**Verified restore (D-227).** The override store is exactly the recorded one: off, explicitly on and none are three different states, for managed and foreign services alike. Any difference is `partial`: the report counts it and the record stays open. When only differences remain that SimSlim cannot change, a further restore is refused (`original_not_reachable`); if they disappear, the next restore closes the record without running the tool.
+**Journal and hold (D-228).** The record names the hold that wrote it and counts its writes. A write replaces only the record the operation knows, in one step under a file lock shared by all processes. The final entry is on disk before the hold ends; afterwards the operation neither writes nor deletes anything. Only the record of a deleted simulator is deleted, under the hold. A hold whose record belongs to another operation counts as a hold without a record.
 
-**Journal and hold (D-228).** The record names the hold that wrote it and counts its writes. A write replaces only the record the operation knows, in one step under a file lock shared by all processes. The final entry (`resolved` after a restore) is on disk before the hold ends; afterwards the operation neither writes nor deletes anything, so a delayed client cannot touch the record of the next one. `resolved` entries stay and are replaced by the next operation. Only the record of a deleted simulator is deleted, under the hold. A hold whose record belongs to another operation counts as a hold without a record.
+**Recovery** (`loadvian optimize recover <UDID>` or "Check Result"): changes no simulator. Take the hold over (the earlier process ended, no process works on the simulator) → read the real state → write the record durably → release. A failure at any step keeps the simulator held; run it again (D-222). A new start of the simulator resolves the record. A hold without a readable record stays, unless two complete inventories show that the simulator was deleted.
 
-**Recovery** (`loadvian optimize recover <UDID>` or "Check Result"): changes no simulator. Take the hold over (the earlier process ended, no process works on the simulator) → read the real state twice → write the record durably → release. A failure at any step keeps the simulator held; run it again (D-222). A hold without a readable record stays, unless two complete inventories show that the simulator was deleted.
-
-**Device states:** `standard`, `optimized`, `partial`, `reverted` (nothing disabled any more, for example after a Mac restart), `changed` (by something else), `external` (never by Loadvian), `in_progress`, `needs_recovery`, `unknown`.
+**Device states:** `standard`, `optimized`, `partial`, `reverted` (shut down or restarted since), `changed` (by something else), `external` (services turned off in the simulator's own settings), `in_progress`, `needs_recovery`, `unknown`.
 
 ### 10.5 Measurement
 
-Sum of `phys_footprint` of the simulator's own processes, installed apps excluded; five readings 3 s apart, before the change and 45 s after the state was verified. The result is the difference of the medians ± the sum of both half ranges. There is **no** difference, only the reason, when a side was not measured, a reading or a process could not be read (also when not even its owner could be established, D-230), there are fewer than three readings, the uptime is outside 30 s–10 min or differs by more than 5 min, or the number of running apps changed (D-225). Otherwise the result is `comparable`, or `indicative` when it is unstable or within its own uncertainty. In practice a simulator that has run for a long time gets no comparison. SimSlim's published savings are never shown as Loadvian results.
+Sum of `phys_footprint` of the simulator's own processes, installed apps excluded; five readings 3 s apart, before the change and 45 s after the state was verified. The result is the difference of the medians ± the sum of both half ranges; the ± value is the spread of the readings, not the variation between runs. There is **no** difference, only the reason, when a side was not measured, a reading or a process could not be read (D-230), there are fewer than three readings, or the number of running apps changed (D-225). Both sides need at least 30 s of uptime and may be at most 5 min apart; beyond 10 min of uptime they must belong to the same start of the simulator (D-234). PosterBoard and the widget renderer are packaged as apps but belong to the stopped services, so they count as memory and not as apps. SimSlim's published savings are never shown as Loadvian results.
 
-## 11. Session optimization (proposal for Q-057, D-231; not implemented, not run on a simulator)
+## 11. Physical evidence (2026-12-23)
 
-### 11.1 Findings (2026-12-23)
+One disposable iPhone 17, iOS 26.5 (23F73), Xcode 27.3, 16 GB Mac, normal memory pressure, no other simulator running. Created for this work and deleted afterwards.
 
-Read from the SimSlim source (`364ace3`), `simctl help`, `man launchctl`, and by static reading of the installed CoreSimulator (Xcode 27.3) and of `launchd_sim` in the installed runtime image. Nothing was executed in a simulator.
+### 11.1 Probe of the method (V-2504)
 
-| Finding | Evidence |
+| Question | Result |
 |---|---|
-| SimSlim cannot remove an override | `writeDisabledStore` only sets `true` or `false`; `off` and `on --keep` use the same function. Its other path is `launchctl enable` |
-| `launchctl enable` cannot remove one either | In `launchd_sim` one function writes persistent overrides. It sets a Boolean and never deletes a key |
-| `launchctl bootout system/<label>` writes no override | The by-name path never reaches that function. The path-based one reaches it only with the request flag `disable`, which is what `unload -w` uses |
-| `simctl boot --disabledJob` is documented, but probably has no effect on current runtimes | CoreSimulator writes the list to `/private/tmp/<job>/disabled.plist` and deletes that file at a boot without the option. `launchd_sim` 27.2 reads `/private/var/tmp/<job>/disabled.plist` |
-| No stored overrides on the reference Mac | None of the three installed simulators has an override store. The current version would refuse all three |
+| Does `bootout` write a setting? | No. The override store (17 entries the system wrote itself at the first boot) had the same content, inode and time after 1 and after 110 stops, after use, and after restarts. `launchctl print-disabled` was the same as well |
+| Do services come back by themselves? | None of 110 after 1 min and after 6 min without app use. After using Settings, Contacts, Photos, Maps and Safari, four were registered again without a process: XPC services inside frameworks. That class (five entries) was removed from the targets |
+| Memory | Control start without optimization: 2,966 MB (2.5 min after boot), 2,983 MB (4 min), 2,984 MB (5 min). Optimized start: 2,963 MB before; 1,393 MB (4 min), 1,405 MB (5 min), 1,408 MB (9 min). About 1,580 MB (53 %) less than the control at the same uptime |
+| Usability | SpringBoard kept its process; the five apps opened, a web page loaded, `simctl push` was accepted; no new crash report |
+| Way back | After a restart all 173 catalog services were loaded within 20 s |
+| `simctl boot --disabledJob` | No effect: the service was loaded, the file went to `/private/tmp` as predicted |
 
-### 11.2 Ways back compared
+**First boot of a new runtime:** while the system built its shared cache, the simulator's processes showed about 26 GB of footprint and the Mac reached memory pressure *warning* with 14 GB of swap. The device was shut down until the cache was complete. This was without any optimization; all measurements were made afterwards.
 
-| Method | Exact way back | Documented by Apple | Verdict |
-|---|---|---|---|
-| **A. Stop the services for the running boot only** (`simctl spawn <UDID> launchctl bootout system/<label>`), end with a restart of the simulator | Yes by design: nothing persistent is written | `simctl spawn`, `launchctl bootout`, `simctl shutdown`, `simctl boot` | **Proposed** |
-| B. `simctl boot --disabledJob` | Yes by design | Yes | Probe only; probably ineffective |
-| C. SimSlim overrides, as in M9 | Only when every service already has an override | No (private store) | Stays behind its gate |
-| D. Loadvian writes the recorded override file back while the simulator is off | Yes, if nothing else writes | No (private path and format) | Not proposed |
-| E. Clone or erase | No: a clone is another device, an erase deletes data and keeps the overrides | Yes | Rejected |
+### 11.2 The implementation (V-2501)
 
-**Why not D.** `launchd_sim` keeps the store in memory and writes the whole file, so a file replaced while it runs, or while it is ending, is lost or overwrites newer entries. An atomic rename prevents a half-written file but is no compare-and-swap: a change by another tool between the last check and the rename would be lost. Path and format are private, and a wrong file affects the next boot. D would need: simulator off and no `launchd_sim` for it, hold, folder and file opened without following links with owner and mode checked, `renamex_np(RENAME_SWAP)` followed by a comparison of the file swapped out, and a read-back after the next boot. Even then a conflict is detected, not prevented. Reconsider D only if A fails the probe.
+`Tests/SRMCLITests/PhysicalOptimizationTests.swift` runs the real service, commands and host readings with an isolated daemon, journal and tool folder. It is skipped without two environment variables and refuses any simulator not named for it. MB is 2^20 bytes, as in the product.
 
-### 11.3 Contract of A
-
-- **Scope:** booted simulators only; that is where memory is used. The optimization ends when the simulator is shut down or restarted. The interface must say so.
-- **Start:** the gates, preview, approval, hold and work checks of §10 stay. D-227 is satisfied because the override store must be byte-identical before and after. The record additionally names the boot session (`launchd_sim` process and start time) and the services loaded before.
-- **Run:** one fixed argv per service from the reviewed catalog, through `CommandRunner`; no shell, no `disable`, no `unload -w`. The catalog still comes from the verified SimSlim build; SimSlim itself changes nothing.
-- **Verified:** the chosen services are not loaded, directly afterwards and again after 45 s, in the same boot session, with an unchanged override store. Anything else is `partial` or `uncertain`.
-- **Restore:** with the user's approval, because running apps end: `simctl shutdown`, then `simctl boot`. Verified when a new boot session has every service that was loaded before. Loadvian writes no setting back, so changes by the user or another tool are kept.
-- **Interruption:** the simulator is at worst partly optimized until its next restart. A new boot session closes the record without running anything. Hold, journal and recovery rules (D-222, D-228) stay.
-- **Daemon:** no new authority; it still authorizes and holds (D-081). The operation names and the downgrade fence stay.
-
-**Open assumptions, decided by the probe:** the services stay stopped without an override; SpringBoard and apps stay usable; the memory gain is material. SimSlim's no-restart mode stops the same services and reports 2.43 GB → 1.0 GB on iOS 26.5, but it also writes overrides. That figure is upstream's and not a Loadvian result.
-
-### 11.4 Physical probe (V-2504), before any implementation
-
-One disposable iPhone on an approved runtime other than iOS 27.2, no other simulator running, normal memory pressure, about 20 minutes:
-
-1. Create, boot, wait 60 s. Record the loaded services, the override store and the `phys_footprint` sum.
-2. `bootout` one harmless service; compare the store. **Stop if it changed.**
-3. `bootout` the rest of `balanced`. Compare the store, loaded services and memory after 45 s and after 5 min.
-4. Open Settings and Safari; check SpringBoard and new crash reports.
-5. Shut down, boot, compare services and store with step 1.
-6. Shut down, boot once with `--disabledJob` for one service, read it back (method B).
-7. Shut down and delete the disposable device.
-
-**Pass:** store unchanged in 2, 3 and 5, no service returned in 3, all returned in 5, SpringBoard usable, memory difference larger than its uncertainty. Otherwise A is not implemented and Q-057 returns to the PO. The full V-2501 follows the implementation.
-
-### 11.5 Runtime for the probe and V-2501
-
-| Option | Assessment |
+| Case | Result |
 |---|---|
-| **iOS 26.5** (arm64) | Recommended. In the simulator range of Xcode 27.3 (iOS 17 or later) and the version upstream measured. Needs a download; size not published on the pages read, the installed 27.2 image is 7.7 GB |
-| iOS 18.5/18.6 | Lower bound of the gate. A forum report says Xcode 27 downloads nothing older than iOS 26.0 (thread 847134, seen as a search summary only); may need Xcode 26.6 |
-| iOS 27.0/27.1 | Close to the excluded runtime, little extra evidence |
-| iOS 27.2 | Excluded by the PO |
+| Optimize `balanced` | Verified: 106 services stopped, read back twice, override store unchanged. **1,461 MB less (51 %)**, 2,883 → 1,422 MB |
+| Use of Settings, Contacts, Photos, Maps, Safari afterwards | Still exactly 106 services stopped |
+| Restore | Verified: new start, every service from before loaded, override store unchanged |
+| Client killed after 39 of 106 stops | Next process: `needs_recovery`, a new optimization refused; `recover` found `partial` (36 stopped); restore verified in 5 s |
+| Optimize `maximum` | Verified. **1,840 MB less (64 %)**, 2,875 → 1,035 MB |
+| Restarted by another command while optimized | `reverted`, 0 services stopped, `downgrade-check` safe |
 
-Availability was not tested, because the command downloads directly: `xcodebuild -downloadPlatform iOS -buildVersion 26.5 -architectureVariant arm64`. Sources: https://developer.apple.com/support/xcode/, https://developer.apple.com/tutorials/data/documentation/xcode/downloading-and-installing-additional-xcode-components.md.
+**Findings**
+- The first run gave no memory difference (`different apps`): PosterBoard and the widget renderer were counted as running apps (fixed, D-234).
+- One run was refused with `host_process` before any change. The simulator panel of the Claude desktop app keeps `simctl spawn <UDID> notifyutil …` running while it shows a simulator, and Loadvian counts that as work of another tool. The refusal is correct under D-223 and D-229 and was not relaxed; the run passed after the panel was closed. Consequence: a simulator shown in that panel cannot be optimized (S-2225).
+
+**Not covered:** other runtimes, iPad, a Mac restart, single app functions beyond opening the apps, long use, and the approval steps in the app.

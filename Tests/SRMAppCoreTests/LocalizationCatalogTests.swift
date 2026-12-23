@@ -107,10 +107,12 @@ final class LocalizationCatalogTests: XCTestCase {
         var keys = OptimizationDeviceState.allCases.flatMap { ["opt.state.\($0.rawValue)", "opt.state.\($0.rawValue).detail"] }
         keys += OptimizationRefusal.Code.allCases.map { "opt.refusal.\($0.rawValue)" }
         keys += OptimizationPhase.allCases.map { "opt.phase.\($0.rawValue)" }
-        keys += OptimizationReport.Outcome.allCases.map { "opt.result.\($0.rawValue).detail" }
-        keys += ["not_applied", "partial", "uncertain", "verified.optimize", "verified.restore"].map { "opt.result.\($0)" }
+        keys += OptimizationReport.Outcome.allCases.filter { $0 != .verified }.map { "opt.result.\($0.rawValue).detail" }
+        keys += ["not_applied", "partial", "uncertain", "verified.optimize", "verified.restore",
+                 "verified.optimize.detail", "verified.restore.detail"].map { "opt.result.\($0)" }
         keys += FootprintComparison.Caveat.allCases.map { "opt.caveat.\($0.rawValue)" }
         keys += FootprintComparison.Obstacle.allCases.map { "opt.obstacle.\($0.rawValue)" }
+        keys += ["optimize", "restore"].flatMap { ["opt.warn.\($0)", "opt.warn.\($0).title"] }
         keys += ["noComparison", "foreignChanges", "unrestored"].map { "opt.result.\($0)" }
         keys += ["comparable", "indicative"].map { "opt.quality.\($0)" }
         keys += OptimizationProfile.allCases.flatMap { ["opt.profile.\($0.rawValue)", "opt.profile.\($0.rawValue).detail"] }

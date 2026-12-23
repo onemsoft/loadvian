@@ -437,11 +437,14 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 
 | ID | Item | P |
 |---|---|---|
-| V-2501 | **Real simulator:** optimize, read back, before/after memory, restore of a non-standard previous state, interruption and recovery on an approved disposable device. Condition for release | P0 |
-| V-2502 | Overrides after a Mac restart (`reverted` state) | P1 |
+| V-2501 | **Real simulator:** optimize, read back, before/after memory, restore, interruption and recovery. **Done on a disposable iOS 26.5 iPhone (2026-12-23)**, `docs/simslim-integration.md` §11.2 | Done |
+| V-2502 | Mac restart while a simulator is optimized (expected: `reverted`, nothing to do) | P2 |
 | V-2503 | Rollback of rc2 with an open optimization hold: **done on an isolated store (M9-R1)**, the fence is refused by the real rc2 binary. Open: the same through the installed app | P2 |
-| V-2504 | Probe of session optimization on one disposable simulator (`docs/simslim-integration.md` §11.4). Needs PO approval for the runtime download and the device; before S-2223 | P0 |
+| V-2504 | Probe of session optimization. **Passed on iOS 26.5 (2026-12-23)**, `docs/simslim-integration.md` §11.1 | Done |
+| V-2505 | Session optimization on iOS 27.x and on an iPad (Q-058). Condition for the release | P0 |
 | TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works | P1 |
 | TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
 | S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |
-| S-2223 | Session optimization for normal simulators (D-231): implement after V-2504 passed | P0 for the product value of M9, PO decision |
+| S-2223 | Session optimization for normal simulators (D-231): **implemented**, pending Codex verification and PO acceptance | Done |
+| S-2224 | Offer to optimize again after a simulator was restarted; the optimization ends with every restart | P1, not started |
+| S-2225 | **A simulator shown in the Claude desktop app's panel is refused** (`host_process`, its permanent `simctl spawn … notifyutil` watcher). Name the blocking tool in the message first; whether a purely listening command may be ignored is a safety decision for the PO | P1, PO decision |

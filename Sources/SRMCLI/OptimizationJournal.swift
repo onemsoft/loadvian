@@ -4,77 +4,38 @@ import ProviderKit
 import SRMCore
 import StorageKit
 
-/// What Loadvian changed on one simulator and what it looked like before (M9, D-217). Written before the tool
-/// starts, so the previous state survives a crash at any point.
+/// What Loadvian stopped in one simulator and what was loaded before (M9, D-217, D-231). Written before the first command,
+/// so the previous state survives a crash at any point.
 ///
-/// Version 3 (M9-R2, D-227, D-228) holds every stored override of the original state, the exact tool build, and which
-/// operation wrote it. Earlier versions existed in development builds only and lack some of it, so they count as
-/// unreadable.
+/// Version 4 names the start of the simulator it belongs to: with the next start nothing of it is left. Earlier versions
+/// existed in development builds only and described stored settings, so they count as unreadable.
 public struct OptimizationRecord: Codable, Sendable, Hashable {
     public enum State: String, Codable, Sendable, Hashable {
-        /// The tool was started (or was about to be) and its result is not established.
+        /// Commands were started (or were about to be) and their result is not established.
         case applying
         case restoring
         /// `target` was verified on the simulator.
         case optimized
         /// The operation ended with a state that is neither the previous nor the wanted one.
         case partial
-        /// The original state was read back: the final entry of an operation. It stays in place of a deletion, which
-        /// could hit the record of the next operation when it comes late.
+        /// Nothing of Loadvian's is left in the simulator: the final entry of an operation. It stays in place of a
+        /// deletion, which could hit the record of the next operation when it comes late.
         case resolved
     }
 
-    /// The simulator's overrides before Loadvian's first change.
+    /// The simulator before Loadvian's first change since its start.
     public struct Original: Codable, Sendable, Hashable {
-        /// Disabled services the tool manages: what "restore" goes back to.
-        public var disabled: [String]
-        /// Always empty for a started operation: such a state is refused, because the tool cannot restore it.
-        public var disabledAlwaysEnabled: [String]
-        /// Disabled services the tool never touches.
-        public var disabledOther: [String]
-        /// Services the tool can touch that already had an explicit "enabled" override.
-        public var explicitlyEnabled: [String]
+        public var session: SimulatorBootSession
+        /// Services of the catalog that were loaded: what a restart brings back.
+        public var loaded: Set<String>
+        /// Stored settings when the latest operation started. Loadvian never writes them.
+        public var overrides: ServiceOverrides
 
-        /// Services the tool never touches that had an explicit "enabled" override.
-        public var enabledOther: [String]
-
-        init(_ o: OptimizationObservation) {
-            disabled = o.disabled.sorted()
-            disabledAlwaysEnabled = o.disabledAlwaysEnabled.sorted()
-            disabledOther = o.disabledOther.sorted()
-            explicitlyEnabled = o.explicitlyEnabled.sorted()
-            enabledOther = o.enabledOther.sorted()
-        }
-
-        /// Exactly the same overrides: off, explicitly on, or none, for every service.
-        func matches(_ o: OptimizationObservation) -> Bool { self == Original(o) }
-
-        /// The tool turns a service on again by writing "enabled"; it cannot remove an override. So the way back is exact
-        /// only when every service it would turn off already has an override.
-        func canReturn(from target: Set<String>) -> Bool {
-            disabledAlwaysEnabled.isEmpty && target.isSubset(of: Set(disabled).union(explicitlyEnabled))
-        }
-
-        /// Only the tool's own kind of change separates the two states: the same services have an override, and those the
-        /// tool never touches have the same one. Anything else was changed by something else.
-        func isReachable(from o: OptimizationObservation) -> Bool {
-            let now = Original(o)
-            return disabledOther == now.disabledOther && enabledOther == now.enabledOther
-                && Set(disabled + disabledAlwaysEnabled + explicitlyEnabled)
-                == Set(now.disabled + now.disabledAlwaysEnabled + now.explicitlyEnabled)
-        }
-
-        /// Number of services whose override differs: those the tool can touch, and the others.
-        func differences(_ o: OptimizationObservation) -> (managed: Int, foreign: Int) {
-            func count(_ off: [String], _ on: [String], _ offNow: Set<String>, _ onNow: Set<String>) -> Int {
-                Set(off).symmetricDifference(offNow).union(Set(on).symmetricDifference(onNow)).count
-            }
-            return (count(disabled + disabledAlwaysEnabled, explicitlyEnabled, o.affectedDisabled, o.explicitlyEnabled),
-                    count(disabledOther, enabledOther, o.disabledOther, o.enabledOther))
-        }
+        /// Services that should be loaded after a restart and are not. One that somebody turned off since is their choice.
+        func missing(in o: OptimizationObservation) -> Set<String> { loaded.subtracting(o.loaded).subtracting(o.overrides.off) }
     }
 
-    public static let currentVersion = 3
+    public static let currentVersion = 4
 
     public var version = OptimizationRecord.currentVersion
     /// The hold under which this was written: only that operation, or the next one under its own hold, may replace it.
@@ -89,9 +50,9 @@ public struct OptimizationRecord: Codable, Sendable, Hashable {
     /// Categories the user kept in addition to the profile.
     public var keptCategories: [String]
     public var original: Original
-    /// Services that should be disabled now.
+    /// Services that should be stopped now.
     public var target: [String]
-    /// The tool build whose catalog defines which services are managed.
+    /// The verified build whose catalog names the services.
     public var tool: OptimizationToolIdentity
     public var updatedAt: Date
     public var before: SimulatorFootprint?
@@ -100,17 +61,20 @@ public struct OptimizationRecord: Codable, Sendable, Hashable {
     /// The operation's result is not established.
     var isUnresolved: Bool { state == .applying || state == .restoring }
 
-    /// The simulator has exactly the overrides that turning `target` off leaves behind, and nothing else changed.
+    /// The simulator was not restarted since: what Loadvian stopped is still stopped.
+    func isCurrent(_ session: SimulatorBootSession?) -> Bool { session == original.session }
+
+    /// Exactly the chosen services are stopped, in the same start of the simulator, and no stored setting changed.
     func matchesTarget(_ o: OptimizationObservation) -> Bool {
-        let target = Set(target)
-        return original.isReachable(from: o) && o.disabledAlwaysEnabled.isEmpty && o.disabled == target
-            && o.explicitlyEnabled == Set(original.explicitlyEnabled + original.disabled).subtracting(target)
+        isCurrent(o.session) && o.overrides == original.overrides && original.loaded.intersection(o.loaded) == original.loaded.subtracting(target)
     }
 
-    /// The state the observed overrides prove. Used after an operation and by recovery alike.
+    /// The state the observation proves. Used after an operation and by recovery alike.
     func settled(by o: OptimizationObservation) -> State {
-        if original.matches(o) { return .resolved }
-        return state != .restoring && state != .resolved && matchesTarget(o) ? .optimized : .partial
+        // Every start loads what the simulator's own settings say.
+        guard isCurrent(o.session) else { return .resolved }
+        if matchesTarget(o), !target.isEmpty { return .optimized }
+        return original.loaded.isSubset(of: o.loaded) ? .resolved : .partial
     }
 }
 

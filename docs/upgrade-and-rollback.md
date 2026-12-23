@@ -224,4 +224,4 @@ In recovery mode rc2 opens no session, and all three operations need one. Withou
 2. For each listed simulator: `optimize recover`, then `optimize restore`.
 3. Stop the newer daemon, install the older version, start it. If it reports `unsupported_schema`, go back to the newer version and repeat step 1.
 
-The fence covers unresolved operations only. A simulator that is optimized and released is safe to lease, but an older version can neither show nor restore it. **Restoring an old store backup bypasses the fence:** do step 1 first.
+The fence covers unresolved operations only. A simulator that is optimized and released is safe to lease, but an older version cannot show it; restarting the simulator is enough to end the optimization, and `downgrade-check` no longer lists it then. **Restoring an old store backup bypasses the fence:** do step 1 first.

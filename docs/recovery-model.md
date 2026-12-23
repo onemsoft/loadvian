@@ -83,7 +83,9 @@ A started operation leaves two traces: the daemon's hold (`uncertain`) and the c
 | Interruption or failure | Left behind | Next step |
 |---|---|---|
 | Record cannot be written before the start | Nothing ran; hold released | Try again |
-| Crash or timeout while the tool runs | Record `applying`/`restoring`, hold `uncertain` | `recover` |
+| Crash or timeout while services are stopped | Record `applying`, hold `uncertain`, some services stopped | `recover`, then restore; a restart of the simulator alone also brings everything back |
+| Crash or timeout while the simulator restarts | Record `restoring`, hold `uncertain`, simulator possibly shut down | `recover`; start the simulator if needed |
+| Simulator restarted or deleted meanwhile | Nothing of the operation | `recover` closes the record |
 | Result read, record not written | The same | `recover` |
 | Crash during `recover`, before or after the record | Hold `uncertain`, owned by the ended process | `recover` again |
 | Release or finish not confirmed | Correct record, hold kept | `recover` |

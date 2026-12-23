@@ -1,12 +1,12 @@
 import Foundation
 import SRMCore
 
-// M9 (D-215–D-217): the pure model of simulator optimization. "Optimizing" a simulator means disabling an explicit
-// set of its background services with launchd disable overrides, through the optional SimSlim tool. Everything
-// here is data and set arithmetic; `SimSlimOptimizer` runs the tool and `SimulatorOptimizationService` (SRMCLI)
-// owns the approval, hold, journal and verification sequence.
+// M9 (D-215–D-217, D-231): the pure model of simulator optimization. "Optimizing" a running simulator means stopping an
+// explicit set of its background services until its next start. Nothing is stored in the simulator. Everything here is
+// data and set arithmetic; `SessionOptimizer` runs the commands and `SimulatorOptimizationService` (SRMCLI) owns the
+// approval, hold, journal and verification sequence.
 
-/// One group of background services the tool can disable, with what stops working.
+/// One group of background services that can be stopped, with what stops working.
 public struct OptimizationCategory: Sendable, Hashable, Codable {
     public var id: String
     public var name: String
@@ -28,38 +28,32 @@ public struct OptimizationCategory: Sendable, Hashable, Codable {
 public struct OptimizationCatalog: Sendable, Hashable, Codable {
     /// The exact verified tool build this catalog was read from.
     public var tool: OptimizationToolIdentity
-    /// The installed tool is no longer that build: Loadvian's private copy may restore, not optimize.
-    public var restoreOnly: Bool
     public var categories: [OptimizationCategory]
-    /// Services the tool always turns on again, whatever was selected.
-    public var alwaysEnabled: [String]
 
     public var providerVersion: String { tool.version }
 
-    public init(tool: OptimizationToolIdentity, restoreOnly: Bool = false, categories: [OptimizationCategory], alwaysEnabled: [String]) {
+    public init(tool: OptimizationToolIdentity, categories: [OptimizationCategory]) {
         self.tool = tool
-        self.restoreOnly = restoreOnly
         self.categories = categories
-        self.alwaysEnabled = alwaysEnabled
     }
 
-    /// Every service the tool may disable.
+    /// Every service that may be stopped.
     public var labels: Set<String> { Set(categories.flatMap(\.labels)) }
 
-    /// Services disabled when `kept` categories stay on. A service shared with a kept category stays on.
+    /// Services stopped when `kept` categories stay on. A service shared with a kept category stays on.
     public func disabled(keeping kept: Set<String>) -> Set<String> {
         labels.subtracting(categories.filter { kept.contains($0.id) }.flatMap(\.labels))
     }
 }
 
-/// Profiles a user can choose. "Standard" (nothing disabled) is reached by restoring, never by a profile.
+/// Profiles a user can choose. "Standard" (nothing stopped) is reached by restoring, never by a profile.
 public enum OptimizationProfile: String, Sendable, Hashable, Codable, CaseIterable {
     /// Keeps what apps commonly use: push, StoreKit, iCloud/Keychain, contacts, photos, universal links, search.
     case balanced
-    /// Disables every category Loadvian reviewed.
+    /// Stops every category Loadvian reviewed.
     case maximum
 
-    /// Categories reviewed in the tested SimSlim version. A category that is not listed here is never disabled.
+    /// Categories reviewed in the tested SimSlim version. A category that is not listed here is never stopped.
     public static let reviewedCategories: Set<String> = [
         "widgets", "siri", "search", "icloud", "store", "pim", "web", "family", "health", "photos", "apps", "messaging",
         "connectivity", "telemetry", "mdm", "other",
@@ -72,49 +66,61 @@ public enum OptimizationProfile: String, Sendable, Hashable, Codable, CaseIterab
         }
     }
 
-    /// Services this profile disables, given the catalog and the categories the user chose to keep as well.
+    /// Services this profile stops, given the catalog and the categories the user chose to keep as well.
     public func target(in catalog: OptimizationCatalog, alsoKeeping extra: Set<String> = []) -> Set<String> {
         let unreviewed = Set(catalog.categories.map(\.id)).subtracting(Self.reviewedCategories)
         return catalog.disabled(keeping: keptCategories.union(extra).union(unreviewed))
     }
 }
 
-/// Which service overrides a simulator has right now: every stored override, not only those the tool manages. An
-/// override that says "enabled" is not the same as none (M9-R2, D-227): the simulator's store differs.
-public struct OptimizationObservation: Sendable, Hashable, Codable {
-    /// Disabled services the tool manages.
-    public var disabled: Set<String>
-    /// Disabled services the tool would always turn on again: such a state cannot be restored exactly.
-    public var disabledAlwaysEnabled: Set<String>
-    /// Disabled services the tool never touches.
-    public var disabledOther: Set<String>
-    /// Services the tool can touch that carry an explicit "enabled" override.
-    public var explicitlyEnabled: Set<String>
-    /// Services the tool never touches that carry an explicit "enabled" override.
-    public var enabledOther: Set<String>
-    public var booted: Bool
+/// One start of a simulator: its `launchd_sim` process. A restart of the simulator or of the Mac gives another one.
+public struct SimulatorBootSession: Sendable, Hashable, Codable {
+    public var processID: Int32
+    public var startMicroseconds: Int64
 
-    public init(disabled: Set<String>, disabledAlwaysEnabled: Set<String> = [], disabledOther: Set<String> = [],
-                explicitlyEnabled: Set<String> = [], enabledOther: Set<String> = [], booted: Bool) {
-        self.disabled = disabled
-        self.disabledAlwaysEnabled = disabledAlwaysEnabled
-        self.disabledOther = disabledOther
-        self.explicitlyEnabled = explicitlyEnabled
-        self.enabledOther = enabledOther
-        self.booted = booted
+    public init(processID: Int32, startMicroseconds: Int64) {
+        self.processID = processID
+        self.startMicroseconds = startMicroseconds
     }
-
-    /// Every service an operation can affect that is off now.
-    public var affectedDisabled: Set<String> { disabled.union(disabledAlwaysEnabled) }
 }
 
-/// Runtimes Loadvian lets the tool change. Anything else is refused.
+/// The simulator's stored launchd settings: services turned off, and services with an explicit "enabled". Loadvian only
+/// reads them; they decide what starts at the next boot.
+public struct ServiceOverrides: Sendable, Hashable, Codable {
+    public var off: Set<String>
+    public var on: Set<String>
+
+    public init(off: Set<String> = [], on: Set<String> = []) {
+        self.off = off
+        self.on = on
+    }
+
+    /// Number of services whose stored setting differs.
+    public func differences(_ o: ServiceOverrides) -> Int { off.symmetricDifference(o.off).union(on.symmetricDifference(o.on)).count }
+}
+
+/// What was read from a simulator at one moment.
+public struct OptimizationObservation: Sendable, Hashable {
+    /// Nil when it is shut down.
+    public var session: SimulatorBootSession?
+    /// Which of the services asked for are loaded, whether or not they have a process right now.
+    public var loaded: Set<String>
+    public var overrides: ServiceOverrides
+
+    public init(session: SimulatorBootSession?, loaded: Set<String>, overrides: ServiceOverrides = ServiceOverrides()) {
+        self.session = session
+        self.loaded = loaded
+        self.overrides = overrides
+    }
+}
+
+/// Runtimes Loadvian optimizes. Anything else is refused.
 public enum OptimizationRuntimeGate {
-    /// iOS/iPadOS 18.5 up to (not including) 28.0: persistent overrides per the reviewed upstream source, whose
-    /// published measurements include iOS 26.5 and 27.3. Upper bound: a new major version needs a new review.
-    public static let minimum = (major: 18, minor: 5)
+    /// iOS/iPadOS 26.5 up to (not including) 28.0. The way services are stopped was measured on 26.5 and read in the
+    /// system code of 27.2. A new major version needs a new review.
+    public static let minimum = (major: 26, minor: 5)
     public static let nextUnreviewedMajor = 28
-    public static let range = "iOS 18.5 – 27.x"
+    public static let range = "iOS 26.5 – 27.x"
 
     public static func isSupported(platform: String?, version: String?) -> Bool {
         guard platform == "iOS", let version else { return false }
@@ -196,7 +202,8 @@ public struct FootprintComparison: Sendable, Hashable, Codable {
     public var quality: Quality
     public var caveats: [Caveat]
 
-    /// Services are still starting before, and have grown with use after this window.
+    /// Services are still starting before this window, and have grown with use after it. The upper limit does not matter
+    /// for two readings of the same start of a simulator.
     public static let comparableUptime = 30.0...600.0
     public static let maximumUptimeDifference = 300.0
     public static let minimumReadings = 3
@@ -206,11 +213,17 @@ public struct FootprintComparison: Sendable, Hashable, Codable {
         var out: [Obstacle] = []
         if !before.complete || !after.complete { out.append(.incomplete) }
         if min(before.systemBytes.count, after.systemBytes.count) < minimumReadings { out.append(.fewReadings) }
-        if let b = before.secondsSinceBoot, let a = after.secondsSinceBoot, comparableUptime.contains(b), comparableUptime.contains(a),
-           abs(b - a) <= maximumUptimeDifference {} else { out.append(.differentUptime) }
+        if !comparableTimes(before, after) { out.append(.differentUptime) }
         // One same value in every reading of both sides.
         if Set(before.appProcessCounts + after.appProcessCounts).count != 1 { out.append(.differentWorkload) }
         return out
+    }
+
+    private static func comparableTimes(_ before: SimulatorFootprint, _ after: SimulatorFootprint) -> Bool {
+        guard let b = before.secondsSinceBoot, let a = after.secondsSinceBoot, abs(b - a) <= maximumUptimeDifference,
+              min(a, b) >= comparableUptime.lowerBound else { return false }
+        let sameStart = abs(before.takenAt.addingTimeInterval(-b).timeIntervalSince(after.takenAt.addingTimeInterval(-a))) < 5
+        return sameStart || max(a, b) <= comparableUptime.upperBound
     }
 
     public static func compare(before: SimulatorFootprint?, after: SimulatorFootprint?) -> FootprintComparison? {

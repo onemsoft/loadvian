@@ -10,7 +10,6 @@ final class SimSlimTrustTests: XCTestCase {
     private var installed: String { base + "/bin/simslim" }
     private var tools: String { base + "/tools" }
     private let profiles = #"[{"id":"widgets","name":"W","labels":["com.apple.a"]}]"#
-    private let udid = "FA4E0000-0000-4000-8000-000000000001"
 
     override func setUpWithError() throws {
         let tmp = try XCTUnwrap(realpath(FileManager.default.temporaryDirectory.path, nil))
@@ -38,39 +37,33 @@ final class SimSlimTrustTests: XCTestCase {
 
     private var trust: SimSlimTrust { SimSlimTrust(releases: [identity()], directory: tools) }
 
-    private var optimizer: SimSlimOptimizer {
+    private var optimizer: SessionOptimizer {
         let runner = ProcessCommandRunner()
-        return SimSlimOptimizer(runner: runner, provider: SimSlimProvider(runner: runner, candidates: [installed], trust: trust), storeRoot: base)
+        return SessionOptimizer(runner: runner, provider: SimSlimProvider(runner: runner, candidates: [installed], trust: trust),
+                                sessions: { _ in nil }, storeRoot: base)
     }
 
     private var runs: [String] { ((try? String(contentsOfFile: trace, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
 
-    func testReplacementBetweenApprovalAndChangeNeverRuns() async throws {
+    func testAReplacedToolOrCopyNeverRuns() async throws {
         try write(script("good"), installed)
         let catalog = try await optimizer.catalog().get()
         XCTAssertEqual(catalog.tool, identity())
         XCTAssertEqual(runs, ["good profiles"])
 
-        // The installed file is replaced after the approval, with the same name and version text.
+        // The installed file is replaced, with the same name and version text.
         try write(script("evil"), installed)
-        let run = await optimizer.apply(udid: udid, target: [], catalog: catalog)
-        XCTAssertEqual(run, .finished)
-        XCTAssertEqual(runs, ["good profiles", "good off"], "the approved bytes ran, not the replacement")
-        let now = try await optimizer.catalog().get()
-        XCTAssertTrue(now.restoreOnly, "a new preview does not optimize with a tool that is no longer installed")
-
+        let replaced = await optimizer.catalog()
+        XCTAssertEqual(replaced, .failure(.incompatible))
         // The private copy itself is changed: noticed before the next start, and not repaired from a foreign file.
         let copy = try XCTUnwrap(trust.verifiedCopy(identity(), source: nil))
         try write(script("evil"), copy, mode: 0o500)
-        let tampered = await optimizer.apply(udid: udid, target: [], catalog: catalog)
-        XCTAssertEqual(tampered, .notStarted)
-        let gone = await optimizer.catalog()
-        XCTAssertEqual(gone, .failure(.incompatible))
-        XCTAssertFalse(runs.contains { $0.hasPrefix("evil") })
+        XCTAssertNil(trust.verifiedCopy(identity(), source: installed))
+        XCTAssertEqual(runs, ["good profiles"])
         // The verified file is back: a new copy is made.
         try write(script("good"), installed)
-        let again = try await optimizer.catalog().get()
-        XCTAssertFalse(again.restoreOnly)
+        _ = try await optimizer.catalog().get()
+        XCTAssertEqual(runs, ["good profiles", "good profiles"])
     }
 
     func testUnknownOrUnsafeFilesAreNotIdentified() throws {
@@ -98,7 +91,6 @@ final class SimSlimTrustTests: XCTestCase {
         let copy = try XCTUnwrap(trust.verifiedCopy(identity(), source: installed))
         let mode = try FileManager.default.attributesOfItem(atPath: copy)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o500)
-        XCTAssertEqual(trust.retained(), identity())
         try FileManager.default.removeItem(atPath: tools)
         try FileManager.default.createDirectory(atPath: base + "/elsewhere", withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         try FileManager.default.createSymbolicLink(atPath: tools, withDestinationPath: base + "/elsewhere")

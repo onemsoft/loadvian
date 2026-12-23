@@ -24,17 +24,14 @@ public protocol SimSlimVerifying: Sendable {
     /// Path of Loadvian's private copy of `identity`, checked again now. When there is none it is made from
     /// `source`; nil when neither is exactly that release.
     func verifiedCopy(_ identity: OptimizationToolIdentity, source: String?) -> String?
-    /// A verified release whose private copy still exists.
-    func retained() -> OptimizationToolIdentity?
 }
 
 /// Allow-list of exact SimSlim builds plus a private copy that is the only file ever executed.
 ///
 /// The installed file belongs to a package manager and can be replaced at any moment. Loadvian therefore reads it
 /// through one descriptor, compares its SHA-256 with the reviewed release and keeps those very bytes in a folder only
-/// the user can write to. A later update, removal or replacement of the installed file changes nothing for an approved
-/// operation and does not strand a simulator that has to be restored. Not covered: another process of the same user
-/// that deliberately rewrites Loadvian's own files between the last check and the start of the tool.
+/// the user can write to. Not covered: another process of the same user that deliberately rewrites Loadvian's own files
+/// between the last check and the start of the tool.
 public struct SimSlimTrust: SimSlimVerifying {
     /// SimSlim 0.16.0, Homebrew bottle `arm64_sequoia` (bottle SHA-256 7608e888…84e6; the executable in the bottle has
     /// the digest below). A build that is not listed here is never executed.
@@ -82,8 +79,6 @@ public struct SimSlimTrust: SimSlimVerifying {
         Self.isPrivateDirectory(directory) && Self.isPrivateDirectory(folder(i))
             && Self.read(folder(i) + "/simslim", owners: [geteuid()], forbiddenMode: 0o277).map(Self.sha256) == i.executableSHA256
     }
-
-    public func retained() -> OptimizationToolIdentity? { releases.first(where: copyIsExact) }
 
     public func verifiedCopy(_ identity: OptimizationToolIdentity, source: String?) -> String? {
         guard releases.contains(identity) else { return nil }
