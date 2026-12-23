@@ -99,6 +99,16 @@ public struct AIWorkspaceHistoryState: Sendable {
     public var undecodableSnapshots: Int
     public var loadedAt: Date
 
+    public init(snapshots: [AIProviderFamily: [AIFamilySnapshot]], growth: [AIProviderFamily: [AIGrowthResult]],
+                versionEvents: [AIVersionEvent], projects: [AIRegisteredProject], undecodableSnapshots: Int, loadedAt: Date) {
+        self.snapshots = snapshots
+        self.growth = growth
+        self.versionEvents = versionEvents
+        self.projects = projects
+        self.undecodableSnapshots = undecodableSnapshots
+        self.loadedAt = loadedAt
+    }
+
     /// Everything a reset deletes.
     public var savedMeasurements: Int { snapshots.values.reduce(undecodableSnapshots) { $0 + $1.count } }
 

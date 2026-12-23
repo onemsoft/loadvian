@@ -151,6 +151,9 @@ struct RootView: View {
         } detail: {
             VStack(spacing: 0) {
                 if model.isDemo { DemoBanner() }
+                #if DEBUG
+                if Showcase.isActive { ShowcaseBanner() }
+                #endif
                 detail(model.selection)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }

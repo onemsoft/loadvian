@@ -24,6 +24,7 @@ final class OptimizationModel {
     init(service: SimulatorOptimizationService = .live(.live(), surface: .app)) { self.service = service }
 
     func refresh(_ udid: String) async {
+        guard !Showcase.isActive else { return }
         guard running == nil, !loading.contains(udid) else { return }
         loading.insert(udid)
         defer { loading.remove(udid) }
@@ -32,23 +33,31 @@ final class OptimizationModel {
     }
 
     func loadCatalog() async {
+        guard !Showcase.isActive else { return }
         guard catalog == nil else { return }
         let service = service
         if case .success(let c) = await Task.detached(operation: { await service.catalog() }).value { catalog = c }
     }
 
     func preview(_ udid: String, profile: OptimizationProfile, keeping: Set<String>) async -> Result<OptimizationPreview, OptimizationRefusal> {
+        #if DEBUG
+        if Showcase.isActive { return .success(ShowcaseFactory.preview(udid, profile, keeping: keeping)) }
+        #endif
         let service = service
         return await Task.detached { await service.preview(udid: udid, profile: profile, keeping: keeping) }.value
     }
 
     func restorePreview(_ udid: String) async -> Result<OptimizationPreview, OptimizationRefusal> {
+        #if DEBUG
+        if Showcase.isActive { return .success(ShowcaseFactory.preview(udid, nil, keeping: [])) }
+        #endif
         let service = service
         return await Task.detached { await service.restorePreview(udid: udid) }.value
     }
 
     /// Called only from the confirmation sheet with the preview the user approved there.
     func execute(_ approved: OptimizationPreview) {
+        guard !Showcase.isActive else { return }
         guard running == nil else { return }
         let udid = approved.udid
         running = (udid, .checking)
@@ -71,6 +80,7 @@ final class OptimizationModel {
     }
 
     func recover(_ udid: String) {
+        guard !Showcase.isActive else { return }
         guard running == nil else { return }
         running = (udid, nil)
         results[udid] = nil
@@ -81,6 +91,13 @@ final class OptimizationModel {
             self.store(udid, r)
         }
     }
+
+    #if DEBUG
+    func showcase(_ s: [String: OptimizationStatus]) {
+        statuses = s
+        catalog = ShowcaseFactory.catalog
+    }
+    #endif
 
     private func refreshKeepingProblem(_ udid: String) async {
         let problem = problems[udid]

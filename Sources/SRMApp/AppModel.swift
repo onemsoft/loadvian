@@ -125,7 +125,7 @@ final class AppModel {
     }
     var simulatorSearch = ""
     /// Cached per-device storage from the last on-demand scan (persisted; never refreshed automatically).
-    private(set) var deviceStorage: DeviceStorageCache? = DeviceStorageCache.load()
+    private(set) var deviceStorage: DeviceStorageCache? = Showcase.isActive ? nil : DeviceStorageCache.load()
     private(set) var deviceStorageMeasuring = false
     private(set) var deviceStorageProblem: DiagnosticError?
     /// Last run's statistics (duration, entries), for diagnostics only.
@@ -145,7 +145,7 @@ final class AppModel {
 
     // M7-B: developer storage scan, cleanup review, pins and limited execution.
     /// Last on-demand detailed scan (persisted in Caches; never refreshed automatically).
-    var developerStorage: StorageInventory? = AppModel.cleanupTestHome == nil ? StorageScanCache.load(StorageScanCache.url()) : nil
+    var developerStorage: StorageInventory? = AppModel.cleanupTestHome == nil && !Showcase.isActive ? StorageScanCache.load(StorageScanCache.url()) : nil
     /// TD-M7B-03: the last scan could not be kept for the next launch.
     var developerStorageNotSaved = false
     /// Fixed timestamp of the synthetic demo inventory (stable plan ids while the app runs).
@@ -230,6 +230,9 @@ final class AppModel {
         guard !started else { return }
         started = true
         applyAppearance()
+        #if DEBUG
+        if Showcase.isActive { return ShowcaseDriver.start(self) }
+        #endif
         let sampler = sampler
         Task {
             let env = await Task.detached(priority: .utility) { sampler.environment() }.value
@@ -274,6 +277,7 @@ final class AppModel {
     var cadence: RefreshCadence { .make(interval: preferences.refreshInterval, active: isVisible) }
 
     func restartLoops() {
+        guard !Showcase.isActive else { return }
         startHostLoop()
         startDaemonLoop()
         updateAttributionLoop()
@@ -340,7 +344,8 @@ final class AppModel {
     }
 
     var hostFreshness: DataFreshness {
-        DataFreshness.evaluate(observedAt: reading?.collectedAt, now: Date(),
+        if Showcase.isActive { return reading == nil ? .unavailable : .live }
+        return DataFreshness.evaluate(observedAt: reading?.collectedAt, now: Date(),
                                staleAfterSeconds: cadence.hostSampleSeconds * 3 + 2)
     }
 
@@ -356,6 +361,7 @@ final class AppModel {
     }
 
     private func startDaemonLoop(initialDelay: Double = 0) {
+        guard !Showcase.isActive else { return }
         daemonTask?.cancel()
         let transport = DaemonTransport(socketPath: socketPath)
         self.transport = transport
@@ -524,6 +530,7 @@ final class AppModel {
 
     /// Starts `loadviand` for the current target unless a daemon already answers on its socket.
     func startDaemon() {
+        guard !Showcase.isActive else { return }
         guard !startingDaemon else { return }
         if connection.isConnected { return }
         if let l = launchedForTarget, l.isRunning { return }
@@ -586,6 +593,7 @@ final class AppModel {
     // MARK: Demo mode (isolated test namespace, synthetic data only)
 
     func enterDemo() {
+        guard !Showcase.isActive else { return }
         guard target != .demo else { return }
         // M7-B.1: no new cleanup item starts after the switch (an operation in progress finishes and reports).
         cleanupSequence.cancelCleaning()
@@ -647,6 +655,7 @@ final class AppModel {
     // MARK: Process attribution (only while the Resources or Recommendations page is visible)
 
     private func updateAttributionLoop() {
+        guard !Showcase.isActive else { return }
         let shouldRun = (selection == .resources || selection == .recommendations) && isVisible
         if !shouldRun {
             attributionTask?.cancel()
@@ -682,6 +691,7 @@ final class AppModel {
     // MARK: Simulators (read-only `simctl list -j`)
 
     func refreshSimulators(force: Bool = false) {
+        guard !Showcase.isActive else { return }
         guard !simulatorsLoading else { return }
         if !force, let at = simulatorsAt, Date().timeIntervalSince(at) < 20 { return }
         simulatorsLoading = true
@@ -730,6 +740,7 @@ final class AppModel {
     /// refused while memory pressure is not normal or the host is constrained. Devices completed before a
     /// stop or cancellation keep their measurement; incomplete devices never replace an earlier complete one.
     func measureDeviceStorage() {
+        guard !Showcase.isActive else { return }
         guard !deviceStorageMeasuring, appInventoryMeasuring == nil else { return }
         if let gate = DeviceMeasurementGate.refusal(isDemo: isDemo, hostCondition: hostCondition,
                                                     policyConstrained: policy?.constrained) {
@@ -774,6 +785,7 @@ final class AppModel {
     // MARK: Storage (lightweight summary only; never a detailed scan)
 
     func refreshStorage() {
+        guard !Showcase.isActive else { return }
         guard !storageLoading else { return }
         storageLoading = true
         Task {
@@ -853,4 +865,50 @@ final class AppModel {
     var managedAvailability: [String: DeviceAvailability] {
         Dictionary((pool?.devices ?? []).map { ($0.device.id, $0.effectiveAvailability) }, uniquingKeysWith: { a, _ in a })
     }
+
+    #if DEBUG
+    /// Replaces every observation with synthetic data. Only for the showcase; no loop runs next to it.
+    func applyShowcase(_ scene: ShowcaseScene) async {
+        guard Showcase.isActive else { return }
+        let d = await ShowcaseFactory.make(scene, now: Date())
+        environment = d.environment
+        history = RingBuffer(capacity: 300)
+        d.history.forEach { history.append(HostHistoryPoint($0)) }
+        reading = d.history.last
+        volume = d.volume
+        attribution = d.attribution
+        connection = d.connection
+        daemonStatus = d.status
+        pool = d.pool
+        sessions = d.sessions
+        leases = d.leases
+        policy = d.policy
+        workloads = d.workloads
+        production = d.production
+        approvals = d.approvals
+        lastPollSucceeded = d.status != nil
+        daemonObservedAt = d.status == nil ? nil : Date()
+        coordinationFacts = d.status.map {
+            .make(at: Date(), mode: $0.mode, devices: d.pool?.devices, leases: d.leases, policy: d.policy, workloads: d.workloads, pendingApprovals: 1)
+        }
+        simulators = d.simulators
+        simulatorsAt = d.simulators == nil ? nil : Date()
+        provider = d.provider
+        storage = d.storage
+        developerStorage = d.storage
+        deviceStorage = d.deviceStorage
+        appPresence = d.presence
+        appInventories = AppInventoryCache()
+        d.apps.forEach { appInventories.put($0) }
+        optimization.showcase(d.optimization)
+        aiDiscovery = d.ai?.report
+        aiResult = d.ai
+        aiPhase = d.ai.map { AIScanPhase.outcome($0.report) } ?? .idle
+        aiHistory = d.aiHistory
+        aiHistoryProblem = nil
+        adviceFacts = AdviceFactsCache()
+        updateMenuBar()
+        advice = AdvisorEngine.evaluate(adviceInput())
+    }
+    #endif
 }

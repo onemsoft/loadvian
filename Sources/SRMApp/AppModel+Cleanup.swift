@@ -34,6 +34,7 @@ extension AppModel {
     /// never in demo mode; refused under constrained conditions (the scanner also refuses unless memory
     /// pressure is normal and stops when it changes).
     func scanDeveloperStorage() {
+        guard !Showcase.isActive else { return }
         guard !developerStorageScanning else { return }
         if let gate = DeviceMeasurementGate.refusal(isDemo: isDemo, hostCondition: hostCondition,
                                                     policyConstrained: policy?.constrained) {
@@ -180,7 +181,7 @@ extension AppModel {
     func reconcileCleanupOperations() {
         // A daemon older than protocol v5 refuses `cleanup.list` locally: nothing to reconcile there. Never while
         // this instance is executing a cleanup (its own operation is reported by the executor, M7-B.2).
-        guard !isDemo else { return }
+        guard !isDemo, !Showcase.isActive else { return }
         let coordination = cleanupCoordination()
         cleanupSequence.recover {
             let pending = self.cleanupPendingFinishes
@@ -199,6 +200,7 @@ extension AppModel {
 
     /// Finished operations and what they left, from the durable records.
     func loadCleanupHistory() {
+        guard !Showcase.isActive else { return }
         let journal = Self.cleanupJournal
         Task {
             let (all, left, unrecognized) = await Task.detached(priority: .utility) {

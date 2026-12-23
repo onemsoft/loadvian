@@ -11,6 +11,7 @@ import StorageKit
 extension AppModel {
     /// One listing per device (no recursion, no subprocess), at most once a minute unless forced.
     func probeAppPresence(force: Bool) {
+        guard !Showcase.isActive else { return }
         guard !appPresenceProbing, let inv = simulators else { return }
         guard AppInventoryGate.metadataRefusal(isDemo: isDemo, pressure: reading?.pressure) == nil else { return }
         if !force, let at = appPresence?.probedAt, Date().timeIntervalSince(at) < AppPresenceSnapshot.minimumInterval { return }
@@ -31,6 +32,7 @@ extension AppModel {
 
     /// Reads the installed applications of one device (metadata only). Cached; `force` re-reads.
     func loadApps(udid: String, force: Bool = false) {
+        guard !Showcase.isActive else { return }
         let key = udid.uppercased()
         if !force, appInventories.get(key) != nil {
             appInventories.touch(key)
@@ -63,6 +65,7 @@ extension AppModel {
 
     /// Measures the selected device's containers with the shared bounded scanner (one scan at a time).
     func measureApps(udid: String) {
+        guard !Showcase.isActive else { return }
         let key = udid.uppercased()
         guard appInventoryLoading == nil, appInventoryMeasuring == nil else { return }
         if let gate = AppInventoryGate.measureRefusal(isDemo: isDemo, hostCondition: hostCondition,

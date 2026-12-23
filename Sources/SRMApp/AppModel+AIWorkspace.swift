@@ -39,6 +39,7 @@ extension AppModel {
     /// Provider discovery: bundle metadata and `lstat` of known roots, no traversal. Cheap enough for the
     /// first appearance of the page; never repeated automatically afterwards.
     func discoverAIProviders(force: Bool = false) {
+        guard !Showcase.isActive else { return }
         guard !isDemo, !aiPhase.isRunning, force || aiDiscovery == nil else { return }
         aiPhase = .discovering
         let families = aiProviderFilter
@@ -54,6 +55,7 @@ extension AppModel {
     /// One bounded, cancellable metadata scan at the selected threshold. Refusals (busy, pressure) are final
     /// for this request: never retried automatically.
     func startAIScan() {
+        guard !Showcase.isActive else { return }
         guard !isDemo, !aiPhase.isRunning else { return }
         if let gate = DeviceMeasurementGate.refusal(isDemo: isDemo, hostCondition: hostCondition,
                                                     policyConstrained: policy?.constrained), gate != .demo {
@@ -105,6 +107,7 @@ extension AppModel {
     // MARK: History (the service in production; an isolated namespace in development, D-204)
 
     func loadAIHistory() {
+        guard !Showcase.isActive else { return }
         guard let history = aiHistoryAvailability.history, !aiHistoryBusy else { return }
         aiHistoryBusy = true
         Task {
@@ -119,6 +122,7 @@ extension AppModel {
 
     /// Explicit save of the last scan's aggregate snapshots (brief §11).
     func saveAISnapshot() {
+        guard !Showcase.isActive else { return }
         guard let history = aiHistoryAvailability.history, let result = aiResult, !aiHistoryBusy,
               aiSaveStatus?.saved != true else { return }
         aiHistoryBusy = true
@@ -150,6 +154,7 @@ extension AppModel {
     }
 
     private func historyMutation(_ body: @escaping @Sendable (AIWorkspaceHistory) -> Result<Void, DiagnosticError>) {
+        guard !Showcase.isActive else { return }
         guard let history = aiHistoryAvailability.history, !aiHistoryBusy else { return }
         aiHistoryBusy = true
         Task {

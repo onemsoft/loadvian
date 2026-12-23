@@ -15,6 +15,16 @@ public struct MemoryComposition: Sendable, Hashable {
     public var cachedFilesBytes: UInt64
     public var freeBytes: UInt64
 
+    public init(physicalBytes: UInt64, appBytes: UInt64, wiredBytes: UInt64, compressedBytes: UInt64, cachedFilesBytes: UInt64,
+                freeBytes: UInt64) {
+        self.physicalBytes = physicalBytes
+        self.appBytes = appBytes
+        self.wiredBytes = wiredBytes
+        self.compressedBytes = compressedBytes
+        self.cachedFilesBytes = cachedFilesBytes
+        self.freeBytes = freeBytes
+    }
+
     public var usedBytes: UInt64 { appBytes &+ wiredBytes &+ compressedBytes }
 
     public static func from(_ c: VMCounters, physicalBytes: UInt64) -> MemoryComposition {

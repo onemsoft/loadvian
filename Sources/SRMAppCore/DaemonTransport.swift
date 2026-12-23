@@ -28,6 +28,12 @@ public enum DaemonCallFailure: Error, Sendable, Hashable {
 public struct NegotiatedProtocol: Sendable, Hashable {
     public var hello: HelloResult
     public var requestVersion: Int
+
+    public init(hello: HelloResult, requestVersion: Int) {
+        self.hello = hello
+        self.requestVersion = requestVersion
+    }
+
     /// Protocol v3 (Phase 05) adds policy and workload observation.
     public var supportsCoordination: Bool { requestVersion >= 3 }
     /// Protocol v4 (M4-B) adds production activation, approvals and real executions.
