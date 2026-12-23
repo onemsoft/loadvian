@@ -146,7 +146,7 @@ A folder without a build database in the verified format is not offered (`interl
 - rewrites a file in place between the first comparison and the rename **and** restores its size and modification time (the rename sets the change time);
 - exchanges an emptied folder right before `rmdir`. Only an empty folder can be lost.
 
-A file with a second name outside keeps its contents there. 
+A file with a second name outside keeps its contents there.
 
 **The rest of an interrupted removal.** The approved list is stored before anything changes and is checked against the approved digest. `finish` deletes only what is still an unchanged entry of it, at its approved path. Added, moved, renamed, replaced or changed entries stay, whatever their dates say. This is deliberately strict: an approved file whose change time moved (unlocked, permissions changed, another hard link removed) also stays and has to be looked at by the user. Without a valid list nothing more is deleted. The list protects against mistakes and other programs, not against a process of the same user that rewrites both the record and the list on purpose. For the one entry that was in Loadvian's private folder when it was interrupted, the change time can only be compared with that folder's modification time, which such a process could set as well.
 
