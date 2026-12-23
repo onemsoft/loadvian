@@ -1,6 +1,6 @@
 # Storage Intelligence & Safe Cleanup (M7-B, M10)
 
-Status: §1–§9 describe the common base (M7-B), §10 the permanent removal of build output (M10, D-241–D-247; M10-R1, D-248–D-254; M10-R2, D-255–D-256), which awaits Codex verification and Product Owner acceptance. Where they differ, §10 is current.
+Status: §1–§9 describe the common base (M7-B), §10 the permanent removal of build output (M10, D-241–D-247; M10-R1, D-248–D-254; M10-R2, D-255–D-256; D-257), which awaits Codex verification and Product Owner acceptance. Where they differ, §10 is current.
 Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`); targeted closure M7-B.2: D-156 to D-159 (`docs/phases/m7-b2-closure-report.md`). **Cleanup execution is disabled in every production build** (D-140, D-155).
 
 Labels: [V] verified by a test, [A] assumption, [P] proposal, [O] open.
@@ -164,8 +164,8 @@ A file with a second name outside keeps its contents there.
 ### 10.4 Results, record and recovery
 
 - Every result separates deleted, failed and skipped entries, the logical size, the allocated size and the observed change of free space on the volume that holds the DerivedData root. Folder and volume identity are read with the value; if they differ, or one reading is missing, the change is unknown. The last one includes everything else that happened on the disk; a clone, a snapshot or a second hard link can make it smaller. Hard-linked files are never counted as gain.
-- `~/Library/Application Support/Loadvian/cleanup/<id>.json` (in the test home until M14): 0600, no file names from inside the folder, but the path of the project folder. The last 200 are kept, and older ones as long as the operation or one of its continuations is unresolved or held. Nothing is sent anywhere.
-- `<id>.manifest` next to it: the approved list, 0600. It does contain relative file names, and is removed as soon as the operation is resolved. A folder whose list would exceed 256 MB is refused.
+- `~/Library/Application Support/Loadvian/cleanup/<id>.json` (in the test home until M14): 0600, no file names from inside the folder, but the path of the project folder. **No record and no list is ever removed automatically (D-257).** When the folder reaches its budget of 512 MB, or its size cannot be read, a new cleanup is refused (`journal_budget_exceeded`) before anything changes. `recover`, `verify` and `finish` of earlier operations still work. Nothing is sent anywhere.
+- `<id>.manifest` next to it: the approved list, 0600. It does contain relative file names, and stays after the operation is resolved until retention is solved (TD-M10-02). A folder whose list would exceed 256 MB is refused.
 - `cleanup verify <id>` compares the record with the disk.
 
 | Interrupted | Afterwards |

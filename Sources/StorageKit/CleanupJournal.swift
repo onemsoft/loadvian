@@ -57,12 +57,6 @@ public struct CleanupJournalRecord: Sendable, Hashable, Codable, Identifiable {
         if case .buildLeftover(let first, _) = target { return first }
         return id
     }
-
-    /// Something about the operation is still open: it runs or was interrupted, a rest is in staging, the folder was kept
-    /// there, or the outcome is unknown.
-    public var isUnresolved: Bool {
-        phase != .finished || hasLeftover || [.preserved, .uncertain].contains(result?.outcome)
-    }
 }
 
 public protocol CleanupJournal: Sendable {
@@ -74,8 +68,8 @@ public protocol CleanupJournal: Sendable {
     /// The list of approved entries of an operation (`BuildManifest`). Durable and read back when it returns.
     func saveManifest(_ data: Data, for id: String) throws
     func manifest(_ id: String) -> Data?
-    /// Drops old records nobody needs any more. `held` are the operations the service still holds.
-    func prune(keeping held: Set<String>)
+    /// Whether the storage budget allows `bytes` more. False when that cannot be determined.
+    func hasRoom(for bytes: Int) -> Bool
 }
 
 extension CleanupJournal {
@@ -90,15 +84,24 @@ extension CleanupJournal {
 }
 
 /// One 0600 file per operation, so that the app and the CLI never overwrite each other's records.
+///
+/// Nothing in this folder is ever removed by Loadvian: recovery and `finish` depend on it, and no automatic rule has been
+/// proven to know which records are not needed any more (D-257, TD-M10-02). When the budget is used up, a new cleanup is
+/// refused instead.
 public struct FileCleanupJournal: CleanupJournal {
     public static let maxFileBytes = 64 * 1024
-    public static let maxRecords = 200
+    public static let defaultBudgetBytes = 512 * 1024 * 1024
 
     public let directory: URL
+    public let budgetBytes: Int
 
-    public init(directory: URL) { self.directory = directory }
+    public init(directory: URL, budgetBytes: Int = defaultBudgetBytes) {
+        self.directory = directory
+        self.budgetBytes = budgetBytes
+    }
 
-    public init(homeDirectory: String) {
+    public init(homeDirectory: String, budgetBytes: Int = defaultBudgetBytes) {
+        self.budgetBytes = budgetBytes
         directory = URL(fileURLWithPath: homeDirectory, isDirectory: true)
             .appendingPathComponent("Library/Application Support/Loadvian/cleanup", isDirectory: true)
     }
@@ -146,25 +149,25 @@ public struct FileCleanupJournal: CleanupJournal {
         Self.isValidID(id) ? PrivateFile.read(manifestURL(id), maxBytes: BuildManifest.maxBytes) : nil
     }
 
-    /// Drops the oldest records beyond `maxRecords`, and every list of entries that is not needed any more.
-    ///
-    /// An operation and its continuations belong together: as long as one of them is unresolved or held, none of their
-    /// records is dropped (M10-R2, D-256). An unreadable record could be any of them, so nothing is dropped then.
-    public func prune(keeping held: Set<String>) {
-        // A list says the same twice before anything is dropped: a continuation that another process started while the first
-        // list was read is in the second one.
-        guard let a = disposable(held), !a.records.isEmpty || !a.manifests.isEmpty, let b = disposable(held) else { return }
-        for id in a.manifests.intersection(b.manifests) { _ = PrivateFile.remove(manifestURL(id)) }
-        for id in a.records.intersection(b.records) { _ = PrivateFile.remove(url(id)) }
-    }
-
-    private func disposable(_ held: Set<String>) -> (records: Set<String>, manifests: Set<String>)? {
-        let (records, unreadable) = all()
-        guard unreadable == 0 else { return nil }
-        let open = Set(records.filter { $0.isUnresolved || held.contains($0.id) }.map(\.token)).union(held)
-        let done = records.filter { !open.contains($0.token) }
-        let old = Set(records.dropFirst(Self.maxRecords).map(\.id))
-        return (old.intersection(done.map(\.id)), Set(done.map(\.id).filter { FileManager.default.fileExists(atPath: manifestURL($0).path) }))
+    public func hasRoom(for bytes: Int) -> Bool {
+        let names: [String]
+        do { names = try FileManager.default.contentsOfDirectory(atPath: directory.path) } catch {
+            // Not there yet: nothing is used.
+            var st = stat()
+            return lstat(directory.path, &st) != 0 && errno == ENOENT && bytes <= budgetBytes
+        }
+        var used = bytes
+        for name in names {
+            var st = stat()
+            if lstat(directory.path + "/" + name, &st) != 0 {
+                // A temporary file that was renamed meanwhile.
+                if errno == ENOENT { continue }
+                return false
+            }
+            used += max(Int(st.st_size), Int(st.st_blocks) * 512)
+            if used > budgetBytes { return false }
+        }
+        return used <= budgetBytes
     }
 }
 

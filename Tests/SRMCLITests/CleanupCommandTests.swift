@@ -68,7 +68,7 @@ final class CleanupCommandTests: XCTestCase {
         func all() -> (records: [CleanupJournalRecord], unreadable: Int) { inner.all() }
         func saveManifest(_ d: Data, for id: String) throws { try inner.saveManifest(d, for: id) }
         func manifest(_ id: String) -> Data? { inner.manifest(id) }
-        func prune(keeping held: Set<String>) { inner.prune(keeping: held) }
+        func hasRoom(for bytes: Int) -> Bool { inner.hasRoom(for: bytes) }
     }
 
     let fm = FileManager.default
@@ -399,7 +399,7 @@ final class CleanupCommandTests: XCTestCase {
         func all() -> (records: [CleanupJournalRecord], unreadable: Int) { inner.all() }
         func saveManifest(_ d: Data, for id: String) throws { try inner.saveManifest(d, for: id) }
         func manifest(_ id: String) -> Data? { inner.manifest(id) }
-        func prune(keeping held: Set<String>) { inner.prune(keeping: held) }
+        func hasRoom(for bytes: Int) -> Bool { inner.hasRoom(for: bytes) }
     }
 
     /// The four records of a finish: prepared, removing, the first operation without a leftover, finished.
@@ -482,7 +482,7 @@ final class CleanupCommandTests: XCTestCase {
         try list.write(to: file)
         let done = try await cli(["finish", id])
         XCTAssertEqual(done.0, .success)
-        XCTAssertFalse(fm.fileExists(atPath: file.path), "not kept longer than needed")
+        XCTAssertEqual(try Data(contentsOf: file), list, "never removed automatically")
     }
 
     func testFinishKeepsWhatWasMovedInAndTheRecord() async throws {
@@ -503,10 +503,10 @@ final class CleanupCommandTests: XCTestCase {
         XCTAssertEqual(again.2, "unexpected_content")
     }
 
-    /// Finished records that are newer than everything else, as many as the history keeps.
+    /// More finished, newer records than the history kept before D-257, one of them with a list.
     func fillHistory() throws -> [String] {
         let model = try XCTUnwrap(journal.all().records.first)
-        return try (0..<FileCleanupJournal.maxRecords).map { n in
+        return try (0..<220).map { n in
             let id = "clr_" + String(format: "%032x", n + 1)
             var r = CleanupJournalRecord(id: id, operation: model.operation, target: .buildProducts(directory: Self.dd), directory: Self.dd, label: "x", location: "~/x",
                                          planID: "p", approvalID: "a", surface: model.surface, identity: model.identity,
@@ -516,91 +516,137 @@ final class CleanupCommandTests: XCTestCase {
                                          errorCode: nil, estimatedBytes: nil, freeBytesBefore: nil, freeBytesAfter: nil, startedAt: r.startedAt,
                                          finishedAt: r.startedAt, operationID: id, recordSaved: true)
             try journal.save(r)
+            if n == 0 { try journal.saveManifest(Data("list".utf8), for: id) }
             return id
         }
     }
 
-    /// Beyond the limit of the history, a finish ends after each of its records, the service restarts and recovery runs twice.
-    func testAnOpenFinishSurvivesALongHistory() async throws {
+    /// Every file of the journal with its contents.
+    func stored() throws -> [String: Data] {
+        try Dictionary(uniqueKeysWithValues: fm.contentsOfDirectory(atPath: journal.directory.path).map {
+            ($0, try Data(contentsOf: journal.directory.appendingPathComponent($0)))
+        })
+    }
+
+    /// With a long history, a finish ends after each of its records, the service restarts and recovery runs twice. No record
+    /// and no list disappears at any point.
+    func testNothingOfALongHistoryIsDroppedByAnInterruptedFinish() async throws {
+        var seen: Set<String> = []
+        func check(_ note: String) throws {
+            let now = Set(try stored().keys)
+            XCTAssertTrue(seen.isSubset(of: now), "\(note): \(seen.subtracting(now))")
+            seen = now
+        }
         for saved in 0...4 {
             let first = try await interruptedRemoval()
             if saved == 0 { _ = try fillHistory() }
+            try check("\(saved) removal")
             _ = try await cli(["finish", first], context(DyingJournal(journal, after: saved)))
+            try check("\(saved) finish")
             let deleted = saved >= 2
             let continuation = journal.all().records.first { $0.token == first && $0.id != first }
-            // A complete finish is resolved and old, so it is already gone.
-            XCTAssertEqual(continuation != nil, (1...3).contains(saved), "\(saved)")
-            let open = deleted && saved < 4
-            if open {
-                XCTAssertEqual(continuation?.phase, .removing)
-                XCTAssertNotNil(journal.load(first), "\(saved): needed by the continuation, although it has no rest any more")
-            }
+            XCTAssertEqual(continuation != nil, saved >= 1, "\(saved)")
+            if (2...3).contains(saved) { XCTAssertEqual(continuation?.phase, .removing) }
             server?.stop()
             try startDaemon()
             for round in 1...2 {
-                // Any other operation tidies the history as well.
-                journal.prune(keeping: [])
-                if open, round == 1 {
-                    XCTAssertNotNil(journal.load(first), "\(saved)")
-                    XCTAssertNotNil(journal.load(try XCTUnwrap(continuation?.id)), "\(saved)")
-                }
                 let before = try fm.subpathsOfDirectory(atPath: system.root).sorted()
                 let r = try await cli(["recover"])
                 XCTAssertEqual(r.0, .success, "\(saved) \(round) \(r)")
                 XCTAssertEqual(try fm.subpathsOfDirectory(atPath: system.root).sorted(), before)
-                XCTAssertFalse(journal.all().records.contains { $0.isUnresolved && $0.id != first }, "\(saved) \(round)")
+                XCTAssertFalse(journal.all().records.contains { $0.phase != .finished }, "\(saved) \(round)")
+                XCTAssertEqual(journal.load(first)?.hasLeftover, !deleted, "\(saved) \(round)")
+                try check("\(saved) recover \(round)")
             }
             let held = try await holds()
             XCTAssertEqual(held.count, 0, "\(saved)")
-            if deleted {
-                // Completely resolved and old: dropped like any other operation, with its list.
-                XCTAssertNil(journal.load(first), "\(saved)")
-                XCTAssertNil(continuation.flatMap { journal.load($0.id) }, "\(saved)")
-                XCTAssertNil(journal.manifest(first), "\(saved)")
-            } else {
-                XCTAssertEqual(journal.load(first)?.hasLeftover, true)
-                XCTAssertNotNil(journal.manifest(first))
-                if let continuation { XCTAssertNotNil(journal.load(continuation.id), "kept with the open first one") }
+            if !deleted {
                 let done = try await cli(["finish", first])
                 XCTAssertEqual(done.0, .success, "\(saved) \(done)")
-                XCTAssertNil(journal.load(first), "\(saved)")
             }
-            XCTAssertEqual(journal.all().records.count, FileCleanupJournal.maxRecords)
+            XCTAssertNotNil(journal.manifest(first), "\(saved): also kept when nothing is left")
+            try check("\(saved) end")
             try makeBuild()
         }
+        XCTAssertGreaterThan(journal.all().records.count, 220)
     }
 
-    func testRecordsThatAreStillNeededAreNotDropped() async throws {
-        _ = try await cli(["run", Self.dd])
-        let done = try XCTUnwrap(journal.all().records.first)
+    /// Two clients finish the same operation at once while a third one recovers, with a long history.
+    func testConcurrentFinishesKeepEveryRecord() async throws {
+        let first = try await interruptedRemoval()
         _ = try fillHistory()
-        func add(_ n: Int, _ outcome: CleanupOutcome, phase: CleanupJournalRecord.Phase = .finished, of first: String? = nil) throws -> String {
-            let id = "clr_" + String(format: "a%031x", n)
-            var r = CleanupJournalRecord(id: id, operation: done.operation, target: first.map { .buildLeftover(operationID: $0, directory: Self.dd) } ?? done.target,
-                                         directory: Self.dd, label: "x", location: "~/x", planID: "p", approvalID: "a", surface: done.surface, identity: done.identity,
-                                         startedAt: Date(timeIntervalSinceNow: -86_400))
-            r.phase = phase
-            r.result = done.result
-            r.result?.outcome = outcome
-            try journal.save(r)
-            return id
+        let before = Set(try stored().keys)
+        let contexts = try [context(instance: "cli-a"), context(instance: "cli-b"), context(instance: "cli-c")]
+        let words = [["finish", first], ["finish", first], ["recover"]]
+        let codes = await withTaskGroup(of: (Int, ExitCode).self) { group in
+            for (n, c) in contexts.enumerated() {
+                let w = words[n]
+                group.addTask { (n, await CleanupCLI.run(["cleanup"] + w + ["--json"], c.deps, context: c, confirm: { _ in true }).exitCode) }
+            }
+            var out: [Int: ExitCode] = [:]
+            for await (n, code) in group { out[n] = code }
+            return out
         }
-        let first = try add(1, .partiallyDeleted)
-        let keep = [try add(2, .preserved), try add(3, .uncertain), try add(4, .deleted, phase: .prepared), first, try add(5, .deleted, phase: .removing, of: first)]
-        let held = try add(6, .deleted)
-        let old = try add(7, .deleted)
-        // A record that cannot be read could belong to any of them.
-        let broken = journal.directory.path + "/clr_" + String(repeating: "b", count: 32) + ".json"
-        try Data("{".utf8).write(to: URL(fileURLWithPath: broken))
-        journal.prune(keeping: [held])
-        XCTAssertNotNil(journal.load(old))
-        try fm.removeItem(atPath: broken)
-        journal.prune(keeping: [held])
-        XCTAssertNil(journal.load(old))
-        for id in keep + [held] { XCTAssertNotNil(journal.load(id), id) }
-        journal.prune(keeping: [])
-        XCTAssertNil(journal.load(held))
-        XCTAssertEqual(journal.all().records.count, FileCleanupJournal.maxRecords + keep.count)
+        XCTAssertLessThanOrEqual([codes[0], codes[1]].filter { $0 == .success }.count, 1, "\(codes)")
+        server?.stop()
+        try startDaemon()
+        for _ in 1...2 {
+            let r = try await cli(["recover"])
+            XCTAssertEqual(r.0, .success, "\(r)")
+        }
+        if journal.load(first)?.hasLeftover == true {
+            let done = try await cli(["finish", first])
+            XCTAssertEqual(done.0, .success, "\(done)")
+        }
+        XCTAssertEqual(journal.load(first)?.hasLeftover, false)
+        XCTAssertFalse(fm.fileExists(atPath: rest(first)))
+        XCTAssertFalse(journal.all().records.contains { $0.phase != .finished })
+        let deleted = journal.all().records.filter { $0.token == first && $0.id != first && $0.result?.outcome == .deleted }
+        XCTAssertEqual(deleted.count, 1, "deleted once")
+        XCTAssertTrue(before.isSubset(of: Set(try stored().keys)))
+        let held = try await holds()
+        XCTAssertEqual(held.count, 0)
+    }
+
+    func testAFullBudgetRefusesANewCleanupAndKeepsEverything() async throws {
+        let first = try await interruptedRemoval()
+        try makeBuild()
+        let kept = try stored()
+        let used = kept.values.reduce(0) { $0 + max($1.count, 4_096) }
+        XCTAssertFalse(FileCleanupJournal(directory: journal.directory, budgetBytes: 0).hasRoom(for: 0))
+        XCTAssertTrue(FileCleanupJournal(directory: URL(fileURLWithPath: home + "/none")).hasRoom(for: 0))
+
+        // Full before the start: not even a record is written.
+        let full = FileCleanupJournal(directory: journal.directory, budgetBytes: used)
+        let r = try await cli(["run", Self.dd], context(full))
+        XCTAssertEqual((r.1["result"] as? [String: Any])?["errorCode"] as? String, "journal_budget_exceeded", "\(r)")
+        XCTAssertTrue(fm.fileExists(atPath: build))
+        XCTAssertEqual(try stored(), kept)
+
+        // Room for the record, but not for the list: refused before anything is moved.
+        final class NoRoomForList: CleanupJournal, @unchecked Sendable {
+            let inner: FileCleanupJournal
+            init(_ inner: FileCleanupJournal) { self.inner = inner }
+            func save(_ r: CleanupJournalRecord) throws { try inner.save(r) }
+            func load(_ id: String) -> CleanupJournalRecord? { inner.load(id) }
+            func all() -> (records: [CleanupJournalRecord], unreadable: Int) { inner.all() }
+            func saveManifest(_ d: Data, for id: String) throws { XCTFail("saved") }
+            func manifest(_ id: String) -> Data? { inner.manifest(id) }
+            func hasRoom(for bytes: Int) -> Bool { bytes == FileCleanupJournal.maxFileBytes }
+        }
+        let late = try await cli(["run", Self.dd], context(NoRoomForList(journal)))
+        XCTAssertEqual((late.1["result"] as? [String: Any])?["errorCode"] as? String, "journal_budget_exceeded", "\(late)")
+        XCTAssertEqual((late.1["result"] as? [String: Any])?["outcome"] as? String, "refused")
+        XCTAssertTrue(fm.fileExists(atPath: build + "/Products/Debug/App.app/App"))
+        let held = try await holds()
+        XCTAssertEqual(held.count, 0)
+        for (name, data) in kept { XCTAssertEqual(try stored()[name], data, name) }
+
+        // What was started before can still be recovered and finished.
+        let rec = try await cli(["recover"], context(full))
+        XCTAssertEqual(rec.0, .success)
+        let done = try await cli(["finish", first], context(full))
+        XCTAssertEqual(done.0, .success, "\(done)")
     }
 
     /// Interrupted after the move; meanwhile another project folder got the name.

@@ -249,7 +249,6 @@ public struct CleanupExecutor: Sendable {
             out.append(r)
             if let p { pending.append(p) }
         }
-        await CleanupReconciler.prune(journal, coordination)
         return CleanupRunReport(results: out, pendingFinishes: pending)
     }
 
@@ -270,6 +269,10 @@ public struct CleanupExecutor: Sendable {
             return (result(item, .refused, errorCode: CleanupApprovalError.operationMismatch.rawValue, started: started), nil)
         }
         if permanent, journal == nil { return (result(item, .refused, errorCode: "journal_unavailable", started: started), nil) }
+        // Records are never dropped to make room (D-257). Continuing an earlier removal stays possible: it needs no new list.
+        if case .buildProducts = a.target, journal?.hasRoom(for: FileCleanupJournal.maxFileBytes) == false {
+            return (result(item, .refused, errorCode: "journal_budget_exceeded", started: started), nil)
+        }
         let reservation: CleanupReservation
         switch await coordination.reserve(a.operation, target: targetName, planID: planID) {
         case .success(let r): reservation = r
@@ -362,8 +365,13 @@ public struct CleanupExecutor: Sendable {
         if permanent {
             let token = journalRecord?.token ?? reservation.id
             let free = system.freeSpace()
+            var overBudget = false
             let removal = system.removeBuildProducts(targetName, approved: identity, token: token, original: try? journal?.original(token).get(), saveManifest: {
                 guard let journal, let record = journalRecord, record.token == record.id else { return false }
+                guard journal.hasRoom(for: $0.count) else {
+                    overBudget = true
+                    return false
+                }
                 return (try? journal.saveManifest($0, for: record.id)) != nil
             }, commit: {
                 guard let journal, var record = journalRecord else { return false }
@@ -380,7 +388,8 @@ public struct CleanupExecutor: Sendable {
                 space = VolumeSpace.comparable(free, system.freeSpace(), in: ids.root)
             default: break
             }
-            let (outcome, finish, code, stats) = Self.map(removal)
+            let (outcome, finish, reason, stats) = Self.map(removal)
+            let code = overBudget ? "journal_budget_exceeded" : reason
             var r = result(item, outcome, failures: Self.failures(code), errorCode: code, space: space, started: started)
             r.removal = stats
             r = close(r)
@@ -485,12 +494,6 @@ public enum CleanupReconciler {
         record.updatedAt = result.finishedAt
         record.hasLeftover = result.outcome == .partiallyDeleted && !continues
         return (try? journal.save(record)) != nil
-    }
-
-    /// Old records go only when the service says what it still holds.
-    static func prune(_ journal: (any CleanupJournal)?, _ coordination: any CleanupCoordination) async {
-        guard let journal, let ledger = await coordination.ledger(), ledger.ledger != .unavailable else { return }
-        journal.prune(keeping: Set(ledger.operations.map(\.id)))
     }
 
     /// What an interrupted removal turned out to be. Counts stay unknown (nil), never 0.
@@ -636,7 +639,6 @@ public enum CleanupReconciler {
                 if let a = r.attention { attention[record.id] = a } else { resolved += 1 }
             }
         }
-        await prune(journal, coordination)
         return (Summary(resolved: resolved, remaining: remaining, preservedLocations: preserved, attention: attention,
                         ledgerUnavailable: ledger.ledger == .unavailable), stillPending)
     }

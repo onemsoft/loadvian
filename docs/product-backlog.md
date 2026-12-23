@@ -461,6 +461,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | V-2601 | Release gate of cleanup execution: independent review, acceptance of the limits in `storage-cleanup.md` §10.2, first run on a real project folder with the PO | P0, M14 |
 | V-2602 | The app's cleanup screens (selection, confirmation, result, unfinished deletion) by hand in a test home; M10 checked their code by build and unit tests only | P0, M14 |
 | V-2603 | Repeat the lock and rebuild check (§10.7) for every new Xcode build and add it to `BuildToolchain.verified`; without it cleaning stops after an Xcode update | P1, each Xcode |
-| TD-M10-01 | Fixed in M10-R2 (D-255), pending Codex verification: the approved list is stored and limits `finish` | Closed |
+| TD-M10-01 | Fixed in M10-R2 (D-255), verified by Codex: the approved list is stored and limits `finish` | Closed |
+| TD-M10-02 | Safe retention of cleanup records and lists (D-257): which ones no recovery, continuation or service hold can need any more, proven under concurrent processes, with a user-visible way to free the budget. Until then nothing is removed | P1, before M14 |
 | S-2601 | More categories, each with its own proof of regeneration and inactivity (index, module caches, preview devices, AI tool caches) | P2 |
 | S-2602 | Actionable recommendations from the plan on the Overview | M11 candidate |

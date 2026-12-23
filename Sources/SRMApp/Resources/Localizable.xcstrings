@@ -30669,6 +30669,23 @@
         }
       }
     },
+    "cleanup.code.journal_budget_exceeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The storage for cleanup records is full, so no new cleanup starts. Loadvian does not delete records"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik kayıtlarının depolama alanı dolu, bu yüzden yeni temizlik başlamaz. Loadvian kayıtları silmez"
+          }
+        }
+      }
+    },
     "cleanup.code.manifest_failed": {
       "extractionState": "manual",
       "localizations": {
