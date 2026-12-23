@@ -227,6 +227,7 @@ public final class DaemonServer: @unchecked Sendable {
                                               cleanup: cleanup)
         activity.add { [weak coordinator] in coordinator?.isDeviceBusy($0) ?? false }
         activity.add { [weak authority] in authority?.isPowerInFlight($0) ?? false }
+        activity.add { [weak cleanup] in cleanup?.blocksDevice($0) ?? false }
         let router = RequestRouter(authority: authority, snapshots: cache, limits: cfg.ipcLimits, coordinator: coordinator,
                                    approvals: approvals, trustedSurface: trustedSurface, processes: processes,
                                    cleanup: cleanup,

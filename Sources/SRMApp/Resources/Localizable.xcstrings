@@ -58,13 +58,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Policy thresholds are configurable starting points, not yet calibrated by benchmarks. Chart and workload history are kept in memory only. Storage cleanup is not available, and optimization providers are status-only. Integrations are verified with Claude Code; Codex and Cursor are not yet verified."
+            "value": "Policy thresholds are configurable starting points, not yet calibrated by benchmarks. Chart and workload history are kept in memory only. Storage cleanup is not available. Simulator optimization needs the optional SimSlim tool. Integrations are verified with Claude Code; Codex and Cursor are not yet verified."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Politika eşikleri yapılandırılabilir başlangıç değerleridir, henüz benchmark ile kalibre edilmedi. Grafik ve iş yükü geçmişi yalnızca bellekte tutulur. Depolama temizliği yoktur; optimizasyon sağlayıcıları yalnızca durum gösterir. Entegrasyonlar Claude Code ile doğrulandı; Codex ve Cursor henüz doğrulanmadı."
+            "value": "Politika eşikleri yapılandırılabilir başlangıç değerleridir, henüz benchmark ile kalibre edilmedi. Grafik ve iş yükü geçmişi yalnızca bellekte tutulur. Depolama temizliği yoktur. Simülatör optimizasyonu isteğe bağlı SimSlim aracını gerektirir. Entegrasyonlar Claude Code ile doğrulandı; Codex ve Cursor henüz doğrulanmadı."
           }
         }
       }
@@ -5866,6 +5866,2454 @@
         }
       }
     },
+    "opt.ack.optimize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand that the checked functions will not work in this simulator."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşaretli işlevlerin bu simülatörde çalışmayacağını anlıyorum."
+          }
+        }
+      }
+    },
+    "opt.ack.restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand that the simulator's services will be changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörün servislerinin değiştirileceğini anlıyorum."
+          }
+        }
+      }
+    },
+    "opt.approve.optimize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimize"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimize Et"
+          }
+        }
+      }
+    },
+    "opt.approve.restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Yükle"
+          }
+        }
+      }
+    },
+    "opt.cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vazgeç"
+          }
+        }
+      }
+    },
+    "opt.category.apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple app background services"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple uygulamalarının arka plan servisleri"
+          }
+        }
+      }
+    },
+    "opt.category.connectivity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearby devices and sharing"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yakındaki aygıtlar ve paylaşım"
+          }
+        }
+      }
+    },
+    "opt.category.family": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family and Screen Time"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aile ve Ekran Süresi"
+          }
+        }
+      }
+    },
+    "opt.category.health": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Health and fitness"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sağlık ve fitness"
+          }
+        }
+      }
+    },
+    "opt.category.icloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud and Keychain sync"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud ve Anahtar Zinciri eşzamanlaması"
+          }
+        }
+      }
+    },
+    "opt.category.mdm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device management"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aygıt yönetimi"
+          }
+        }
+      }
+    },
+    "opt.category.messaging": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages and calls"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesajlar ve aramalar"
+          }
+        }
+      }
+    },
+    "opt.category.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other system services"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer sistem servisleri"
+          }
+        }
+      }
+    },
+    "opt.category.photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos library"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotoğraf arşivi"
+          }
+        }
+      }
+    },
+    "opt.category.pim": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contacts, calendars and reminders"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kişiler, takvimler ve anımsatıcılar"
+          }
+        }
+      }
+    },
+    "opt.category.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight search"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight arama"
+          }
+        }
+      }
+    },
+    "opt.category.siri": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri and dictation"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri ve dikte"
+          }
+        }
+      }
+    },
+    "opt.category.store": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store, StoreKit and push"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store, StoreKit ve anlık bildirim"
+          }
+        }
+      }
+    },
+    "opt.category.telemetry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analytics and device checks"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analiz ve aygıt denetimi"
+          }
+        }
+      }
+    },
+    "opt.category.web": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web services and universal links"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web servisleri ve evrensel bağlantılar"
+          }
+        }
+      }
+    },
+    "opt.category.widgets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widgets and Lock Screen"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget'lar ve kilit ekranı"
+          }
+        }
+      }
+    },
+    "opt.caveat.different_uptime": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator had been running for a longer or unknown time on one side."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör bir tarafta daha uzun ya da bilinmeyen bir süredir çalışıyordu."
+          }
+        }
+      }
+    },
+    "opt.caveat.few_readings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There were too few readings."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okuma sayısı yetersizdi."
+          }
+        }
+      }
+    },
+    "opt.caveat.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some processes could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı işlemler okunamadı."
+          }
+        }
+      }
+    },
+    "opt.caveat.unstable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory use was still changing."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bellek kullanımı hâlâ değişiyordu."
+          }
+        }
+      }
+    },
+    "opt.caveat.within_uncertainty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The difference is within the measurement uncertainty."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fark, ölçüm belirsizliğinin içinde."
+          }
+        }
+      }
+    },
+    "opt.demo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available in demo mode."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo modunda kullanılamaz."
+          }
+        }
+      }
+    },
+    "opt.disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı olanlar"
+          }
+        }
+      }
+    },
+    "opt.effect.apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background services of Apple apps such as Maps, News, Home and Weather do not run."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haritalar, News, Ev ve Hava Durumu gibi Apple uygulamalarının arka plan servisleri çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.connectivity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AirDrop, Handoff, Bluetooth sharing and Watch pairing services do not work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AirDrop, Handoff, Bluetooth paylaşımı ve Watch eşleme servisleri çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.family": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Family Sharing, Screen Time and parental controls do not work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aile Paylaşımı, Ekran Süresi ve ebeveyn denetimleri çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.health": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HealthKit data and workouts are not available."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HealthKit verileri ve antrenmanlar kullanılamaz."
+          }
+        }
+      }
+    },
+    "opt.effect.icloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CloudKit, iCloud Drive and iCloud Keychain do not sync; Keychain-dependent features may fail."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CloudKit, iCloud Drive ve iCloud Anahtar Zinciri eşzamanlanmaz; Anahtar Zinciri kullanan özellikler hata verebilir."
+          }
+        }
+      }
+    },
+    "opt.effect.mdm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration profiles and device management (MDM) do not work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapılandırma profilleri ve aygıt yönetimi (MDM) çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.messaging": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iMessage, FaceTime and call services do not work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iMessage, FaceTime ve arama servisleri çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaller background services such as tips, backups, games and software update checks do not run."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İpuçları, yedekleme, oyun ve yazılım güncelleme denetimi gibi küçük arka plan servisleri çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo library analysis, the photo picker and media access may fail."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotoğraf analizi, fotoğraf seçici ve ortam erişimi hata verebilir."
+          }
+        }
+      }
+    },
+    "opt.effect.pim": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contacts, calendar and reminder access may fail or return nothing."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kişi, takvim ve anımsatıcı erişimi hata verebilir ya da boş dönebilir."
+          }
+        }
+      }
+    },
+    "opt.effect.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search in the simulator and indexing of app content do not work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörde arama ve uygulama içeriğinin dizine eklenmesi çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.siri": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri, dictation, App Shortcuts suggestions and on-device intelligence do not work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri, dikte, uygulama kestirmesi önerileri ve cihaz üstü zekâ çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.store": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push notifications, in-app purchase tests and App Store services do not work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anlık bildirimler, uygulama içi satın alma testleri ve App Store servisleri çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.telemetry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics reporting stops; DeviceCheck and App Attest tests may fail."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanılama raporlaması durur; DeviceCheck ve App Attest testleri hata verebilir."
+          }
+        }
+      }
+    },
+    "opt.effect.web": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Universal links, web credentials and Safari background services do not work."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evrensel bağlantılar, web kimlik bilgileri ve Safari arka plan servisleri çalışmaz."
+          }
+        }
+      }
+    },
+    "opt.effect.widgets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widgets, Live Activities and wallpaper posters do not update."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget'lar, Canlı Etkinlikler ve duvar kâğıdı posterleri güncellenmez."
+          }
+        }
+      }
+    },
+    "opt.effects.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uncheck a group to keep it working. A service shared with a group you keep also stays on."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışmaya devam etmesini istediğiniz grubun işaretini kaldırın. Açık tutulan bir grupla ortak servisler de açık kalır."
+          }
+        }
+      }
+    },
+    "opt.effects.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What stops working"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışmayacak işlevler"
+          }
+        }
+      }
+    },
+    "opt.memory.change": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory before and after"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki ve sonraki bellek"
+          }
+        }
+      }
+    },
+    "opt.memory.change.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Median of several readings before and after, without installed apps. The ± value is the spread of the readings."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce ve sonra alınan birkaç okumanın ortancası; yüklü uygulamalar hariç. ± değeri okumaların yayılımıdır."
+          }
+        }
+      }
+    },
+    "opt.memory.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "incomplete"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eksik"
+          }
+        }
+      }
+    },
+    "opt.memory.less": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ less (±%2$@, %3$@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ daha az (±%2$@, %3$@)"
+          }
+        }
+      }
+    },
+    "opt.memory.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ more (±%2$@, %3$@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ daha fazla (±%2$@, %3$@)"
+          }
+        }
+      }
+    },
+    "opt.memory.now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory now"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anki bellek"
+          }
+        }
+      }
+    },
+    "opt.memory.now.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physical footprint of the simulator's own processes, one reading. Installed apps are not included."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörün kendi işlemlerinin fiziksel bellek ayak izi, tek okuma. Yüklü uygulamalar dahil değildir."
+          }
+        }
+      }
+    },
+    "opt.optimize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimize…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimize Et…"
+          }
+        }
+      }
+    },
+    "opt.phase.applying": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the simulator. This can take a few minutes…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör değiştiriliyor. Birkaç dakika sürebilir…"
+          }
+        }
+      }
+    },
+    "opt.phase.checking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the simulator…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör denetleniyor…"
+          }
+        }
+      }
+    },
+    "opt.phase.measuring_after": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the simulator to settle, then measuring memory…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörün durulması bekleniyor, ardından bellek ölçülecek…"
+          }
+        }
+      }
+    },
+    "opt.phase.measuring_before": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring memory…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bellek ölçülüyor…"
+          }
+        }
+      }
+    },
+    "opt.phase.recovering": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the result…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç denetleniyor…"
+          }
+        }
+      }
+    },
+    "opt.phase.verifying": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the settings back…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayarlar geri okunuyor…"
+          }
+        }
+      }
+    },
+    "opt.problem.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not possible right now"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anda yapılamıyor"
+          }
+        }
+      }
+    },
+    "opt.profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil"
+          }
+        }
+      }
+    },
+    "opt.profile.balanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balanced"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dengeli"
+          }
+        }
+      }
+    },
+    "opt.profile.balanced.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps what apps commonly need: push and StoreKit, iCloud and Keychain, contacts, photos, universal links and search. Suitable for most development."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamaların sık kullandıklarını açık tutar: anlık bildirim ve StoreKit, iCloud ve Anahtar Zinciri, kişiler, fotoğraflar, evrensel bağlantılar ve arama. Çoğu geliştirme işi için uygundur."
+          }
+        }
+      }
+    },
+    "opt.profile.maximum": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En yüksek"
+          }
+        }
+      }
+    },
+    "opt.profile.maximum.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns off every reviewed service group. Saves the most memory; only for interface work that needs none of the functions below."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İncelenmiş tüm servis gruplarını kapatır. En çok belleği kazandırır; yalnızca aşağıdaki işlevlere gerek duymayan arayüz çalışmaları için."
+          }
+        }
+      }
+    },
+    "opt.quality.comparable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both sides were measured under similar conditions."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İki taraf benzer koşullarda ölçüldü."
+          }
+        }
+      }
+    },
+    "opt.quality.indicative": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indicative only."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca fikir verir."
+          }
+        }
+      }
+    },
+    "opt.quit.anyway": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Anyway"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yine de Çık"
+          }
+        }
+      }
+    },
+    "opt.quit.keep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Running"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışmaya Devam Et"
+          }
+        }
+      }
+    },
+    "opt.quit.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you quit now, the result is not verified and the simulator stays reserved until you check it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şimdi çıkarsanız sonuç doğrulanmaz ve siz denetleyene kadar simülatör ayrılmış kalır."
+          }
+        }
+      }
+    },
+    "opt.quit.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A simulator is being changed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir simülatör değiştiriliyor"
+          }
+        }
+      }
+    },
+    "opt.recover": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Result"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonucu Denetle"
+          }
+        }
+      }
+    },
+    "opt.recover.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads the real state after an interruption and releases the simulator. Changes nothing in the simulator."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kesintiden sonra gerçek durumu okur ve simülatörü serbest bırakır. Simülatörde hiçbir şeyi değiştirmez."
+          }
+        }
+      }
+    },
+    "opt.refresh": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the state again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durumu yeniden oku"
+          }
+        }
+      }
+    },
+    "opt.refusal.active_lease": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator is leased to a session."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör bir oturuma tahsis edilmiş."
+          }
+        }
+      }
+    },
+    "opt.refusal.activity_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It could not be established whether the simulator is in use, so nothing is changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörün kullanımda olup olmadığı belirlenemedi; bu nedenle hiçbir şey değiştirilmez."
+          }
+        }
+      }
+    },
+    "opt.refusal.already_in_state": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator already has these settings."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör zaten bu ayarlarda."
+          }
+        }
+      }
+    },
+    "opt.refusal.another_operation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another operation is in progress."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir işlem sürüyor."
+          }
+        }
+      }
+    },
+    "opt.refusal.baseline_not_restorable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator has settings that could not be restored exactly, so nothing is changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörde aynen geri yüklenemeyecek ayarlar var; bu nedenle hiçbir şey değiştirilmez."
+          }
+        }
+      }
+    },
+    "opt.refusal.device_changing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator is starting or stopping. Try again when it has finished."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör başlatılıyor ya da kapatılıyor. İşlem bitince yeniden deneyin."
+          }
+        }
+      }
+    },
+    "opt.refusal.device_in_use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A build, test or other tool is using the simulator."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörü bir derleme, test ya da başka bir araç kullanıyor."
+          }
+        }
+      }
+    },
+    "opt.refusal.device_not_available": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This simulator is not available."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu simülatör kullanılamıyor."
+          }
+        }
+      }
+    },
+    "opt.refusal.device_not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This simulator no longer exists."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu simülatör artık yok."
+          }
+        }
+      }
+    },
+    "opt.refusal.inventory_not_ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator list is not up to date yet. Try again in a moment."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör listesi henüz güncel değil. Birazdan yeniden deneyin."
+          }
+        }
+      }
+    },
+    "opt.refusal.journal_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not save its record of the previous state."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian önceki durum kaydını saklayamadı."
+          }
+        }
+      }
+    },
+    "opt.refusal.journal_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian's record of the previous state cannot be read. Restore the simulator first."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian'ın önceki durum kaydı okunamıyor. Önce simülatörü geri yükleyin."
+          }
+        }
+      }
+    },
+    "opt.refusal.memory_pressure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac is short of memory. Close something and try again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac'te bellek yetersiz. Bir şeyler kapatıp yeniden deneyin."
+          }
+        }
+      }
+    },
+    "opt.refusal.operation_still_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The earlier operation may still be running. Try again later."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki işlem hâlâ sürüyor olabilir. Daha sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "opt.refusal.plan_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator changed since the preview. Review it again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önizlemeden bu yana simülatör değişti. Yeniden gözden geçirin."
+          }
+        }
+      }
+    },
+    "opt.refusal.provider_auto_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SimSlim's own automatic mode manages this simulator. Turn it off in SimSlim first."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu simülatörü SimSlim'in kendi otomatik modu yönetiyor. Önce SimSlim'de kapatın."
+          }
+        }
+      }
+    },
+    "opt.refusal.provider_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SimSlim did not answer as expected."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SimSlim beklenen yanıtı vermedi."
+          }
+        }
+      }
+    },
+    "opt.refusal.provider_incompatible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This SimSlim version has not been reviewed for Loadvian."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu SimSlim sürümü Loadvian için incelenmedi."
+          }
+        }
+      }
+    },
+    "opt.refusal.provider_not_installed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SimSlim is not installed. It is an optional tool; Loadvian does not install it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SimSlim kurulu değil. İsteğe bağlı bir araçtır; Loadvian onu kurmaz."
+          }
+        }
+      }
+    },
+    "opt.refusal.provider_restore_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This SimSlim version has not been tested for optimizing (0.16.x has). Restoring still works."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu SimSlim sürümü optimizasyon için test edilmedi (0.16.x test edildi). Geri yükleme yine de çalışır."
+          }
+        }
+      }
+    },
+    "opt.refusal.recovery_needed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An earlier operation was interrupted. Check the result first."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki bir işlem yarıda kaldı. Önce sonucu denetleyin."
+          }
+        }
+      }
+    },
+    "opt.refusal.runtime_unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimization supports iOS 18.5 to 27. This simulator has another system version."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimizasyon iOS 18.5 – 27 sürümlerini destekler. Bu simülatörün sistem sürümü farklı."
+          }
+        }
+      }
+    },
+    "opt.refusal.service_outdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The running Loadvian service is an older version. Restart it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışan Loadvian servisi eski bir sürüm. Yeniden başlatın."
+          }
+        }
+      }
+    },
+    "opt.refusal.service_refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Loadvian service refused the operation."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian servisi işlemi reddetti."
+          }
+        }
+      }
+    },
+    "opt.refusal.service_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Loadvian service is not running. It protects the simulator during the change; start it first."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian servisi çalışmıyor. Değişiklik sırasında simülatörü o korur; önce servisi başlatın."
+          }
+        }
+      }
+    },
+    "opt.refusal.state_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator's current settings could not be read reliably, so nothing is changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörün geçerli ayarları güvenilir biçimde okunamadı; bu nedenle hiçbir şey değiştirilmez."
+          }
+        }
+      }
+    },
+    "opt.refusal.unknown_category": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The installed SimSlim does not know one of the selected groups."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulu SimSlim seçilen gruplardan birini tanımıyor."
+          }
+        }
+      }
+    },
+    "opt.refusal.untrusted_surface": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service accepts this only from the Loadvian app it belongs to."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servis bunu yalnızca ait olduğu Loadvian uygulamasından kabul eder."
+          }
+        }
+      }
+    },
+    "opt.restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri Yükle…"
+          }
+        }
+      }
+    },
+    "opt.restore.previous": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator goes back to the state it had before Loadvian optimized it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör, Loadvian optimize etmeden önceki durumuna döner."
+          }
+        }
+      }
+    },
+    "opt.restore.remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still turned off afterwards, as before: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceden olduğu gibi kapalı kalacaklar: %@"
+          }
+        }
+      }
+    },
+    "opt.restore.standard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No earlier state is recorded. The simulator goes back to the Apple standard: all of these services are turned on."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıtlı bir önceki durum yok. Simülatör Apple standardına döner: bu servislerin tümü açılır."
+          }
+        }
+      }
+    },
+    "opt.result.bootStateChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator is not in the running state it had before."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör, önceki çalışma durumunda değil."
+          }
+        }
+      }
+    },
+    "opt.result.holdPending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service did not confirm the end; check the result."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servis bitişi onaylamadı; sonucu denetleyin."
+          }
+        }
+      }
+    },
+    "opt.result.noComparison": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no before/after comparison: the simulator was not running or could not be measured."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce/sonra karşılaştırması yok: simülatör çalışmıyordu ya da ölçülemedi."
+          }
+        }
+      }
+    },
+    "opt.result.not_applied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing changed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey değişmedi"
+          }
+        }
+      }
+    },
+    "opt.result.not_applied.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change failed. The simulator still has its previous settings."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişiklik başarısız oldu. Simülatör önceki ayarlarında."
+          }
+        }
+      }
+    },
+    "opt.result.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partly applied"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kısmen uygulandı"
+          }
+        }
+      }
+    },
+    "opt.result.partial.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the simulator to go back, or optimize it again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri dönmek için simülatörü geri yükleyin ya da yeniden optimize edin."
+          }
+        }
+      }
+    },
+    "opt.result.uncertain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result not verified"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç doğrulanamadı"
+          }
+        }
+      }
+    },
+    "opt.result.uncertain.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator stays reserved until you check the result."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonucu denetleyene kadar simülatör ayrılmış kalır."
+          }
+        }
+      }
+    },
+    "opt.result.verified.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The settings were read back from the simulator and match."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayarlar simülatörden geri okundu ve eşleşiyor."
+          }
+        }
+      }
+    },
+    "opt.result.verified.optimize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimized"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimize edildi"
+          }
+        }
+      }
+    },
+    "opt.result.verified.restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri yüklendi"
+          }
+        }
+      }
+    },
+    "opt.sheet.optimize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimize %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Optimize Edilsin"
+          }
+        }
+      }
+    },
+    "opt.sheet.restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Geri Yüklensin"
+          }
+        }
+      }
+    },
+    "opt.state.changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed elsewhere"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dışarıda değiştirildi"
+          }
+        }
+      }
+    },
+    "opt.state.changed.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something other than Loadvian changed the services since the last optimization."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son optimizasyondan sonra servisler Loadvian dışında değiştirildi."
+          }
+        }
+      }
+    },
+    "opt.state.external": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed by another tool"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka araçla değiştirilmiş"
+          }
+        }
+      }
+    },
+    "opt.state.external.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services are turned off, but not by Loadvian. Optimizing remembers this state for restoring."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı servisler kapalı ama bunu Loadvian yapmadı. Optimize ederseniz geri yükleme için bu durum saklanır."
+          }
+        }
+      }
+    },
+    "opt.state.in_progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In progress"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sürüyor"
+          }
+        }
+      }
+    },
+    "opt.state.in_progress.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A change is running. The simulator is reserved until it ends."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir değişiklik sürüyor. Bitene kadar simülatör ayrılmış durumda."
+          }
+        }
+      }
+    },
+    "opt.state.needs_recovery": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check needed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denetim gerekli"
+          }
+        }
+      }
+    },
+    "opt.state.needs_recovery.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A change was interrupted and its result is not known. Checking reads the real state and releases the simulator."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir değişiklik yarıda kaldı ve sonucu bilinmiyor. Denetim gerçek durumu okur ve simülatörü serbest bırakır."
+          }
+        }
+      }
+    },
+    "opt.state.optimized": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimized"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimize"
+          }
+        }
+      }
+    },
+    "opt.state.optimized.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The services of the chosen profile are turned off. The setting stays after restarting the simulator."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçilen profilin servisleri kapalı. Ayar, simülatör yeniden başlatılınca da korunur."
+          }
+        }
+      }
+    },
+    "opt.state.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partly applied"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kısmen uygulandı"
+          }
+        }
+      }
+    },
+    "opt.state.partial.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last operation ended halfway. Restore the simulator or optimize it again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son işlem yarıda bitti. Simülatörü geri yükleyin ya da yeniden optimize edin."
+          }
+        }
+      }
+    },
+    "opt.state.reverted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No longer optimized"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artık optimize değil"
+          }
+        }
+      }
+    },
+    "opt.state.reverted.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator is back at the standard without Loadvian. A Mac restart can cause this. You can optimize it again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör Loadvian dışında standarda döndü. Mac'in yeniden başlatılması buna yol açabilir. Yeniden optimize edebilirsiniz."
+          }
+        }
+      }
+    },
+    "opt.state.standard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standart"
+          }
+        }
+      }
+    },
+    "opt.state.standard.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All background services are at the Apple standard."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm arka plan servisleri Apple standardında."
+          }
+        }
+      }
+    },
+    "opt.state.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilinmiyor"
+          }
+        }
+      }
+    },
+    "opt.state.unknown.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current state could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geçerli durum okunamadı."
+          }
+        }
+      }
+    },
+    "opt.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimization"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimizasyon"
+          }
+        }
+      }
+    },
+    "opt.warn.booted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps running in it close; save your work first. Apps and data are not deleted. The change cannot be cancelled once it has started."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçinde çalışan uygulamalar kapanır; önce işinizi kaydedin. Uygulamalar ve veriler silinmez. Başladıktan sonra iptal edilemez."
+          }
+        }
+      }
+    },
+    "opt.warn.booted.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator restarts"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör yeniden başlatılır"
+          }
+        }
+      }
+    },
+    "opt.warn.shutdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is started to verify the change and then shut down again. Apps and data are not deleted. The change cannot be cancelled once it has started."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişikliği doğrulamak için başlatılır, sonra yeniden kapatılır. Uygulamalar ve veriler silinmez. Başladıktan sonra iptal edilemez."
+          }
+        }
+      }
+    },
+    "opt.warn.shutdown.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator starts briefly"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kısa süreliğine başlatılır"
+          }
+        }
+      }
+    },
     "overview.daemon": {
       "extractionState": "manual",
       "localizations": {
@@ -7028,13 +9476,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An optimization provider could help (described only, never applied)"
+            "value": "Optimizing a simulator could help (only you can start it)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bir optimizasyon sağlayıcısı yardımcı olabilir (yalnızca açıklanır, uygulanmaz)"
+            "value": "Simülatör optimizasyonu yardımcı olabilir (yalnızca siz başlatabilirsiniz)"
           }
         }
       }
@@ -8983,13 +11431,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This page never boots, erases, deletes or optimizes simulators. After you enroll a simulator and turn on active management, Loadvian boots or shuts it down only for authorized device leases. Physical devices are observed only."
+            "value": "This page never erases or deletes simulators. Optimizing or restoring one restarts it, only after you approve it in its details. After you enroll a simulator and turn on active management, Loadvian boots or shuts it down only for authorized device leases. Physical devices are observed only."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu sayfa simülatörleri asla başlatmaz, sıfırlamaz, silmez ya da optimize etmez. Bir simülatörü kaydedip aktif yönetimi açtığınızda Loadvian onu yalnızca yetkili cihaz tahsisleri için başlatır ya da kapatır. Fiziksel cihazlar yalnızca gözlenir."
+            "value": "Bu sayfa simülatörleri asla sıfırlamaz ya da silmez. Optimize etmek ya da geri yüklemek, yalnızca ayrıntılarında onay verdiğinizde yapılır ve simülatörü yeniden başlatır. Bir simülatörü kaydedip aktif yönetimi açtığınızda Loadvian onu yalnızca yetkili cihaz tahsisleri için başlatır ya da kapatır. Fiziksel cihazlar yalnızca gözlenir."
           }
         }
       }
@@ -9136,13 +11584,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Status only. Optimize and restore stay disabled; the provider is optional."
+            "value": "Optional tool for optimizing simulators. Loadvian changes a simulator only after you approve it in the simulator's details."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca durum. Optimize etme ve geri yükleme devre dışı kalır; sağlayıcı isteğe bağlıdır."
+            "value": "Simülatör optimizasyonu için isteğe bağlı araç. Loadvian bir simülatörü yalnızca ayrıntılarında onay verdiğinizde değiştirir."
           }
         }
       }

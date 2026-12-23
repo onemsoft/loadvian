@@ -81,7 +81,7 @@ final class Toolbox {
                  description: "Lightweight developer-storage summary by category (no recursive scan, no file listing). Sizes distinguish reported/allocated; unknown stays unknown.",
                  params: [verbose]),
         ToolSpec(name: "get_provider_status", title: "Provider status",
-                 description: "Optional optimization providers (SimSlim) with availability and enabled read-only capabilities. Provider mutations are not available."),
+                 description: "Optional optimization providers (SimSlim) with availability and enabled read-only capabilities. Optimizing a simulator is not available here: only the user can do it, in the app or with `loadvian optimize`."),
         ToolSpec(name: "list_simulators", title: "Simulator inventory",
                  description: "Simulator devices from simctl (read-only; never boots). Real devices are unmanaged observations.",
                  params: [ToolParam(name: "state", kind: .string, description: "Filter by state, e.g. Booted or Shutdown",

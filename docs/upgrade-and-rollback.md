@@ -202,3 +202,8 @@ The scan admission lock is **per macOS user**: `<DARWIN_USER_TEMP_DIR>/loadvian-
 - History through a real production service (needs RB-F1-01). Verified with isolated test-namespace services only (M8-F.2A).
 - A real disk-full condition on the volume. Only the free-space pre-check path is tested.
 
+## 11. M9 (IPC 7, schema 6 unchanged)
+
+No store migration. Before going back to v1.2.0 rc2 or older:
+1. Finish or `recover` every optimization. An older daemon does not know the ledger operations `optimize_simulator`/`restore_simulator`, reports its ledger as unavailable and refuses coordinated work until the newer version resolved them (fail closed; expected from the source, not tested with the rc2 binary).
+2. Restore optimized simulators if wanted; older versions ignore the records in `Loadvian/optimization/`. Without Loadvian, `simslim off <UDID>` returns a simulator to the Apple standard.

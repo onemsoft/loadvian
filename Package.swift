@@ -95,7 +95,7 @@ let package = Package(
         .testTarget(name: "SRMMCPTests",
                     dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
         .testTarget(name: "SRMAppCoreTests",
-                    dependencies: ["SRMAppCore", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"],
+                    dependencies: ["SRMAppCore", "SRMCLI", "ProviderKit", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"],
                     swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
     ],
     swiftLanguageModes: [.v6]

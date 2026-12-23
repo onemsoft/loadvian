@@ -20,13 +20,19 @@ public enum CleanupReservationKind: String, Codable, Sendable, Hashable {
 public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
     case trashDerivedData = "trash_derived_data"
     case deleteUnavailableSimulator = "delete_unavailable_simulator"
+    // M9 (D-216): optimization holds share the ledger. They are reachable only through the v7
+    // `optimization.*` methods; the `cleanup.*` methods refuse them and never list them.
+    case optimizeSimulator = "optimize_simulator"
+    case restoreSimulator = "restore_simulator"
 
     public var kind: CleanupReservationKind {
         switch self {
         case .trashDerivedData: .derivedData
-        case .deleteUnavailableSimulator: .simulator
+        case .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator: .simulator
         }
     }
+
+    public var isOptimization: Bool { self == .optimizeSimulator || self == .restoreSimulator }
 }
 
 public enum CleanupReservationState: String, Codable, Sendable, Hashable {

@@ -185,6 +185,19 @@ public enum SRMCommandLine {
                                --lease-id <id> --fence <token> --session-file <path>] [--wait-seconds <s>]
                                [--timeout-seconds <s>] (managed DerivedData, -jobs 2, argv only)
 
+        SIMULATOR OPTIMIZATION (M9; optional SimSlim tool and a running service, see docs/simslim-integration.md):
+          optimize profiles    Profiles and what each one turns off
+          optimize status <UDID>
+                               Current state, memory and the last before/after comparison (read-only)
+          optimize preview <UDID> --profile balanced|maximum [--keep <id,...>]
+                               What would stop working; changes nothing
+          optimize apply <UDID> --profile balanced|maximum [--keep <id,...>]
+          optimize restore <UDID>
+                               Change one simulator after a typed confirmation (interactive terminal only); it
+                               restarts a running simulator. Restore goes back to the state before Loadvian
+          optimize recover <UDID>
+                               After an interruption: read the real state and release the simulator
+
         AGENT INTEGRATION (M4-A):
           mcp                  Local MCP server on stdio for AI agents (Claude Code, Codex, Cursor);
                                read-only tools by default; see docs/mcp.md
@@ -223,10 +236,10 @@ public enum SRMCommandLine {
 
         NOTES:
           Development harness only; not installed globally. All commands are read-only, except lease
-          acquire/renew/release, which a daemon accepts only in an isolated test namespace with synthetic devices.
+          acquire/renew/release, which a daemon accepts only in an isolated test namespace with synthetic devices,
+          and `optimize apply|restore`, which change one simulator after you type a confirmation code.
           Storage commands never delete, move, trash or modify files; plans are previews only.
-          No command terminates, suspends or signals other processes. Provider mutations
-          (optimize/restore/watch/disk-clean) are not available.
+          No command terminates, suspends or signals other processes.
           `simctl list` may cause launchd to start CoreSimulatorService on demand; it never boots a device.
 
         """
@@ -404,6 +417,10 @@ public enum SRMCommandLine {
         if let first = arguments.first(where: { !$0.hasPrefix("-") }), ProductionCLI.groups.contains(first),
            !arguments.contains("-h"), !arguments.contains("--help") {
             return await ProductionCLI.run(arguments, dependencies)
+        }
+        if arguments.first(where: { !$0.hasPrefix("-") }) == OptimizationCLI.group, !arguments.contains("-h"),
+           !arguments.contains("--help") {
+            return await OptimizationCLI.run(arguments, dependencies)
         }
         if AIHistoryCLI.handles(arguments), !arguments.contains("-h"), !arguments.contains("--help") {
             return AIHistoryCLI.run(arguments, dependencies)

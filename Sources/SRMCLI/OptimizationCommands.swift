@@ -1,0 +1,270 @@
+import Foundation
+import IPCKit
+import ProviderKit
+import SRMCore
+
+/// `loadvian optimize …` (M9). `apply`, `restore` and nothing else change a simulator, and only after a typed
+/// confirmation on an interactive terminal: an agent without a terminal cannot approve anything, and the service
+/// accepts holds from this command group or the app only (never from `loadvian mcp`).
+enum OptimizationCLI {
+    static let group = "optimize"
+
+    struct Parsed: Equatable {
+        var words: [String] = []
+        var json = false
+        var socket: String?
+        var profile: OptimizationProfile?
+        var keep: Set<String> = []
+    }
+
+    static func usage(_ m: String) -> DiagnosticError { DiagnosticError(code: .usage, message: m) }
+
+    static func parse(_ arguments: [String]) -> Result<Parsed, DiagnosticError> {
+        var p = Parsed()
+        var i = 0
+        while i < arguments.count {
+            let a = arguments[i]
+            switch a {
+            case "--json": p.json = true
+            case "--socket", "--profile", "--keep":
+                guard i + 1 < arguments.count else { return .failure(usage("\(a) needs a value")) }
+                i += 1
+                let v = arguments[i]
+                switch a {
+                case "--socket":
+                    guard v.hasPrefix("/") else { return .failure(usage("--socket must be an absolute path")) }
+                    p.socket = v
+                case "--profile":
+                    guard let profile = OptimizationProfile(rawValue: v) else {
+                        return .failure(usage("--profile must be balanced or maximum"))
+                    }
+                    p.profile = profile
+                default:
+                    let ids = v.split(separator: ",").map(String.init)
+                    guard !ids.isEmpty, ids.allSatisfy(SimSlimProvider.isValidCatalogID) else {
+                        return .failure(usage("--keep needs category ids, e.g. widgets,health (see 'optimize profiles')"))
+                    }
+                    p.keep.formUnion(ids)
+                }
+            default:
+                if a.hasPrefix("-") { return .failure(usage("unknown option '\(DiagnosticSanitizer().sanitize(a))'")) }
+                p.words.append(a)
+            }
+            i += 1
+        }
+        return .success(p)
+    }
+
+    static func run(_ arguments: [String], _ deps: CLIDependencies, service injected: SimulatorOptimizationService? = nil,
+                    confirm: (String) -> Bool = { ProductionCLI.confirm($0, approve: true) }) async -> CLIOutput {
+        let p: Parsed
+        switch parse(arguments) {
+        case .success(let v): p = v
+        case .failure(let e):
+            return CLIOutput(exitCode: .usage, stderr: Render.errorLine(e) + "Run '\(SRMIdentity.cliName) --help' for usage.\n")
+        }
+        let name = p.words.prefix(2).joined(separator: " ")
+        let p4 = Phase04CLI.Parsed(words: p.words, json: p.json)
+        func bad(_ m: String) -> CLIOutput { Phase04CLI.failure(p4, name, deps, usage(m), .usage) }
+        func refused(_ e: OptimizationRefusal) -> CLIOutput {
+            let d = DiagnosticError(code: .unrecognized(e.code.rawValue), message: Text.refusal(e.code),
+                                    context: e.detail.map { ["detail": $0] } ?? [:])
+            return Phase04CLI.failure(p4, name, deps, d, exitCode(e.code))
+        }
+        let service = injected ?? .live(deps, surface: .cli, socketPath: p.socket)
+
+        if p.words == ["optimize", "profiles"] {
+            guard p.profile == nil, p.keep.isEmpty else { return bad("'optimize profiles' takes no profile options") }
+            switch await service.catalog() {
+            case .success(let c): return Phase04CLI.success(p4, name, deps, ProfilesData(c), Text.profiles)
+            case .failure(let e): return refused(e)
+            }
+        }
+        guard p.words.count == 3, let verb = Verb(rawValue: p.words[1]) else {
+            return bad("use: optimize profiles | status|preview|apply|restore|recover <UDID>")
+        }
+        let udid = p.words[2]
+        guard SimSlimProvider.canonicalUDID(udid) == udid else { return bad("needs an exact uppercase simulator UDID") }
+        let takesProfile = verb == .preview || verb == .apply
+        guard takesProfile || (p.profile == nil && p.keep.isEmpty) else { return bad("--profile and --keep are for preview and apply") }
+
+        switch verb {
+        case .status, .recover:
+            switch verb == .status ? await service.status(udid: udid) : await service.recover(udid: udid) {
+            case .success(let s): return Phase04CLI.success(p4, name, deps, s, Text.status)
+            case .failure(let e): return refused(e)
+            }
+        case .preview, .apply, .restore:
+            let r: Result<OptimizationPreview, OptimizationRefusal>
+            if takesProfile {
+                guard let profile = p.profile else { return bad("--profile balanced|maximum is required") }
+                r = await service.preview(udid: udid, profile: profile, keeping: p.keep)
+            } else {
+                r = await service.restorePreview(udid: udid)
+            }
+            let preview: OptimizationPreview
+            switch r {
+            case .success(let v): preview = v
+            case .failure(let e): return refused(e)
+            }
+            if verb == .preview { return Phase04CLI.success(p4, name, deps, preview, Text.preview) }
+            guard confirm(Text.preview(preview)) else { return ProductionCLI.notConfirmed(p4, name, deps) }
+            switch await service.execute(preview, progress: { phase in
+                FileHandle.standardError.write(Data("\(Text.phase(phase))\n".utf8))
+            }) {
+            case .failure(let e): return refused(e)
+            case .success(let report):
+                var out = Phase04CLI.success(p4, name, deps, report, Text.report)
+                out.exitCode = switch report.outcome {
+                case .verified: report.holdPending ? .partial : .success
+                case .notApplied: .refused
+                case .partial, .uncertain: .partial
+                }
+                return out
+            }
+        }
+    }
+
+    enum Verb: String { case status, preview, apply, restore, recover }
+
+    static func exitCode(_ c: OptimizationRefusal.Code) -> ExitCode {
+        switch c {
+        case .providerNotInstalled, .providerIncompatible, .providerRestoreOnly, .serviceUnavailable, .serviceOutdated: .unavailable
+        case .deviceChanging, .memoryPressure, .inventoryNotReady, .activeLease, .deviceInUse, .activityUnknown, .anotherOperation,
+             .operationStillRunning: .tempFailure
+        case .unknownCategory: .usage
+        default: .refused
+        }
+    }
+
+    struct ProfilesData: Codable {
+        struct Profile: Codable {
+            var id: String
+            var keptCategories: [String]
+            var disabledCategories: [String]
+        }
+        var providerVersion: String
+        var supportedRuntimes: String
+        var profiles: [Profile]
+        var categories: [OptimizationCategory]
+
+        init(_ c: OptimizationCatalog) {
+            providerVersion = c.providerVersion
+            supportedRuntimes = OptimizationRuntimeGate.range
+            categories = c.categories
+            profiles = OptimizationProfile.allCases.map { p in
+                let target = p.target(in: c)
+                let off = c.categories.filter { !target.isDisjoint(with: $0.labels) }.map(\.id)
+                return Profile(id: p.rawValue, keptCategories: c.categories.map(\.id).filter { !off.contains($0) }, disabledCategories: off)
+            }
+        }
+    }
+
+    enum Text {
+        static func megabytes(_ b: UInt64) -> String { "\(b / 1_048_576) MB" }
+
+        static func profiles(_ d: ProfilesData) -> String {
+            var s = "SimSlim \(d.providerVersion) · runtimes: \(d.supportedRuntimes)\n"
+            for p in d.profiles {
+                s += "\n\(p.id)\n  turns off: \(p.disabledCategories.joined(separator: ", "))\n"
+                s += "  keeps:     \(p.keptCategories.isEmpty ? "-" : p.keptCategories.joined(separator: ", "))\n"
+            }
+            s += "\nCategories:\n"
+            for c in d.categories { s += "  \(c.id): \(c.downside)\n" }
+            return s + "\nKeep single categories with --keep <id,...>. 'optimize restore' goes back to the previous state.\n"
+        }
+
+        static func status(_ s: OptimizationStatus) -> String {
+            var out = "\(s.name) (\(s.udid))\n  runtime:  \(s.runtime), \(s.bootState)\n  state:    \(s.state.rawValue)"
+            if let p = s.profile { out += " (profile: \(p.rawValue))" }
+            out += "\n"
+            if let n = s.disabledServices { out += "  disabled: \(n) services\(s.affectedCategories.isEmpty ? "" : " in " + s.affectedCategories.joined(separator: ", "))\n" }
+            if let m = s.memory?.medianBytes { out += "  memory:   \(megabytes(m)) now (one reading, installed apps excluded)\n" }
+            if let c = s.comparison { out += "  last optimization: \(comparison(c))\n" }
+            if s.state == .needsRecovery { out += "  An operation was interrupted. Run: \(SRMIdentity.cliName) optimize recover \(s.udid)\n" }
+            if let r = s.refusal.flatMap(OptimizationRefusal.Code.init(rawValue:)) { out += "  note:     \(refusal(r))\n" }
+            return out
+        }
+
+        static func preview(_ p: OptimizationPreview) -> String {
+            var s = p.operation == .optimize
+                ? "Optimize \(p.name) (\(p.udid), \(p.runtime)) with profile \(p.profile?.rawValue ?? "-")\n"
+                : "Restore \(p.name) (\(p.udid), \(p.runtime)) to \(p.previousStateRecorded ? "its state before Loadvian" : "the Apple standard (no earlier state is recorded)")\n"
+            s += "  background services turned off: \(p.current.count) now, \(p.target.count) afterwards\n"
+            if !p.effects.isEmpty {
+                s += "  will not work or may fail afterwards:\n"
+                for e in p.effects { s += "    \(e.id): \(e.downside)\n" }
+            }
+            s += p.booted ? "  The simulator restarts: apps running in it close. Save your work first.\n"
+                : "  The simulator is started for verification and shut down again.\n"
+            s += "  Apps and data in the simulator are not deleted. It takes up to a few minutes and cannot be cancelled.\n"
+            return s
+        }
+
+        static func comparison(_ c: FootprintComparison) -> String {
+            let word = c.differenceBytes >= 0 ? "less" : "more"
+            var s = "\(megabytes(c.differenceBytes.magnitude)) \(word) memory (±\(megabytes(c.uncertaintyBytes)), \(Int(abs(c.percent).rounded())) %), \(c.quality.rawValue)"
+            if !c.caveats.isEmpty { s += " [\(c.caveats.map(\.rawValue).joined(separator: ", "))]" }
+            return s
+        }
+
+        static func report(_ r: OptimizationReport) -> String {
+            var s: String = switch r.outcome {
+            case .verified: r.operation == .optimize ? "Optimized. The new settings were read back from the simulator.\n"
+                : "Restored. The previous settings were read back from the simulator.\n"
+            case .notApplied: "Nothing changed: the simulator still has its previous settings.\n"
+            case .partial: "Only a part was applied. Run 'optimize restore' to go back, or 'optimize apply' again.\n"
+            case .uncertain: "The result could not be verified. The simulator stays reserved; run 'optimize recover \(r.udid)'.\n"
+            }
+            if let c = r.comparison { s += "Memory: \(comparison(c))\n" } else if r.outcome == .verified {
+                s += "Memory: no before/after comparison (the simulator was not running, or it could not be measured).\n"
+            }
+            if r.bootStateChanged { s += "The simulator is not in the running state it had before.\n" }
+            if r.holdPending, r.outcome != .uncertain { s += "The service did not confirm the end. Run 'optimize recover \(r.udid)'.\n" }
+            return s
+        }
+
+        static func phase(_ p: OptimizationPhase) -> String {
+            switch p {
+            case .checking: "Checking the simulator..."
+            case .measuringBefore: "Measuring memory..."
+            case .applying: "Changing the simulator (up to a few minutes)..."
+            case .verifying: "Reading the settings back..."
+            case .measuringAfter: "Waiting for the simulator to settle, then measuring memory..."
+            }
+        }
+
+        static func refusal(_ c: OptimizationRefusal.Code) -> String {
+            switch c {
+            case .providerNotInstalled: "SimSlim is not installed. It is an optional tool; Loadvian does not install it."
+            case .providerIncompatible: "This SimSlim version was not reviewed for Loadvian."
+            case .providerRestoreOnly: "This SimSlim version was not tested for optimizing (0.16.x is). Restoring still works."
+            case .providerFailed: "SimSlim did not answer as expected."
+            case .providerAuto: "SimSlim's own automatic mode manages this simulator. Turn it off in SimSlim first."
+            case .deviceNotFound: "No simulator with this UDID."
+            case .deviceNotAvailable: "The simulator is not available."
+            case .deviceChanging: "The simulator is starting or stopping. Try again when it has finished."
+            case .runtimeUnsupported: "This simulator's system version is not supported (\(OptimizationRuntimeGate.range))."
+            case .stateUnreadable: "The simulator's current settings could not be read reliably."
+            case .baselineNotRestorable: "The simulator has settings that could not be restored exactly, so nothing is changed."
+            case .journalUnreadable: "Loadvian's record of the previous state cannot be read. Restore the simulator first."
+            case .journalFailed: "Loadvian could not save its record of the previous state."
+            case .memoryPressure: "The Mac is short of memory. Close something and try again."
+            case .unknownCategory: "Unknown category (see 'optimize profiles')."
+            case .alreadyInState: "The simulator already has these settings."
+            case .recoveryNeeded: "An earlier operation was interrupted. Check it with 'optimize recover' first."
+            case .planChanged: "The simulator changed since the preview. Review it again."
+            case .serviceUnavailable: "The Loadvian service is not running. It protects the simulator during the change."
+            case .serviceOutdated: "The running Loadvian service is an older version. Restart it."
+            case .serviceRefused: "The Loadvian service refused the operation."
+            case .untrustedSurface: "Only the Loadvian app and the 'loadvian optimize' command next to the service may do this."
+            case .inventoryNotReady: "The service has no current simulator list yet. Try again in a moment."
+            case .activeLease: "The simulator is leased to a session."
+            case .deviceInUse: "A build, test or other tool is using the simulator."
+            case .activityUnknown: "It could not be established whether the simulator is in use."
+            case .anotherOperation: "Another operation is in progress."
+            case .operationStillRunning: "The earlier operation may still be running."
+            }
+        }
+    }
+}

@@ -178,7 +178,8 @@ public final class CleanupReservationBook: @unchecked Sendable {
         }
         switch p.kind {
         case .simulator:
-            if facts.managedDevices.contains(p.target) { throw LeaseFailure(.cleanupTargetManaged) }
+            // M9: an unleased, idle managed simulator may be optimized; it is never deleted by cleanup.
+            if facts.managedDevices.contains(p.target), !p.operation.isOptimization { throw LeaseFailure(.cleanupTargetManaged) }
             if facts.leasedDevice || facts.deviceBusy { throw LeaseFailure(.cleanupActiveWork, ["kind": "device"]) }
         case .derivedData:
             if facts.activeWorkloads > 0 {
@@ -192,6 +193,10 @@ public final class CleanupReservationBook: @unchecked Sendable {
             pruneLocked(now.monotonicNanoseconds)
             if entries.values.contains(where: { $0.reservation.kind == p.kind && $0.reservation.target == p.target }) {
                 throw LeaseFailure(.cleanupReservationConflict)
+            }
+            // M9: one optimization at a time on this Mac (each one boots or restarts a simulator).
+            if p.operation.isOptimization, entries.values.contains(where: { $0.reservation.operation.isOptimization }) {
+                throw LeaseFailure(.cleanupReservationConflict, ["reason": "optimization_in_progress"])
             }
             guard entries.count < Self.maxReservations else { throw LeaseFailure(.cleanupReservationConflict, ["reason": "limit"]) }
             let r = CleanupReservation(id: Self.prefix + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: ""),
@@ -366,7 +371,34 @@ public final class CleanupReservationBook: @unchecked Sendable {
         blockedDevices().contains(udid.uppercased())
     }
 
-    /// Devices under any simulator cleanup (canonical upper-case UDIDs).
+    /// Why participating work on this device waits, or nil. An optimization hold uses `device_busy`, which
+    /// every supported client decodes and treats as retryable (M9).
+    public func deviceFailure(_ udid: String) -> LeaseFailure? {
+        let now = clock.now().monotonicNanoseconds
+        let target = udid.uppercased()
+        return lock.withLock {
+            pruneLocked(now)
+            guard let e = entries.values.first(where: {
+                $0.reservation.kind == .simulator && $0.reservation.target.uppercased() == target
+            }) else { return nil }
+            return e.reservation.operation.isOptimization
+                ? LeaseFailure(.deviceBusy, ["reason": "optimization_in_progress"]) : LeaseFailure(.cleanupReserved)
+        }
+    }
+
+    /// The operation class of a stored entry: `cleanup.*` never acts on optimization holds and vice versa.
+    public func requireClass(_ id: String, optimization: Bool) throws {
+        let found = lock.withLock { entries[id].map { $0.reservation.operation.isOptimization } }
+        // A finished entry is unknown here; `finish` itself answers an exact retry from bounded memory.
+        if let found, found != optimization { throw LeaseFailure(.cleanupReservationNotFound) }
+    }
+
+    /// The current entry (optimization class only).
+    public func optimization(_ id: String) -> CleanupReservation? {
+        list().first { $0.id == id && $0.operation.isOptimization }
+    }
+
+    /// Devices under any simulator cleanup or optimization (canonical upper-case UDIDs).
     public func blockedDevices() -> Set<String> {
         let now = clock.now().monotonicNanoseconds
         return lock.withLock {
@@ -390,11 +422,32 @@ public final class CleanupReservationBook: @unchecked Sendable {
     /// `cleanup.list`: retries an unreadable ledger first, then reports it explicitly.
     public func listResult() -> CleanupListResult {
         lock.withLock { if loadFailed { loadLocked() } }
-        let ops = list()
+        let ops = list().filter { !$0.operation.isOptimization }
         return lock.withLock {
             CleanupListResult(generation: generation, operations: ops, ledger: loadFailed ? .unavailable : .ok,
                               ledgerReason: loadFailed ? loadReason : nil)
         }
+    }
+
+    /// `optimization.list` (M9).
+    public func optimizationList() -> OptimizationListResult {
+        lock.withLock { if loadFailed { loadLocked() } }
+        let holds = list().compactMap(Self.hold)
+        return lock.withLock {
+            OptimizationListResult(generation: generation, holds: holds, ledger: loadFailed ? .unavailable : .ok)
+        }
+    }
+
+    static func operation(_ o: SimulatorOptimizationOperation) -> CleanupReservationOperation {
+        o == .optimize ? .optimizeSimulator : .restoreSimulator
+    }
+
+    static func hold(_ r: CleanupReservation) -> OptimizationHold? {
+        guard r.operation.isOptimization else { return nil }
+        return OptimizationHold(id: r.id, udid: r.target, operation: r.operation == .optimizeSimulator ? .optimize : .restore,
+                                state: r.state, planId: r.planId, generation: r.generation,
+                                clientInstanceId: r.appInstanceId, createdAt: r.createdAt, expiresAt: r.expiresAt,
+                                uncertainReason: r.uncertainReason, ownerState: r.ownerState)
     }
 
     public var count: Int { list().count }

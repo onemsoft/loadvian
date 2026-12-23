@@ -1,6 +1,6 @@
 # SimSlim Integration
 
-Status: Phase 02 — read-only provider implemented (`ProviderKit`). Upstream re-verified 2026-12-09: repository https://github.com/MobAI-App/simslim, tag **v0.16.0 = HEAD `364ace3`**, MIT (© 2026 Interlap), Go. Homebrew tap https://github.com/MobAI-App/homebrew-tap (`Formula/simslim.rb`, commit `58eb530`). Installation on the reference host is **not authorized** (Q-005, §8). No live optimization was performed.
+Status: M9 (D-215–D-218) — Loadvian can optimize and restore a simulator through SimSlim after the user's approval; see §10, which is the current contract. Not yet run on a real simulator (V-2501). Sections 1–5 are the Phase 00 review, 6–9 the read-only provider of Phase 02 and the installation record; they are kept as history, and §10 replaces the rules in §4.
 
 Sections 1–5 are the Phase 00 design review (kept for traceability; §2 is superseded by `compatibility-profiles.md`). Sections 6–9 are Phase 02.
 
@@ -137,3 +137,62 @@ Requested decision: approve / reject installing SimSlim with the command above. 
 ## 9. Live optimization benchmark
 
 Not authorized in Phase 02. The approval package (disposable device, conditions, stop rules, measurements) is in `benchmark-plan.md` §8.
+
+## 10. Active optimization (M9)
+
+### 10.1 Upstream review (2026-12-23)
+
+| Topic | Finding (source read at v0.16.0, changes to v0.18.1 reviewed) |
+|---|---|
+| License, maintenance | MIT, © 2026 Interlap. Active; latest v0.18.1 (2026-12-22); fast releases, one organization |
+| Mechanism | `launchctl disable`/`enable` of an allow-list of launchd services inside the simulator, then a restart of the simulator. No root, no Full Disk Access, no network, no change to the runtime or to app data |
+| Persistence | CoreSimulator keeps the overrides in `/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>/disabled.plist`. They survive a simulator restart and an erase, not a clone. A Mac restart may clear them (indirect evidence, not verified) |
+| `off` | Turns on **all** managed services. This is the Apple standard, not the previous state |
+| `on --keep …` | Sets the managed set exactly: listed labels on, the rest off. Loadvian uses it to restore an exact earlier state |
+| Always enabled | Three labels are always turned on again; a simulator where they are disabled cannot be restored exactly and is refused |
+| 0.17+ | `simslim auto` can manage simulators in the background; Loadvian refuses a simulator it manages |
+
+Decision: keep SimSlim as an optional external tool (D-215). Rewriting it would copy a fast-moving allow-list; vendoring would add a Go toolchain. Loadvian owns what SimSlim does not provide: approval, coordination with leases and running work, the previous state, read-back, recovery and comparable measurement.
+
+### 10.2 Gates (everything else refuses)
+
+| Gate | Value |
+|---|---|
+| Optimize | SimSlim 0.16.x |
+| Restore | SimSlim 0.16.x–0.18.x, so that an update does not strand an optimized simulator |
+| Runtime | iOS/iPadOS 18.5 up to, not including, 28. Supported by the upstream source, **not yet verified live by Loadvian** |
+| Boot state | Booted or Shutdown |
+| Memory pressure | Booted: normal or warning. Shutdown (it is booted for verification): normal |
+| State | Store and launchd must agree for a booted simulator; links, foreign owners and unreadable files are refused |
+
+### 10.3 Profiles
+
+| Profile | Stays on |
+|---|---|
+| `balanced` | search, icloud, store (push, StoreKit), pim, web (universal links), photos |
+| `maximum` | nothing of the 16 reviewed groups |
+
+The user can keep further groups. A service shared with a kept group stays on. A group Loadvian has not reviewed is never disabled. "Standard" is reached by restoring.
+
+### 10.4 Operation
+
+`preview → approval → optimization.reserve → same preview again under the hold → measure → record of the previous state on disk → optimization.begin → SimSlim once → read back → record → measure → optimization.finish`
+
+| Result | Meaning | Record | Hold |
+|---|---|---|---|
+| `verified` | the wanted state was read back | `optimized`, or removed after a restore | released |
+| `not_applied` | the previous state was read back | as before | released |
+| `partial` | a known state in between | `partial`; restore or optimize again | released |
+| `uncertain` | timeout, interruption or unreadable state | stays `applying`/`restoring` | kept until recovery |
+
+SimSlim's exit status never decides the result. Nothing is retried automatically. A started operation cannot be cancelled.
+
+**Record.** One private file per simulator, `~/Library/Application Support/Loadvian/optimization/<UDID>.json` (0600, atomic). It holds the services that were disabled before Loadvian's first change; another profile keeps that first baseline. If the file is unreadable, optimizing is refused and only an explicit restore to the Apple standard is offered.
+
+**Recovery** (`loadvian optimize recover <UDID>` or "Check Result"): changes no simulator. It needs the earlier process to have ended and no process to work on the simulator, reads the real state twice, releases the hold and corrects the record.
+
+**Device states:** `standard`, `optimized`, `partial`, `reverted` (nothing disabled any more, for example after a Mac restart), `changed` (by something else), `external` (never by Loadvian), `in_progress`, `needs_recovery`, `unknown`.
+
+### 10.5 Measurement
+
+Sum of `phys_footprint` of the simulator's own processes, installed apps excluded; five readings 3 s apart, before the change and 45 s after the state was verified. The result is the difference of the medians ± the sum of both half ranges. It is `comparable` only if both sides were read within 10 minutes of a boot, completely and with a stable value; otherwise `indicative` with the reasons. A simulator that was not running has no comparison. SimSlim's published savings are never shown as Loadvian results.

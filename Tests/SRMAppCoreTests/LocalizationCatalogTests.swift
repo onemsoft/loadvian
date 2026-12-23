@@ -2,7 +2,9 @@ import Foundation
 import IPCKit
 import LeaseKit
 import PolicyKit
+import ProviderKit
 import SRMAppCore
+import SRMCLI
 import StorageKit
 import XCTest
 
@@ -97,6 +99,21 @@ final class LocalizationCatalogTests: XCTestCase {
         })
         XCTAssertGreaterThan(codes.count, 20)
         for code in codes { XCTAssertNotNil(c["ai.code.\(code)"], code) }
+    }
+
+    /// M9: every state, refusal, phase, outcome, caveat, profile and service group the optimization UI can show.
+    func testOptimizationKeysAreLocalized() throws {
+        let c = try catalog()
+        var keys = OptimizationDeviceState.allCases.flatMap { ["opt.state.\($0.rawValue)", "opt.state.\($0.rawValue).detail"] }
+        keys += OptimizationRefusal.Code.allCases.map { "opt.refusal.\($0.rawValue)" }
+        keys += OptimizationPhase.allCases.map { "opt.phase.\($0.rawValue)" }
+        keys += OptimizationReport.Outcome.allCases.map { "opt.result.\($0.rawValue).detail" }
+        keys += ["not_applied", "partial", "uncertain", "verified.optimize", "verified.restore"].map { "opt.result.\($0)" }
+        keys += FootprintComparison.Caveat.allCases.map { "opt.caveat.\($0.rawValue)" }
+        keys += ["comparable", "indicative"].map { "opt.quality.\($0)" }
+        keys += OptimizationProfile.allCases.flatMap { ["opt.profile.\($0.rawValue)", "opt.profile.\($0.rawValue).detail"] }
+        keys += OptimizationProfile.reviewedCategories.flatMap { ["opt.category.\($0)", "opt.effect.\($0)"] }
+        for k in keys { XCTAssertNotNil(c[k], k) }
     }
 
     /// TD-M8F2C-02 (D-212): no EN/TR text names a stale product release.

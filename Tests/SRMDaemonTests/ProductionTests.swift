@@ -96,6 +96,105 @@ final class ProductionServerTests: XCTestCase {
         XCTAssertEqual(list.approvals.map(\.state), [.pending])
     }
 
+    // MARK: - M9 simulator optimization holds (D-216)
+
+    private func reserveOptimization(_ c: IPCClient, surface: ApprovalSurface = .cli, client: String = "opt-1")
+        throws -> Result<OptimizationHoldResult, IPCErrorBody> {
+        try c.call(.optimizationReserve, OptimizationReserveParams(udid: udid, operation: .optimize, planId: "plan-1",
+                                                                   clientInstanceId: client, ttlSeconds: 120, surface: surface),
+                   as: OptimizationHoldResult.self)
+    }
+
+    private func process(_ pid: Int32, _ exe: String, _ args: [String]) -> ObservedProcess {
+        ObservedProcess(pid: pid, startMicroseconds: 1, arguments: args, executablePath: exe)
+    }
+
+    func testOptimizationHoldsComeOnlyFromLoadvianItself() throws {
+        try start(trusted: .refuseAll)
+        let c = try client()
+        waitForInventory(c)
+        XCTAssertEqual(errorCode(try reserveOptimization(c)), .untrustedApprovalSurface)
+        XCTAssertEqual(errorCode(try c.call(.optimizationList, OptimizationListParams(surface: .cli), as: OptimizationListResult.self)),
+                       .untrustedApprovalSurface)
+        servers.removeLast().stop()
+        try start(trusted: Self.alwaysCLI)
+        let d = try client()
+        waitForInventory(d)
+        XCTAssertEqual(errorCode(try reserveOptimization(d, surface: .app)), .untrustedApprovalSurface, "claimed surface must match")
+    }
+
+    /// Lease, running tests and other work exclude an optimization, and an optimization excludes a lease.
+    func testOptimizationAndCoordinatedWorkExcludeEachOther() throws {
+        try start(trusted: Self.alwaysCLI)
+        let c = try client()
+        waitForInventory(c)
+        // Works without production activation: it is the user's own direct action.
+        for args in [["xcodebuild", "test", "-destination", "id=\(udid)"], ["xcodebuild", "test", "-destination", "name=iPhone 17 Pro"]] {
+            processes.set([process(4242, "/usr/bin/xcodebuild", args)])
+            XCTAssertEqual(errorCode(try reserveOptimization(c)), .deviceBusy, "\(args)")
+        }
+        processes.set([process(4242, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "platform=iOS Simulator,id=OTHER"])])
+        let hold = try ok(reserveOptimization(c)).hold
+        // Work that started after the reservation stops `begin`.
+        processes.set([process(4243, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "id=\(udid)"])])
+        XCTAssertEqual(errorCode(try c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli),
+                                            as: OptimizationHoldResult.self)), .deviceBusy)
+        processes.set([])
+        _ = try ok(c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli), as: OptimizationHoldResult.self))
+        XCTAssertEqual(errorCode(try reserveOptimization(c, client: "opt-2")), .cleanupReservationConflict)
+
+        _ = try ok(decide(c, .activateProduction, target: "production", scope: ApprovalScope(scopes: [.simulators])))
+        XCTAssertEqual(errorCode(try decide(c, .enrollDevice, target: udid, scope: ApprovalScope(pool: "p"))), .deviceBusy)
+        let finish = OptimizationFinishParams(holdId: hold.id, clientInstanceId: "opt-1", outcome: .completed, reason: nil, surface: .cli)
+        XCTAssertTrue(try ok(c.call(.optimizationFinish, finish, as: OptimizationReleaseResult.self)).released)
+        XCTAssertTrue(try ok(c.call(.optimizationFinish, finish, as: OptimizationReleaseResult.self)).released, "a repeated finish is answered")
+
+        _ = try ok(decide(c, .enrollDevice, target: udid, scope: ApprovalScope(pool: "p")))
+        try openSession(c)
+        XCTAssertTrue(waitUntil {
+            guard case .success(let p) = try? c.call(.poolList, EmptyParams(), as: PoolListResult.self) else { return false }
+            return p.devices.first?.effectiveAvailability == .available
+        })
+        let held = try ok(reserveOptimization(c)).hold
+        XCTAssertEqual(errorCode(try c.call(.leaseAcquire, AcquireParams(requestId: "a0", sequence: 1, deviceId: udid, project: "proj"),
+                                            as: LeaseGrantResult.self)), .deviceBusy)
+        _ = try ok(c.call(.optimizationFinish, OptimizationFinishParams(holdId: held.id, clientInstanceId: "opt-1", outcome: .notStarted,
+                                                                        reason: nil, surface: .cli), as: OptimizationReleaseResult.self))
+        // The optimization restarted the simulator: it needs new idle evidence before the next lease.
+        var sequence: Int64 = 1
+        XCTAssertTrue(waitUntil {
+            sequence += 1
+            usleep(150_000) // stay below the connection rate limit
+            let r = try? c.call(.leaseAcquire, AcquireParams(requestId: "a\(sequence)", sequence: sequence, deviceId: self.udid, project: "proj"),
+                                as: LeaseGrantResult.self)
+            if case .success = r { return true } else { return false }
+        })
+        XCTAssertEqual(errorCode(try reserveOptimization(c)), .deviceBusy, "an active lease always wins")
+    }
+
+    func testInterruptedOptimizationSurvivesARestartUntilReconciled() throws {
+        try start(trusted: Self.alwaysCLI)
+        var c = try client()
+        waitForInventory(c)
+        let hold = try ok(reserveOptimization(c)).hold
+        _ = try ok(c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli), as: OptimizationHoldResult.self))
+        servers.removeLast().stop()
+        try start(trusted: Self.alwaysCLI)
+        c = try client()
+        waitForInventory(c)
+        let list = try ok(c.call(.optimizationList, OptimizationListParams(surface: .cli), as: OptimizationListResult.self))
+        XCTAssertEqual(list.holds.map(\.state), [.uncertain])
+        // The cleanup surface neither sees nor releases it.
+        XCTAssertEqual(errorCode(try reserveOptimization(c, client: "opt-2")), .cleanupReservationConflict)
+        let p = OptimizationReconcileParams(holdId: hold.id, udid: udid, clientInstanceId: "opt-1", surface: .cli)
+        processes.set([process(77, "/opt/homebrew/bin/simslim", ["simslim", "on", udid])])
+        XCTAssertEqual(errorCode(try c.call(.optimizationReconcile, p, as: OptimizationReleaseResult.self)), .deviceBusy,
+                       "the tool may still be running")
+        processes.set([])
+        XCTAssertTrue(try ok(c.call(.optimizationReconcile, p, as: OptimizationReleaseResult.self)).released)
+        _ = try ok(reserveOptimization(c, client: "opt-2"))
+    }
+
     /// M5-C (C-2): a legacy `srmd` detected after start makes activation and activated-scope
     /// mutations fail closed; once it is gone, the same operations work again. Observation continues.
     func testLegacyAuthorityBlocksActivationAndActivatedMutations() throws {

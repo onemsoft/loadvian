@@ -191,3 +191,17 @@ before any handler runs. Request frames may be up to 320 KiB (was 256 KiB).
 **Mixed versions.** v1.1 apps and CLIs (protocol 5) work unchanged against a v1.2 daemon. A v1.2 app against
 a v1.1 daemon negotiates v5 for everything else and shows history as incompatible. A v1.2 CLI sends protocol
 6 and is refused by a v1.1 daemon with `unsupported_protocol_version` (upgrade the app as a whole).
+
+## 12. Protocol v7 additions (M9, D-216)
+
+Additive: the daemon accepts v2 to v7. The five methods below hold one simulator while the client optimizes or restores it. Each requires `TrustedSurfacePolicy.verifyOptimization` (Loadvian's app, or the `loadvian` CLI next to the daemon running `optimize`; never `mcp`) and the claimed `surface` must match; otherwise `untrusted_approval_surface`. No session and no production activation: it is the user's own action on one simulator and grants no lease, workload or production authority. Wire format: `Sources/IPCKit/OptimizationMessages.swift`.
+
+| Method | Notes |
+|---|---|
+| `optimization.reserve` | One hold per Mac. Refused for an active lease (`device_busy`, `active_lease`), a power operation, a managed device that is not `available`, a boot state other than Booted/Shutdown (`device_state_conflict`), an old simulator list (`device_not_observed`) and host work on the simulator: a process naming its UDID, a tracked execution, or an `xcodebuild test` without an exact `id=` destination. An unreadable process list refuses |
+| `optimization.begin` | Checks the work again, then `executing`: no expiry from here on. Idempotent |
+| `optimization.finish` | `completed` and `not_started` release; `uncertain` keeps the hold. Idempotent |
+| `optimization.reconcile` | Releases an `uncertain` hold after the owner ended and no process works on the simulator |
+| `optimization.list` | Holds with owner state, and the ledger status |
+
+While a hold exists, leases, power operations, enrollment changes and cleanup of that device are refused with the retryable `device_busy` (`optimization_in_progress`). Idle evidence from before the hold is discarded. Holds use the persisted reservation ledger of §10 (operations `optimize_simulator`, `restore_simulator`; schema unchanged); a started hold becomes `uncertain` when its owner or the daemon ends. `cleanup.*` neither lists nor releases them. Clients report an older service as outdated and change nothing.

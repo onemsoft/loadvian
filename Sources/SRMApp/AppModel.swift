@@ -141,6 +141,8 @@ final class AppModel {
     private(set) var simulatorsLoading = false
     private(set) var simulatorsAt: Date?
     private(set) var provider: ProviderStatus?
+    /// M9: simulator optimization (one running operation per app).
+    let optimization = OptimizationModel()
     private(set) var storage: StorageInventory?
     private(set) var storageErrors: [DiagnosticError] = []
     private(set) var storageLoading = false

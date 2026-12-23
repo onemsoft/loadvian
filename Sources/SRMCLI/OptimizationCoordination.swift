@@ -1,0 +1,119 @@
+import Dispatch
+import Foundation
+import IPCKit
+import LeaseKit
+import Synchronization
+
+/// The service side of an optimization: every change of a simulator happens under a hold of the running
+/// `loadviand`. Without the service nothing is changed.
+public protocol OptimizationCoordinating: Sendable {
+    var instanceId: String { get }
+    func reserve(udid: String, operation: SimulatorOptimizationOperation, planId: String) async -> Result<OptimizationHold, OptimizationRefusal>
+    func begin(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal>
+    func finish(_ holdId: String, outcome: CleanupFinishOutcome, reason: String?) async -> Bool
+    func reconcile(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal>
+    func holds() async -> Result<[OptimizationHold], OptimizationRefusal>
+}
+
+/// One short connection per call. Ownership is the verified process plus `instanceId`, not the connection.
+public final class DaemonOptimizationCoordination: OptimizationCoordinating {
+    public let instanceId: String
+    private let socketPath: String
+    private let surface: ApprovalSurface
+    /// Holds whose operation ended in this process, whether or not the service heard about it.
+    private let ended = Mutex<Set<String>>([])
+
+    public init(socketPath: String, surface: ApprovalSurface, instanceId: String = "opt-" + UUID().uuidString.lowercased()) {
+        self.socketPath = socketPath
+        self.surface = surface
+        self.instanceId = instanceId
+    }
+
+    private func call<P: Encodable & Sendable, R: Codable & Sendable>(_ method: IPCMethod, _ params: P, _: R.Type) async
+        -> Result<R, OptimizationRefusal> {
+        let path = socketPath
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: Self.perform(path, method, params))
+            }
+        }
+    }
+
+    private static func perform<P: Encodable, R: Codable>(_ path: String, _ method: IPCMethod, _ params: P)
+        -> Result<R, OptimizationRefusal> {
+        do {
+            let client = try IPCClient(socketPath: path)
+            defer { client.close() }
+            switch try client.call(method, params, as: R.self) {
+            case .success(let r): return .success(r)
+            case .failure(let e): return .failure(refusal(e))
+            }
+        } catch {
+            return .failure(OptimizationRefusal(.serviceUnavailable))
+        }
+    }
+
+    static func refusal(_ e: IPCErrorBody) -> OptimizationRefusal {
+        let code: OptimizationRefusal.Code = switch e.code {
+        case .unsupportedProtocolVersion, .unknownMethod, .methodRequiresNewerProtocol: .serviceOutdated
+        case .untrustedApprovalSurface: .untrustedSurface
+        case .deviceNotObserved: .inventoryNotReady
+        case .deviceStateConflict: e.args["boot_state"] != nil ? .deviceChanging : .deviceNotAvailable
+        case .cleanupReservationConflict: .anotherOperation
+        case .cleanupOwnerActive: .operationStillRunning
+        case .deviceBusy:
+            switch e.args["reason"] {
+            case "active_lease": .activeLease
+            case "optimization_in_progress": .anotherOperation
+            case "process_scan_unavailable": .activityUnknown
+            default: .deviceInUse
+            }
+        default: .serviceRefused
+        }
+        return OptimizationRefusal(code, detail: e.args["reason"] ?? e.code.rawValue)
+    }
+
+    public func reserve(udid: String, operation: SimulatorOptimizationOperation, planId: String) async
+        -> Result<OptimizationHold, OptimizationRefusal> {
+        await call(.optimizationReserve, OptimizationReserveParams(udid: udid, operation: operation, planId: planId,
+                                                                   clientInstanceId: instanceId, ttlSeconds: 120, surface: surface),
+                   OptimizationHoldResult.self).map(\.hold)
+    }
+
+    public func begin(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal> {
+        await call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: surface), OptimizationHoldResult.self).map { _ in () }
+    }
+
+    /// Retried: `finish` is idempotent in the service.
+    public func finish(_ holdId: String, outcome: CleanupFinishOutcome, reason: String?) async -> Bool {
+        ended.withLock { _ = $0.insert(holdId) }
+        let p = OptimizationFinishParams(holdId: holdId, clientInstanceId: instanceId, outcome: outcome, reason: reason, surface: surface)
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(500)) }
+            if case .success = await call(.optimizationFinish, p, OptimizationReleaseResult.self) { return true }
+        }
+        return false
+    }
+
+    public func reconcile(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal> {
+        // Our own operation is either still running, or ended without the service hearing about it: then it is
+        // reported as uncertain first, so that the service applies the same checks as to any other hold.
+        if hold.clientInstanceId == instanceId, hold.state == .executing {
+            guard ended.withLock({ $0.contains(hold.id) }) else { return .failure(OptimizationRefusal(.operationStillRunning)) }
+            guard await finish(hold.id, outcome: .uncertain, reason: "finish_not_confirmed") else {
+                return .failure(OptimizationRefusal(.serviceUnavailable))
+            }
+        }
+        return await call(.optimizationReconcile, OptimizationReconcileParams(holdId: hold.id, udid: hold.udid, clientInstanceId: instanceId,
+                                                                              surface: surface), OptimizationReleaseResult.self).map { _ in () }
+    }
+
+    public func holds() async -> Result<[OptimizationHold], OptimizationRefusal> {
+        switch await call(.optimizationList, OptimizationListParams(surface: surface), OptimizationListResult.self) {
+        case .success(let r):
+            // An unreadable ledger may hide a hold of this simulator.
+            r.ledger == .ok ? .success(r.holds) : .failure(OptimizationRefusal(.serviceRefused, detail: "ledger_unavailable"))
+        case .failure(let e): .failure(e)
+        }
+    }
+}

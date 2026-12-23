@@ -17,10 +17,13 @@ import SRMCore
 /// reset, register, unregister; Loadvian's own app and `loadvian storage` CLI only) require `v: 6`. They
 /// introduce no reason code: refusals use `invalid_params` with a `reason` argument, `untrusted_approval_surface`,
 /// `recovery_mode` and `store_unavailable`, which every supported client already decodes.
+/// Version 7 (M9, D-216) is additive: simulator optimization holds (reserve, begin, finish, reconcile, list;
+/// Loadvian's own app and the interactive `loadvian optimize` CLI only) require `v: 7`. No new reason code:
+/// participating work on a held simulator gets the existing retryable `device_busy` with a `reason` argument.
 public enum IPCProtocol {
-    public static let version = 6
+    public static let version = 7
     public static let minimumSupportedVersion = 2
-    public static let maximumSupportedVersion = 6
+    public static let maximumSupportedVersion = 7
     public static let headerBytes = 4
     /// Requests are small (identifiers and numbers), except `ai_history.save`: up to three family snapshots
     /// of at most 64 KiB each, sent as JSON strings (escaping overhead). 320 KiB bounds that request.
@@ -134,6 +137,12 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     case aiProjectsList = "ai_projects.list"
     case aiProjectRegister = "ai_projects.register"
     case aiProjectUnregister = "ai_projects.unregister"
+    // Protocol v7 (M9): simulator optimization holds. Loadvian app and `loadvian optimize` CLI only; never MCP.
+    case optimizationReserve = "optimization.reserve"
+    case optimizationBegin = "optimization.begin"
+    case optimizationFinish = "optimization.finish"
+    case optimizationReconcile = "optimization.reconcile"
+    case optimizationList = "optimization.list"
 
     /// Lowest request version that may call this method.
     public var minimumVersion: Int {
@@ -143,6 +152,7 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
         case .productionStatus, .approvalRequest, .approvalList, .approvalDecide, .devicePower, .workloadAttach: 4
         case .cleanupReserve, .cleanupRelease, .cleanupBegin, .cleanupFinish, .cleanupReconcile, .cleanupList: 5
         case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister: 6
+        case .optimizationReserve, .optimizationBegin, .optimizationFinish, .optimizationReconcile, .optimizationList: 7
         default: 2
         }
     }

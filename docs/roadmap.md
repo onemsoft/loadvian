@@ -19,6 +19,7 @@ Phases keep their identifiers and are grouped into milestones. This is a plannin
 | M6 | Onemsoft Ecosystem Integration | 11 | – | **Deferred** until Onemsoft HQ is ready (D-132); not scheduled, no active phase |
 | M7 | v1.1 Simulator & Storage Intelligence | M7-A…M7-D | v1.1.0 | **Development complete, local daily-use ready** (D-166); public release pending PO approval |
 | M8 | v1.2 AI Workspace Intelligence | M8-A…M8-F | v1.2.0 | **M8-A accepted, CONDITIONAL GO (D-171). M8-B accepted with restrictions (D-176; Cursor/Codex real-host inventory carried to M8-F). M8-C accepted with restricted real-host validation (D-182). M8-D accepted (D-189). M8-E accepted with conditions (D-197). M8-F split into F.1/F.2/F.3; M8-F.1 accepted (D-204). M8-F.2A Production History & Registry Integration implemented (D-204–D-207), pending PO acceptance.** The rest of M8-F.2 and M8-F.3 not authorized |
+| M9 | Active Simulator Optimization | M9 | next public version | **Implemented 2026-12-23 (D-215–D-219), pending Codex audit and PO acceptance;** physical verification open (V-2501). Report `docs/phases/m9-report.md`. No public release before optimization, safe cleanup and recommendations are complete (PO, 2026-12-23) |
 
 ## M8 milestones and acceptance criteria (D-167; M8-B restricted by D-171/D-172)
 

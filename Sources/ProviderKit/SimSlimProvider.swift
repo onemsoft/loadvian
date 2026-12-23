@@ -10,6 +10,7 @@ public struct SimSlimProvider: OptimizationProvider {
     public static let testedMajorMinor = (major: 0, minor: 16)
     public static let testedRange = "0.16.x"
     public static let disabledMutationReason = "mutation_disabled_phase_02"
+    public static let approvalRequiredReason = "user_approval_required"
     public static let disabledDeviceReadReason = "device_read_pending_validation"
 
     private let runner: any CommandRunner
@@ -155,6 +156,10 @@ public struct SimSlimProvider: OptimizationProvider {
 
     public static func capabilities(available: Bool) -> [OperationCapability] {
         ProviderOperation.allCases.map { op in
+            // M9: only through `loadvian optimize` or the app, after the user's approval; never through this status.
+            if op == .optimize || op == .restore {
+                return OperationCapability(operation: op, enabled: false, disabledReason: approvalRequiredReason)
+            }
             if op.mutates { return OperationCapability(operation: op, enabled: false, disabledReason: disabledMutationReason) }
             switch op {
             case .version, .listProfiles, .listFeatures:

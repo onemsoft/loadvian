@@ -628,7 +628,7 @@ public final class LeaseAuthority: @unchecked Sendable {
                                          paramsDigest: digest, sequence: params.sequence)
             let fresh = LeaseAuthorityView(phase: .active, ttlRemainingMilliseconds: ttl,
                                            graceRemainingMilliseconds: max(timing.graceMilliseconds, 0))
-            if let d = params.deviceId, cleanup?.blocksDevice(d) == true { throw LeaseFailure(.cleanupReserved) }
+            if let d = params.deviceId, let held = cleanup?.deviceFailure(d) { throw held }
             let outcome = try guarded {
                 try store.acquire(AcquireRequest(sessionId: sessionId, deviceId: params.deviceId, pool: params.pool,
                                                  project: params.project, ttlMilliseconds: ttl, wait: params.wait ?? false,
@@ -661,7 +661,7 @@ public final class LeaseAuthority: @unchecked Sendable {
         try validateCommon(requestId: params.requestId, sequence: params.sequence)
         let ttl = try timing.resolveTTL(params.ttlMilliseconds).get()
         return try leaseMutation(sessionId: sessionId, params, method: .leaseRenew) { store, lease, ctx, mono in
-            if self.cleanup?.blocksDevice(lease.deviceId) == true { throw LeaseFailure(.cleanupReserved) }
+            if let held = self.cleanup?.deviceFailure(lease.deviceId) { throw held }
             let fresh = LeaseAuthorityView(phase: .active, ttlRemainingMilliseconds: ttl,
                                            graceRemainingMilliseconds: max(self.timing.graceMilliseconds, 0))
             let renewed = try self.guarded {
@@ -824,7 +824,7 @@ public final class LeaseAuthority: @unchecked Sendable {
         guard LeaseIdentifiers.isSafeToken(deviceId) else { throw LeaseFailure(.invalidIdentifier, ["field": "device_id"]) }
         return try lock.withLock {
             guard namespaceKind == .test else { throw LeaseFailure(.notTestNamespace) }
-            if cleanup?.blocksDevice(deviceId) == true { throw LeaseFailure(.cleanupReserved) }
+            if let held = cleanup?.deviceFailure(deviceId) { throw held }
             let store = try requireMutable(scope: nil)
             let device = try guarded { try store.resolveQuarantineForTest(deviceId: deviceId, now: clock.now().wallClock) }
             clearReconcile(device.id)

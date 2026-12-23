@@ -519,6 +519,8 @@ private struct DeviceDetailCard: View {
             Divider()
             InstalledAppsSection(row: row)
             Divider()
+            SimulatorOptimizationSection(udid: row.udid)
+            Divider()
             cleanupSection
         }
     }
@@ -738,7 +740,7 @@ private struct RuntimesCard: View {
     }
 }
 
-/// Optional optimization provider (SimSlim). Status only: optimize/restore are not available.
+/// Optional optimization provider (SimSlim): installation and version. Operations are per simulator, in its details.
 private struct ProviderCard: View {
     @Environment(AppModel.self) private var model
 

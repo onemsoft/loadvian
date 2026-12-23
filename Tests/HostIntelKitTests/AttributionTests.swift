@@ -282,4 +282,21 @@ final class AttributionTests: XCTestCase {
         XCTAssertEqual(ProcArgs.udids(inProcArgs2: buf), [udidA])
         XCTAssertEqual(ProcArgs.udids(inProcArgs2: [1, 0]), [])
     }
+
+    /// M9: one simulator's memory, installed apps kept apart; no number without an exact attribution.
+    func testSimulatorFootprintReader() throws {
+        let app = "/Users/x/Library/Developer/CoreSimulator/Devices/\(udidA)/data/Containers/Bundle/Application/1/My.app/My"
+        let records = table() + [rec(143, 140, app, footprint: 500 * MB)]
+        let probe = FakeProcessProbe(records, simArgs: [140: [udidA], 150: [udidB]])
+        let now = Date(timeIntervalSince1970: 60 + 140_000 / 1e6)
+        let r = try XCTUnwrap(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: probe, now: now))
+        XCTAssertEqual(r.systemBytes, 390 * MB)
+        XCTAssertEqual(r.appBytes, 500 * MB)
+        XCTAssertEqual(r.processCount, 4)
+        XCTAssertTrue(r.complete)
+        XCTAssertEqual(try XCTUnwrap(r.secondsSinceBoot), 60, accuracy: 0.01)
+        XCTAssertNil(SimulatorFootprintReader.read(udid: udidB, bootedUDIDs: [udidA], probe: probe), "not booted")
+        let partial = FakeProcessProbe(records + [rec(144, 140, runtime + "/usr/libexec/x", footprint: nil)], simArgs: [140: [udidA]])
+        XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: partial)?.complete, false)
+    }
 }

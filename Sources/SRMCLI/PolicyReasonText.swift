@@ -39,7 +39,7 @@ enum PolicyReasonText {
         case .deviceReused: "Admitted on the already leased device"
         case .cpuUnknown: "CPU utilization is unknown (secondary signal)"
         case .swapOccupancyIgnored: "Swap occupancy is informational only, not an admission signal"
-        case .optimizationOpportunity: "An optimization provider could help (described only, never applied)"
+        case .optimizationOpportunity: "Optimizing a simulator could help (only you can start it)"
         case .workloadCompleted: "Completed"
         case .workloadFailed: "Reported as failed"
         case .workloadCancelled: "Cancelled"

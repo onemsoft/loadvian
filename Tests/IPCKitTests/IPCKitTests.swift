@@ -68,7 +68,13 @@ final class FramingTests: XCTestCase {
         // M4-B (v4): 6 additive production methods. M7-B (v5): 2 cleanup reservation methods;
         // M7-B.1 (v5, D-150): 4 lifecycle methods (begin/finish/reconcile/list), all trusted-app only.
         // M8-F.2A (v6, D-205): 6 AI history and project registry methods, Loadvian app and `storage` CLI only.
-        XCTAssertEqual(IPCMethod.allCases.count, 44)
+        // M9 (v7, D-216): 5 simulator optimization methods, Loadvian app and `optimize` CLI only.
+        XCTAssertEqual(IPCMethod.allCases.count, 49)
+        let optimization: Set<IPCMethod> = [.optimizationReserve, .optimizationBegin, .optimizationFinish, .optimizationReconcile, .optimizationList]
+        XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.minimumVersion == 7 }), optimization)
+        XCTAssertTrue(optimization.allSatisfy {
+            !$0.requiresSession && $0.productionScope == nil && !$0.isLeaseMutation && !$0.isWorkloadMutation
+        }, "optimization grants no lease, workload or production authority")
         XCTAssertTrue(IPCMethod.allCases.allSatisfy { !$0.rawValue.contains("exec") && !$0.rawValue.contains("delete") })
         XCTAssertEqual(Set(IPCMethod.allCases.filter(\.isLeaseMutation)),
                        [.leaseAcquire, .leaseRenew, .leaseRelease, .queueCancel, .poolResolveQuarantine])
@@ -100,7 +106,8 @@ final class FramingTests: XCTestCase {
         XCTAssertFalse(IPCProtocol.supports(1))
         XCTAssertTrue(IPCProtocol.supports(5))
         XCTAssertTrue(IPCProtocol.supports(6))
-        XCTAssertFalse(IPCProtocol.supports(7))
+        XCTAssertTrue(IPCProtocol.supports(7))
+        XCTAssertFalse(IPCProtocol.supports(8))
         XCTAssertFalse(IPCProtocol.supports(0))
         XCTAssertFalse(IPCMethod.leaseValidate.isLeaseMutation)
         XCTAssertTrue(IPCMethod.leaseValidate.requiresSession)

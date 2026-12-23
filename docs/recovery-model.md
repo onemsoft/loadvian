@@ -75,3 +75,7 @@ leased ──end──▶ reconciling ──idle──▶ available
 - **Restore (F-06).** Restoring an older database copy repeats `(namespace, epoch, device, generation)`, but every daemon start has a new random authority instance id and registration ends earlier sessions and leases, so no token from before the restore validates. Fixture-verified on isolated SQLite files.
 - **Migration.** v1 → v2 runs in one transaction on open; a failure leaves the v1 file untouched and the daemon starts in recovery (`migration_failed`).
 - **Shutdown (F-08).** An undrained stop is recorded as unclean (`previousShutdownClean = false` on the next start); the store is closed by the authority, never under a running request.
+
+## 9. Interrupted simulator optimization (M9)
+
+A started operation leaves two traces: the daemon's hold (`uncertain`) and the client's record (`applying`/`restoring`) with the previous state. Either one alone blocks a new optimization of that simulator. `loadvian optimize recover <UDID>` resolves both from the state that is read from the simulator (`docs/simslim-integration.md` §10.4). Losing the store does not lose the previous state, and losing the record does not release the hold.

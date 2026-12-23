@@ -73,7 +73,8 @@ final class SimSlimProviderTests: XCTestCase {
         XCTAssertTrue(runner.specs.allSatisfy { $0.executablePath == exe && $0.timeout <= .seconds(10) })
         let enabled = Set(s.capabilities.filter(\.enabled).map(\.operation))
         XCTAssertEqual(enabled, [.version, .listProfiles, .listFeatures])
-        XCTAssertEqual(s.capabilities.first { $0.operation == .optimize }?.disabledReason, "mutation_disabled_phase_02")
+        XCTAssertEqual(s.capabilities.first { $0.operation == .optimize }?.disabledReason, "user_approval_required")
+        XCTAssertEqual(s.capabilities.first { $0.operation == .watch }?.disabledReason, "mutation_disabled_phase_02")
         XCTAssertEqual(s.capabilities.first { $0.operation == .deviceStatus }?.disabledReason, "device_read_pending_validation")
     }
 

@@ -103,6 +103,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Quitting in the middle of a simulator change would leave it unverified and reserved.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.optimization.running != nil else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = L("opt.quit.title")
+        alert.informativeText = L("opt.quit.message")
+        alert.addButton(withTitle: L("opt.quit.keep"))
+        alert.addButton(withTitle: L("opt.quit.anyway"))
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         model.shutdown()
     }

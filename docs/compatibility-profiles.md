@@ -2,6 +2,8 @@
 
 Status: Phase 02. Source of truth: `Sources/ProviderKit/CompatibilityProfiles.swift` (also printed by `srm providers simslim status --json`). Evidence: SimSlim v0.16.0 source (`profiles.go`, `features.go`, `slim.go`) and README, reviewed 2026-12-09. **Nothing has been verified on a device yet** (no SimSlim install, no booted device, no live benchmark authorized).
 
+M9 note: the profiles a user can apply are `balanced` and `maximum` (`docs/simslim-integration.md` §10.3). The matrix below remains the evidence for what the disabled groups affect.
+
 ## 1. Profiles
 
 | Profile | Purpose | Provider changes |

@@ -356,6 +356,7 @@ public final class RequestRouter: @unchecked Sendable {
         case .cleanupReserve:
             let p = try params(CleanupReserveParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
+            guard !p.operation.isOptimization else { throw LeaseFailure(.invalidParams, ["field": "operation"]) }
             let book = try requireCleanup()
             // M7-B.2 (D-158): holds exist only in isolated test namespaces. The default (production)
             // namespace refuses them in every build, so a development build cannot hold production work.
@@ -375,21 +376,25 @@ public final class RequestRouter: @unchecked Sendable {
         case .cleanupBegin:
             let p = try params(CleanupBeginParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanup().requireClass(p.reservationId, optimization: false)
             let r = try requireCleanup().begin(p, owner: Self.owner(context.peer, p.appInstanceId))
             return ok(id, CleanupReservationResult(reservation: r.reservation, replayed: r.replayed))
         case .cleanupFinish:
             let p = try params(CleanupFinishParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanup().requireClass(p.reservationId, optimization: false)
             let r = try requireCleanup().finish(p, owner: Self.owner(context.peer, p.appInstanceId))
             return ok(id, CleanupFinishResult(reservation: r.reservation, replayed: r.replayed))
         case .cleanupReconcile:
             let p = try params(CleanupReconcileParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanup().requireClass(p.reservationId, optimization: false)
             try requireCleanup().reconcile(p, caller: Self.owner(context.peer, p.appInstanceId))
             return ok(id, CleanupReleaseResult(released: true))
         case .cleanupRelease:
             let p = try params(CleanupReleaseParams.self, data)
             try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanup().requireClass(p.reservationId, optimization: false)
             try requireCleanup().release(p.reservationId, owner: Self.owner(context.peer, p.appInstanceId),
                                          appInstanceId: p.appInstanceId)
             return ok(id, CleanupReleaseResult(released: true))
@@ -398,6 +403,8 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, try requireCleanup().listResult())
         case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister:
             return try aiHistory(method, id: id, data: data, peer: context.peer)
+        case .optimizationReserve, .optimizationBegin, .optimizationFinish, .optimizationReconcile, .optimizationList:
+            return try optimization(method, id: id, data: data, peer: context.peer)
         }
     }
 
@@ -413,7 +420,7 @@ public final class RequestRouter: @unchecked Sendable {
         }
     }
 
-    private func requireCleanup() throws -> CleanupReservationBook {
+    func requireCleanup() throws -> CleanupReservationBook {
         guard let cleanup else { throw LeaseFailure(.internalError, ["component": "cleanup"]) }
         return cleanup
     }

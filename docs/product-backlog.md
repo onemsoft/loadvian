@@ -432,3 +432,14 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | S-2217 | User-authorized cleanup through the trusted approval surface (execution gated as in M7-B). **AI provider data:** a future, separately authorized execution capability. It is not part of v1.2, has zero real candidates and must not be advertised (M8-F.1). Prerequisites are in `ai-workspace-intelligence.md` §15.10. | PO | after v1.2, separate authorization | Deferred (execution not authorized; TD-M7B-01/02/03) |
 | S-2218 | Before/after cleanup verification (verified reclaimed space, not allocated-byte deltas). | PO | M8-D+ | Model implemented, synthetic only (D-187); real verification deferred |
 | S-2219 | Provider-version-specific cleanup safety rules (unknown versions stay protected). | PO, D-170 | M8-D | Implemented: native rule catalog, unknown versions disable rules (D-185) |
+
+## M9 open items (D-215–D-219)
+
+| ID | Item | P |
+|---|---|---|
+| V-2501 | **Real simulator:** optimize, read back, before/after memory, restore of a non-standard previous state, interruption and recovery on an approved disposable device. Condition for release | P0 |
+| V-2502 | Overrides after a Mac restart (`reverted` state) | P1 |
+| V-2503 | Real rollback behaviour of the rc2 daemon with an open optimization hold | P1 |
+| TD-M9-01 | Optimize with SimSlim 0.18.x after a catalog review; Homebrew already offers it, and an upgrade leaves only restoring | P1 |
+| TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
+| S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |

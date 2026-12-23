@@ -1,0 +1,158 @@
+import Foundation
+
+// Protocol v7 (M9, D-216): simulator optimization holds. The daemon never runs the optimization tool and never
+// touches a simulator (D-081): a hold tells the authoritative service that the user approved one optimize or
+// restore operation on one exact simulator in the Loadvian app or on an interactive terminal, so participating
+// work cannot start on that simulator in the meantime. It shares the lifecycle, the persistence and the owner
+// rules of the cleanup operation ledger: `reserved` (short TTL) → `executing` (persisted, no TTL) → finished or
+// `uncertain` (persisted; keeps blocking until reconciled from the observed state).
+
+public enum SimulatorOptimizationOperation: String, Codable, Sendable, Hashable {
+    case optimize
+    case restore
+}
+
+public struct OptimizationReserveParams: Codable, Sendable, Hashable {
+    /// Canonical upper-case UDID.
+    public var udid: String
+    public var operation: SimulatorOptimizationOperation
+    /// Identifier of the preview the user approved.
+    public var planId: String
+    /// Random identifier of one running client instance (ownership, with the verified peer process).
+    public var clientInstanceId: String
+    public var ttlSeconds: Int?
+    public var surface: ApprovalSurface
+
+    public init(udid: String, operation: SimulatorOptimizationOperation, planId: String, clientInstanceId: String,
+                ttlSeconds: Int? = nil, surface: ApprovalSurface) {
+        self.udid = udid
+        self.operation = operation
+        self.planId = planId
+        self.clientInstanceId = clientInstanceId
+        self.ttlSeconds = ttlSeconds
+        self.surface = surface
+    }
+}
+
+public struct OptimizationHold: Codable, Sendable, Hashable {
+    public var id: String
+    public var udid: String
+    public var operation: SimulatorOptimizationOperation
+    public var state: CleanupReservationState
+    public var planId: String
+    /// Daemon instance that granted it.
+    public var generation: String
+    public var clientInstanceId: String
+    public var createdAt: Date
+    public var expiresAt: Date?
+    public var uncertainReason: String?
+    /// Owner liveness at the time of the response (`optimization.list`).
+    public var ownerState: CleanupOwnerState?
+
+    public init(id: String, udid: String, operation: SimulatorOptimizationOperation, state: CleanupReservationState,
+                planId: String, generation: String, clientInstanceId: String, createdAt: Date, expiresAt: Date? = nil,
+                uncertainReason: String? = nil, ownerState: CleanupOwnerState? = nil) {
+        self.id = id
+        self.udid = udid
+        self.operation = operation
+        self.state = state
+        self.planId = planId
+        self.generation = generation
+        self.clientInstanceId = clientInstanceId
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+        self.uncertainReason = uncertainReason
+        self.ownerState = ownerState
+    }
+}
+
+/// `optimization.begin` carries the whole approved scope again; every field must match the reservation.
+public struct OptimizationBeginParams: Codable, Sendable, Hashable {
+    public var holdId: String
+    public var udid: String
+    public var operation: SimulatorOptimizationOperation
+    public var generation: String
+    public var clientInstanceId: String
+    public var surface: ApprovalSurface
+
+    public init(hold: OptimizationHold, surface: ApprovalSurface) {
+        holdId = hold.id
+        udid = hold.udid
+        operation = hold.operation
+        generation = hold.generation
+        clientInstanceId = hold.clientInstanceId
+        self.surface = surface
+    }
+}
+
+public struct OptimizationHoldResult: Codable, Sendable, Hashable {
+    public var hold: OptimizationHold
+    public var replayed: Bool?
+
+    public init(hold: OptimizationHold, replayed: Bool? = nil) {
+        self.hold = hold
+        self.replayed = replayed
+    }
+}
+
+public struct OptimizationFinishParams: Codable, Sendable, Hashable {
+    public var holdId: String
+    public var clientInstanceId: String
+    /// `not_started` also gives back a hold that never began.
+    public var outcome: CleanupFinishOutcome
+    public var reason: String?
+    public var surface: ApprovalSurface
+
+    public init(holdId: String, clientInstanceId: String, outcome: CleanupFinishOutcome, reason: String? = nil,
+                surface: ApprovalSurface) {
+        self.holdId = holdId
+        self.clientInstanceId = clientInstanceId
+        self.outcome = outcome
+        self.reason = reason
+        self.surface = surface
+    }
+}
+
+/// Releases an uncertain hold after the client read the simulator's real state. Refused while the original owner
+/// may still run, or while any host process still references the simulator.
+public struct OptimizationReconcileParams: Codable, Sendable, Hashable {
+    public var holdId: String
+    public var udid: String
+    public var clientInstanceId: String
+    public var surface: ApprovalSurface
+
+    public init(holdId: String, udid: String, clientInstanceId: String, surface: ApprovalSurface) {
+        self.holdId = holdId
+        self.udid = udid
+        self.clientInstanceId = clientInstanceId
+        self.surface = surface
+    }
+}
+
+public struct OptimizationReleaseResult: Codable, Sendable, Hashable {
+    public var released: Bool
+    /// The hold when it stays (an `uncertain` report); nil when it was released.
+    public var hold: OptimizationHold?
+
+    public init(released: Bool, hold: OptimizationHold? = nil) {
+        self.released = released
+        self.hold = hold
+    }
+}
+
+public struct OptimizationListParams: Codable, Sendable, Hashable {
+    public var surface: ApprovalSurface
+    public init(surface: ApprovalSurface) { self.surface = surface }
+}
+
+public struct OptimizationListResult: Codable, Sendable, Hashable {
+    public var generation: String
+    public var holds: [OptimizationHold]
+    public var ledger: CleanupLedgerStatus
+
+    public init(generation: String, holds: [OptimizationHold], ledger: CleanupLedgerStatus) {
+        self.generation = generation
+        self.holds = holds
+        self.ledger = ledger
+    }
+}

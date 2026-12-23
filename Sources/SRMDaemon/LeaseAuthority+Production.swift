@@ -50,7 +50,7 @@ extension LeaseAuthority {
                              approvalId: String) throws -> ManagedDevice {
         try lock.withLock {
             guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
-            if cleanup?.blocksDevice(udid) == true { throw LeaseFailure(.cleanupReserved) }
+            if let held = cleanup?.deviceFailure(udid) { throw held }
             let store = try requireMutable(scope: .simulators)
             let d = try guarded {
                 try store.enrollUserDevice(udid: udid, name: name, pool: pool, deviceType: deviceType, runtime: runtime,
@@ -65,7 +65,7 @@ extension LeaseAuthority {
     public func unenrollDevice(udid: String, approvalId: String) throws -> ManagedDevice {
         try lock.withLock {
             guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
-            if cleanup?.blocksDevice(udid) == true { throw LeaseFailure(.cleanupReserved) }
+            if let held = cleanup?.deviceFailure(udid) { throw held }
             let store = try requireMutable(scope: nil)
             let d = try guarded { try store.unenrollUserDevice(udid: udid, approvalId: approvalId, now: clock.now().wallClock) }
             clearReconcile(udid)
@@ -78,7 +78,7 @@ extension LeaseAuthority {
     public func resolveQuarantineUser(udid: String, approvalId: String) throws -> ManagedDevice {
         try lock.withLock {
             guard namespaceKind == .default else { throw LeaseFailure(.namespaceMismatch, ["actual": "test"]) }
-            if cleanup?.blocksDevice(udid) == true { throw LeaseFailure(.cleanupReserved) }
+            if let held = cleanup?.deviceFailure(udid) { throw held }
             let store = try requireMutable(scope: .simulators)
             let d = try guarded { try store.resolveQuarantineUser(udid: udid, approvalId: approvalId, now: clock.now().wallClock) }
             clearReconcile(udid)
@@ -106,6 +106,77 @@ extension LeaseAuthority {
             let busy = deviceBusy || powerInFlight[p.target] != nil
             return try book.reserve(p, owner: owner, facts: CleanupReservationBook.WorkFacts(
                 managedDevices: managed, leasedDevice: leased, deviceBusy: busy, activeWorkloads: 0))
+        }
+    }
+
+    // MARK: - Optimization holds (M9, D-216)
+
+    /// What the router observed just before the call (outside every lock).
+    public struct OptimizationObservation: Sendable {
+        /// simctl state; nil when the device is not in a fresh inventory.
+        public var bootState: String?
+        /// Host-side work that uses or may use the simulator; nil = the process scan failed.
+        public var hostWork: Int?
+        public var trackedExecution: Bool
+
+        public init(bootState: String?, hostWork: Int?, trackedExecution: Bool) {
+            self.bootState = bootState
+            self.hostWork = hostWork
+            self.trackedExecution = trackedExecution
+        }
+
+        /// Unknown evidence never authorizes anything.
+        func requireIdle(_ udid: String) throws {
+            guard let bootState else { throw LeaseFailure(.deviceNotObserved, ["device_id": udid]) }
+            guard bootState == "Shutdown" || bootState == "Booted" else {
+                throw LeaseFailure(.deviceStateConflict, ["boot_state": bootState])
+            }
+            try requireNoWork()
+        }
+
+        func requireNoWork() throws {
+            guard !trackedExecution else { throw LeaseFailure(.deviceBusy, ["reason": "srm_execution"]) }
+            guard let hostWork else { throw LeaseFailure(.deviceBusy, ["reason": "process_scan_unavailable"]) }
+            guard hostWork == 0 else { throw LeaseFailure(.deviceBusy, ["reason": "host_process", "count": String(hostWork)]) }
+        }
+    }
+
+    /// Creates an optimization hold atomically with the lease, availability and power facts of the device.
+    /// Works for unmanaged simulators and for available managed ones, in every namespace, without production
+    /// activation: each operation is approved individually by the user on a trusted surface.
+    public func reserveOptimization(_ p: OptimizationReserveParams, owner: CleanupReservationBook.Owner,
+                                    observation: OptimizationObservation, book: CleanupReservationBook) throws -> OptimizationHold {
+        let params = CleanupReserveParams(kind: .simulator, target: p.udid, planId: p.planId,
+                                          operation: CleanupReservationBook.operation(p.operation),
+                                          appInstanceId: p.clientInstanceId, ttlSeconds: p.ttlSeconds, surface: p.surface)
+        try CleanupReservationBook.validate(params)
+        return try lock.withLock {
+            let store = try requireMutable(scope: nil)
+            let mono = clock.now().monotonicNanoseconds
+            if try !guarded({ try store.leases(state: .active, deviceId: p.udid, limit: 1) }).isEmpty {
+                throw LeaseFailure(.deviceBusy, ["reason": "active_lease"])
+            }
+            if let device = try guarded({ try store.device(p.udid) }), device.availability != .available {
+                throw LeaseFailure(.deviceStateConflict, ["availability": device.availability.rawValue])
+            }
+            if let inflight = powerInFlight[p.udid], mono < inflight.deadline {
+                throw LeaseFailure(.deviceBusy, ["reason": "power_operation_in_flight"])
+            }
+            try observation.requireIdle(p.udid)
+            let r = try book.reserve(params, owner: owner, facts: CleanupReservationBook.WorkFacts(
+                managedDevices: [], leasedDevice: false, deviceBusy: false, activeWorkloads: 0))
+            // Earlier idle evidence does not survive an operation that restarts the simulator.
+            verifiedIdle[p.udid] = nil
+            guard let hold = CleanupReservationBook.hold(r) else { throw LeaseFailure(.internalError, ["component": "optimization"]) }
+            return hold
+        }
+    }
+
+    /// Audit trail of started and ended operations (best effort, like power operations).
+    func auditOptimization(_ kind: String, _ hold: OptimizationHold, detail: String) {
+        lock.withLock {
+            try? store?.appendAudit(kind: "optimization." + kind, subject: hold.udid, reason: nil,
+                                    detail: "operation=\(hold.operation.rawValue) \(detail)", now: clock.now().wallClock)
         }
     }
 
@@ -168,7 +239,7 @@ extension LeaseAuthority {
                 return r
             }
             // M7-B.1 (H3): authorization (not the report) is refused under a simulator cleanup.
-            if cleanup?.blocksDevice(p.deviceId) == true { throw LeaseFailure(.cleanupReserved) }
+            if let held = cleanup?.deviceFailure(p.deviceId) { throw held }
             guard let approvalId = p.approvalId, LeaseIdentifiers.isServerIdentifier(approvalId, prefix: ApprovalBook.prefix)
             else { throw LeaseFailure(.approvalNotGranted, ["reason": "approval_required"]) }
             guard let device = try guarded({ try store.device(p.deviceId) }) else {

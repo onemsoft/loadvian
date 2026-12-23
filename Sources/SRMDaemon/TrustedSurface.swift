@@ -22,12 +22,15 @@ public struct TrustedSurfacePolicy: Sendable {
 
     private let check: @Sendable (PeerCredentials) -> Verdict
     private let historyCheck: @Sendable (PeerCredentials) -> Verdict
+    private let optimizationCheck: @Sendable (PeerCredentials) -> Verdict
 
     /// `history` (M8-F.2A): who may use the AI history and project registry methods. Defaults to `check`.
     public init(check: @escaping @Sendable (PeerCredentials) -> Verdict,
-                history: (@Sendable (PeerCredentials) -> Verdict)? = nil) {
+                history: (@Sendable (PeerCredentials) -> Verdict)? = nil,
+                optimization: (@Sendable (PeerCredentials) -> Verdict)? = nil) {
         self.check = check
         historyCheck = history ?? check
+        optimizationCheck = optimization ?? check
     }
 
     public func verify(_ peer: PeerCredentials) -> Verdict { check(peer) }
@@ -35,6 +38,12 @@ public struct TrustedSurfacePolicy: Sendable {
     /// M8-F.2A (D-205): AI storage history and the project registry are used only by Loadvian's own app and
     /// by `loadvian storage …` commands; never by `loadvian mcp`, an agent or another local process.
     public func verifyHistory(_ peer: PeerCredentials) -> Verdict { historyCheck(peer) }
+
+    /// M9 (D-216): simulator optimization holds come only from Loadvian's own app and from `loadvian optimize …`
+    /// (which confirms on an interactive terminal); never from `loadvian mcp`, an agent or another process.
+    public func verifyOptimization(_ peer: PeerCredentials) -> Verdict { optimizationCheck(peer) }
+
+    public static let cliOptimizationCommands: Set<String> = ["optimize"]
 
     /// CLI command group allowed to use the AI history methods.
     public static let cliHistoryCommands: Set<String> = ["storage"]
@@ -54,6 +63,8 @@ public struct TrustedSurfacePolicy: Sendable {
             surface(peer, cli: cli, apps: apps, commands: cliApprovalCommands)
         }, history: { peer in
             surface(peer, cli: cli, apps: apps, commands: cliHistoryCommands)
+        }, optimization: { peer in
+            surface(peer, cli: cli, apps: apps, commands: cliOptimizationCommands)
         })
     }
 

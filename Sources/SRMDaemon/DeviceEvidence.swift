@@ -61,6 +61,30 @@ public enum DeviceEvidenceRules {
     }
 }
 
+extension DeviceEvidenceRules {
+    /// Host-side work that forbids restarting a simulator for optimization (M9): every process that references the
+    /// UDID (as for shutdown), plus test runs that name no simulator UDID at all, because their destination may be
+    /// this one (`-destination name=…`). The Simulator window app is a viewer, not work.
+    public static func optimizationHostWork(udid: String, processes: [ObservedProcess], excludingPID: Int32?) -> Int {
+        processes.filter { p in
+            guard p.pid != excludingPID, !p.isInDevice(udid: udid) else { return false }
+            let exe = p.executablePath ?? p.arguments.first ?? ""
+            if exe.hasSuffix("/Simulator.app/Contents/MacOS/Simulator") { return false }
+            return p.references(udid: udid) || isUnattributedTestRun(p, executable: exe)
+        }.count
+    }
+
+    static func isUnattributedTestRun(_ p: ObservedProcess, executable: String) -> Bool {
+        guard (executable as NSString).lastPathComponent == "xcodebuild",
+              p.arguments.contains(where: { $0 == "test" || $0 == "test-without-building" }) else { return false }
+        // A run whose every `-destination` has an exact `id=<UDID>` names other devices, not this simulator.
+        let destinations = zip(p.arguments, p.arguments.dropFirst()).filter { $0.0 == "-destination" }.map(\.1)
+        return destinations.isEmpty || !destinations.allSatisfy { d in
+            d.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("id=") }
+        }
+    }
+}
+
 /// Inventory view for evidence: simctl state per UDID with its freshness.
 public struct DeviceInventoryView: Sendable {
     public var fresh: Bool

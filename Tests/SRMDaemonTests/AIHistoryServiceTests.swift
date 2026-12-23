@@ -208,7 +208,7 @@ final class AIHistoryServiceTests: XCTestCase {
         let r = router()
         XCTAssertEqual(code(call(r, .aiHistorySave, AIHistorySaveParams(scanId: "scan_1", snapshots: [payload(snap())]), v: 5)),
                        "method_requires_newer_protocol", "a v5 request never reaches the handler")
-        XCTAssertEqual(code(call(r, .aiHistorySave, AIHistorySaveParams(scanId: "scan_1", snapshots: [payload(snap())]), v: 7)),
+        XCTAssertEqual(code(call(r, .aiHistorySave, AIHistorySaveParams(scanId: "scan_1", snapshots: [payload(snap())]), v: 8)),
                        "unsupported_protocol_version")
         XCTAssertEqual(try store.aiSnapshots(limit: 1_000).count, 0)
         // Approval policy is separate: an app trusted for history is not thereby an approval surface.
