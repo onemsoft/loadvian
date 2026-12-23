@@ -472,7 +472,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 |---|---|---|
 | V-2701 | The Recommendations page and its buttons by hand in the running app, with and without the service; M11 checked an offscreen rendering, routing tests and the CLI | P0, M14 |
 | S-2701 | Read-only MCP access to the same report | **Done (M12, D-270)** |
-| S-2702 | Visual polish of the cards | M13 |
+| S-2702 | Visual polish of the cards | **Done (M13, D-274)** |
 
 ## M12 — Product Completion & Agent Integration (D-269–D-272)
 
@@ -484,3 +484,14 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | TD-M12-01 | An installed service older than IPC 8 answers growth and projects with `service_outdated`; `loadvian recommendations` then works without the saved history, as before M12 | With the next installation |
 | TD-M12-02 | Without a saved scan the two scanning views of `get_ai_workspace` can take up to 40 s; there is no progress message | P2 |
 | TD-M12-03 | `ProductionServerTests.testOptimizationAndCoordinatedWorkExcludeEachOther` is unstable: after an optimization the device sometimes does not become `available` within 5 s, and the lease is refused. The refusal is the safe direction. Seen in M12 in 3 of 7 runs and on the M11 commit `83d185e` in 4 of 26, so it is older than M12. The cause (test timing or a late idle check in the service) is not known and has to be found before release | P0, M14 |
+
+## M13 — Premium Product Experience (D-274–D-277)
+
+| ID | Item | P |
+|---|---|---|
+| V-2901 | By hand in the running app, EN and TR: VoiceOver order, full keyboard use, Reduce Motion, Increase Contrast, the approval sheets with a real preview. M13 checked them by code and by screenshots with synthetic data | P0, M14 |
+| V-2902 | CPU and memory of the signed release build on the open Overview and with only the menu bar; M13 compared debug builds in short runs | M14 |
+| S-2901 | The sidebar selection uses the system accent color, because the app has no accent color asset | P2 |
+| S-2902 | A sidebar row can stay bold after the page was left (seen in the showcase with Settings) | P2 |
+| S-2903 | Policies, Sessions and Active Management have the new components but their earlier structure | P2 |
+| S-2904 | Growth lists technical scope names (`category:…`) | P2 |

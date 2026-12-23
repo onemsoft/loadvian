@@ -99,7 +99,7 @@ Must feel premium, modern, technical, lightweight and trustworthy, like a native
 ### 5.5 UI identity constraints
 
 - Native macOS first: standard controls, sidebar navigation, system materials, Light/Dark. No custom window chrome, splash screens or skins.
-- Brand presence is limited to the app icon, menu bar glyph, About window, first-run/empty states, website and release assets. Dashboards stay data-first.
+- Brand presence in the app follows `design-system.md` (D-274, replaces the earlier limit to identity surfaces): one Midnight panel per page, teal for interaction, never for status. Dashboards stay data-first.
 - Every value keeps its freshness label (live/stale/unavailable/demo); demo data stays visibly labelled.
 - English primary, Turkish secondary (D-045); the product name is never translated.
 - Accessibility: VoiceOver labels on every status, sufficient contrast in both appearances, no information by color alone.
