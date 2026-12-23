@@ -1,4 +1,5 @@
 import Darwin
+import AdvisorKit
 import Foundation
 import IPCKit
 import LeaseKit
@@ -104,33 +105,50 @@ final class ObservationTests: XCTestCase {
         XCTAssertNotNil(second.cpuUserPercent, "second sample after ≥ 0.5 s must yield a CPU rate")
         XCTAssertNotNil(second.memory)
     }
-
-    func testInsightsLeadWithPressureNotFreeMemory() {
-        func reading(_ p: MemoryPressureState, swapOut: Double? = 0, swapUsed: UInt64? = 0, cpuUser: Double? = 10) -> HostReading {
-            HostReading(collectedAt: Date(), pressure: p, swapUsedBytes: swapUsed, swapOutBytesPerSecond: swapOut,
-                        cpuUserPercent: cpuUser, cpuSystemPercent: 5)
+    /// M11: the advisor replaced the earlier insight list; the same readings still lead to the same statements.
+    func testAdvisorLeadsWithPressureNotFreeMemory() {
+        let now = Date(), t = PolicyConfiguration.standard
+        func report(_ p: MemoryPressureState, swapOut: Double = 0, swapUsed: UInt64 = 0, cpu: Double = 15,
+                    _ edit: (inout AdvisorInput) -> Void = { _ in }) -> AdvisorReport {
+            var i = AdvisorInput(now: now)
+            i.host = HostFacts(observedAt: now, pressure: p, swapUsedBytes: swapUsed, windowSeconds: 20,
+                               swapOutBytesPerSecond: [swapOut, swapOut, swapOut], cpuBusyPercent: [cpu, cpu, cpu])
+            edit(&i)
+            return AdvisorEngine.evaluate(i)
         }
-        let t = PolicyConfiguration.standard
-        var i = InsightEngine.insights(InsightInputs(reading: reading(.normal)))
-        XCTAssertEqual(i.map(\.key), ["insight.pressure.normal"])
-        i = InsightEngine.insights(InsightInputs(reading: reading(.normal, swapUsed: 1 << 30)))
-        XCTAssertEqual(i.map(\.key), ["insight.pressure.normal", "insight.swap.occupancyOnly"])
-        i = InsightEngine.insights(InsightInputs(reading: reading(.warning, swapOut: t.swapOutWarnBytesPerSecond)))
-        XCTAssertEqual(Set(i.map(\.key)), ["insight.pressure.warning", "insight.swap.high"])
-        i = InsightEngine.insights(InsightInputs(reading: reading(.unknown(rawLevel: nil))))
-        XCTAssertEqual(i.first?.key, "insight.pressure.unknown")
-        XCTAssertEqual(i.first?.severity, .warning)
-        i = InsightEngine.insights(InsightInputs(
-            reading: reading(.critical, swapOut: t.swapOutCriticalBytesPerSecond, cpuUser: 99),
-            volume: VolumeReading(collectedAt: Date(), totalBytes: 1 << 40, availableBytes: 1 << 30, importantUsageBytes: 1 << 30),
-            daemonReachable: false, bootedSimulators: 3))
-        XCTAssertEqual(i.first?.severity, .critical)
-        XCTAssertTrue(i.contains { $0.key == "insight.disk.low" && $0.args.first == .bytes(1 << 30) })
-        XCTAssertTrue(i.contains { $0.key == "insight.simulators.multipleBooted" && $0.args == [.count(3)] })
-        XCTAssertTrue(i.contains { $0.key == "insight.daemon.notRunning" })
-        XCTAssertEqual(i.map(\.severity), i.map(\.severity).sorted(by: >), "most severe first")
-        // Unknown inputs produce no claims beyond pressure.
-        XCTAssertTrue(InsightEngine.insights(InsightInputs()).isEmpty)
+        XCTAssertEqual(report(.normal).state, .healthy)
+        XCTAssertEqual(report(.normal, swapUsed: 1 << 30).recommendations, [], "swap occupancy alone is no problem")
+        let warning = report(.warning, swapOut: t.swapOutWarnBytesPerSecond)
+        XCTAssertEqual(warning.recommendations.map(\.rule), [.memoryPressure])
+        XCTAssertTrue(warning.recommendations[0].evidence.contains { $0.key == .swapOutRate })
+        XCTAssertEqual(report(.unknown(rawLevel: nil)).state, .insufficient)
+        XCTAssertTrue(report(.unknown(rawLevel: nil)).gaps.contains { $0.code == .pressureUnknown })
+        let r = report(.critical, swapOut: t.swapOutCriticalBytesPerSecond, cpu: 100) { i in
+            i.volume = .make(at: now, important: 1 << 30, available: 1 << 40)
+            i.simulators = SimulatorFacts(observedAt: now, devices: (1...3).map {
+                SimulatorFact(udid: "\($0)", name: "S\($0)", state: .booted, available: true) })
+        }
+        XCTAssertEqual(r.recommendations.first?.priority, .critical)
+        XCTAssertEqual(r.recommendations.map(\.rule), [.memoryPressure, .diskLow, .cpuSaturated])
+        XCTAssertTrue(r.recommendations[0].evidence.contains(.init(.bootedSimulators, .measured, .count(3))))
+        XCTAssertTrue(r.recommendations[1].evidence.contains(.init(.freeDisk, .measured, .bytes(1 << 30))))
+        XCTAssertTrue(r.gaps.contains { $0.code == .serviceNotObserved && $0.action?.kind == .startService })
+        XCTAssertEqual(r.recommendations.map(\.priority), r.recommendations.map(\.priority).sorted(), "most urgent first")
+        XCTAssertTrue(AdvisorEngine.evaluate(AdvisorInput(now: now)).recommendations.isEmpty, "unknown inputs make no claim")
+    }
+
+    func testEveryAdvisorDestinationOpensAnExistingPage() {
+        for d in AdvisorDestination.allCases {
+            let route = AdvisorRoute.make(RecommendedAction(.reviewResources, d))
+            XCTAssertTrue((Destination.monitor + Destination.coordinate + Destination.app).contains(route.page), d.rawValue)
+            XCTAssertEqual(route.aiTab != nil, route.page == .aiWorkspace, d.rawValue)
+            XCTAssertFalse(route.opensCleanupReview)
+        }
+        XCTAssertTrue(AdvisorRoute.make(RecommendedAction(.reviewCleanupPlan, .storage)).opensCleanupReview)
+        XCTAssertFalse(AdvisorRoute.make(RecommendedAction(.runFreshScan, .storage)).opensCleanupReview)
+        XCTAssertEqual(AdvisorRoute.make(RecommendedAction(.reviewSimulator, .simulators), subjects: [.init(id: "U", name: "n")]).simulator, "U")
+        XCTAssertEqual(Destination.allCases.last, .recommendations, "existing shortcuts keep their order")
+        XCTAssertEqual(Set(Destination.monitor + Destination.coordinate + Destination.app).count, Destination.allCases.count)
     }
 }
 

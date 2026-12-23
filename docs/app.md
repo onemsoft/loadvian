@@ -114,6 +114,10 @@ The simulator details show the optimization state, what is turned off, the memor
 
 Scan Storage (one bounded, cancellable detailed scan; refused in demo mode and under constrained conditions), free space, measured groups ("—" when unknown), largest complete items, Review Cleanup (five classes, no default selection, per-item reasons, impact, data-loss, rebuild cost, reversibility and measurement time), confirmation sheet with irreversible/Trash/race warnings and an explicit acknowledgement, progress, cancellation, per-item results and local history. The dashboard shows a distribution bar of measured groups (runtimes are reported, not measured, and stay out of it), clickable category tiles with contextual details (size kinds, largest complete items), a visible Review Cleanup Opportunities entry and an "About these measurements" disclosure. In demo mode the page shows only the synthetic `DemoStorageFixture` (inventory, volume, coordination facts) with a demo notice and badge; cleanup can never run there (D-142). Device pinning lives in the Simulators device detail. Execution is available only in development builds with `LOADVIAN_DEV_CLEANUP_EXECUTION=1`; release builds show read-only plans. See docs/storage-cleanup.md. **v1.1 (D-164):** when execution is unavailable (every release build, demo included) the review is labelled "Plan only", shows estimates as estimates and offers no Review Cleanup… button and no approval sheet.
 
+## Recommendations (M11, D-259–D-263)
+
+Monitor > Recommendations lists what the advisor found, with priority and category filters, evidence, expected benefit, limits and a button to the page where the user decides. The Overview shows the first three. What could not be judged is listed under "Not known". The page starts no scan. Details: `resource-advisor.md`.
+
 ## AI Workspace (M8-E, D-190–D-196)
 
 One sidebar destination with six views: Overview, Providers, Growth, Projects, Cleanup Review and Compatibility.

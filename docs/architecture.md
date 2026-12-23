@@ -164,6 +164,7 @@ Phase 02 added `HostIntelKit` (process probe, attribution rules, scanner) and `P
 gained rates and the sampling session. See `resource-intelligence.md` §1 and §11.2 below.
 Phase 03 added `StorageKit` (read-only storage intelligence and non-executable cleanup plans,
 see `storage-intelligence.md`) and the `loadvian storage …` commands.
+M11 added `AdvisorKit` (pure recommendation engine, see `resource-advisor.md`).
 Planned for later phases (not created yet): `PolicyKit`, `SchedulerKit`,
 `SafetyKit`, `RecoveryKit`, `StateStore`, `loadviand`, `Apps/SRMApp`.
 

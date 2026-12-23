@@ -28,7 +28,11 @@ struct SimulatorsView: View {
             RuntimesCard()
             ProviderCard()
         }
-        .onAppear { model.openSimulators() }
+        .onAppear {
+            model.openSimulators()
+            if let udid = model.simulatorToShow { selected = model.simulatorRows.first { $0.id.uppercased() == udid }?.id }
+            model.simulatorToShow = nil
+        }
     }
 }
 

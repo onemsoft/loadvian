@@ -187,15 +187,6 @@ enum StatusLevel: Hashable {
         case .demo: "flask.fill"
         }
     }
-
-    init(_ severity: InsightSeverity) {
-        switch severity {
-        case .info: self = .info
-        case .advisory: self = .warning
-        case .warning: self = .warning
-        case .critical: self = .critical
-        }
-    }
 }
 
 // MARK: - Surfaces
@@ -481,6 +472,6 @@ struct LockedFeatureView: View {
 struct SectionLabel: View {
     let text: String
     var body: some View {
-        Text(text.uppercased()).font(DS.Font.label).foregroundStyle(.secondary).tracking(0.4)
+        Text(text.uppercased(with: Loc.locale)).font(DS.Font.label).foregroundStyle(.secondary).tracking(0.4)
     }
 }

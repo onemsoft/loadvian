@@ -1,0 +1,48 @@
+# Resource Advisor (M11, D-259–D-263)
+
+Answers, from data Loadvian already has: what slows this Mac down, what uses its space, what can be optimized, what could be cleaned up, and what can be done now. It is local and deterministic: no model, network, telemetry, new service or background scan. A recommendation carries no authority; approval, holds and the execution gates stay in the workflow it opens.
+
+## Parts
+
+| Part | Role |
+|---|---|
+| `AdvisorKit` | Pure engine: `AdvisorEngine.evaluate(AdvisorInput) -> AdvisorReport`. No I/O, no clock, no state |
+| `AdvisorFacts.swift` | Small facts with their observation time, reduced once from existing results (inventory, review, AI report) |
+| `SRMCLI/Recommendations.swift` | Maps service answers to facts; `loadvian recommendations` |
+| `SRMApp/AppModel+Advisor.swift` | Feeds the engine from the app's own readings; Recommendations page and Overview summary |
+
+The same report type can be served by MCP later (M12); it is `Codable` and holds codes, not texts.
+
+## Recommendation
+
+`id` (`<rule>` or `<rule>:<scope>`, stable), `rule`, `category`, `priority`, `confidence`, `observedAt`, `evidence`, `benefit`, `limitations`, `action`, `subjects` (at most 5, with the real `subjectCount`), `includes`.
+
+- **Evidence kinds:** `measured`, `reported` (by simctl), `estimate`, `unknown`. Unknown is never 0.
+- **Benefit:** a number only as the upper bound of a scan. No memory or speed gain is ever predicted; there is no health score.
+- **Action availability:** `available`, `review_only` (can be opened, Loadvian does not carry it out) or `blocked`, with reasons. The app disables blocked actions.
+
+## Rules
+
+| Category | Rules |
+|---|---|
+| memory, cpu | pressure warning/critical; lasting swap-out; lasting CPU load |
+| workloads | service recovery, waiting work with its reason, open approvals, locked devices |
+| simulators | several running, optimization possible (verified runtime, not reserved, tool available), interrupted optimization, unavailable, not started for 90 days, runtime without a simulator |
+| storage, cleanup | low disk, large DerivedData, old items, cleanup candidates (`potentiallyEligible` of the existing review only), unfinished cleanup |
+| ai_storage | size, project share, growth between comparable measurements, old artifacts. Never a cleanup action |
+| compatibility | AI tool versions, optimization tool, runtimes of running simulators |
+
+Pressure, swap, CPU and free-disk limits are those of `PolicyConfiguration`. The others (10 GB large, 1 GB notable, 90 days, 3 readings over 10 s) only decide what is worth mentioning; they are chosen, not calibrated.
+
+## Freshness, duplicates, bounds
+
+- Limits: host 90 s, service 120 s, volume and processes 5 min, simulators 15 min, storage scan 6 h, AI measurement 7 days. Older or future-dated data becomes a **gap**, never a recommendation. Without a current host reading or a known pressure the report is `insufficient`, never `healthy`.
+- One recommendation per cause (memory, CPU, disk, AI size): the most urgent stays, takes over the evidence and limits of the others and names them in `includes`.
+- At most 20 recommendations; the rest is counted in `omitted`.
+- The app evaluates at most every 5 s and only while the Overview or Recommendations page is visible. Scan results are reduced once per scan.
+
+## Known limits
+
+- The CLI takes two readings one second apart, so a CPU or swap statement there has low confidence. It does not know the app's pinned simulators.
+- Whether a simulator can be optimized is confirmed only by the optimization workflow itself; before that the confidence is medium.
+- The largest program is known only after the Resources page was open (process attribution runs there only).

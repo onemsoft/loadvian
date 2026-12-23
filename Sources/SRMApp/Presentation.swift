@@ -131,19 +131,6 @@ enum ReasonText {
         case .unknown?, nil: (.unknown, L("pressure.unknown"))
         }
     }
-
-    static func insight(_ i: Insight) -> (title: String, body: String) {
-        let args = i.args.map { a -> String in
-            switch a {
-            case .count(let n): Fmt.count(n)
-            case .percent(let p): Fmt.percent(Double(p))
-            case .bytes(let b): Fmt.bytes(b)
-            }
-        }
-        let title = String(format: L(i.key), locale: Loc.locale, arguments: args.map { $0 as CVarArg })
-        let body = String(format: L(i.key + ".body"), locale: Loc.locale, arguments: args.map { $0 as CVarArg })
-        return (title, body)
-    }
 }
 
 /// Localized simctl device state; unknown states stay verbatim (M5-B).

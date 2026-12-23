@@ -5,13 +5,6 @@ import IPCKit
 import SRMCore
 import StorageKit
 
-/// Sub-views of the single AI Workspace destination (M8-E, D-191).
-enum AIWorkspaceTab: String, CaseIterable, Identifiable, Hashable {
-    case overview, providers, growth, projects, cleanup, compatibility
-    var id: String { rawValue }
-    var titleKey: String { "ai.tab.\(rawValue)" }
-}
-
 /// Forwards traversal progress to the main actor at most every 0.4 s (no high-frequency UI refresh).
 final class AIProgressRelay: @unchecked Sendable {
     private let lock = NSLock()

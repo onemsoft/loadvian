@@ -1,3 +1,4 @@
+import AdvisorKit
 import Foundation
 import IPCKit
 import LeaseKit
@@ -52,6 +53,17 @@ final class LocalizationCatalogTests: XCTestCase {
         for a in DeviceAvailability.allCases { XCTAssertNotNil(c["device.availability.\(a.rawValue)"], a.rawValue) }
         for s in SessionState.allCases { XCTAssertNotNil(c["session.state.\(s.rawValue)"], s.rawValue) }
         for w in WorkloadCategory.allCases { XCTAssertNotNil(c["workload.category.\(w.rawValue)"], w.rawValue) }
+    }
+
+    /// M11: the app shows the advisor's English texts, translated; codes of other modules have their own keys.
+    func testAdvisorTextsAreTheCatalogTexts() throws {
+        let c = try catalog()
+        for (key, english) in AdvisorText.table {
+            XCTAssertEqual(c[key]?["en"], english, key)
+            XCTAssertNotNil(c[key]?["tr"], key)
+        }
+        for d in Destination.allCases { XCTAssertNotNil(c[d.titleKey], d.rawValue) }
+        for s in StorageCategory.allCases { XCTAssertNotNil(c["storage.category.\(s.rawValue)"], s.rawValue) }
     }
 
     /// M4-C dynamic keys: notification texts and settings, approval operations, menu bar states.
@@ -168,13 +180,6 @@ final class LocalizationCatalogTests: XCTestCase {
             for m in regex.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
                 used.insert((s as NSString).substring(with: m.range(at: 1)))
             }
-        }
-        let insights = try String(contentsOf: Self.root.appendingPathComponent("Sources/SRMAppCore/Insights.swift"), encoding: .utf8)
-        let ins = try NSRegularExpression(pattern: #""(insight\.[A-Za-z.]+)""#)
-        for m in ins.matches(in: insights, range: NSRange(insights.startIndex..., in: insights)) {
-            let k = (insights as NSString).substring(with: m.range(at: 1))
-            used.insert(k)
-            used.insert(k + ".body")
         }
         XCTAssertGreaterThan(used.count, 300)
         XCTAssertEqual(used.subtracting(c.keys).sorted(), [])

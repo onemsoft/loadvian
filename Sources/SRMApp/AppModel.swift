@@ -1,3 +1,4 @@
+import AdvisorKit
 import AppKit
 import Foundation
 import HostIntelKit
@@ -11,39 +12,6 @@ import SRMAppCore
 import SRMCLI
 import SRMCore
 import StorageKit
-
-enum Destination: String, CaseIterable, Identifiable, Hashable {
-    // M8-E: `aiWorkspace` is declared last so the existing ⌘1…⌘0 navigation shortcuts keep their order; the
-    // sidebar still lists it in the Monitor section after Storage.
-    case overview, resources, simulators, storage, production, workloads, queue, policies, sessions, integrations, settings,
-         about, aiWorkspace
-
-    var id: String { rawValue }
-
-    var symbol: String {
-        switch self {
-        case .overview: "gauge.with.dots.needle.33percent"
-        case .resources: "memorychip"
-        case .simulators: "iphone"
-        case .storage: "internaldrive"
-        case .aiWorkspace: "sparkles.rectangle.stack"
-        case .production: "checkmark.shield"
-        case .workloads: "hammer"
-        case .queue: "list.number"
-        case .policies: "checklist"
-        case .sessions: "person.2"
-        case .integrations: "puzzlepiece.extension"
-        case .settings: "gearshape"
-        case .about: "info.circle"
-        }
-    }
-
-    var titleKey: String { "nav.\(rawValue)" }
-
-    static let monitor: [Destination] = [.overview, .resources, .simulators, .storage, .aiWorkspace]
-    static let coordinate: [Destination] = [.production, .workloads, .queue, .policies, .sessions]
-    static let app: [Destination] = [.integrations, .settings, .about]
-}
 
 /// Messages about daemon lifecycle actions, rendered by the views.
 enum LaunchMessage: Hashable {
@@ -228,6 +196,15 @@ final class AppModel {
     var cleanupPreserved: [String] = []
     var daemonTransport: DaemonTransport? { transport }
 
+    // MARK: Recommendations (M11; see AppModel+Advisor.swift)
+
+    var advice: AdvisorReport?
+    @ObservationIgnored var adviceFacts = AdviceFactsCache()
+    @ObservationIgnored var adviceAt = Date.distantPast
+    /// What a recommendation asked a page to open; the page clears it when it appears.
+    var simulatorToShow: String?
+    var cleanupReviewRequested = false
+
     // MARK: Private
 
     private let sampler = LocalHostSampler()
@@ -348,9 +325,10 @@ final class AppModel {
                 }
                 self.updateMenuBar()
                 self.evaluateNotifications()
+                self.refreshAdvice()
                 // `simctl list` is a subprocess: refresh it at most once a minute, and only while
                 // a visible page shows simulators (keeps the 120 s stale label honest).
-                if self.isVisible, self.selection == .overview || self.selection == .simulators,
+                if self.isVisible, [.overview, .simulators, .recommendations].contains(self.selection),
                    Date().timeIntervalSince(self.simulatorsAt ?? .distantPast) >= 60 {
                     self.refreshSimulators()
                 }
@@ -778,17 +756,6 @@ final class AppModel {
     }
 
     // MARK: Derived
-
-    var insights: [Insight] {
-        InsightEngine.insights(InsightInputs(
-            reading: reading, volume: volume,
-            daemonReachable: connection.isConnected ? true : (daemonObservedAt == nil && isUnreachable ? false : nil),
-            daemonRecovery: connection.isRecovery,
-            policyConstrained: policy?.constrained,
-            queueLength: policy?.queueLength,
-            bootedSimulators: bootedSimulatorCount,
-            thresholds: policy?.configuration ?? .standard))
-    }
 
     private var isUnreachable: Bool {
         switch connection {

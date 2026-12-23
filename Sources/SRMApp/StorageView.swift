@@ -54,6 +54,8 @@ struct StorageView: View {
         .onAppear {
             if model.storage == nil && !model.isDemo { model.refreshStorage() }
             model.reconcileCleanupOperations()
+            if model.cleanupReviewRequested { reviewOpen = true }
+            model.cleanupReviewRequested = false
         }
     }
 }

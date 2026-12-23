@@ -341,7 +341,7 @@ Final product polish; keep the existing native SwiftUI design system.
 
 ## Technical debt before any cleanup execution activation (M7-D, D-160)
 
-**All three fixed in M10 (2026-12-23), pending Codex verification.**
+**All three fixed in M10 (2026-12-23), accepted as a development version (D-258).**
 
 From the final Codex verification of M7-B.2 (`docs/reviews/m7-b2-codex-verification.md`). Production cleanup execution stays disabled; TD-M7B-01 and TD-M7B-02 are **mandatory** before DerivedData-to-Trash (or any execution) can be considered again. No M7-B.3 is opened.
 
@@ -464,4 +464,12 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | TD-M10-01 | Fixed in M10-R2 (D-255), verified by Codex: the approved list is stored and limits `finish` | Closed |
 | TD-M10-02 | Safe retention of cleanup records and lists (D-257): which ones no recovery, continuation or service hold can need any more, proven under concurrent processes, with a user-visible way to free the budget. Until then nothing is removed | P1, before M14 |
 | S-2601 | More categories, each with its own proof of regeneration and inactivity (index, module caches, preview devices, AI tool caches) | P2 |
-| S-2602 | Actionable recommendations from the plan on the Overview | M11 candidate |
+| S-2602 | Actionable recommendations from the plan on the Overview | Done in M11 (D-259) |
+
+## M11 open items (D-259–D-263)
+
+| ID | Item | P |
+|---|---|---|
+| V-2701 | The Recommendations page and its buttons by hand in the running app, with and without the service; M11 checked an offscreen rendering, routing tests and the CLI | P0, M14 |
+| S-2701 | Read-only MCP access to the same report | M12 |
+| S-2702 | Visual polish of the cards | M13 |

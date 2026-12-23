@@ -29,6 +29,7 @@ let package = Package(
         .library(name: "IPCKit", targets: ["IPCKit"]),
         .library(name: "PolicyKit", targets: ["PolicyKit"]),
         .library(name: "SRMDaemon", targets: ["SRMDaemon"]),
+        .library(name: "AdvisorKit", targets: ["AdvisorKit"]),
     ],
     targets: [
         .target(name: "SRMCore"),
@@ -46,13 +47,15 @@ let package = Package(
         .target(name: "StateStore", dependencies: ["LeaseKit"]),
         // Phase 05: pure, deterministic admission policy (no I/O, no clock).
         .target(name: "PolicyKit"),
+        // M11: pure, deterministic resource recommendations over already collected facts (no I/O, no clock).
+        .target(name: "AdvisorKit", dependencies: ["SRMCore", "HostIntelKit", "PolicyKit", "ProviderKit", "StorageKit"]),
         // Phase 04: Unix socket transport, framing and protocol types.
         .target(name: "IPCKit", dependencies: ["SRMCore", "LeaseKit", "PolicyKit"]),
         // M8-F.2A: StorageKit for validating AI history snapshots (pure models; no scanning in the daemon).
         .target(name: "SRMDaemon", dependencies: ["SRMCore", "LeaseKit", "StateStore", "IPCKit", "PolicyKit", "StorageKit"]),
         .target(name: "SRMCLI",
                 dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit",
-                               "IPCKit", "LeaseKit", "PolicyKit", "StateStore"],
+                               "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "AdvisorKit"],
                 // M7-B, shared with the CLI since M10 (D-241): cleanup execution exists only in debug builds, and runs
                 // only in a marked test home. Release builds never contain it.
                 swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
@@ -62,10 +65,10 @@ let package = Package(
         // Phase 06: UI-independent app logic (IPC client, observation, insights, launcher). Testable.
         .target(name: "SRMAppCore",
                 dependencies: ["SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit", "HostIntelKit",
-                               "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"]),
+                               "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI", "AdvisorKit"]),
         .executableTarget(name: "SRMApp",
                           dependencies: ["SRMAppCore", "SRMMCP", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit",
-                                         "HostIntelKit", "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"],
+                                         "HostIntelKit", "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI", "AdvisorKit"],
                           resources: [.process("Resources")]),
         .executableTarget(name: "loadviand",
                           dependencies: ["SRMDaemon", "SRMCore", "LeaseKit", "StateStore", "IPCKit", "SimulatorKit",
@@ -82,6 +85,7 @@ let package = Package(
         .testTarget(name: "StorageKitTests", dependencies: ["StorageKit", "SRMCore"],
                     swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         .testTarget(name: "LeaseKitTests", dependencies: ["LeaseKit"]),
+        .testTarget(name: "AdvisorKitTests", dependencies: ["AdvisorKit", "SRMCore", "PolicyKit", "StorageKit"]),
         .testTarget(name: "PolicyKitTests", dependencies: ["PolicyKit"]),
         .testTarget(name: "StateStoreTests", dependencies: ["StateStore", "LeaseKit"],
                     resources: [.copy("Fixtures")]),
@@ -91,12 +95,12 @@ let package = Package(
                     dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "PolicyKit", "StorageKit", "loadviand", "loadvian"]),
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
-                                   "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "SRMDaemon"],
+                                   "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "SRMDaemon", "AdvisorKit"],
                     swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         .testTarget(name: "SRMMCPTests",
                     dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
         .testTarget(name: "SRMAppCoreTests",
-                    dependencies: ["SRMAppCore", "SRMCLI", "ProviderKit", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"],
+                    dependencies: ["SRMAppCore", "SRMCLI", "AdvisorKit", "ProviderKit", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"],
                     swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
     ],
     swiftLanguageModes: [.v6]

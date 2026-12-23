@@ -21,7 +21,7 @@ struct OverviewView: View {
                 SimulatorSummaryCard()
                 WorkloadSummaryCard()
             }
-            InsightsCard()
+            AdviceSummaryCard()
             if !model.isDemo { AIOverviewSummaryCard() }
             TrendCard()
             HardwareCard()
@@ -391,37 +391,6 @@ private struct WorkloadSummaryCard: View {
             } else {
                 Text(model.connection.isConnected ? L("policy.unsupported") : L("policy.needsDaemon"))
                     .font(DS.Font.body).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-struct InsightsCard: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Card {
-            CardHeader(title: L("overview.insights"), symbol: "lightbulb") {
-                Text(L("insight.adviceOnly")).font(DS.Font.caption).foregroundStyle(.secondary)
-            }
-            let items = model.insights
-            if items.isEmpty {
-                Text(L("insight.none")).font(DS.Font.body).foregroundStyle(.secondary)
-            } else {
-                VStack(alignment: .leading, spacing: DS.Space.m) {
-                    ForEach(items) { i in
-                        let t = ReasonText.insight(i)
-                        HStack(alignment: .top, spacing: DS.Space.s) {
-                            Image(systemName: StatusLevel(i.severity).symbol)
-                                .foregroundStyle(StatusLevel(i.severity).color)
-                            VStack(alignment: .leading, spacing: DS.Space.xxs) {
-                                Text(t.title).font(DS.Font.body.weight(.semibold))
-                                Text(t.body).font(DS.Font.body).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-                }
             }
         }
     }

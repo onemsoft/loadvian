@@ -9,6 +9,7 @@
 |---|---|---|
 | `loadvian --help`, `loadvian --version` | — | |
 | `loadvian status [--json]` | sysctl, `xcode-select -p`, `xcodebuild -version`, `simctl list -j` | Host, Xcode, simulator counts by state, pressure, swap |
+| `loadvian recommendations [--socket path] [--json]` | two host samples, volume, `simctl list -j`, runtime images, saved storage scan, AI tool versions, read-only service requests | M11. Recommendations with evidence and gaps (`resource-advisor.md`). Never starts a scan or changes anything; works without the service |
 | `loadvian devices list [--json]` | `simctl list -j` | Sorted by runtime identifier, name, UDID |
 | `loadvian runtimes list [--json]` | `simctl list -j` | Sorted by platform, numeric version |
 | `loadvian resources snapshot [--json]` | sysctl, `host_statistics64`, volume resource values, `getloadavg` | Single shot; no "available memory" figure |
