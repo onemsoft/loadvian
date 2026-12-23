@@ -147,7 +147,7 @@ Loadvian stops an explicit list of background services in a **running** simulato
 | Topic | Rule |
 |---|---|
 | Stop | `/usr/bin/xcrun simctl spawn <UDID> launchctl bootout system/<label>`, one fixed argv per service, at most four at a time |
-| Way back | `xcrun simctl shutdown <UDID>`, then `xcrun simctl boot <UDID>`, after a separate approval because running apps close |
+| Way back | The user restarts the simulator (Simulator app: Device > Restart, or `simctl`). Loadvian runs no command for it; it holds the simulator, waits up to 10 minutes and verifies the new start (D-238) |
 | Never | `launchctl disable`/`enable`, `unload -w`, `simctl --disabledJob`, a written or replaced override file, a shell |
 | SimSlim | Supplies the reviewed service groups (`profiles --json`) and is asked nothing else. It never changes a simulator for Loadvian |
 
@@ -185,10 +185,12 @@ The user can keep further groups. A service shared with a kept group stays on. A
 *This is not atomic.* `simctl` accepts a UDID, not a start. Between the last comparison and CoreSimulator's handling of the command something else can restart the simulator, and the command then reaches the new start. Loadvian does not prevent this. It relies on the reading afterwards:
 
 - Optimize: the approved process still being the current one proves that every finished command reached it. Any other reading, also "shut down", is `uncertain`: the record stays `applying`, the hold stays, and the downgrade check reports it.
-- Restore: `simctl shutdown` in that window would end a start the user did not approve, and this cannot be detected with certainty, because a restore ends the start anyway. After the shutdown, another running start is left alone and gives `uncertain`.
+- Restore: Loadvian runs no command, so there is no such window (D-238).
 - `recover` reads the new start. If services are missing there, the record goes on for that start (`partial`), and a restore of it needs its own approval. If nothing is missing, or it is shut down, the record is closed.
 
-A real binding may be possible for stopping: `simctl spawn -w` starts the process suspended, so its parent could be compared before it continues. It is not implemented, because it changes the physically verified commands (V-2507).
+A real binding looks possible for stopping (V-2507, §11.3): `simctl spawn -w` creates the process suspended, as a direct child of the running start's `launchd_sim`, and it ended with that start. It is not implemented (D-239).
+
+**Restore (D-238).** After the approval the hold and the record (`restoring`) stay while Loadvian waits. Another start with every service: `verified`. No restart in time: `not_applied`, the simulator is still optimized. Shut down and not started: `uncertain` (`restart_not_finished`); `recover` then refuses with `not_running` until the simulator runs again and its services can be read.
 
 **First service.** One service is stopped alone and the override store is compared. If it changed, nothing else is stopped.
 
@@ -196,10 +198,10 @@ A real binding may be possible for stopping: `simctl spawn -w` starts the proces
 |---|---|---|---|
 | `verified` | Optimize: exactly the chosen services are not loaded, twice, in the same start, with an unchanged override store. Restore: a new start with every service from before, except those the user turned off since | `optimized`; `resolved` after a restore | released |
 | `not_applied` | The previous state was read back in the same start | as before, or `resolved` | released |
-| `partial` | A known state in between | `partial`; `resolved` when the simulator is shut down after a restore | released |
+| `partial` | A known state in between | `partial` | released |
 | `uncertain` | See below | as it is on disk, normally `applying`/`restoring` | kept until recovery |
 
-**`verified` means read back, saved and confirmed (D-237).** If the state was read but the record could not be saved, or the service did not confirm the end, the result is `uncertain` without a memory comparison. `recoveryRequired` is then true and `problem` names the reason: `command_interrupted`, `session_changed`, `state_unreadable`, `journal_failed`, `end_not_confirmed`. CLI (non-zero exit status) and app show the reason and `recover` as the next step.
+**`verified` means read back, saved and confirmed (D-237).** If the state was read but the record could not be saved, or the service did not confirm the end, the result is `uncertain` without a memory comparison. `recoveryRequired` is then true and `problem` names the reason: `command_interrupted`, `session_changed`, `restart_not_finished`, `state_unreadable`, `journal_failed`, `end_not_confirmed`. CLI (non-zero exit status) and app show the reason and `recover` as the next step.
 
 A command's exit status never decides the result. Nothing is retried automatically. A started operation cannot be cancelled.
 
@@ -248,5 +250,18 @@ One disposable iPhone 17, iOS 26.5 (23F73), Xcode 27.3, 16 GB Mac, normal memory
 **Findings**
 - The first run gave no memory difference (`different apps`): PosterBoard and the widget renderer were counted as running apps (fixed, D-234).
 - One run was refused with `host_process` before any change. The simulator panel of the Claude desktop app keeps `simctl spawn <UDID> notifyutil …` running while it shows a simulator, and Loadvian counts that as work of another tool. The refusal is correct under D-223 and D-229 and was not relaxed; the run passed after the panel was closed. Consequence: a simulator shown in that panel cannot be optimized (S-2225).
+
+### 11.3 One start of the simulator (V-2506, V-2507)
+
+New disposable iPhone 17, iOS 26.5 (23F73), deleted afterwards; memory pressure *warning* at the start. Source `49020ce`, `testEOneStartOfTheSimulator`.
+
+| V-2506 | Result |
+|---|---|
+| Restarted after the approval | `plan_changed`; nothing stopped, nothing held |
+| Restarted between the check and the command of the 40th stop | That command did reach the new start and stopped one service there. Reported as `uncertain` (`session_changed`), listed by `downgrade-check`; `recover` found exactly this service (`partial`); a new approval and restart verified |
+| Undisturbed `balanced`, then a restore by a restart from outside | Both verified, 106 services. Before the restart the simulator stayed in the approved start and `in_progress`. No memory comparison, because the simulator had just been started; not the purpose of this run |
+| Only shut down during a restore | `uncertain` (`restart_not_finished`); `recover` refused with `not_running`; after the next start it verified and released |
+
+**V-2507, one attempt with one service.** `simctl spawn -w <UDID> launchctl bootout …` created a suspended `launchctl` whose parent was the current `launchd_sim`. The service stayed loaded until `SIGCONT`, then it was stopped and `simctl` returned the exit status. In a second run the simulator was restarted while the process was suspended: the process ended with its start and the service in the new start stayed loaded. This supports a binding by comparing the parent before resuming. It is not a proof for other system versions, for many commands at once, or for a client that ends in between.
 
 **Not covered:** other runtimes, iPad, a Mac restart, single app functions beyond opening the apps, long use, and the approval steps in the app.

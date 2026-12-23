@@ -84,8 +84,8 @@ A started operation leaves two traces: the daemon's hold (`uncertain`) and the c
 |---|---|---|
 | Record cannot be written before the start | Nothing ran; hold released | Try again |
 | Crash or timeout while services are stopped | Record `applying`, hold `uncertain`, some services stopped | `recover`, then restore; a restart of the simulator alone also brings everything back |
-| Crash or timeout while the simulator restarts | Record `restoring`, hold `uncertain`, simulator possibly shut down | `recover`; start the simulator if needed |
-| Simulator restarted by something else while commands ran | Record `applying`/`restoring`, hold `uncertain`; a command may have reached the new start | `recover`: closes the record, or keeps it as `partial` for the new start when services are missing there (D-235) |
+| Client ends while it waits for the restart, or the simulator is shut down and not started | Record `restoring`, hold `uncertain` | Start the simulator, then `recover`; it refuses while the simulator is off (D-238) |
+| Simulator restarted by something else while commands ran | Record `applying`, hold `uncertain`; a command may have reached the new start | `recover`: closes the record, or keeps it as `partial` for the new start when services are missing there (D-235) |
 | Simulator restarted before the first command | Nothing ran; hold released, approval void | New preview |
 | Simulator deleted meanwhile | Nothing of the operation | `recover` closes the record |
 | Result read, record not written | Reported as `uncertain`, never as success (D-237); record `applying`/`restoring`, hold `uncertain` | `recover` |

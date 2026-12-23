@@ -108,7 +108,7 @@ Summary strip, filters (All, Running, Shut down, Managed, Unavailable; Running o
 
 ## Simulator optimization (M9, D-215–D-218, D-231)
 
-The simulator details show the optimization state, what is turned off, the memory now and the last before/after result. **Optimize…** opens a sheet with the profile, every group that stops working (each can be kept), the note that it lasts until the simulator restarts and an acknowledgement; the button approves exactly the preview on screen. **Restore…** returns to the state before Loadvian. **Check Result** appears after an interruption. The app asks before quitting during a change. Needs SimSlim and a running service; not available in demo mode. Contract: `docs/simslim-integration.md` §10.
+The simulator details show the optimization state, what is turned off, the memory now and the last before/after result. **Optimize…** opens a sheet with the profile, every group that stops working (each can be kept), the note that it lasts until the simulator restarts and an acknowledgement; the button approves exactly the preview on screen. **Restore…** asks the user to restart the simulator, waits and verifies that every service is back. **Check Result** appears after an interruption. The app asks before quitting during a change. Needs SimSlim and a running service; not available in demo mode. Contract: `docs/simslim-integration.md` §10.
 
 ## Storage page (M7-B, D-138–D-141)
 
