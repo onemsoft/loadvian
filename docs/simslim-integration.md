@@ -158,8 +158,8 @@ Decision: keep SimSlim as an optional external tool (D-215). Rewriting it would 
 
 | Gate | Value |
 |---|---|
-| Optimize | SimSlim 0.16.x |
-| Restore | SimSlim 0.16.x–0.18.x, so that an update does not strand an optimized simulator |
+| Tool | Exactly the verified SimSlim 0.16.0 build: SHA-256 of the executable and of its `profiles --json` output (`SimSlimTrust.releases`). Any other file is never executed, not even for its version |
+| Restore after an update | Loadvian runs a private copy of the verified build (`~/Library/Application Support/Loadvian/tools`, 0700/0500, hashed before every use). When the installed file changes, that copy still restores but does not optimize |
 | Runtime | iOS/iPadOS 18.5 up to, not including, 28. Supported by the upstream source, **not yet verified live by Loadvian** |
 | Boot state | Booted or Shutdown |
 | Memory pressure | Booted: normal or warning. Shutdown (it is booted for verification): normal |
@@ -176,7 +176,9 @@ The user can keep further groups. A service shared with a kept group stays on. A
 
 ### 10.4 Operation
 
-`preview → approval → optimization.reserve → same preview again under the hold → measure → record of the previous state on disk → optimization.begin → SimSlim once → read back → record → measure → optimization.finish`
+`preview → approval → optimization.reserve → same preview again under the hold → measure → record of the original state on disk → optimization.begin → SimSlim once → read back → record → measure → optimization.finish`
+
+**Approval (D-220).** The preview holds the tool identity (version, executable and catalog digest) and its `id` is a digest of the whole content. The hold carries that `id`. A different tool, catalog, target or simulator state is `plan_changed`.
 
 | Result | Meaning | Record | Hold |
 |---|---|---|---|
@@ -187,12 +189,14 @@ The user can keep further groups. A service shared with a kept group stays on. A
 
 SimSlim's exit status never decides the result. Nothing is retried automatically. A started operation cannot be cancelled.
 
-**Record.** One private file per simulator, `~/Library/Application Support/Loadvian/optimization/<UDID>.json` (0600, atomic). It holds the services that were disabled before Loadvian's first change; another profile keeps that first baseline. If the file is unreadable, optimizing is refused and only an explicit restore to the Apple standard is offered.
+**Record.** One private file per simulator, `~/Library/Application Support/Loadvian/optimization/<UDID>.json` (0600, atomic, flushed to disk and read back). It holds every stored override before Loadvian's first change (managed, always-enabled, foreign, explicit "enabled") and the tool identity; another profile keeps that first original state. A missing, unreadable or incompatible record refuses optimizing **and** restoring and is never deleted. There is no fallback to the Apple standard (D-221).
 
-**Recovery** (`loadvian optimize recover <UDID>` or "Check Result"): changes no simulator. It needs the earlier process to have ended and no process to work on the simulator, reads the real state twice, releases the hold and corrects the record.
+**Verified restore.** Every service SimSlim can affect is on or off exactly as recorded, and no foreign service changed during the run. SimSlim writes an explicit "enabled" override where there was none before; the effect is the same, and the report gives the number. The record is marked `resolved`, the hold ends, and only then is the record deleted.
+
+**Recovery** (`loadvian optimize recover <UDID>` or "Check Result"): changes no simulator. Take the hold over (the earlier process ended, no process works on the simulator) → read the real state twice → write the record durably → release. A failure at any step keeps the simulator held; run it again (D-222). A hold without a readable record stays, unless two complete inventories show that the simulator was deleted.
 
 **Device states:** `standard`, `optimized`, `partial`, `reverted` (nothing disabled any more, for example after a Mac restart), `changed` (by something else), `external` (never by Loadvian), `in_progress`, `needs_recovery`, `unknown`.
 
 ### 10.5 Measurement
 
-Sum of `phys_footprint` of the simulator's own processes, installed apps excluded; five readings 3 s apart, before the change and 45 s after the state was verified. The result is the difference of the medians ± the sum of both half ranges. It is `comparable` only if both sides were read within 10 minutes of a boot, completely and with a stable value; otherwise `indicative` with the reasons. A simulator that was not running has no comparison. SimSlim's published savings are never shown as Loadvian results.
+Sum of `phys_footprint` of the simulator's own processes, installed apps excluded; five readings 3 s apart, before the change and 45 s after the state was verified. The result is the difference of the medians ± the sum of both half ranges. There is **no** difference, only the reason, when a side was not measured, a reading or a process could not be read, there are fewer than three readings, the uptime is outside 30 s–10 min or differs by more than 5 min, or the number of running apps changed (D-225). Otherwise the result is `comparable`, or `indicative` when it is unstable or within its own uncertainty. In practice a simulator that has run for a long time gets no comparison. SimSlim's published savings are never shown as Loadvian results.

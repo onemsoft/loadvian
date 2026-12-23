@@ -661,7 +661,7 @@ public final class LeaseAuthority: @unchecked Sendable {
         try validateCommon(requestId: params.requestId, sequence: params.sequence)
         let ttl = try timing.resolveTTL(params.ttlMilliseconds).get()
         return try leaseMutation(sessionId: sessionId, params, method: .leaseRenew) { store, lease, ctx, mono in
-            if let held = self.cleanup?.deviceFailure(lease.deviceId) { throw held }
+            if let held = self.cleanup?.deviceFailure(lease.deviceId, whenUnavailable: false) { throw held }
             let fresh = LeaseAuthorityView(phase: .active, ttlRemainingMilliseconds: ttl,
                                            graceRemainingMilliseconds: max(self.timing.graceMilliseconds, 0))
             let renewed = try self.guarded {

@@ -133,8 +133,16 @@ final class ProductionServerTests: XCTestCase {
             processes.set([process(4242, "/usr/bin/xcodebuild", args)])
             XCTAssertEqual(errorCode(try reserveOptimization(c)), .deviceBusy, "\(args)")
         }
-        processes.set([process(4242, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "platform=iOS Simulator,id=OTHER"])])
+        processes.set([process(4242, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "platform=iOS Simulator,id=0F4E2A1C-1111-4222-8333-94445555FFFF"])])
+        // H-04: a process that exists but cannot be read is unknown, not idle.
+        processes.hideProcess(true)
+        XCTAssertEqual(errorCode(try reserveOptimization(c)), .deviceBusy)
+        processes.hideProcess(false)
         let hold = try ok(reserveOptimization(c)).hold
+        processes.hideProcess(true)
+        XCTAssertEqual(errorCode(try c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli),
+                                            as: OptimizationHoldResult.self)), .deviceBusy)
+        processes.hideProcess(false)
         // Work that started after the reservation stops `begin`.
         processes.set([process(4243, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "id=\(udid)"])])
         XCTAssertEqual(errorCode(try c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli),
@@ -186,13 +194,55 @@ final class ProductionServerTests: XCTestCase {
         XCTAssertEqual(list.holds.map(\.state), [.uncertain])
         // The cleanup surface neither sees nor releases it.
         XCTAssertEqual(errorCode(try reserveOptimization(c, client: "opt-2")), .cleanupReservationConflict)
-        let p = OptimizationReconcileParams(holdId: hold.id, udid: udid, clientInstanceId: "opt-1", surface: .cli)
+        func p(_ step: OptimizationReconcileStep, _ client: String = "opt-1") -> OptimizationReconcileParams {
+            OptimizationReconcileParams(holdId: hold.id, udid: udid, clientInstanceId: client, step: step, surface: .cli)
+        }
         processes.set([process(77, "/opt/homebrew/bin/simslim", ["simslim", "on", udid])])
-        XCTAssertEqual(errorCode(try c.call(.optimizationReconcile, p, as: OptimizationReleaseResult.self)), .deviceBusy,
-                       "the tool may still be running")
+        for step in [OptimizationReconcileStep.takeOver, .release] {
+            XCTAssertEqual(errorCode(try c.call(.optimizationReconcile, p(step), as: OptimizationReleaseResult.self)), .deviceBusy,
+                           "the tool may still be running")
+        }
         processes.set([])
-        XCTAssertTrue(try ok(c.call(.optimizationReconcile, p, as: OptimizationReleaseResult.self)).released)
+        XCTAssertEqual(errorCode(try c.call(.optimizationReconcile, p(.release, "opt-2"), as: OptimizationReleaseResult.self)),
+                       .cleanupOwnerMismatch, "only the process that took it over may release it")
+        let taken = try ok(c.call(.optimizationReconcile, p(.takeOver), as: OptimizationReleaseResult.self))
+        XCTAssertFalse(taken.released)
+        XCTAssertEqual(taken.hold?.state, .uncertain)
+        XCTAssertEqual(errorCode(try reserveOptimization(c, client: "opt-2")), .cleanupReservationConflict, "taking over releases nothing")
+        XCTAssertTrue(try ok(c.call(.optimizationReconcile, p(.release), as: OptimizationReleaseResult.self)).released)
         _ = try ok(reserveOptimization(c, client: "opt-2"))
+    }
+
+    /// H-04: which processes count as work on a simulator.
+    func testAmbiguousSimulatorSelectorsCountAsWork() {
+        let other = "0F4E2A1C-1111-4222-8333-94445555FFFF"
+        func work(_ line: String, exe: String? = nil) -> Bool {
+            let args = line.components(separatedBy: " ").map { $0.replacingOccurrences(of: "_", with: " ") }
+            return DeviceEvidenceRules.optimizationHostWork(udid: udid, processes: [process(9, exe ?? "/x/" + args[0], args)], excludingPID: 1) > 0
+        }
+        for line in ["xcodebuild test", "xcodebuild test -destination name=iPhone_17", "xcodebuild test -destination id=OTHER",
+                     "xcodebuild test -destination id=\(other) -destination name=iPhone",
+                     "xcodebuild test-without-building -xctestrun a.xctestrun", "xcodebuild build -destination id=\(udid)",
+                     "simctl boot booted", "simctl spawn booted log stream", "simctl shutdown all", "simctl boot iPhone_17",
+                     "simctl --set testing boot iPhone", "xcrun simctl install booted a.app", "simctl boot \(udid.lowercased())",
+                     "simslim on", "simslim off --all", "idb launch com.x", "appium", "node /x/bin/appium", "maestro test flow.yaml"] {
+            XCTAssertTrue(work(line), line)
+        }
+        for line in ["xcodebuild build -scheme A", "xcodebuild test -destination platform=iOS_Simulator,id=\(other)",
+                     "xcodebuild test -destination id=00008150-000A1B2C3D4E401C", "simctl list devices", "simctl boot \(other)",
+                     "simslim profiles --json", "simslim on \(other)", "idb launch --udid \(other) com.x", "vim simctl.md"] {
+            XCTAssertFalse(work(line), line)
+        }
+        XCTAssertFalse(work("Simulator", exe: "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator"))
+    }
+
+    /// H-04: one unreadable process makes the whole evidence unknown.
+    func testUnreadableProcessesMakeTheEvidenceUnknown() {
+        let p = process(1, "/x/a", ["a"])
+        XCTAssertEqual(DarwinProcessObserver.evidence([1, 2]) { $0 == 1 ? .process(p) : .irrelevant }, [p])
+        XCTAssertNil(DarwinProcessObserver.evidence([1, 2]) { $0 == 1 ? .process(p) : .unreadable })
+        if case .process(let me) = DarwinProcessObserver.read(getpid(), uid: getuid()) { XCTAssertFalse(me.arguments.isEmpty) } else { XCTFail("self") }
+        guard case .irrelevant = DarwinProcessObserver.read(1, uid: getuid()) else { return XCTFail("launchd is not ours") }
     }
 
     /// M5-C (C-2): a legacy `srmd` detected after start makes activation and activated-scope

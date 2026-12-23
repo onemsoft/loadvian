@@ -34,6 +34,22 @@ for f in private/n.md build/x.dmg k.p8 .env authority.sqlite3; do
 done
 mkdir -p Tests/S/Fixtures; echo x > Tests/S/Fixtures/a.sqlite3; echo x > .env.example; fixture=$(commit fixture); accept "$fixture"
 expect pass "" origin main
+# A stale or invented tracking ref hides nothing: the remote never had this commit (M-02).
+git checkout -q -b leak; echo "$token" > s; leaked=$(commit leak); git rm -q s; accept "$(commit cleaned)"
+git update-ref refs/remotes/origin/ghost "$leaked"
+expect block "GitHub token" origin leak:new
+git update-ref -d refs/remotes/origin/ghost
+expect block "GitHub token" origin leak:new
+# The same with the tracking ref of an existing branch that is ahead of the real one.
+git update-ref refs/remotes/origin/main "$leaked"
+expect block "GitHub token" origin leak:new
+expect block "GitHub token" origin leak:main
+git update-ref refs/remotes/origin/main "$fixture"; git checkout -q main; accept "$fixture"
+# A new ref on clean history passes after a scan of all of it; what the remote reports is not scanned again.
+expect pass "3 new commits" origin main:refs/heads/copy
+git clone -q --depth 1 "file://$tmp/work" "$tmp/shallow"
+(cd "$tmp/shallow" && ! printf 'refs/heads/main %s refs/heads/x %040d\n' "$fixture" 0 \
+  | /usr/bin/python3 -I "$here/pre_push.py" . "$fixture" 2> "$tmp/out") || { echo "FAIL: shallow clone"; exit 1; }
 # A guard relaxed in the working tree or in an unaccepted commit is not used.
 echo 'import sys; sys.exit(0)' > scripts/guardrails/pre_push.py; commit relaxed > /dev/null
 expect block "not part of the accepted commit" origin main

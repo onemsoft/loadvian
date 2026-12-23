@@ -88,6 +88,7 @@ extension LeaseAuthority {
 
     /// Devices no grant may select: unverified ones and those under a simulator cleanup (M7-B.1, H3).
     func excludedLocked(_ store: StateStore, _ mono: UInt64) -> Set<String> {
+        if cleanup?.isUnavailable == true, let all = try? store.devices() { return Set(all.map(\.id)) }
         let blocked = cleanup?.blockedDevices() ?? []
         guard !blocked.isEmpty else { return unverifiedLocked(store, mono) }
         let ids = Set(((try? store.devices()) ?? []).map(\.id).filter { blocked.contains($0.uppercased()) })

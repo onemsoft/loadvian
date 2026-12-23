@@ -1,16 +1,19 @@
 """Loadvian pre-push guard (docs/engineering-standard.md).
 
-Called by the installed hook:  pre_push.py <repo root> <accepted SHA> <remote name>   (git's ref lines on stdin)
+Called by the installed hook:  pre_push.py <repo root> <accepted SHA>   (git's ref lines on stdin)
 
 This repository is public: a push publishes. A push passes only if
   - every pushed ref is the commit the Product Owner accepted (git config loadvian.acceptedCommit) or its ancestor;
   - no remote ref is deleted, moved backwards or rewritten;
   - no commit that would be published (not only the last one) holds a secret, signing material, private notes, a
     production database or a build product.
+What the remote already has is taken only from the object names git just read from it (stdin). Remote-tracking refs can
+be stale or edited, so they exclude nothing: a push that creates a ref scans its whole history (M9-R1, D-226).
 Files over 1 MB and home folder paths are listed, not blocked. Matched values are never printed.
 Exit: 0 passed, 1 blocked or could not be checked (fail closed).
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -35,12 +38,16 @@ CONTENT = [
 HOME = re.compile(r"/Users/(?!(someone|x|me|you|user|name|example|test|Shared)\b)[A-Za-z0-9._-]+/")
 
 
+# Replacement objects and grafts would show another history than the one that is sent.
+ENV = {**os.environ, "GIT_NO_REPLACE_OBJECTS": "1", "GIT_GRAFT_FILE": os.devnull}
+
+
 def git(root, *args, stdin=None):
-    return subprocess.run(["git", "-C", root, *args], check=True, capture_output=True, input=stdin).stdout
+    return subprocess.run(["git", "-C", root, *args], check=True, capture_output=True, input=stdin, env=ENV).stdout
 
 
 def succeeds(root, *args):
-    return subprocess.run(["git", "-C", root, *args], capture_output=True).returncode == 0
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, env=ENV).returncode == 0
 
 
 def new_files(root, commits):
@@ -91,8 +98,10 @@ def scan(root, commits):
     return problems, notes
 
 
-def check(root, accepted, remote, lines):
+def check(root, accepted, lines):
     problems, tips, sent = [], [], []
+    if git(root, "rev-parse", "--is-shallow-repository").strip() != b"false":
+        raise ValueError("a shallow clone hides commits")
     accepted = git(root, "rev-parse", "--verify", f"{accepted}^{{commit}}").decode().strip()
     for line in lines:
         _, local, remote_ref, old = line.split()
@@ -101,7 +110,7 @@ def check(root, accepted, remote, lines):
             continue
         commit = git(root, "rev-parse", "--verify", f"{local}^{{commit}}").decode().strip()
         if ZERO.match(old):
-            sent.append(f"--remotes={remote}")
+            pass  # a new ref: nothing is known to be there already
         elif not succeeds(root, "cat-file", "-e", old):
             problems.append(f"{remote_ref}: the remote has commits that are not here; fetch and review them first")
         elif remote_ref.startswith("refs/tags/") or not succeeds(root, "merge-base", "--is-ancestor", old, commit):
@@ -120,9 +129,9 @@ def check(root, accepted, remote, lines):
 
 
 def main():
-    root, accepted, remote = sys.argv[1:4]
+    root, accepted = sys.argv[1:3]
     try:
-        problems, notes = check(root, accepted, remote, [line for line in sys.stdin.read().splitlines() if line.strip()])
+        problems, notes = check(root, accepted, [line for line in sys.stdin.read().splitlines() if line.strip()])
     except Exception as error:  # noqa: BLE001 - details may hold a secret; an unchecked push does not pass
         print(f"pre-push guard could not finish ({type(error).__name__}); push stopped", file=sys.stderr)
         return 1

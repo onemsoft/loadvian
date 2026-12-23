@@ -28,6 +28,7 @@ private struct TableProbe: ProcessProbe {
     func read(pid: Int32) -> ProcessReadResult {
         records.first { $0.identity.pid == pid }.map { .record($0) } ?? .exited
     }
+    func ownerUID(pid: Int32) -> UInt32? { records.contains { $0.identity.pid == pid } ? 501 : nil }
     func launchdSimUDIDs(pid: Int32) -> Result<[String], ProbeFailure> {
         pid == 40 ? .success(["FA4E0000-0000-4000-8000-000000000002"]) : .failure(ProbeFailure(validity: .unsupported, detail: "x"))
     }

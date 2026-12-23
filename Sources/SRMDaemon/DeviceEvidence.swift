@@ -63,25 +63,75 @@ public enum DeviceEvidenceRules {
 
 extension DeviceEvidenceRules {
     /// Host-side work that forbids restarting a simulator for optimization (M9): every process that references the
-    /// UDID (as for shutdown), plus test runs that name no simulator UDID at all, because their destination may be
-    /// this one (`-destination name=…`). The Simulator window app is a viewer, not work.
+    /// UDID (as for shutdown), plus work whose simulator cannot be told from its arguments (M9-R1, D-223): it may be
+    /// this one. The Simulator window app is a viewer, not work.
+    ///
+    /// This reduces, but cannot close, the gap to tools that do not use Loadvian: one that starts after the last
+    /// check is not stopped by anything, and a tool that talks to CoreSimulator directly names no simulator at all.
     public static func optimizationHostWork(udid: String, processes: [ObservedProcess], excludingPID: Int32?) -> Int {
         processes.filter { p in
             guard p.pid != excludingPID, !p.isInDevice(udid: udid) else { return false }
             let exe = p.executablePath ?? p.arguments.first ?? ""
             if exe.hasSuffix("/Simulator.app/Contents/MacOS/Simulator") { return false }
-            return p.references(udid: udid) || isUnattributedTestRun(p, executable: exe)
+            return p.references(udid: udid) || isUnattributedWork(p, executable: exe)
         }.count
     }
 
-    static func isUnattributedTestRun(_ p: ObservedProcess, executable: String) -> Bool {
-        guard (executable as NSString).lastPathComponent == "xcodebuild",
-              p.arguments.contains(where: { $0 == "test" || $0 == "test-without-building" }) else { return false }
-        // A run whose every `-destination` has an exact `id=<UDID>` names other devices, not this simulator.
-        let destinations = zip(p.arguments, p.arguments.dropFirst()).filter { $0.0 == "-destination" }.map(\.1)
-        return destinations.isEmpty || !destinations.allSatisfy { d in
-            d.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("id=") }
+    /// Tools whose arguments select simulators.
+    static let simulatorTools: Set<String> = ["xcodebuild", "simctl", "simslim", "idb", "idb_companion", "maestro", "appium", "detox"]
+    /// `simctl` and `simslim` commands that use no simulator.
+    private static let neutralCommands: Set<String> = [
+        "list", "help", "runtime", "logverbose", "create", "--version", "-v", "version", "--help", "-h", "profiles",
+    ]
+
+    /// Work that uses a simulator without naming an exact one.
+    static func isUnattributedWork(_ p: ObservedProcess, executable: String) -> Bool {
+        // `xcrun simctl …` before it becomes `simctl`, and tools started through an interpreter (`node …/appium`).
+        let names = [executable] + p.arguments.prefix(3)
+        guard let (index, tool) = names.enumerated().lazy.compactMap({ i, s -> (Int, String)? in
+            let name = (s as NSString).lastPathComponent
+            return simulatorTools.contains(name) ? (i, name) : nil
+        }).first else { return false }
+        // Index 0 is the executable, which is argument 0 as well.
+        let rest = Array(p.arguments.dropFirst(max(index, 1)))
+        switch tool {
+        case "xcodebuild": return isUnattributedTestRun(rest)
+        case "simctl", "simslim": return isUnattributedSimulatorCommand(rest)
+        default: return !rest.contains(where: isSimulatorUDID)
         }
+    }
+
+    private static func isUnattributedTestRun(_ arguments: [String]) -> Bool {
+        guard arguments.contains(where: { $0 == "test" || $0 == "test-without-building" }) else { return false }
+        // A run whose every `-destination` has the exact `id=` of a device names other devices, not this simulator.
+        let destinations = zip(arguments, arguments.dropFirst()).filter { $0.0 == "-destination" }.map(\.1)
+        return destinations.isEmpty || !destinations.allSatisfy { d in
+            let ids = d.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.lowercased().hasPrefix("id=") }
+            return ids.count == 1 && isDeviceIdentifier(String(ids[0].dropFirst(3)))
+        }
+    }
+
+    /// `booted`, `all`, a device name or a missing selector may mean any simulator.
+    private static func isUnattributedSimulatorCommand(_ arguments: [String]) -> Bool {
+        var rest = arguments[...]
+        while let option = rest.first, option == "--set" || option == "--noxpc" {
+            rest = rest.dropFirst(option == "--set" ? 2 : 1)
+        }
+        guard let command = rest.first else { return false }
+        if neutralCommands.contains(command.lowercased()) { return false }
+        let selectors = rest.dropFirst()
+        if selectors.contains(where: { ["booted", "all", "--all"].contains($0.lowercased()) }) { return true }
+        return !selectors.contains(where: isSimulatorUDID)
+    }
+
+    static func isSimulatorUDID(_ s: String) -> Bool { s.utf8.count == 36 && UUID(uuidString: s) != nil }
+
+    /// A simulator UDID, or a physical device: 40 hex digits, or 8 and 16 hex digits with a dash.
+    static func isDeviceIdentifier(_ s: String) -> Bool {
+        if isSimulatorUDID(s) { return true }
+        func hex(_ t: Substring) -> Bool { t.utf8.allSatisfy { UInt8(ascii: "0")...UInt8(ascii: "9") ~= $0 || UInt8(ascii: "a")...UInt8(ascii: "f") ~= $0 | 0x20 } }
+        let parts = s.split(separator: "-", omittingEmptySubsequences: false)
+        return parts.allSatisfy(hex) && (parts.map(\.utf8.count) == [40] || parts.map(\.utf8.count) == [8, 16])
     }
 }
 
@@ -114,7 +164,7 @@ public final class SimulatorWorkloadProbe: WorkloadProbe, @unchecked Sendable {
         if activity(deviceId) { return .busy }
         let inv = inventory()
         return DeviceEvidenceRules.decide(udid: deviceId, bootState: inv?.states[deviceId], inventoryFresh: inv?.fresh ?? false,
-                                          processes: processes.scan(), trackedActivity: false)
+                                          processes: processes.evidenceScan(), trackedActivity: false)
     }
 
     public func observe(deviceId: String) -> WorkloadObservation { evidence(deviceId: deviceId).observation }

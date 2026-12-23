@@ -19,7 +19,7 @@ HayırMatik rules about content, licensing, PostgreSQL and iOS delivery do not a
 
 The repository is public, so a push publishes. `scripts/guardrails/pre_push.py` lets a push pass only if every ref is the commit the Product Owner accepted (`git config loadvian.acceptedCommit`) or its ancestor, remote history is not deleted or rewritten, and no commit to be published holds a secret, signing material, `private/` content, a database outside test fixtures or a build product. It checks every new commit, not only the last, never prints a matched value and blocks when it cannot finish.
 
-The hook reads the guard from the accepted commit, so an unaccepted change cannot relax it.
+The hook reads the guard from the accepted commit, so an unaccepted change cannot relax it. What the remote already has is taken only from the object names git just read from it; a new ref is scanned over its whole history (about 5 s), and a shallow clone is refused.
 
 | Step | Who | Command |
 |---|---|---|

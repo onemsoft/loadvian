@@ -68,6 +68,65 @@ final class ProductionStoreTests: XCTestCase {
         s.close()
     }
 
+    private func operation(_ id: String, _ name: String) -> CleanupOperationRow {
+        CleanupOperationRow(id: id, kind: "simulator", target: udid, planId: "p", operation: name, state: "executing", generation: "g",
+                            appInstanceId: "a", ownerPid: 1, ownerStartMicroseconds: 1, uncertainReason: nil, createdAt: now, updatedAt: now)
+    }
+
+    private func version(_ change: String? = nil) throws -> Int64? {
+        let c = try SQLiteConnection(path: dbPath, create: false)
+        defer { c.close() }
+        if let change { try c.execute(change) }
+        return try c.scalarInt("PRAGMA user_version")
+    }
+
+    /// M9-R1 (H-05, D-224): an unresolved optimization closes the store to schema 6 binaries that do not know it.
+    func testUnresolvedOptimizationFencesTheStoreAgainstOlderBinaries() throws {
+        var s = try open(.test)
+        try s.saveCleanupOperation(operation("old", "delete_unavailable_simulator"))
+        XCTAssertFalse(try s.isDowngradeFenced(), "rows every version understands do not fence")
+        try s.saveCleanupOperation(operation("a", "optimize_simulator"))
+        try s.saveCleanupOperation(operation("b", "restore_simulator"))
+        XCTAssertTrue(try s.isDowngradeFenced())
+        XCTAssertTrue(try s.deleteCleanupOperation("a"))
+        XCTAssertTrue(try s.isDowngradeFenced(), "one is left")
+        s.close()
+        XCTAssertEqual(try version(), StoreSchema.fencedVersion)
+        s = try open(.test)
+        XCTAssertEqual(try s.cleanupOperations().count, 2, "this version reads it as before")
+        XCTAssertTrue(try s.isDowngradeFenced())
+        XCTAssertTrue(try s.deleteCleanupOperation("b"))
+        XCTAssertFalse(try s.isDowngradeFenced())
+        s.close()
+        XCTAssertEqual(try version(), StoreSchema.currentVersion)
+
+        // Written by the first M9 build, without a fence: closed at the next start.
+        s = try open(.test)
+        try s.saveCleanupOperation(operation("c", "optimize_simulator"))
+        s.close()
+        XCTAssertEqual(try version("DELETE FROM schema_meta WHERE key = 'downgrade_fence'; PRAGMA user_version = 6"), 6)
+        s = try open(.test)
+        XCTAssertTrue(try s.isDowngradeFenced())
+        s.close()
+        // The number alone is not the fence: an unknown schema 7 stays refused and untouched.
+        XCTAssertEqual(try version("DELETE FROM schema_meta WHERE key = 'downgrade_fence'"), 7)
+        guard case .unavailable(let reason, _) = StateStore.open(path: dbPath, namespaceKind: .test, now: now) else { return XCTFail("opened") }
+        XCTAssertEqual(reason, .unsupportedSchema)
+        XCTAssertEqual(try version(), 7)
+    }
+
+    /// The row and its fence are one transaction.
+    func testAFailedWriteLeavesNeitherRowNorFence() throws {
+        let faults = StoreFaults()
+        let result = StateStore.open(path: dbPath, namespaceKind: .test, now: now, options: .init(faults: faults))
+        guard case .ready(let s) = result else { return XCTFail("\(result)") }
+        faults.failNextWrites(1)
+        XCTAssertThrowsError(try s.saveCleanupOperation(operation("a", "optimize_simulator")))
+        XCTAssertEqual(try s.cleanupOperations(), [])
+        XCTAssertFalse(try s.isDowngradeFenced())
+        s.close()
+    }
+
     /// A genuine v2 test store with one synthetic device migrates to v3 in one transaction, keeps the
     /// device, its availability row and foreign keys, and adds the ownership trigger and activation row.
     func testV2StoreWithDevicesMigratesToV3() throws {

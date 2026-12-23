@@ -33,12 +33,16 @@ final class MemoryCleanupPersistence: CleanupPersistence, @unchecked Sendable {
 final class FlakyCleanupPersistence: CleanupPersistence, @unchecked Sendable {
     let inner = MemoryCleanupPersistence()
     var failReads = false
+    var failSaves = false
 
     func cleanupOperations() throws -> [CleanupOperationRow] {
         if failReads { throw LeaseFailure(.storeUnavailable) }
         return try inner.cleanupOperations()
     }
-    func saveCleanupOperation(_ row: CleanupOperationRow) throws { try inner.saveCleanupOperation(row) }
+    func saveCleanupOperation(_ row: CleanupOperationRow) throws {
+        if failSaves { throw LeaseFailure(.persistenceFailure) }
+        try inner.saveCleanupOperation(row)
+    }
     func deleteCleanupOperation(_ id: String) throws -> Bool { try inner.deleteCleanupOperation(id) }
 }
 
@@ -288,6 +292,70 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertEqual(recovered.ledger, .ok)
         XCTAssertEqual(recovered.operations.map(\.id), [r.id])
         XCTAssertEqual(book.workloadBlockReason(), "cleanup_in_progress", "the recovered operation still blocks")
+    }
+
+    private func interrupted(_ store: CleanupPersistence) throws -> CleanupReservation {
+        let seed = book(ManualClock(), store)
+        var p = sim()
+        p.operation = .optimizeSimulator
+        let r = try seed.reserve(p, owner: owner, facts: idle)
+        _ = try seed.begin(begin(r), owner: owner)
+        return r
+    }
+
+    /// M9-R1 (H-03): unread rows may name any simulator, so all are blocked until the tick could read them.
+    func testUnreadableLedgerBlocksEverySimulatorUntilItIsRead() throws {
+        let store = FlakyCleanupPersistence()
+        let r = try interrupted(store)
+        store.failReads = true
+        let clock = ManualClock()
+        let book = book(clock, store, generation: "ins_2")
+        let other = "5F1C0000-0000-4000-8000-00000000000B"
+        XCTAssertTrue(book.isUnavailable)
+        for udid in [Self.udid, other] {
+            XCTAssertEqual(book.deviceFailure(udid)?.code, .deviceBusy)
+            XCTAssertTrue(book.blocksDevice(udid))
+            XCTAssertNil(book.deviceFailure(udid, whenUnavailable: false), "running leased work goes on")
+        }
+        book.tick()
+        XCTAssertTrue(book.isUnavailable)
+        store.failReads = false
+        clock.advance(seconds: 6)
+        book.tick()
+        XCTAssertFalse(book.isUnavailable)
+        XCTAssertFalse(book.blocksDevice(other))
+        XCTAssertTrue(book.blocksDevice(r.target), "the recovered operation still blocks")
+    }
+
+    /// M9-R1 (H-03): recovery is take-over, then release; each step can crash.
+    func testInterruptedOptimizationIsTakenOverBeforeItIsReleased() throws {
+        let store = FlakyCleanupPersistence()
+        let r = try interrupted(store)
+        let a = CleanupReservationBook.Owner(appInstanceId: "opt-a", pid: 200, startMicroseconds: 1)
+        let b = CleanupReservationBook.Owner(appInstanceId: "opt-b", pid: 201, startMicroseconds: 1)
+        for state in [CleanupOwnerState.alive, .unknown] {
+            let busy = book(ManualClock(), store, generation: "ins_2", state: state)
+            XCTAssertEqual(failure { _ = try busy.takeOver(r.id, caller: a) }, .cleanupOwnerActive)
+        }
+        let book = book(ManualClock(), store, generation: "ins_2", state: .exited)
+        XCTAssertEqual(failure { try book.reconcile(reconcile(r, app: "opt-a"), caller: a) }, .cleanupOwnerMismatch, "no release without take-over")
+        XCTAssertEqual(failure { _ = try book.takeOver(r.id, caller: .init(appInstanceId: "opt-a", pid: nil, startMicroseconds: nil)) },
+                       .cleanupOwnerMismatch)
+        store.failSaves = true
+        XCTAssertEqual(failure { _ = try book.takeOver(r.id, caller: a) }, .persistenceFailure)
+        store.failSaves = false
+        XCTAssertEqual(failure { try book.reconcile(reconcile(r, app: "opt-a"), caller: a) }, .cleanupOwnerMismatch)
+        _ = try book.takeOver(r.id, caller: a)
+        XCTAssertTrue(book.blocksDevice(r.target))
+        // `a` crashed after its take-over, and the service restarted: the next process does the same.
+        let next = self.book(ManualClock(), store, generation: "ins_3", state: .exited)
+        XCTAssertTrue(next.blocksDevice(r.target))
+        _ = try next.takeOver(r.id, caller: b)
+        XCTAssertEqual(failure { try next.reconcile(reconcile(r, app: "opt-a"), caller: a) }, .cleanupOwnerMismatch)
+        XCTAssertTrue(next.blocksDevice(r.target))
+        try next.reconcile(reconcile(r, app: "opt-b"), caller: b)
+        XCTAssertFalse(next.blocksDevice(r.target))
+        XCTAssertEqual(store.inner.states, [])
     }
 
     /// H1 (M7-B.2): unknown owner state keeps an executing operation executing (the tick waits for evidence).

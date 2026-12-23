@@ -198,10 +198,14 @@ Additive: the daemon accepts v2 to v7. The five methods below hold one simulator
 
 | Method | Notes |
 |---|---|
-| `optimization.reserve` | One hold per Mac. Refused for an active lease (`device_busy`, `active_lease`), a power operation, a managed device that is not `available`, a boot state other than Booted/Shutdown (`device_state_conflict`), an old simulator list (`device_not_observed`) and host work on the simulator: a process naming its UDID, a tracked execution, or an `xcodebuild test` without an exact `id=` destination. An unreadable process list refuses |
+| `optimization.reserve` | One hold per Mac. Refused for an active lease (`device_busy`, `active_lease`), a power operation, a managed device that is not `available`, a boot state other than Booted/Shutdown (`device_state_conflict`), an old simulator list (`device_not_observed`) and host work on the simulator: a process naming its UDID, a tracked execution, or work whose simulator cannot be told: an `xcodebuild` test run without exact `id=` destinations, `simctl`/`simslim` with `booted`, `all`, a name or no selector, and `idb`, `maestro`, `appium`, `detox` without a UDID. A process list with a gap (a process that exists but cannot be read) is unknown and refuses |
 | `optimization.begin` | Checks the work again, then `executing`: no expiry from here on. Idempotent |
 | `optimization.finish` | `completed` and `not_started` release; `uncertain` keeps the hold. Idempotent |
-| `optimization.reconcile` | Releases an `uncertain` hold after the owner ended and no process works on the simulator |
+| `optimization.reconcile` | `step: take_over`: the caller becomes the owner of an `uncertain` hold whose owner ended; it keeps blocking. `step: release`: only that owner ends it. Both need that no process works on the simulator |
 | `optimization.list` | Holds with owner state, and the ledger status |
 
 While a hold exists, leases, power operations, enrollment changes and cleanup of that device are refused with the retryable `device_busy` (`optimization_in_progress`). Idle evidence from before the hold is discarded. Holds use the persisted reservation ledger of §10 (operations `optimize_simulator`, `restore_simulator`; schema unchanged); a started hold becomes `uncertain` when its owner or the daemon ends. `cleanup.*` neither lists nor releases them. Clients report an older service as outdated and change nothing.
+
+While the ledger cannot be read, every simulator is refused (`device_busy`, `ledger_unavailable`), because an unread row may name any of them; the daemon reads it again about every 5 s. Renewing an active lease continues: a lease and a hold exclude each other.
+
+**Limitation.** Loadvian cannot coordinate tools that do not use it. The daemon checks at reserve and again at begin, directly before the tool starts. Work that starts after that check, or that uses CoreSimulator without a visible command line, is not stopped.

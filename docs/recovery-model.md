@@ -79,3 +79,13 @@ leased ──end──▶ reconciling ──idle──▶ available
 ## 9. Interrupted simulator optimization (M9)
 
 A started operation leaves two traces: the daemon's hold (`uncertain`) and the client's record (`applying`/`restoring`) with the previous state. Either one alone blocks a new optimization of that simulator. `loadvian optimize recover <UDID>` resolves both from the state that is read from the simulator (`docs/simslim-integration.md` §10.4). Losing the store does not lose the previous state, and losing the record does not release the hold.
+
+| Interruption or failure | Left behind | Next step |
+|---|---|---|
+| Record cannot be written before the start | Nothing ran; hold released | Try again |
+| Crash or timeout while the tool runs | Record `applying`/`restoring`, hold `uncertain` | `recover` |
+| Result read, record not written | The same | `recover` |
+| Crash during `recover`, before or after the record | Hold `uncertain`, owned by the ended process | `recover` again |
+| Release or finish not confirmed | Correct record, hold kept | `recover` |
+| Ledger unreadable | Every simulator blocked | Automatic retry; otherwise repair the store |
+| Record missing or unreadable | Hold and file kept, nothing guessed | Delete the simulator in Xcode, then `recover` |

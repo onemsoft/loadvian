@@ -8,7 +8,7 @@ Overwrite this section when the state changes; do not append. History lives in `
 
 - **Public:** v1.0.0 (GitHub, Homebrew, website). v1.1.0 and v1.2.0 are not published.
 - **Installed on the reference Mac:** v1.2.0 rc2, source `be978f5`, store schema 6, IPC 6, in PO evaluation (D-214). Production activation is off.
-- **Source:** M9 Active Simulator Optimization (D-215–D-219, IPC 7, schema 6 unchanged) is implemented on `claude/project-thread-qy6ebx` and awaits the independent Codex audit and PO acceptance. Report: `docs/phases/m9-report.md`.
+- **Source:** M9 Active Simulator Optimization (D-215–D-219, IPC 7) got a NO-GO from the Codex audit of `5d4ac91`. The remediation M9-R1 (D-220–D-226, schema 6 with a downgrade fence) is on `claude/project-thread-qy6ebx` and awaits Codex re-verification and PO acceptance. Report: `docs/phases/m9-r1-report.md`.
 - **Product decision:** no new public release before real optimization, safe cleanup and actionable recommendations are complete. M10 is not started.
 - **Open physical checks:** optimize/restore/measure on a real simulator (V-2501), V-2402.
 

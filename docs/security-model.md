@@ -58,6 +58,7 @@ Consequences:
 | Stale lease holder | Fence tokens on the managed API | Direct `simctl` use (cooperative boundary) |
 | Path traversal / symlink race (TOCTOU) | `openat` + `O_NOFOLLOW`, re-validation of device/inode at execution, same-volume check (`storage-safety.md` §4) | Residual race windows documented per operation |
 | Simulator optimization (M9): an agent or another process triggers it, or it hits a leased or busy simulator | `optimization.*` only from the app or `loadvian optimize` next to the daemon, typed code on a terminal, not in MCP; hold with lease, power, activity and boot-state checks at reserve and begin; approval bound to the exact preview; argv only from catalog labels | Work started outside Loadvian after `begin` is not prevented; SimSlim itself runs with the user's rights |
+| A replaced or manipulated SimSlim executable runs, or is swapped between approval and change (M9-R1) | Allow-list of exact digests; nothing else is executed; approval, record and execution carry the same identity; only a private copy runs, hashed directly before the start (D-220). Not covered: a process of the same user that rewrites Loadvian's own files in that last moment |
 | Untrusted `PATH` resolving fake `xcrun`/`simslim` | Absolute paths from `xcode-select -p` / configured provider path | — |
 | Oversized or malformed protocol messages | Size limits, strict decoding, timeouts | — |
 

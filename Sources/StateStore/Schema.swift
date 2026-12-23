@@ -3,6 +3,16 @@
 /// since 1970 and are informational; monotonic deadlines are never persisted.
 enum StoreSchema {
     static let currentVersion: Int64 = 6
+
+    /// Downgrade fence (M9-R1, D-224). While the ledger holds a row that schema 6 binaries before M9 cannot
+    /// interpret, the store carries this `user_version`: v1.2.0 rc2 and older then refuse it as newer, unchanged,
+    /// instead of leasing a simulator whose optimization is unresolved. Same tables as schema 6; reserved for this
+    /// purpose (the next real schema is 8). `fenceKey` in `schema_meta` tells it from an unknown schema 7.
+    static let fencedVersion: Int64 = 7
+    static let fenceKey = "downgrade_fence"
+    static let fenceValue = "unresolved_operation"
+    /// `cleanup_operations.operation` values every schema 6 binary understands.
+    static let unfencedOperations = ["trash_derived_data", "delete_unavailable_simulator"]
     static let applicationTag = "simulator-resource-manager.authority"
 
     /// Applied inside one transaction on a fresh database.

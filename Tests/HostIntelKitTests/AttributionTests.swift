@@ -44,6 +44,9 @@ final class FakeProcessProbe: ProcessProbe, @unchecked Sendable {
     }
     func listPIDs() -> Result<[Int32], ProbeFailure> { .success(table.keys.sorted()) }
     func read(pid: Int32) -> ProcessReadResult { table[pid] ?? .exited }
+    /// Processes that exist although reading them failed.
+    var owners: [Int32: UInt32] = [:]
+    func ownerUID(pid: Int32) -> UInt32? { if case .record(let r)? = table[pid] { r.uid } else { owners[pid] } }
     func launchdSimUDIDs(pid: Int32) -> Result<[String], ProbeFailure> {
         argsReadFor.append(pid)
         return .success(simArgs[pid] ?? [])
@@ -293,10 +296,22 @@ final class AttributionTests: XCTestCase {
         XCTAssertEqual(r.systemBytes, 390 * MB)
         XCTAssertEqual(r.appBytes, 500 * MB)
         XCTAssertEqual(r.processCount, 4)
+        XCTAssertEqual(r.appProcessCount, 2, "the installed app and Safari")
         XCTAssertTrue(r.complete)
         XCTAssertEqual(try XCTUnwrap(r.secondsSinceBoot), 60, accuracy: 0.01)
         XCTAssertNil(SimulatorFootprintReader.read(udid: udidB, bootedUDIDs: [udidA], probe: probe), "not booted")
         let partial = FakeProcessProbe(records + [rec(144, 140, runtime + "/usr/libexec/x", footprint: nil)], simArgs: [140: [udidA]])
         XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: partial)?.complete, false)
+        // M-01: a process that exists but cannot be read is a gap; one that ended or belongs to root is not.
+        for (result, owner, complete) in [(ProcessReadResult.denied, me, false), (.exited, me, false), (.denied, 0, true)] as [(ProcessReadResult, UInt32, Bool)] {
+            let hidden = FakeProcessProbe(records, simArgs: [140: [udidA], 150: [udidB]])
+            hidden.table[145] = result
+            hidden.owners = [145: owner]
+            XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: hidden)?.complete, complete, "\(result) \(owner)")
+        }
+        let ended = FakeProcessProbe(records, exited: [145], simArgs: [140: [udidA], 150: [udidB]])
+        XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: ended)?.complete, true)
+        let orphan = FakeProcessProbe(records + [rec(146, 1, runtime + "/usr/libexec/y", footprint: MB)], simArgs: [140: [udidA], 150: [udidB]])
+        XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: orphan)?.complete, false, "no simulator can be told")
     }
 }

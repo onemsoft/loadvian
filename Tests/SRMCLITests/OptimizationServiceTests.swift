@@ -7,16 +7,26 @@ import SRMDaemon
 @testable import SRMCLI
 import XCTest
 
+private final class LockedCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func next() -> Int { lock.withLock { n += 1; return n } }
+}
+
 private let udid = "FA4E0000-0000-4000-8000-000000000001"
 
 /// One simulated simulator with its tool, service and memory. No process, socket or real simulator is involved.
 private final class World: SimulatorOptimizationTool, OptimizationCoordinating, @unchecked Sendable {
     let instanceId: String
-    let catalogValue: OptimizationCatalog
+    var catalogValue: OptimizationCatalog
     var boot = "Booted"
     var runtime = "iOS 26.5"
     var disabled: Set<String> = []
     var always: Set<String> = []
+    var other: Set<String> = []
+    var enabled: Set<String> = []
+    var exists = true
+    var partialInventory = false
     var observeProblem: OptimizationToolProblem?
     /// What the tool does: result and the state it leaves.
     var onApply: (Set<String>) -> (OptimizationToolRun, Set<String>) = { (.finished, $0) }
@@ -27,13 +37,17 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
     var onReserve: () -> Void = {}
     var finished: [CleanupFinishOutcome] = []
     var finishWorks = true
-    var reconcileRefusal: OptimizationRefusal?
+    var takeOverRefusal: OptimizationRefusal?
+    var releaseRefusal: OptimizationRefusal?
+    var onRelease: () -> Void = {}
     var pressure = MemoryPressureState.normal
     var log: [String] = []
 
-    init(instanceId: String = "opt-me", version: String = "0.16.0") {
+    static let tool = OptimizationToolIdentity(version: "0.16.0", executableSHA256: "e", catalogSHA256: "c")
+
+    init(instanceId: String = "opt-me", restoreOnly: Bool = false) {
         self.instanceId = instanceId
-        catalogValue = OptimizationCatalog(providerVersion: version, categories: [
+        catalogValue = OptimizationCatalog(tool: Self.tool, restoreOnly: restoreOnly, categories: [
             OptimizationCategory(id: "widgets", name: "Widgets", downside: "no widgets", approxMemoryMB: 10, labels: ["com.apple.w1", "com.apple.w2"]),
             OptimizationCategory(id: "store", name: "Store", downside: "no push", approxMemoryMB: 5, labels: ["com.apple.s1"]),
         ], alwaysEnabled: ["com.apple.always"])
@@ -41,7 +55,8 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
 
     func catalog() async -> Result<OptimizationCatalog, OptimizationToolProblem> { .success(catalogValue) }
     func observe(udid: String, booted: Bool, catalog: OptimizationCatalog) async -> Result<OptimizationObservation, OptimizationToolProblem> {
-        observeProblem.map { .failure($0) } ?? .success(OptimizationObservation(disabled: disabled, disabledAlwaysEnabled: always, booted: booted))
+        observeProblem.map { .failure($0) } ?? .success(OptimizationObservation(
+            disabled: disabled, disabledAlwaysEnabled: always, disabledOther: other, explicitlyEnabled: enabled, booted: booted))
     }
     func apply(udid: String, target: Set<String>, catalog: OptimizationCatalog) async -> OptimizationToolRun {
         log.append("apply")
@@ -71,8 +86,18 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
         if outcome == .uncertain { holdsNow[0].state = .uncertain } else { holdsNow = [] }
         return true
     }
-    func reconcile(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal> {
-        if let e = reconcileRefusal { return .failure(e) }
+    func takeOver(_ hold: OptimizationHold) async -> Result<OptimizationHold, OptimizationRefusal> {
+        log.append("take_over")
+        if let e = takeOverRefusal { return .failure(e) }
+        holdsNow[0].clientInstanceId = instanceId
+        holdsNow[0].state = .uncertain
+        holdsNow[0].ownerState = .alive
+        return .success(holdsNow[0])
+    }
+    func release(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal> {
+        log.append("release")
+        onRelease()
+        if let e = releaseRefusal { return .failure(e) }
         holdsNow = []
         return .success(())
     }
@@ -84,10 +109,25 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
             runtimes: [SimulatorRuntime(identifier: "rt", name: runtime, platform: parts[0], version: parts[1], buildVersion: nil,
                                         availability: .available, isInternal: false)],
             deviceTypes: [],
-            devices: [SimulatorDevice(udid: udid, name: "iPhone", state: DeviceState(rawValue: boot), availability: .available,
+            devices: !exists ? [] : [SimulatorDevice(udid: udid, name: "iPhone", state: DeviceState(rawValue: boot), availability: .available,
                                       runtimeIdentifier: "rt", deviceTypeIdentifier: nil, lastUsedAt: nil, reportedDataSizeBytes: nil)],
-            issues: [], isPartial: false, source: "fixture", collectedAt: SystemClock().now())
+            issues: [], isPartial: partialInventory, source: "fixture", collectedAt: SystemClock().now())
     }
+}
+
+/// A journal on the real files whose n-th save (from now) fails.
+private final class FaultyJournal: OptimizationJournaling, @unchecked Sendable {
+    let inner: FileOptimizationJournal
+    var failingSaves: Set<Int> = []
+    var saves = 0
+    init(_ inner: FileOptimizationJournal) { self.inner = inner }
+    func load(_ udid: String) -> JournalEntry { inner.load(udid) }
+    func save(_ r: OptimizationRecord) -> Bool {
+        saves += 1
+        return failingSaves.contains(saves) ? false : inner.save(r)
+    }
+    func remove(_ udid: String) -> Bool { inner.remove(udid) }
+    func recorded() -> [String]? { inner.recorded() }
 }
 
 final class OptimizationServiceTests: XCTestCase {
@@ -102,8 +142,8 @@ final class OptimizationServiceTests: XCTestCase {
         let w = w ?? world
         return SimulatorOptimizationService(
             tool: w, coordination: w, journal: j ?? journal, inventory: { w.inventory() }, pressure: { w.pressure },
-            measure: { _, _ in SimulatorMemoryReading(systemBytes: UInt64(2000 - 400 * w.disabled.count) << 20, appBytes: 0, processCount: 9,
-                                                      secondsSinceBoot: 60, complete: true) },
+            measure: { _, _ in SimulatorMemoryReading(systemBytes: UInt64(2000 - 400 * w.disabled.count) << 20, appBytes: 0, appProcessCount: 0,
+                                                      processCount: 9, secondsSinceBoot: 60, complete: true) },
             sleep: { _ in })
     }
 
@@ -126,18 +166,18 @@ final class OptimizationServiceTests: XCTestCase {
         XCTAssertEqual(r.comparison?.quality, .comparable)
         XCTAssertEqual(r.comparison?.differenceBytes, 800 << 20)
         XCTAssertEqual(world.finished, [.completed])
-        XCTAssertEqual(record()?.baseline, ["com.apple.s1"])
+        XCTAssertEqual(record()?.original.disabled, ["com.apple.s1"])
         let st = try await s.status(udid: udid).get()
         XCTAssertEqual(st.state, .optimized)
         XCTAssertTrue(st.restorable)
 
         // Another profile keeps the first baseline.
         _ = try await optimize(s, .balanced)
-        XCTAssertEqual(record()?.baseline, ["com.apple.s1"])
+        XCTAssertEqual(record()?.original.disabled, ["com.apple.s1"])
         XCTAssertEqual(world.disabled, ["com.apple.w1", "com.apple.w2"])
 
         let back = try await s.restorePreview(udid: udid).get()
-        XCTAssertTrue(back.previousStateRecorded)
+        XCTAssertEqual(back.target, ["com.apple.s1"])
         let restored = try await s.execute(back).get()
         XCTAssertEqual(restored.outcome, .verified)
         XCTAssertEqual(world.disabled, ["com.apple.s1"])
@@ -158,6 +198,7 @@ final class OptimizationServiceTests: XCTestCase {
             func load(_: String) -> JournalEntry { .none }
             func save(_: OptimizationRecord) -> Bool { false }
             func remove(_: String) -> Bool { true }
+            func recorded() -> [String]? { [] }
         }
         let w = World()
         let b = service(w, journal: Broken())
@@ -185,8 +226,9 @@ final class OptimizationServiceTests: XCTestCase {
         await refused(.providerAuto) { $0.observeProblem = .managedByAuto }
         await refused(.baselineNotRestorable) { $0.always = ["com.apple.always"] }
         await refused(.alreadyInState) { $0.disabled = $0.catalogValue.labels }
-        assertRefused(await service(World(version: "0.18.1")).preview(udid: udid, profile: .maximum), .providerRestoreOnly)
+        assertRefused(await service(World(restoreOnly: true)).preview(udid: udid, profile: .maximum), .providerRestoreOnly)
         assertRefused(await s.preview(udid: udid, profile: .maximum, keeping: ["nope"]), .unknownCategory)
+        assertRefused(await s.restorePreview(udid: udid), .noRecordedState)
         assertRefused(await s.preview(udid: "FA4E0000-0000-4000-8000-000000000002", profile: .maximum), .deviceNotFound)
 
         let p = try await s.preview(udid: udid, profile: .maximum).get()
@@ -243,10 +285,10 @@ final class OptimizationServiceTests: XCTestCase {
         let l = service(later)
         assertRefused(await l.recover(udid: udid), .operationStillRunning)
         later.holdsNow[0].ownerState = .exited
-        later.reconcileRefusal = OptimizationRefusal(.deviceInUse)
+        later.takeOverRefusal = OptimizationRefusal(.deviceInUse)
         assertRefused(await l.recover(udid: udid), .deviceInUse)
         XCTAssertEqual(record()?.state, .applying)
-        later.reconcileRefusal = nil
+        later.takeOverRefusal = nil
         let after = try await l.recover(udid: udid).get()
         XCTAssertEqual(after.state, .partial)
         XCTAssertEqual(later.applied, [], "recovery changes no simulator")
@@ -284,12 +326,202 @@ final class OptimizationServiceTests: XCTestCase {
         XCTAssertEqual(st.state, .changed)
 
         try Data(#"{"version":99}"#.utf8).write(to: dir.appendingPathComponent(udid + ".json"))
+        let runs = world.applied.count
         assertRefused(await s.preview(udid: udid, profile: .maximum), .journalUnreadable)
-        let standard = try await s.restorePreview(udid: udid).get()
-        XCTAssertFalse(standard.previousStateRecorded)
-        XCTAssertEqual(standard.target, [])
-        _ = try await s.execute(standard).get()
-        XCTAssertEqual(journal.load(udid), .none)
+        assertRefused(await s.restorePreview(udid: udid), .journalUnreadable)
+        st = try await s.status(udid: udid).get()
+        XCTAssertFalse(st.restorable)
+        XCTAssertEqual(journal.load(udid), .unreadable, "the evidence is kept")
+        XCTAssertEqual(world.applied.count, runs)
+    }
+
+    /// H-01: the approval covers one tool build and one content; the service holds that very plan.
+    func testTheApprovalIsBoundToTheToolAndTheContent() async throws {
+        let s = service()
+        let p = try await s.preview(udid: udid, profile: .maximum).get()
+        XCTAssertEqual(p.tool, World.tool)
+        var edited = p
+        edited.target = ["com.apple.w1"]
+        assertRefused(await s.execute(edited), .planChanged)
+        for change in [\OptimizationToolIdentity.version, \.executableSHA256, \.catalogSHA256] {
+            world.catalogValue.tool = World.tool
+            world.catalogValue.tool[keyPath: change] = "other"
+            assertRefused(await s.execute(p), .planChanged)
+        }
+        XCTAssertEqual(world.applied, [])
+        XCTAssertNil(record())
+        world.catalogValue.tool = World.tool
+        _ = try await s.execute(p).get()
+        // Another build may define its services differently: it neither restores nor optimizes over the record.
+        world.catalogValue.tool.executableSHA256 = "other"
+        assertRefused(await s.restorePreview(udid: udid), .journalIncompatible)
+        assertRefused(await s.preview(udid: udid, profile: .balanced), .journalIncompatible)
+        let st = try await s.status(udid: udid).get()
+        XCTAssertFalse(st.restorable)
+        XCTAssertNotNil(record())
+    }
+
+    /// H-02: every override is recorded, and a restore is verified only against all of them.
+    func testRestoreIsVerifiedAgainstTheWholeOriginalState() async throws {
+        world.other = ["com.apple.foreign"]
+        world.enabled = ["com.apple.w1"]
+        let s = service()
+        _ = try await optimize(s)
+        XCTAssertEqual(record()?.original.disabledOther, ["com.apple.foreign"])
+        XCTAssertEqual(record()?.original.explicitlyEnabled, ["com.apple.w1"])
+
+        // The managed services are back, but an always-enabled one is off now: not the original state.
+        world.onApply = { [world] t in world.always = ["com.apple.always"]; return (.finished, t) }
+        let bad = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        XCTAssertEqual(bad.outcome, .partial)
+        XCTAssertEqual(record()?.state, .partial, "the evidence stays")
+        // Something else changes a service the tool never touches during the run.
+        world.onApply = { [world] t in world.always = []; world.other = []; return (.finished, t) }
+        let disturbed = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        XCTAssertEqual(disturbed.outcome, .partial)
+        XCTAssertEqual(disturbed.foreignChanges, 1)
+        XCTAssertNotNil(record())
+        world.other = ["com.apple.foreign"]
+        world.enabled = ["com.apple.w1", "com.apple.w2", "com.apple.s1"]
+        world.disabled = ["com.apple.w1"]
+        world.onApply = { (.finished, $0) }
+        let good = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        XCTAssertEqual(good.outcome, .verified)
+        XCTAssertEqual(good.foreignChanges, 0)
+        XCTAssertEqual(good.remainingEnabledOverrides, 2, "a documented residue, reported and not hidden")
+        XCTAssertNil(record())
+    }
+
+    /// H-02: the record outlives the restore until the service confirmed the end of the hold.
+    func testRecordIsRemovedOnlyAfterTheHoldEnded() async throws {
+        let s = service()
+        _ = try await optimize(s)
+        world.finishWorks = false
+        let r = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        XCTAssertEqual(r.outcome, .verified)
+        XCTAssertTrue(r.holdPending)
+        XCTAssertEqual(record()?.state, .resolved)
+        world.finishWorks = true
+        let st = try await s.recover(udid: udid).get()
+        XCTAssertEqual(st.state, .standard)
+        XCTAssertNil(record())
+        XCTAssertEqual(world.holdsNow, [])
+    }
+
+    /// H-03: every save of an operation fails once; the simulator is never released with a wrong record.
+    func testAFailedSaveNeverReleasesAnUnresolvedSimulator() async throws {
+        // 1: before the start. Nothing ran.
+        var j = FaultyJournal(journal)
+        j.failingSaves = [1]
+        var s = service(journal: j)
+        assertRefused(await s.execute(try await s.preview(udid: udid, profile: .maximum).get()), .journalFailed)
+        XCTAssertEqual(world.applied, [])
+        XCTAssertEqual(world.holdsNow, [])
+
+        // 2: the result. The simulator changed, so the hold stays until recovery wrote it down.
+        j = FaultyJournal(journal)
+        j.failingSaves = [2]
+        s = service(journal: j)
+        let r = try await optimize(s)
+        XCTAssertTrue(r.holdPending)
+        XCTAssertEqual(world.holdsNow.map(\.state), [.uncertain])
+        XCTAssertEqual(record()?.state, .applying)
+        assertRefused(await s.preview(udid: udid, profile: .balanced), .recoveryNeeded)
+        // The save of the recovery fails as well: still held.
+        j.failingSaves = [j.saves + 1]
+        world.log = []
+        assertRefused(await s.recover(udid: udid), .journalFailed)
+        XCTAssertEqual(world.log, ["take_over"], "not released")
+        XCTAssertEqual(world.holdsNow.map(\.state), [.uncertain])
+        // The release fails after the save: held, and simply repeated.
+        world.releaseRefusal = OptimizationRefusal(.serviceUnavailable)
+        assertRefused(await s.recover(udid: udid), .serviceUnavailable)
+        XCTAssertEqual(record()?.state, .optimized)
+        world.releaseRefusal = nil
+        var recordedFirst = false
+        world.onRelease = { recordedFirst = self.record()?.state == .optimized }
+        let st = try await s.recover(udid: udid).get()
+        XCTAssertEqual(st.state, .optimized)
+        XCTAssertTrue(recordedFirst, "recorded before released")
+    }
+
+    /// H-03: `begin` was refused and the record cannot be taken back.
+    func testAFailedRollbackOfTheRecordKeepsTheHold() async throws {
+        let j = FaultyJournal(journal)
+        j.failingSaves = [2]
+        world.onApply = { _ in (.notStarted, []) }
+        let r = try await optimize(service(journal: j))
+        XCTAssertEqual(r.outcome, .uncertain)
+        XCTAssertTrue(r.holdPending)
+        XCTAssertEqual(world.finished, [.uncertain])
+        XCTAssertEqual(record()?.state, .applying)
+    }
+
+    /// H-03: without the record, only a proven deletion of the simulator ends the hold.
+    func testAHoldWithoutItsRecordIsNotReleased() async throws {
+        world.onApply = { _ in (.interrupted, ["com.apple.w1"]) }
+        let s = service()
+        _ = try await optimize(s)
+        let file = dir.appendingPathComponent(udid + ".json")
+        let saved = try Data(contentsOf: file)
+        try Data("{".utf8).write(to: file)
+        assertRefused(await s.recover(udid: udid), .journalUnreadable)
+        try FileManager.default.removeItem(at: file)
+        assertRefused(await s.recover(udid: udid), .journalMissing)
+        XCTAssertEqual(world.holdsNow.map(\.state), [.uncertain])
+        try saved.write(to: file)
+        world.observeProblem = .unreadableState
+        assertRefused(await s.recover(udid: udid), .stateUnreadable)
+        XCTAssertEqual(world.holdsNow.count, 1)
+        world.exists = false
+        world.partialInventory = true
+        guard case .failure = await s.recover(udid: udid) else { return XCTFail("a partial inventory proves nothing") }
+        XCTAssertEqual(world.holdsNow.count, 1)
+        world.partialInventory = false
+        _ = try await s.recover(udid: udid).get()
+        XCTAssertEqual(world.holdsNow, [])
+        XCTAssertNil(record())
+    }
+
+    /// M-01: a gap in the readings is not a smaller complete measurement.
+    func testAMissedReadingLeavesNoComparison() async throws {
+        let w = world
+        let calls = LockedCounter()
+        let s = SimulatorOptimizationService(
+            tool: w, coordination: w, journal: journal, inventory: { w.inventory() }, pressure: { .normal },
+            measure: { _, _ in
+                calls.next() == 2 ? nil : SimulatorMemoryReading(systemBytes: UInt64(2000 - 400 * w.disabled.count) << 20, appBytes: 0,
+                                                                 appProcessCount: 0, processCount: 9, secondsSinceBoot: 60, complete: true)
+            }, sleep: { _ in })
+        let r = try await optimize(s)
+        XCTAssertEqual(r.outcome, .verified)
+        XCTAssertEqual(r.before?.complete, false)
+        XCTAssertNil(r.comparison)
+        XCTAssertEqual(r.comparisonObstacles, [.incomplete])
+        let st = try await s.status(udid: udid).get()
+        XCTAssertEqual(st.comparisonObstacles, [.incomplete])
+    }
+
+    /// H-05: what must be done before an older version may be used.
+    func testDowngradeCheckNamesEveryOpenSimulator() async throws {
+        let s = service()
+        var c = try await s.downgradeCheck().get()
+        XCTAssertTrue(c.isSafe)
+        _ = try await optimize(s)
+        c = try await s.downgradeCheck().get()
+        XCTAssertEqual(c.changed, [udid])
+        world.onApply = { _ in (.interrupted, []) }
+        _ = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
+        c = try await s.downgradeCheck().get()
+        XCTAssertEqual(c.unresolved, [udid])
+        XCTAssertFalse(c.isSafe)
+        let o = await OptimizationCLI.run(["optimize", "downgrade-check"], CLIDependencies.live(), service: s, confirm: { _ in false })
+        XCTAssertNotEqual(o.exitCode, .success)
+        XCTAssertTrue(o.stdout.contains("optimize recover " + udid))
+        try Data("{".utf8).write(to: dir.appendingPathComponent(udid + ".json"))
+        world.holdsNow = []
+        c = try await s.downgradeCheck().get()
+        XCTAssertEqual(c.unreadable, [udid])
     }
 
     func testShutDownSimulatorHasNoInventedMemoryNumbers() async throws {

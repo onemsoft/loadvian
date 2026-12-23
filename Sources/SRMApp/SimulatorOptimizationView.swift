@@ -188,11 +188,18 @@ struct SimulatorOptimizationSection: View {
                 .help(L("opt.memory.now.help"))
         }
         if s.state == .optimized, model.optimization.results[udid] == nil, let c = s.comparison { comparison(c) }
+        if s.state == .optimized, model.optimization.results[udid] == nil, !s.comparisonObstacles.isEmpty {
+            caption(noComparison(s.comparisonObstacles))
+        }
     }
 
     @ViewBuilder private func comparison(_ c: FootprintComparison) -> some View {
         KeyValueRow(key: L("opt.memory.change"), value: OptimizationText.comparison(c)).help(L("opt.memory.change.help"))
         caption(([L("opt.quality.\(c.quality.rawValue)")] + c.caveats.map { L("opt.caveat.\($0.rawValue)") }).joined(separator: " "))
+    }
+
+    private func noComparison(_ o: [FootprintComparison.Obstacle]) -> String {
+        ([L("opt.result.noComparison")] + o.map { L("opt.obstacle.\($0.rawValue)") }).joined(separator: " ")
     }
 
     @ViewBuilder private func result(_ r: OptimizationReport) -> some View {
@@ -201,7 +208,9 @@ struct SimulatorOptimizationSection: View {
         let notes = [L("opt.result.\(r.outcome.rawValue).detail"),
                      r.bootStateChanged ? L("opt.result.bootStateChanged") : nil,
                      r.holdPending && r.outcome != .uncertain ? L("opt.result.holdPending") : nil,
-                     r.outcome == .verified && r.comparison == nil ? L("opt.result.noComparison") : nil]
+                     r.foreignChanges > 0 ? L("opt.result.foreignChanges", String(r.foreignChanges)) : nil,
+                     r.remainingEnabledOverrides > 0 ? L("opt.result.enabledOverrides", String(r.remainingEnabledOverrides)) : nil,
+                     r.outcome == .verified && r.comparison == nil ? noComparison(r.comparisonObstacles) : nil]
         NoticeView(level: r.outcome == .verified ? .normal : .warning, title: title,
                    message: notes.compactMap { $0 }.joined(separator: " "))
         if let c = r.comparison { comparison(c) }
@@ -210,8 +219,8 @@ struct SimulatorOptimizationSection: View {
     @ViewBuilder private func actions(_ s: OptimizationStatus?) -> some View {
         let o = model.optimization
         let refusal = s?.refusal.flatMap(OptimizationRefusal.Code.init(rawValue:))
-        // Restoring has fewer conditions than optimizing: these three do not stop it.
-        let restoreAllowed = refusal == nil || refusal == .providerRestoreOnly || refusal == .journalUnreadable
+        // Restoring has fewer conditions than optimizing: this one does not stop it.
+        let restoreAllowed = refusal == nil || refusal == .providerRestoreOnly
         HStack {
             Button(L("opt.optimize")) { sheet = .optimize }
                 .disabled(s == nil || refusal != nil || o.running != nil)
@@ -324,7 +333,7 @@ private struct OptimizationSheet: View {
 
     @ViewBuilder private var restoreContent: some View {
         if let p = preview {
-            Text(L(p.previousStateRecorded ? "opt.restore.previous" : "opt.restore.standard")).fixedSize(horizontal: false, vertical: true)
+            Text(L("opt.restore.previous")).fixedSize(horizontal: false, vertical: true)
             if !p.effects.isEmpty {
                 Text(L("opt.restore.remaining", p.effects.map { OptimizationText.category($0.id) }.joined(separator: ", ")))
                     .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

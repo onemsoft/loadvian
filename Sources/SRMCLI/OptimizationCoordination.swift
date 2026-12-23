@@ -11,7 +11,10 @@ public protocol OptimizationCoordinating: Sendable {
     func reserve(udid: String, operation: SimulatorOptimizationOperation, planId: String) async -> Result<OptimizationHold, OptimizationRefusal>
     func begin(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal>
     func finish(_ holdId: String, outcome: CleanupFinishOutcome, reason: String?) async -> Bool
-    func reconcile(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal>
+    /// Makes this process the owner of an interrupted hold, which keeps blocking the simulator.
+    func takeOver(_ hold: OptimizationHold) async -> Result<OptimizationHold, OptimizationRefusal>
+    /// Ends a hold taken over by this process. Call only after the simulator's state is verified and recorded.
+    func release(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal>
     func holds() async -> Result<[OptimizationHold], OptimizationRefusal>
 }
 
@@ -66,6 +69,7 @@ public final class DaemonOptimizationCoordination: OptimizationCoordinating {
             case "active_lease": .activeLease
             case "optimization_in_progress": .anotherOperation
             case "process_scan_unavailable": .activityUnknown
+            case "ledger_unavailable": .serviceRefused
             default: .deviceInUse
             }
         default: .serviceRefused
@@ -95,7 +99,7 @@ public final class DaemonOptimizationCoordination: OptimizationCoordinating {
         return false
     }
 
-    public func reconcile(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal> {
+    public func takeOver(_ hold: OptimizationHold) async -> Result<OptimizationHold, OptimizationRefusal> {
         // Our own operation is either still running, or ended without the service hearing about it: then it is
         // reported as uncertain first, so that the service applies the same checks as to any other hold.
         if hold.clientInstanceId == instanceId, hold.state == .executing {
@@ -104,8 +108,19 @@ public final class DaemonOptimizationCoordination: OptimizationCoordinating {
                 return .failure(OptimizationRefusal(.serviceUnavailable))
             }
         }
-        return await call(.optimizationReconcile, OptimizationReconcileParams(holdId: hold.id, udid: hold.udid, clientInstanceId: instanceId,
-                                                                              surface: surface), OptimizationReleaseResult.self).map { _ in () }
+        return await reconcile(hold, .takeOver).flatMap { r in
+            r.hold.map { .success($0) } ?? .failure(OptimizationRefusal(.serviceRefused, detail: "no_hold"))
+        }
+    }
+
+    public func release(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal> {
+        await reconcile(hold, .release).flatMap { $0.released ? .success(()) : .failure(OptimizationRefusal(.serviceRefused, detail: "not_released")) }
+    }
+
+    private func reconcile(_ hold: OptimizationHold, _ step: OptimizationReconcileStep) async
+        -> Result<OptimizationReleaseResult, OptimizationRefusal> {
+        await call(.optimizationReconcile, OptimizationReconcileParams(holdId: hold.id, udid: hold.udid, clientInstanceId: instanceId,
+                                                                       step: step, surface: surface), OptimizationReleaseResult.self)
     }
 
     public func holds() async -> Result<[OptimizationHold], OptimizationRefusal> {

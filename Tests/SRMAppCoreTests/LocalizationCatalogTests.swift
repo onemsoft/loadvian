@@ -110,6 +110,8 @@ final class LocalizationCatalogTests: XCTestCase {
         keys += OptimizationReport.Outcome.allCases.map { "opt.result.\($0.rawValue).detail" }
         keys += ["not_applied", "partial", "uncertain", "verified.optimize", "verified.restore"].map { "opt.result.\($0)" }
         keys += FootprintComparison.Caveat.allCases.map { "opt.caveat.\($0.rawValue)" }
+        keys += FootprintComparison.Obstacle.allCases.map { "opt.obstacle.\($0.rawValue)" }
+        keys += ["noComparison", "foreignChanges", "enabledOverrides"].map { "opt.result.\($0)" }
         keys += ["comparable", "indicative"].map { "opt.quality.\($0)" }
         keys += OptimizationProfile.allCases.flatMap { ["opt.profile.\($0.rawValue)", "opt.profile.\($0.rawValue).detail"] }
         keys += OptimizationProfile.reviewedCategories.flatMap { ["opt.category.\($0)", "opt.effect.\($0)"] }

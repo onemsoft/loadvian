@@ -33,6 +33,9 @@ extension StateStore: CleanupPersistence {}
 /// M7-B.2 (D-156): repeated `begin`/`finish` for the same operation are idempotent; a hold whose owner
 /// process may still be running (alive or unknown, also across a daemon restart) can be released only by
 /// that owner; a ledger that cannot be read is an explicit recovery state that keeps DerivedData work blocked.
+///
+/// M9-R1 (D-222): it blocks every simulator as well, because the unread rows may name any of them. An interrupted
+/// optimization is ended in two steps: `takeOver`, then `reconcile` by the new owner.
 public final class CleanupReservationBook: @unchecked Sendable {
     public static let prefix = "clr_"
     public static let maxTTLSeconds = 120
@@ -75,6 +78,8 @@ public final class CleanupReservationBook: @unchecked Sendable {
     private var finished: [Finished] = []
     private var loadFailed = false
     private var loadReason: String?
+    private var nextLoadAttempt: UInt64 = 0
+    static let loadRetryNanoseconds: UInt64 = 5_000_000_000
 
     /// Loads stored operations. A stored operation is from an earlier daemon generation by definition: its
     /// outcome is not established, so it becomes `uncertain` (and keeps blocking).
@@ -87,8 +92,8 @@ public final class CleanupReservationBook: @unchecked Sendable {
         lock.withLock { loadLocked() }
     }
 
-    /// Reads the stored operations (on start, and again on `cleanup.list` while the ledger is unavailable).
-    /// A failure keeps every DerivedData workload blocked and clears nothing (fail closed).
+    /// Reads the stored operations (on start, and again on a list request and by the tick while the ledger is
+    /// unavailable). A failure keeps every DerivedData workload and every simulator blocked and clears nothing.
     private func loadLocked() {
         guard let persistence else { return }
         do {
@@ -302,10 +307,13 @@ public final class CleanupReservationBook: @unchecked Sendable {
     /// Releases an uncertain (or orphaned executing) operation after the trusted app established its
     /// outcome. Only the original owner can release while its process is alive or its state is unknown
     /// (M7-B.2): a previous-generation owner may still be running the filesystem operation.
+    ///
+    /// An optimization hold is released by its current owner only (`takeOver` first).
     public func reconcile(_ p: CleanupReconcileParams, caller: Owner) throws {
         try lock.withLock {
             guard let e = entries[p.reservationId] else { throw LeaseFailure(.cleanupReservationNotFound) }
             let isOwner = e.owner == caller && e.reservation.appInstanceId == p.appInstanceId
+            if e.reservation.operation.isOptimization, !isOwner { throw LeaseFailure(.cleanupOwnerMismatch) }
             switch e.reservation.state {
             case .reserved:
                 throw LeaseFailure(.cleanupStateConflict, ["state": "reserved"])
@@ -322,6 +330,34 @@ public final class CleanupReservationBook: @unchecked Sendable {
                 throw LeaseFailure(.persistenceFailure, ["component": "cleanup"])
             }
             entries[e.reservation.id] = nil
+        }
+    }
+
+    /// First step of ending an interrupted optimization (M9-R1): the caller becomes the owner of the uncertain hold.
+    /// Nothing is released. Persisted first, so a crash of the caller leaves a hold the next process can take over.
+    public func takeOver(_ id: String, caller: Owner) throws -> CleanupReservation {
+        guard caller.pid != nil, caller.startMicroseconds != nil else {
+            throw LeaseFailure(.cleanupOwnerMismatch, ["reason": "owner_unverified"])
+        }
+        return try lock.withLock {
+            guard var e = entries[id], e.reservation.operation.isOptimization else { throw LeaseFailure(.cleanupReservationNotFound) }
+            guard let persistence, !loadFailed else { throw LeaseFailure(.storeUnavailable, ["component": "cleanup"]) }
+            let isOwner = e.owner == caller && e.reservation.appInstanceId == caller.appInstanceId
+            guard e.reservation.state != .reserved, !(isOwner && e.reservation.state == .executing) else {
+                throw LeaseFailure(.cleanupStateConflict, ["state": e.reservation.state.rawValue])
+            }
+            if isOwner { return e.reservation }
+            let state = ownerState(e.owner)
+            guard state == .exited else { throw LeaseFailure(.cleanupOwnerActive, ["owner": state.rawValue]) }
+            e.owner = caller
+            e.reservation.appInstanceId = caller.appInstanceId
+            e.reservation.state = .uncertain
+            e.reservation.uncertainReason = "recovery"
+            do { try persistence.saveCleanupOperation(Self.row(e.reservation, owner: caller, now: clock.now().wallClock)) } catch {
+                throw LeaseFailure(.persistenceFailure, ["component": "cleanup"])
+            }
+            entries[id] = e
+            return e.reservation
         }
     }
 
@@ -345,6 +381,10 @@ public final class CleanupReservationBook: @unchecked Sendable {
         let now = clock.now()
         lock.withLock {
             pruneLocked(now.monotonicNanoseconds)
+            if loadFailed, now.monotonicNanoseconds >= nextLoadAttempt {
+                nextLoadAttempt = now.monotonicNanoseconds &+ Self.loadRetryNanoseconds
+                loadLocked()
+            }
             for (id, var e) in entries where e.reservation.state == .executing && ownerState(e.owner) == .exited {
                 e.reservation.state = .uncertain
                 e.reservation.uncertainReason = "owner_exited"
@@ -367,20 +407,25 @@ public final class CleanupReservationBook: @unchecked Sendable {
 
     public func blocksWorkloads() -> Bool { workloadBlockReason() != nil }
 
-    public func blocksDevice(_ udid: String) -> Bool {
-        blockedDevices().contains(udid.uppercased())
-    }
+    public func blocksDevice(_ udid: String) -> Bool { deviceFailure(udid) != nil }
+
+    /// The ledger could not be read: any simulator may have an unresolved operation (M9-R1).
+    public var isUnavailable: Bool { lock.withLock { loadFailed } }
 
     /// Why participating work on this device waits, or nil. An optimization hold uses `device_busy`, which
-    /// every supported client decodes and treats as retryable (M9).
-    public func deviceFailure(_ udid: String) -> LeaseFailure? {
+    /// every supported client decodes and treats as retryable (M9), and so does an unreadable ledger.
+    /// - Parameter whenUnavailable: false only for work that already holds a lease: a lease and a hold exclude each
+    ///   other, so an unread row cannot name a leased simulator.
+    public func deviceFailure(_ udid: String, whenUnavailable: Bool = true) -> LeaseFailure? {
         let now = clock.now().monotonicNanoseconds
         let target = udid.uppercased()
         return lock.withLock {
             pruneLocked(now)
             guard let e = entries.values.first(where: {
                 $0.reservation.kind == .simulator && $0.reservation.target.uppercased() == target
-            }) else { return nil }
+            }) else {
+                return loadFailed && whenUnavailable ? LeaseFailure(.deviceBusy, ["reason": "ledger_unavailable"]) : nil
+            }
             return e.reservation.operation.isOptimization
                 ? LeaseFailure(.deviceBusy, ["reason": "optimization_in_progress"]) : LeaseFailure(.cleanupReserved)
         }
@@ -398,7 +443,7 @@ public final class CleanupReservationBook: @unchecked Sendable {
         list().first { $0.id == id && $0.operation.isOptimization }
     }
 
-    /// Devices under any simulator cleanup or optimization (canonical upper-case UDIDs).
+    /// Devices under any simulator cleanup or optimization (canonical upper-case UDIDs). See `isUnavailable` as well.
     public func blockedDevices() -> Set<String> {
         let now = clock.now().monotonicNanoseconds
         return lock.withLock {

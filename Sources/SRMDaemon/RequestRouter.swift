@@ -345,7 +345,7 @@ public final class RequestRouter: @unchecked Sendable {
             if p.phase == .authorize {
                 // Observed outside every lock; unknown values never authorize anything.
                 if let inv = snapshots.deviceInventory(), inv.fresh { observation.bootState = inv.states[p.deviceId] }
-                observation.hostReferences = processes?.scan().map {
+                observation.hostReferences = processes?.evidenceScan().map {
                     DeviceEvidenceRules.hostReferences(udid: p.deviceId, processes: $0, excludingPID: context.peer.pid)
                 }
                 observation.trackedExecution = coordinator?.isDeviceBusy(p.deviceId) ?? false

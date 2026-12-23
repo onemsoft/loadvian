@@ -64,6 +64,8 @@ public protocol ProcessProbe: Sendable {
     var currentUID: UInt32 { get }
     func listPIDs() -> Result<[Int32], ProbeFailure>
     func read(pid: Int32) -> ProcessReadResult
+    /// Owner of a process that exists now, also when `read` was refused; nil when there is no such process.
+    func ownerUID(pid: Int32) -> UInt32?
     /// Device UDIDs found in the arguments of a `launchd_sim` process. Implementations must read
     /// arguments only for processes named `launchd_sim`, must not read the environment block and
     /// must return UUID-shaped substrings only.

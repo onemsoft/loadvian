@@ -439,7 +439,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 |---|---|---|
 | V-2501 | **Real simulator:** optimize, read back, before/after memory, restore of a non-standard previous state, interruption and recovery on an approved disposable device. Condition for release | P0 |
 | V-2502 | Overrides after a Mac restart (`reverted` state) | P1 |
-| V-2503 | Real rollback behaviour of the rc2 daemon with an open optimization hold | P1 |
-| TD-M9-01 | Optimize with SimSlim 0.18.x after a catalog review; Homebrew already offers it, and an upgrade leaves only restoring | P1 |
+| V-2503 | Rollback of rc2 with an open optimization hold: **done on an isolated store (M9-R1)**, the fence is refused by the real rc2 binary. Open: the same through the installed app | P2 |
+| TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works | P1 |
 | TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
 | S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |

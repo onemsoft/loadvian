@@ -6,13 +6,17 @@ public struct SimulatorMemoryReading: Sendable, Hashable {
     public var systemBytes: UInt64
     /// Apps installed in the simulator (its `Containers/Bundle/Application`), not part of `systemBytes`.
     public var appBytes: UInt64
+    /// Running apps, installed or part of the system (without their extensions).
+    public var appProcessCount: Int
     public var processCount: Int
     public var secondsSinceBoot: Double?
     public var complete: Bool
 
-    public init(systemBytes: UInt64, appBytes: UInt64, processCount: Int, secondsSinceBoot: Double?, complete: Bool) {
+    public init(systemBytes: UInt64, appBytes: UInt64, appProcessCount: Int, processCount: Int, secondsSinceBoot: Double?,
+                complete: Bool) {
         self.systemBytes = systemBytes
         self.appBytes = appBytes
+        self.appProcessCount = appProcessCount
         self.processCount = processCount
         self.secondsSinceBoot = secondsSinceBoot
         self.complete = complete
@@ -25,10 +29,16 @@ public enum SimulatorFootprintReader {
                             now: Date = Date()) -> SimulatorMemoryReading? {
         guard case .success(let pids) = probe.listPIDs() else { return nil }
         var records: [Int32: ProcessRecord] = [:]
-        for pid in pids {
-            if case .record(let r) = probe.read(pid: pid) { records[pid] = r }
-        }
         let uid = probe.currentUID
+        var complete = true
+        for pid in pids {
+            if case .record(let r) = probe.read(pid: pid) {
+                records[pid] = r
+            } else if probe.ownerUID(pid: pid) == uid {
+                // It still runs and belongs to this user: it may be part of the simulator, so the sum has a hole.
+                complete = false
+            }
+        }
         var sims: [Int32: [String]] = [:]
         for (pid, r) in records where r.name == "launchd_sim" && r.uid == uid {
             if case .success(let u) = probe.launchdSimUDIDs(pid: pid) { sims[pid] = u }
@@ -38,11 +48,21 @@ public enum SimulatorFootprintReader {
             bundleIdentifiers: [:]))
         guard let root = devices.first(where: { if case .resolved(let u) = $0.value { u == udid } else { false } })?.key,
               let group = assignments[root]?.groupID else { return nil }
+        let device = "/Devices/\(udid)/"
         let apps = "/Devices/\(udid)/data/Containers/Bundle/Application/"
-        var reading = SimulatorMemoryReading(systemBytes: 0, appBytes: 0, processCount: 0, secondsSinceBoot: nil, complete: true)
-        for (pid, a) in assignments where a.groupID == group {
+        var reading = SimulatorMemoryReading(systemBytes: 0, appBytes: 0, appProcessCount: 0, processCount: 0, secondsSinceBoot: nil,
+                                             complete: complete)
+        for (pid, a) in assignments {
             guard let r = records[pid] else { continue }
+            guard a.groupID == group else {
+                // A process of a simulator whose parent chain is broken cannot be given to one simulator.
+                if r.uid == uid, (a.kind == .simulatorUnresolved && a.basis == .frameworkPath) || r.executablePath?.contains(device) == true { reading.complete = false }
+                continue
+            }
             reading.processCount += 1
+            if let path = r.executablePath, path.contains(apps) || path.contains("/RuntimeRoot/Applications/"), !path.contains(".appex/") {
+                reading.appProcessCount += 1
+            }
             guard let bytes = r.footprintBytes.value else {
                 reading.complete = false
                 continue

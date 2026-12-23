@@ -2,13 +2,14 @@ import Foundation
 import SRMCore
 
 /// Read-only integration with SimSlim (MobAI-App/simslim, MIT). SimSlim is NOT bundled and NOT
-/// installed by loadvian. Only `--version`, `profiles --json` and `doctor --list --json` are ever run:
-/// they print static catalogs and do not contact simulators (verified in upstream v0.16.0 source).
+/// installed by loadvian. The version follows from the file's verified digest (M9-R1, D-220); a file that is not a
+/// verified release is never executed. Only `profiles --json` and `doctor --list --json` are run here: they print
+/// static catalogs and do not contact simulators (verified in upstream v0.16.0 source).
 public struct SimSlimProvider: OptimizationProvider {
     public let providerID = "simslim"
     public let displayName = "SimSlim"
     public static let testedMajorMinor = (major: 0, minor: 16)
-    public static let testedRange = "0.16.x"
+    public static let testedRange = "0.16.0"
     public static let disabledMutationReason = "mutation_disabled_phase_02"
     public static let approvalRequiredReason = "user_approval_required"
     public static let disabledDeviceReadReason = "device_read_pending_validation"
@@ -17,14 +18,16 @@ public struct SimSlimProvider: OptimizationProvider {
     private let candidates: [String]
     private let isExecutable: @Sendable (String) -> Bool
     private let homeDirectory: String
+    let trust: any SimSlimVerifying
 
     /// - Parameters:
     ///   - configuredPath: optional absolute path chosen by the user; relative paths are rejected.
     ///   - candidates: explicit absolute locations; PATH is never searched.
     public init(runner: any CommandRunner = ProcessCommandRunner(), configuredPath: String? = nil,
-                candidates: [String]? = nil, homeDirectory: String = NSHomeDirectory(),
+                candidates: [String]? = nil, homeDirectory: String = NSHomeDirectory(), trust: any SimSlimVerifying = SimSlimTrust(),
                 isExecutable: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) {
         self.runner = runner
+        self.trust = trust
         self.homeDirectory = homeDirectory
         self.isExecutable = isExecutable
         var list: [String] = []
@@ -58,11 +61,10 @@ public struct SimSlimProvider: OptimizationProvider {
     // MARK: - Commands (fixed argv, no user input)
 
     enum Command: CaseIterable {
-        case version, profiles, featureList
+        case profiles, featureList
 
         var arguments: [String] {
             switch self {
-            case .version: ["--version"]
             case .profiles: ["profiles", "--json"]
             case .featureList: ["doctor", "--list", "--json"]
             }
@@ -70,7 +72,6 @@ public struct SimSlimProvider: OptimizationProvider {
 
         var label: String {
             switch self {
-            case .version: "simslim --version"
             case .profiles: "simslim profiles --json"
             case .featureList: "simslim doctor --list --json"
             }
@@ -102,26 +103,19 @@ public struct SimSlimProvider: OptimizationProvider {
                               errors: [DiagnosticError(code: .usage, message: why)], notes: notes)
         }
 
-        let version: String?
-        switch await run(.version, executable) {
-        case .success(let data): version = Self.parseVersion(String(decoding: data, as: UTF8.self))
-        case .failure(let e):
-            return makeStatus(.error, executable: executable, version: nil, compatibility: .unknown,
-                              errors: [e], notes: notes)
-        }
-        let compatibility = Self.compatibility(of: version)
-        guard compatibility == .tested else {
+        guard let identity = trust.identify(executable) else {
             errors.append(DiagnosticError(code: .providerIncompatible,
-                                          message: "simslim version \(version ?? "unknown") is outside the tested range \(Self.testedRange)"))
-            notes.append("Catalog commands are not run against an untested version.")
-            return makeStatus(.incompatible, executable: executable, version: version, compatibility: compatibility,
-                              errors: errors, notes: notes)
+                                          message: "the installed simslim is not the verified release \(Self.testedRange)"))
+            notes.append("A file that is not a verified release is never executed, not even to ask for its version.")
+            return makeStatus(.incompatible, executable: executable, version: nil, compatibility: .unknown, errors: errors, notes: notes)
         }
 
         var categories: [ProviderCategory]?
         var features: [ProviderFeature]?
-        if includeCatalog {
-            switch await run(.profiles, executable) {
+        if includeCatalog, let verified = trust.verifiedCopy(identity, source: executable) {
+            switch await run(.profiles, verified) {
+            case .success(let data) where SimSlimTrust.sha256(data) != identity.catalogSHA256:
+                errors.append(DiagnosticError(code: .invalidOutput, message: "SimSlim profiles are not the verified catalog"))
             case .success(let data):
                 switch Self.parseCategories(data) {
                 case .success(let c): categories = c
@@ -129,7 +123,7 @@ public struct SimSlimProvider: OptimizationProvider {
                 }
             case .failure(let e): errors.append(e)
             }
-            switch await run(.featureList, executable) {
+            switch await run(.featureList, verified) {
             case .success(let data):
                 switch Self.parseFeatures(data) {
                 case .success(let f): features = f
@@ -137,8 +131,10 @@ public struct SimSlimProvider: OptimizationProvider {
                 }
             case .failure(let e): errors.append(e)
             }
+        } else if includeCatalog {
+            errors.append(DiagnosticError(code: .providerUnavailable, message: "no verified private copy of simslim could be made"))
         }
-        var s = makeStatus(.available, executable: executable, version: version, compatibility: compatibility,
+        var s = makeStatus(.available, executable: executable, version: identity.version, compatibility: .tested,
                            errors: errors, notes: notes)
         s.categories = categories
         s.features = features

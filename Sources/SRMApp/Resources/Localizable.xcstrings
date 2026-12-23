@@ -6223,57 +6223,6 @@
         }
       }
     },
-    "opt.caveat.different_uptime": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The simulator had been running for a longer or unknown time on one side."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simülatör bir tarafta daha uzun ya da bilinmeyen bir süredir çalışıyordu."
-          }
-        }
-      }
-    },
-    "opt.caveat.few_readings": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "There were too few readings."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Okuma sayısı yetersizdi."
-          }
-        }
-      }
-    },
-    "opt.caveat.incomplete": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Some processes could not be read."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bazı işlemler okunamadı."
-          }
-        }
-      }
-    },
     "opt.caveat.unstable": {
       "extractionState": "manual",
       "localizations": {
@@ -6763,6 +6712,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Simülatörün kendi işlemlerinin fiziksel bellek ayak izi, tek okuma. Yüklü uygulamalar dahil değildir."
+          }
+        }
+      }
+    },
+    "opt.obstacle.different_uptime": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator had been running for a different or unknown length of time on one side."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör bir tarafta farklı ya da bilinmeyen bir süredir çalışıyordu."
+          }
+        }
+      }
+    },
+    "opt.obstacle.different_workload": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Different apps were running before and after."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce ve sonra farklı uygulamalar çalışıyordu."
+          }
+        }
+      }
+    },
+    "opt.obstacle.few_readings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There were too few readings."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okuma sayısı yetersizdi."
+          }
+        }
+      }
+    },
+    "opt.obstacle.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some processes could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı işlemler okunamadı."
+          }
+        }
+      }
+    },
+    "opt.obstacle.not_measured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator was not running, or it could not be measured."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör çalışmıyordu ya da ölçülemedi."
           }
         }
       }
@@ -7328,19 +7362,53 @@
         }
       }
     },
+    "opt.refusal.journal_incompatible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The record of the original state belongs to another SimSlim build. Nothing is changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özgün durum kaydı başka bir SimSlim derlemesine ait. Hiçbir şey değiştirilmez."
+          }
+        }
+      }
+    },
+    "opt.refusal.journal_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An operation was started, but its record is gone. The simulator stays reserved. Deleting it in Xcode and checking again ends this."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir işlem başlatıldı ama kaydı yok. Simülatör ayrılmış kalır. Xcode'da silip yeniden denetlemek bunu sonlandırır."
+          }
+        }
+      }
+    },
     "opt.refusal.journal_unreadable": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian's record of the previous state cannot be read. Restore the simulator first."
+            "value": "Loadvian's record of the original state cannot be read. Nothing is changed, and the record is kept."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian'ın önceki durum kaydı okunamıyor. Önce simülatörü geri yükleyin."
+            "value": "Loadvian'ın özgün durum kaydı okunamıyor. Hiçbir şey değiştirilmez ve kayıt saklanır."
           }
         }
       }
@@ -7358,6 +7426,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac'te bellek yetersiz. Bir şeyler kapatıp yeniden deneyin."
+          }
+        }
+      }
+    },
+    "opt.refusal.no_recorded_state": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian has no record of an earlier state of this simulator, so it restores nothing."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian'da bu simülatörün önceki durumuna ait kayıt yok; bu nedenle geri yükleme yapılmaz."
           }
         }
       }
@@ -7436,13 +7521,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This SimSlim version has not been reviewed for Loadvian."
+            "value": "The installed SimSlim is not the exact build Loadvian verified (0.16.0, Homebrew). It was not run."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu SimSlim sürümü Loadvian için incelenmedi."
+            "value": "Kurulu SimSlim, Loadvian'ın doğruladığı derleme (0.16.0, Homebrew) değil. Çalıştırılmadı."
           }
         }
       }
@@ -7470,13 +7555,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This SimSlim version has not been tested for optimizing (0.16.x has). Restoring still works."
+            "value": "The installed SimSlim is no longer the verified build (0.16.0). Loadvian's verified copy can still restore, but not optimize."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu SimSlim sürümü optimizasyon için test edilmedi (0.16.x test edildi). Geri yükleme yine de çalışır."
+            "value": "Kurulu SimSlim artık doğrulanmış derleme (0.16.0) değil. Loadvian'ın doğrulanmış kopyası geri yükleyebilir ama optimize edemez."
           }
         }
       }
@@ -7668,23 +7753,6 @@
         }
       }
     },
-    "opt.restore.standard": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No earlier state is recorded. The simulator goes back to the Apple standard: all of these services are turned on."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kayıtlı bir önceki durum yok. Simülatör Apple standardına döner: bu servislerin tümü açılır."
-          }
-        }
-      }
-    },
     "opt.result.bootStateChanged": {
       "extractionState": "manual",
       "localizations": {
@@ -7698,6 +7766,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Simülatör, önceki çalışma durumunda değil."
+          }
+        }
+      }
+    },
+    "opt.result.enabledOverrides": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ services are on as before, now through an explicit setting that SimSlim leaves behind."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ servis önceki gibi açık; ancak artık SimSlim’in bıraktığı açık bir ayarla."
+          }
+        }
+      }
+    },
+    "opt.result.foreignChanges": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something other than Loadvian changed %@ more services."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian dışında bir şey %@ servisi daha değiştirdi."
           }
         }
       }
@@ -7725,13 +7827,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There is no before/after comparison: the simulator was not running or could not be measured."
+            "value": "There is no before/after comparison, because a number would mislead."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önce/sonra karşılaştırması yok: simülatör çalışmıyordu ya da ölçülemedi."
+            "value": "Önce/sonra karşılaştırması yok; bir sayı vermek yanıltıcı olurdu."
           }
         }
       }

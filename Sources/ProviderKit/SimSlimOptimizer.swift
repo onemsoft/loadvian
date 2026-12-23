@@ -36,16 +36,16 @@ public enum OptimizationToolRun: Sendable, Hashable {
 }
 
 /// Mutating SimSlim adapter (M9, D-215). Fixed argv vectors built only from a canonical UDID and catalog labels; no
-/// shell, no user text. Changing a simulator needs the tested 0.16.x; restoring is also allowed with the
-/// source-reviewed 0.17 and 0.18, so that a tool update never strands an optimized simulator.
+/// shell, no user text. Only an exact verified release runs, always from Loadvian's private copy (M9-R1, D-220). When
+/// the installed tool was updated or removed since, that copy still restores, but it no longer optimizes.
 public struct SimSlimOptimizer: SimulatorOptimizationTool {
-    public static let restoreReviewedMinors = 16...18
     /// Above the tool's own 10-minute limit, so it normally ends (and cleans up) by itself.
     static let mutationTimeout = Duration.seconds(12 * 60)
     static let maxStoreBytes = 1024 * 1024
 
     private let provider: SimSlimProvider
     private let runner: any CommandRunner
+    private var trust: any SimSlimVerifying { provider.trust }
     private let storeRoot: String
 
     /// - Parameter storeRoot: where CoreSimulator keeps each simulator's launchd overrides (tests redirect it).
@@ -54,13 +54,6 @@ public struct SimSlimOptimizer: SimulatorOptimizationTool {
         self.runner = runner
         self.provider = provider ?? SimSlimProvider(runner: runner)
         self.storeRoot = storeRoot
-    }
-
-    public static func canOptimize(version: String) -> Bool { SimSlimProvider.compatibility(of: version) == .tested }
-
-    public static func canRestore(version: String) -> Bool {
-        guard let v = SimSlimProvider.numericVersion(version) else { return false }
-        return v.0 == 0 && restoreReviewedMinors.contains(v.1)
     }
 
     // MARK: - Catalog
@@ -76,24 +69,27 @@ public struct SimSlimOptimizer: SimulatorOptimizationTool {
     }
 
     public func catalog() async -> Result<OptimizationCatalog, OptimizationToolProblem> {
-        guard case .found(let exe) = provider.resolveExecutable() else { return .failure(.notInstalled) }
-        guard case .success(let v) = await read(exe, ["--version"], "simslim --version"),
-              let version = SimSlimProvider.parseVersion(String(decoding: v, as: UTF8.self)) else { return .failure(.failed) }
-        guard Self.canRestore(version: version) else { return .failure(.incompatible) }
-        guard case .success(let data) = await read(exe, ["profiles", "--json"], "simslim profiles --json") else {
-            return .failure(.failed)
+        let installed: String?
+        if case .found(let path) = provider.resolveExecutable() { installed = path } else { installed = nil }
+        let identity: OptimizationToolIdentity
+        let current = installed.flatMap(trust.identify)
+        if let current { identity = current } else if let kept = trust.retained() { identity = kept } else {
+            return .failure(installed == nil ? .notInstalled : .incompatible)
         }
-        guard let catalog = Self.parseCatalog(data, version: version) else { return .failure(.incompatible) }
+        guard let exe = trust.verifiedCopy(identity, source: installed),
+              case .success(let data) = await read(exe, ["profiles", "--json"], "simslim profiles --json") else { return .failure(.failed) }
+        guard SimSlimTrust.sha256(data) == identity.catalogSHA256,
+              let catalog = Self.parseCatalog(data, tool: identity, restoreOnly: current == nil) else { return .failure(.incompatible) }
         return .success(catalog)
     }
 
-    static func parseCatalog(_ data: Data, version: String) -> OptimizationCatalog? {
+    static func parseCatalog(_ data: Data, tool: OptimizationToolIdentity, restoreOnly: Bool) -> OptimizationCatalog? {
         guard let raw = try? JSONDecoder().decode([UpstreamCategory].self, from: data), !raw.isEmpty,
               raw.allSatisfy({ SimSlimProvider.isValidCatalogID($0.id) && !$0.labels.isEmpty && $0.labels.allSatisfy(isValidLabel) })
         else { return nil }
         let always = Set(raw.flatMap { ($0.alwaysEnabled ?? []).map(\.label) })
         guard always.allSatisfy(isValidLabel) else { return nil }
-        return OptimizationCatalog(providerVersion: version, categories: raw.map {
+        return OptimizationCatalog(tool: tool, restoreOnly: restoreOnly, categories: raw.map {
             OptimizationCategory(id: $0.id, name: $0.name, downside: $0.downside ?? "", approxMemoryMB: $0.approxMemoryMB,
                                  labels: $0.labels.filter { !always.contains($0) })
         }, alwaysEnabled: always.sorted())
@@ -120,18 +116,20 @@ public struct SimSlimOptimizer: SimulatorOptimizationTool {
     public func observe(udid: String, booted: Bool, catalog: OptimizationCatalog) async
         -> Result<OptimizationObservation, OptimizationToolProblem> {
         guard SimSlimProvider.canonicalUDID(udid) == udid else { return .failure(.unreadableState) }
-        let stored: Set<String>
+        let stored: StoredOverrides
         switch Self.readStore(root: storeRoot, udid: udid) {
         case .some(let s): stored = s
         case nil: return .failure(.unreadableState)
         }
         let always = Set(catalog.alwaysEnabled)
-        let fromStore = stored.intersection(catalog.labels)
-        guard booted else {
-            return .success(OptimizationObservation(disabled: fromStore, disabledAlwaysEnabled: stored.intersection(always), booted: false))
-        }
+        let fromStore = stored.off.intersection(catalog.labels)
+        let observation = OptimizationObservation(
+            disabled: fromStore, disabledAlwaysEnabled: stored.off.intersection(always),
+            disabledOther: stored.off.subtracting(catalog.labels).subtracting(always),
+            explicitlyEnabled: stored.on.intersection(catalog.labels.union(always)), booted: booted)
+        guard booted else { return .success(observation) }
         // Booted: launchd itself is asked (through the tool); the stored overrides must tell the same story.
-        guard case .found(let exe) = provider.resolveExecutable() else { return .failure(.notInstalled) }
+        guard let exe = trust.verifiedCopy(catalog.tool, source: nil) else { return .failure(.incompatible) }
         guard case .success(let data) = await read(exe, ["status", "--json", "--dropped", udid], "simslim status", timeout: .seconds(45)),
               let status = try? JSONDecoder().decode(UpstreamStatus.self, from: data), status.booted else {
             return .failure(.unreadableState)
@@ -139,19 +137,25 @@ public struct SimSlimOptimizer: SimulatorOptimizationTool {
         if status.auto == true { return .failure(.managedByAuto) }
         let live = Set((status.dropped ?? []).flatMap(\.labels)).subtracting(always)
         guard live == fromStore else { return .failure(.contradictoryState) }
-        return .success(OptimizationObservation(disabled: live, disabledAlwaysEnabled: stored.intersection(always), booted: true))
+        return .success(observation)
     }
 
-    /// Disabled labels in the simulator's launchd override store; empty when it has none, nil when it cannot be
+    struct StoredOverrides: Equatable {
+        var off: Set<String> = []
+        /// Overrides that say "enabled": the tool writes one for every service it turns on again.
+        var on: Set<String> = []
+    }
+
+    /// The simulator's launchd override store; empty when it has none, nil when it cannot be
     /// trusted or read. `/private/var/tmp` is world-writable, so links and foreign owners are refused.
-    static func readStore(root: String, udid: String) -> Set<String>? {
+    static func readStore(root: String, udid: String) -> StoredOverrides? {
         let dir = open(root + "/com.apple.CoreSimulator.SimDevice." + udid, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard dir >= 0 else { return errno == ENOENT ? [] : nil }
+        guard dir >= 0 else { return errno == ENOENT ? StoredOverrides() : nil }
         defer { close(dir) }
         var st = stat()
         guard fstat(dir, &st) == 0, st.st_uid == geteuid() else { return nil }
         let fd = openat(dir, "disabled.plist", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return errno == ENOENT ? [] : nil }
+        guard fd >= 0 else { return errno == ENOENT ? StoredOverrides() : nil }
         defer { close(fd) }
         guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_uid == geteuid(), st.st_size <= maxStoreBytes else { return nil }
         var data = Data()
@@ -164,7 +168,13 @@ public struct SimSlimOptimizer: SimulatorOptimizationTool {
         }
         guard data.count <= maxStoreBytes,
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
-        return Set(plist.compactMap { ($0.value as? Bool) == true ? $0.key : nil })
+        var out = StoredOverrides()
+        for (label, value) in plist {
+            // An override of another shape cannot be recorded or compared, so nothing is decided from this store.
+            guard let off = value as? Bool else { return nil }
+            if off { out.off.insert(label) } else { out.on.insert(label) }
+        }
+        return out
     }
 
     // MARK: - Change
@@ -179,11 +189,9 @@ public struct SimSlimOptimizer: SimulatorOptimizationTool {
     }
 
     public func apply(udid: String, target: Set<String>, catalog: OptimizationCatalog) async -> OptimizationToolRun {
-        guard case .found(let exe) = provider.resolveExecutable(),
-              let argv = Self.arguments(udid: udid, target: target, catalog: catalog),
-              // The binary may have been updated since the preview: the approved catalog must still apply.
-              case .success(let v) = await read(exe, ["--version"], "simslim --version"),
-              SimSlimProvider.parseVersion(String(decoding: v, as: UTF8.self)) == catalog.providerVersion else { return .notStarted }
+        // The private copy is hashed again here: the last step before the tool starts.
+        guard let argv = Self.arguments(udid: udid, target: target, catalog: catalog),
+              let exe = trust.verifiedCopy(catalog.tool, source: nil) else { return .notStarted }
         let label = "simslim " + argv[0]
         do {
             let r = try await runner.run(CommandSpec(executablePath: exe, arguments: argv, label: label, timeout: Self.mutationTimeout,

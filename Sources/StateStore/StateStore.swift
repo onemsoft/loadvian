@@ -99,9 +99,14 @@ public final class StateStore: @unchecked Sendable {
         conn.setBusyTimeout(milliseconds: options.busyTimeoutMilliseconds)
         do {
             // Read-only inspection first: a foreign, corrupt or newer file is never modified.
-            let version = try conn.scalarInt("PRAGMA user_version", operation: "user_version") ?? 0
+            var version = try conn.scalarInt("PRAGMA user_version", operation: "user_version") ?? 0
             let tables = Set(try conn.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
                                             operation: "tables") { $0.text(0) })
+            if version == StoreSchema.fencedVersion, tables == StoreSchema.tables(forVersion: StoreSchema.currentVersion),
+               try conn.scalarText("SELECT value FROM schema_meta WHERE key = ?", [.text(StoreSchema.fenceKey)],
+                                   operation: "fence") == StoreSchema.fenceValue {
+                version = StoreSchema.currentVersion // the same schema, closed to older binaries
+            }
             if version > StoreSchema.currentVersion {
                 conn.close()
                 return .unavailable(.unsupportedSchema, detail: "user_version=\(version) supported=\(StoreSchema.currentVersion)")
@@ -194,6 +199,12 @@ public final class StateStore: @unchecked Sendable {
                                                                   "requested": namespaceKind.rawValue]))
             }
             store.namespaceKind = authority.namespaceKind
+            // Rows written before the fence existed, or a fence whose reason is gone. Without the fence such a store
+            // is not used: an older binary could later open it.
+            do { try store.alignDowngradeFence() } catch {
+                conn.close()
+                return .unavailable(.storeUnavailable, detail: "downgrade fence: " + describe(error))
+            }
             if let reason = authority.recoveryReason {
                 return .recovery(store, reason, detail: "persisted")
             }
@@ -1390,6 +1401,38 @@ public final class StateStore: @unchecked Sendable {
         }
     }
 
+    private func wantedVersion() throws -> Int64 {
+        let known = StoreSchema.unfencedOperations.map { "'\($0)'" }.joined(separator: ", ")
+        let foreign = try connection.scalarInt("SELECT COUNT(*) FROM cleanup_operations WHERE operation NOT IN (\(known))",
+                                               operation: "fence.count") ?? 0
+        return foreign > 0 ? StoreSchema.fencedVersion : StoreSchema.currentVersion
+    }
+
+    /// In the caller's transaction, so that a row and its fence appear and disappear together.
+    private func updateDowngradeFence() throws {
+        let wanted = try wantedVersion()
+        guard try connection.scalarInt("PRAGMA user_version", operation: "fence.version") != wanted else { return }
+        if wanted == StoreSchema.fencedVersion {
+            _ = try connection.run("INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)",
+                                   [.text(StoreSchema.fenceKey), .text(StoreSchema.fenceValue)], operation: "fence.set")
+        } else {
+            _ = try connection.run("DELETE FROM schema_meta WHERE key = ?", [.text(StoreSchema.fenceKey)], operation: "fence.clear")
+        }
+        try connection.execute("PRAGMA user_version = \(wanted)", operation: "fence.user_version")
+    }
+
+    private func alignDowngradeFence() throws {
+        try lock.withLock {
+            guard try connection.scalarInt("PRAGMA user_version", operation: "fence.version") != wantedVersion() else { return }
+            try write("fence.align") { try updateDowngradeFence() }
+        }
+    }
+
+    /// Whether older binaries are locked out because an operation is unresolved (D-224).
+    public func isDowngradeFenced() throws -> Bool {
+        try lock.withLock { try connection.scalarInt("PRAGMA user_version", operation: "fence.read") == StoreSchema.fencedVersion }
+    }
+
     /// Inserts or replaces one cleanup operation (one transaction).
     public func saveCleanupOperation(_ row: CleanupOperationRow) throws {
         try lock.withLock {
@@ -1408,6 +1451,7 @@ public final class StateStore: @unchecked Sendable {
                           row.identity.map { .int(Int64(bitPattern: $0.rootInode)) } ?? .null,
                           row.identity.map { .int(Int64(bitPattern: $0.targetDevice)) } ?? .null,
                           row.identity.map { .int(Int64(bitPattern: $0.targetInode)) } ?? .null], operation: "cleanup.save")
+                try updateDowngradeFence()
             }
         }
     }
@@ -1417,7 +1461,9 @@ public final class StateStore: @unchecked Sendable {
     public func deleteCleanupOperation(_ id: String) throws -> Bool {
         try lock.withLock {
             try write("cleanup.delete") {
-                try connection.run("DELETE FROM cleanup_operations WHERE id = ?", [.text(id)], operation: "cleanup.delete") > 0
+                let removed = try connection.run("DELETE FROM cleanup_operations WHERE id = ?", [.text(id)], operation: "cleanup.delete") > 0
+                try updateDowngradeFence()
+                return removed
             }
         }
     }

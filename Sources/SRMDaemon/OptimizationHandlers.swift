@@ -45,6 +45,11 @@ extension RequestRouter {
             }
             // An interrupted tool (or a command it started) may still be running: the hold stays until it ended.
             try observe(p.udid, peer: peer).requireNoWork()
+            if p.step == .takeOver {
+                let taken = try book.takeOver(p.holdId, caller: Self.owner(peer, p.clientInstanceId))
+                authority.auditOptimization("recovery_started", current, detail: "hold=\(current.id)")
+                return ok(id, OptimizationReleaseResult(released: false, hold: CleanupReservationBook.hold(taken)))
+            }
             try book.reconcile(CleanupReconcileParams(reservationId: p.holdId, appInstanceId: p.clientInstanceId,
                                                       resolution: .acknowledged, surface: p.surface),
                                caller: Self.owner(peer, p.clientInstanceId))
@@ -68,7 +73,7 @@ extension RequestRouter {
         let inventory = snapshots.deviceInventory()
         return LeaseAuthority.OptimizationObservation(
             bootState: inventory?.fresh == true ? inventory?.states[udid] : nil,
-            hostWork: processes?.scan().map {
+            hostWork: processes?.evidenceScan().map {
                 DeviceEvidenceRules.optimizationHostWork(udid: udid, processes: $0, excludingPID: peer.pid)
             },
             trackedExecution: coordinator?.isDeviceBusy(udid) ?? false)

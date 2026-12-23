@@ -37,7 +37,9 @@ public enum PrivateFile {
         return data.count <= maxBytes ? data : nil
     }
 
-    public static func write(_ data: Data, to url: URL) throws(WriteError) {
+    /// - Parameter durable: the content and its name are on the disk itself when this returns (M9-R1): a power loss
+    ///   right afterwards cannot take the file back.
+    public static func write(_ data: Data, to url: URL, durable: Bool = false) throws(WriteError) {
         let dir = url.deletingLastPathComponent().path
         if mkdir(dir, 0o700) != 0, errno != EEXIST {
             do {
@@ -66,7 +68,7 @@ public enum PrivateFile {
                 }
                 offset += n
             }
-            return nil
+            return durable && fcntl(fd, F_FULLFSYNC) != 0 && fsync(fd) != 0 ? errno : nil
         }
         close(fd)
         if let failure {
@@ -78,5 +80,19 @@ public enum PrivateFile {
             unlink(tmp)
             throw .rename(e)
         }
+        if durable, let e = syncDirectory(dir) { throw .write(e) }
+    }
+
+    /// Removes a file durably; true when it is gone.
+    public static func remove(_ url: URL) -> Bool {
+        guard unlink(url.path) == 0 else { return errno == ENOENT }
+        return syncDirectory(url.deletingLastPathComponent().path) == nil
+    }
+
+    private static func syncDirectory(_ path: String) -> Int32? {
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard fd >= 0 else { return errno }
+        defer { close(fd) }
+        return fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0 ? nil : errno
     }
 }

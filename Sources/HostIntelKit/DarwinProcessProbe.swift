@@ -56,6 +56,13 @@ public struct DarwinProcessProbe: ProcessProbe {
             cpuTimeNanoseconds: usage.cpu))
     }
 
+    public func ownerUID(pid: Int32) -> UInt32? {
+        var info = proc_bsdshortinfo()
+        let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size else { return nil }
+        return info.pbsi_uid
+    }
+
     private func executablePath(_ pid: Int32) -> String? {
         var buf = [UInt8](repeating: 0, count: 4096)
         let r = proc_pidpath(pid, &buf, UInt32(buf.count))

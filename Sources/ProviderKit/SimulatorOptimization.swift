@@ -26,13 +26,19 @@ public struct OptimizationCategory: Sendable, Hashable, Codable {
 }
 
 public struct OptimizationCatalog: Sendable, Hashable, Codable {
-    public var providerVersion: String
+    /// The exact verified tool build this catalog was read from.
+    public var tool: OptimizationToolIdentity
+    /// The installed tool is no longer that build: Loadvian's private copy may restore, not optimize.
+    public var restoreOnly: Bool
     public var categories: [OptimizationCategory]
     /// Services the tool always turns on again, whatever was selected.
     public var alwaysEnabled: [String]
 
-    public init(providerVersion: String, categories: [OptimizationCategory], alwaysEnabled: [String]) {
-        self.providerVersion = providerVersion
+    public var providerVersion: String { tool.version }
+
+    public init(tool: OptimizationToolIdentity, restoreOnly: Bool = false, categories: [OptimizationCategory], alwaysEnabled: [String]) {
+        self.tool = tool
+        self.restoreOnly = restoreOnly
         self.categories = categories
         self.alwaysEnabled = alwaysEnabled
     }
@@ -73,19 +79,29 @@ public enum OptimizationProfile: String, Sendable, Hashable, Codable, CaseIterab
     }
 }
 
-/// Which service overrides a simulator has right now.
+/// Which service overrides a simulator has right now: every stored override, not only those the tool manages.
 public struct OptimizationObservation: Sendable, Hashable, Codable {
     /// Disabled services the tool manages.
     public var disabled: Set<String>
     /// Disabled services the tool would always turn on again: such a state cannot be restored exactly.
     public var disabledAlwaysEnabled: Set<String>
+    /// Disabled services the tool never touches.
+    public var disabledOther: Set<String>
+    /// Services the tool can touch that carry an explicit "enabled" override.
+    public var explicitlyEnabled: Set<String>
     public var booted: Bool
 
-    public init(disabled: Set<String>, disabledAlwaysEnabled: Set<String> = [], booted: Bool) {
+    public init(disabled: Set<String>, disabledAlwaysEnabled: Set<String> = [], disabledOther: Set<String> = [],
+                explicitlyEnabled: Set<String> = [], booted: Bool) {
         self.disabled = disabled
         self.disabledAlwaysEnabled = disabledAlwaysEnabled
+        self.disabledOther = disabledOther
+        self.explicitlyEnabled = explicitlyEnabled
         self.booted = booted
     }
+
+    /// Every service an operation can affect that is off now.
+    public var affectedDisabled: Set<String> { disabled.union(disabledAlwaysEnabled) }
 }
 
 /// Runtimes Loadvian lets the tool change. Anything else is refused.
@@ -110,17 +126,20 @@ public struct SimulatorFootprint: Sendable, Hashable, Codable {
     public var systemBytes: [UInt64]
     /// Installed (user) apps running in the simulator at the last reading; excluded from the comparison.
     public var appBytes: UInt64
+    /// Apps (installed or system apps) that were running, one value per reading: they keep services busy.
+    public var appProcessCounts: [Int]
     public var processCount: Int
     /// How long the simulator had been running at the last reading.
     public var secondsSinceBoot: Double?
-    /// Every process of the simulator could be read in every reading.
+    /// Every reading succeeded and every process of the simulator could be read in each of them.
     public var complete: Bool
     public var takenAt: Date
 
-    public init(systemBytes: [UInt64], appBytes: UInt64, processCount: Int, secondsSinceBoot: Double?, complete: Bool,
+    public init(systemBytes: [UInt64], appBytes: UInt64, appProcessCounts: [Int], processCount: Int, secondsSinceBoot: Double?, complete: Bool,
                 takenAt: Date) {
         self.systemBytes = systemBytes
         self.appBytes = appBytes
+        self.appProcessCounts = appProcessCounts
         self.processCount = processCount
         self.secondsSinceBoot = secondsSinceBoot
         self.complete = complete
@@ -140,22 +159,30 @@ public struct SimulatorFootprint: Sendable, Hashable, Codable {
     }
 }
 
-/// Before/after result with its uncertainty. A difference is never presented as exact.
+/// Before/after result with its uncertainty. A difference is never presented as exact, and there is none at all when
+/// the two sides were not measured under comparable conditions (M9-R1, D-225).
 public struct FootprintComparison: Sendable, Hashable, Codable {
     public enum Quality: String, Sendable, Hashable, Codable {
-        /// Both sides were read the same way, equally long after a boot, and were stable.
+        /// Both sides were read completely, at a similar time after a boot, with the same app activity, and were stable.
         case comparable
-        /// Measured, but the two sides differ in a way that can explain part of the difference.
+        /// Comparable conditions, but the readings themselves limit what the difference says.
         case indicative
     }
 
     public enum Caveat: String, Sendable, Hashable, Codable, CaseIterable {
-        /// The simulator had been running much longer on one side (caches and services grow with time).
-        case differentUptime = "different_uptime"
         case unstable
-        case fewReadings = "few_readings"
-        case incomplete
         case withinUncertainty = "within_uncertainty"
+    }
+
+    /// Why there is no difference: a number would mislead.
+    public enum Obstacle: String, Sendable, Hashable, Codable, CaseIterable {
+        case notMeasured = "not_measured"
+        case incomplete
+        case fewReadings = "few_readings"
+        /// One side was running for a materially different (or unknown) time: caches and services grow with time.
+        case differentUptime = "different_uptime"
+        /// Other apps were running on one side.
+        case differentWorkload = "different_workload"
     }
 
     /// before − after; negative when memory use grew.
@@ -165,22 +192,32 @@ public struct FootprintComparison: Sendable, Hashable, Codable {
     public var quality: Quality
     public var caveats: [Caveat]
 
-    /// Longest uptime at which a reading still counts as "shortly after boot".
-    public static let freshBootSeconds = 600.0
+    /// Services are still starting before, and have grown with use after this window.
+    public static let comparableUptime = 30.0...600.0
+    public static let maximumUptimeDifference = 300.0
     public static let minimumReadings = 3
 
+    public static func obstacles(before: SimulatorFootprint?, after: SimulatorFootprint?) -> [Obstacle] {
+        guard let before, let after, (before.medianBytes ?? 0) > 0, (after.medianBytes ?? 0) > 0 else { return [.notMeasured] }
+        var out: [Obstacle] = []
+        if !before.complete || !after.complete { out.append(.incomplete) }
+        if min(before.systemBytes.count, after.systemBytes.count) < minimumReadings { out.append(.fewReadings) }
+        if let b = before.secondsSinceBoot, let a = after.secondsSinceBoot, comparableUptime.contains(b), comparableUptime.contains(a),
+           abs(b - a) <= maximumUptimeDifference {} else { out.append(.differentUptime) }
+        // One same value in every reading of both sides.
+        if Set(before.appProcessCounts + after.appProcessCounts).count != 1 { out.append(.differentWorkload) }
+        return out
+    }
+
     public static func compare(before: SimulatorFootprint?, after: SimulatorFootprint?) -> FootprintComparison? {
-        guard let before, let after, let b = before.medianBytes, let a = after.medianBytes, b > 0 else { return nil }
+        guard obstacles(before: before, after: after).isEmpty, let before, let after,
+              let b = before.medianBytes, let a = after.medianBytes else { return nil }
         let difference = Int64(clamping: b) - Int64(clamping: a)
         let uncertainty = before.halfRangeBytes + after.halfRangeBytes
         var caveats: [Caveat] = []
-        let fresh = [before, after].allSatisfy { ($0.secondsSinceBoot ?? .infinity) <= freshBootSeconds }
-        if !fresh { caveats.append(.differentUptime) }
         if [before, after].contains(where: { Double($0.halfRangeBytes) > Double($0.medianBytes ?? 0) * 0.05 }) {
             caveats.append(.unstable)
         }
-        if min(before.systemBytes.count, after.systemBytes.count) < minimumReadings { caveats.append(.fewReadings) }
-        if !before.complete || !after.complete { caveats.append(.incomplete) }
         let quality: Quality = caveats.isEmpty ? .comparable : .indicative
         if difference.magnitude <= uncertainty { caveats.append(.withinUncertainty) }
         return FootprintComparison(differenceBytes: difference, uncertaintyBytes: uncertainty,

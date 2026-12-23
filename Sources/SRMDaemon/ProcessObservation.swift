@@ -65,11 +65,18 @@ public protocol ProcessObserving: Sendable {
     /// Same-user processes with their arguments and `SRM_*` markers. Nil when enumeration failed:
     /// callers must then treat workload state as unknown, never as idle.
     func scan() -> [ObservedProcess]?
+    /// The same, for decisions that need the absence of work (M9-R1, D-223): nil as well when a process that may be
+    /// work exists but could not be read. A gap in the evidence is unknown, never idle.
+    func evidenceScan() -> [ObservedProcess]?
     /// The uid owning `pid`, when readable.
     func owner(pid: Int32) -> UInt32?
     /// One same-user process with executable, arguments and parent; nil when it does not exist or its
     /// arguments are momentarily unreadable (e.g. during `exec`): callers treat nil as unknown.
     func inspect(pid: Int32) -> ObservedProcess?
+}
+
+public extension ProcessObserving {
+    func evidenceScan() -> [ObservedProcess]? { scan() }
 }
 
 /// libproc / sysctl implementation. Reads `KERN_PROCARGS2` of same-user processes only.
@@ -107,14 +114,71 @@ public struct DarwinProcessObserver: ProcessObserving {
 
     public func owner(pid: Int32) -> UInt32? { Self.bsdInfo(pid)?.pbi_uid }
 
-    public func scan() -> [ObservedProcess]? {
+    /// One process that was listed, as far as it could be read.
+    enum Reading {
+        case process(ObservedProcess)
+        /// Exited, a zombie, or a process of another user that is not a known simulator tool.
+        case irrelevant
+        case unreadable
+    }
+
+    /// Reads one listed process. A process that is just starting or ending is often unreadable for a moment, so a
+    /// failure is tried again before it counts.
+    static func read(_ pid: Int32, uid: UInt32, attempts: Int = 4) -> Reading {
+        for attempt in 0..<attempts {
+            if attempt > 0 { usleep(15_000) }
+            var short = proc_bsdshortinfo()
+            let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &short, size) == size else {
+                // Zombies and ended processes answer ESRCH; anything else says nothing.
+                if errno == ESRCH || (kill(pid, 0) != 0 && errno == ESRCH) { return .irrelevant }
+                continue
+            }
+            if short.pbsi_status == UInt32(SZOMB) { return .irrelevant }
+            guard short.pbsi_uid == uid else {
+                // The arguments of another user's process are private: a simulator tool there may use any device.
+                let name = withUnsafeBytes(of: &short.pbsi_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+                return DeviceEvidenceRules.simulatorTools.contains(name) ? .unreadable : .irrelevant
+            }
+            if let info = bsdInfo(pid), let parsed = procArgs(pid), !parsed.truncated {
+                return .process(ObservedProcess(pid: pid, startMicroseconds: start(info), arguments: parsed.arguments,
+                                                markers: parsed.markers, executablePath: parsed.executablePath,
+                                                parentPid: Int32(bitPattern: info.pbi_ppid)))
+            }
+        }
+        return .unreadable
+    }
+
+    public func evidenceScan() -> [ObservedProcess]? {
+        guard let pids = Self.listPIDs() else { return nil }
+        return Self.evidence(pids.filter { $0 != selfPID }) { Self.read($0, uid: uid) }
+    }
+
+    static func evidence(_ pids: [Int32], read: (Int32) -> Reading) -> [ObservedProcess]? {
+        var out: [ObservedProcess] = []
+        for pid in pids {
+            switch read(pid) {
+            case .process(let p): out.append(p)
+            case .irrelevant: break
+            case .unreadable: return nil
+            }
+        }
+        return out
+    }
+
+    private static func listPIDs() -> [Int32]? {
         let n = proc_listallpids(nil, 0)
         guard n > 0 else { return nil }
         var pids = [pid_t](repeating: 0, count: Int(n) + 64)
         let got = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
         guard got > 0 else { return nil }
+        return pids.prefix(Int(got)).filter { $0 > 0 }
+    }
+
+    public func scan() -> [ObservedProcess]? {
+        guard let pids = Self.listPIDs() else { return nil }
         var out: [ObservedProcess] = []
-        for pid in pids.prefix(Int(got)) where pid > 0 && pid != selfPID {
+        for pid in pids where pid != selfPID {
             guard let info = Self.bsdInfo(pid), info.pbi_uid == uid else { continue }
             guard let parsed = Self.procArgs(pid) else { continue }
             out.append(ObservedProcess(pid: pid, startMicroseconds: Self.start(info), arguments: parsed.arguments,
@@ -148,6 +212,8 @@ public enum ProcArgs2 {
         public var arguments: [String]
         public var markers: [String: String]
         public var executablePath: String? = nil
+        /// Fewer arguments than the process has.
+        public var truncated = false
     }
 
     public static func parse(_ buffer: [UInt8]) -> Parsed? {
@@ -177,7 +243,8 @@ public enum ProcArgs2 {
             let key = String(entry[..<eq])
             if markers.count < 16 { markers[key] = String(entry[entry.index(after: eq)...].prefix(256)) }
         }
-        return Parsed(arguments: arguments, markers: markers, executablePath: exec.isEmpty ? nil : exec)
+        return Parsed(arguments: arguments, markers: markers, executablePath: exec.isEmpty ? nil : exec,
+                      truncated: arguments.count < argc)
     }
 }
 
@@ -186,6 +253,7 @@ public final class FixtureProcessObserver: ProcessObserving, @unchecked Sendable
     private let lock = NSLock()
     private var processes: [ObservedProcess]
     private var scanFails = false
+    private var evidenceIncomplete = false
     public let uid: UInt32
 
     public init(_ processes: [ObservedProcess] = [], uid: UInt32 = getuid()) {
@@ -197,6 +265,8 @@ public final class FixtureProcessObserver: ProcessObserving, @unchecked Sendable
     public func add(_ p: ObservedProcess) { lock.withLock { processes.append(p) } }
     public func remove(pid: Int32) { lock.withLock { processes.removeAll { $0.pid == pid } } }
     public func failScans(_ fail: Bool) { lock.withLock { scanFails = fail } }
+    /// A process exists that cannot be read.
+    public func hideProcess(_ hidden: Bool) { lock.withLock { evidenceIncomplete = hidden } }
 
     public func liveness(pid: Int32, startMicroseconds: Int64) -> ProcessLiveness {
         lock.withLock {
@@ -205,6 +275,7 @@ public final class FixtureProcessObserver: ProcessObserving, @unchecked Sendable
     }
 
     public func scan() -> [ObservedProcess]? { lock.withLock { scanFails ? nil : processes } }
+    public func evidenceScan() -> [ObservedProcess]? { lock.withLock { scanFails || evidenceIncomplete ? nil : processes } }
 
     public func owner(pid: Int32) -> UInt32? {
         lock.withLock { processes.contains { $0.pid == pid } ? uid : nil }

@@ -40,8 +40,24 @@ private let featuresJSON = """
 private let exe = "/opt/homebrew/bin/simslim"
 private let udid = "FA4E0000-0000-4000-8000-000000000001"
 
-private func provider(_ runner: RecordingRunner, installed: Set<String> = [exe], configured: String? = nil) -> SimSlimProvider {
-    SimSlimProvider(runner: runner, configuredPath: configured, homeDirectory: "/Users/someone",
+/// Every file is the verified release, except the ones named here. The "private copy" is the file itself.
+struct FakeTrust: SimSlimVerifying {
+    var identity = OptimizationToolIdentity(version: "0.16.0", executableSHA256: "e", catalogSHA256: "c")
+    var untrusted: Set<String> = []
+    var kept = false
+    func identify(_ path: String) -> OptimizationToolIdentity? { untrusted.contains(path) ? nil : identity }
+    func verifiedCopy(_ i: OptimizationToolIdentity, source: String?) -> String? { i == identity ? "/opt/homebrew/bin/simslim" : nil }
+    func retained() -> OptimizationToolIdentity? { kept ? identity : nil }
+
+    static func catalog(_ profiles: String, untrusted: Set<String> = [], kept: Bool = false) -> FakeTrust {
+        FakeTrust(identity: OptimizationToolIdentity(version: "0.16.0", executableSHA256: "e",
+                                                     catalogSHA256: SimSlimTrust.sha256(Data(profiles.utf8))), untrusted: untrusted, kept: kept)
+    }
+}
+
+private func provider(_ runner: RecordingRunner, installed: Set<String> = [exe], configured: String? = nil,
+                      trust: FakeTrust = .catalog(profilesJSON)) -> SimSlimProvider {
+    SimSlimProvider(runner: runner, configuredPath: configured, homeDirectory: "/Users/someone", trust: trust,
                     isExecutable: { installed.contains($0) })
 }
 
@@ -57,8 +73,7 @@ final class SimSlimProviderTests: XCTestCase {
     }
 
     func testAvailableTestedVersionWithCatalog() async throws {
-        let runner = RecordingRunner(["simslim --version": ok("v", "simslim 0.16.0\n"),
-                                      "simslim profiles --json": ok("p", profilesJSON),
+        let runner = RecordingRunner(["simslim profiles --json": ok("p", profilesJSON),
                                       "simslim doctor --list --json": ok("d", featuresJSON)])
         let s = await provider(runner).status(includeCatalog: true)
         XCTAssertEqual(s.availability, .available)
@@ -68,8 +83,8 @@ final class SimSlimProviderTests: XCTestCase {
         XCTAssertEqual(s.categories?.first?.labelCount, 2)
         XCTAssertEqual(s.features?.map(\.id), ["push", "app-store"])
         XCTAssertTrue(s.errors.isEmpty)
-        // Exactly the three allow-listed read-only argv vectors, absolute executable, bounded.
-        XCTAssertEqual(runner.specs.map(\.arguments), [["--version"], ["profiles", "--json"], ["doctor", "--list", "--json"]])
+        // Exactly the two allow-listed read-only argv vectors, absolute executable, bounded.
+        XCTAssertEqual(runner.specs.map(\.arguments), [["profiles", "--json"], ["doctor", "--list", "--json"]])
         XCTAssertTrue(runner.specs.allSatisfy { $0.executablePath == exe && $0.timeout <= .seconds(10) })
         let enabled = Set(s.capabilities.filter(\.enabled).map(\.operation))
         XCTAssertEqual(enabled, [.version, .listProfiles, .listFeatures])
@@ -78,31 +93,38 @@ final class SimSlimProviderTests: XCTestCase {
         XCTAssertEqual(s.capabilities.first { $0.operation == .deviceStatus }?.disabledReason, "device_read_pending_validation")
     }
 
-    func testUntestedVersionDoesNotRunCatalog() async {
-        let runner = RecordingRunner(["simslim --version": ok("v", "simslim 0.17.2\n")])
-        let s = await provider(runner).status(includeCatalog: true)
+    /// H-01: a file that is not the verified release is not executed at all, not even for its version.
+    func testAnUnverifiedExecutableIsNeverRun() async {
+        let runner = RecordingRunner([:])
+        let s = await provider(runner, trust: .catalog(profilesJSON, untrusted: [exe], kept: true)).status(includeCatalog: true)
         XCTAssertEqual(s.availability, .incompatible)
-        XCTAssertEqual(s.compatibility, .untestedNewer)
+        XCTAssertNil(s.version)
         XCTAssertEqual(s.errors.first?.code, .providerIncompatible)
-        XCTAssertEqual(runner.specs.count, 1)
+        XCTAssertTrue(runner.specs.isEmpty)
         XCTAssertFalse(s.capabilities.contains { $0.enabled })
+        let known = await provider(runner).status(includeCatalog: false)
+        XCTAssertEqual(known.version, "0.16.0", "the version follows from the digest")
+        XCTAssertTrue(runner.specs.isEmpty)
     }
 
     func testErrorsAreNormalized() async {
-        let timeout = RecordingRunner(["simslim --version": .failure(.timedOut(label: "simslim --version", timeoutMilliseconds: 10_000))])
-        let t = await provider(timeout).status(includeCatalog: false)
+        let features = ok("d", featuresJSON)
+        let timeout = RecordingRunner(["simslim profiles --json": .failure(.timedOut(label: "simslim profiles --json", timeoutMilliseconds: 10_000)),
+                                       "simslim doctor --list --json": features])
+        let t = await provider(timeout).status(includeCatalog: true)
         XCTAssertEqual(t.errors.first?.code, .commandTimedOut)
-        let failed = RecordingRunner(["simslim --version": .success(CommandResult(label: "v", termination: .exited(2), stdout: Data(), stderr: Data("boom".utf8)))])
-        let s = await provider(failed).status(includeCatalog: false)
-        XCTAssertEqual(s.availability, .error)
+        let failed = RecordingRunner(["simslim profiles --json": .success(CommandResult(label: "v", termination: .exited(2), stdout: Data(), stderr: Data("boom".utf8))),
+                                      "simslim doctor --list --json": features])
+        let s = await provider(failed).status(includeCatalog: true)
         XCTAssertEqual(s.errors.first?.code, .commandFailed)
-        let badJSON = RecordingRunner(["simslim --version": ok("v", "simslim 0.16.0"),
-                                       "simslim profiles --json": ok("p", "{not json"),
-                                       "simslim doctor --list --json": ok("d", "[]")])
-        let s2 = await provider(badJSON).status(includeCatalog: true)
-        XCTAssertEqual(s2.availability, .available)
-        XCTAssertEqual(s2.errors.first?.code, .invalidOutput)
-        XCTAssertNil(s2.categories)
+        XCTAssertNil(s.categories)
+        let badJSON = RecordingRunner(["simslim profiles --json": ok("p", "{not json"), "simslim doctor --list --json": ok("d", "[]")])
+        for trust in [FakeTrust.catalog("{not json"), .catalog(profilesJSON)] {
+            let s2 = await provider(badJSON, trust: trust).status(includeCatalog: true)
+            XCTAssertEqual(s2.availability, .available)
+            XCTAssertEqual(s2.errors.first?.code, .invalidOutput)
+            XCTAssertNil(s2.categories)
+        }
     }
 
     func testExecutableResolution() async {

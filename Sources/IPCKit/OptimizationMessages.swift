@@ -113,15 +113,24 @@ public struct OptimizationFinishParams: Codable, Sendable, Hashable {
     }
 }
 
-/// Releases an uncertain hold after the client read the simulator's real state. Refused while the original owner
-/// may still run, or while any host process still references the simulator.
+/// The two steps that end an interrupted operation (M9-R1, D-222). The hold blocks the simulator during both.
+public enum OptimizationReconcileStep: String, Codable, Sendable, Hashable {
+    /// The caller becomes the owner of the still blocking hold. Refused while the previous owner may still run.
+    case takeOver = "take_over"
+    /// The caller, who owns the hold, verified the simulator and recorded its state: the hold ends.
+    case release
+}
+
+/// Both steps are refused while any host process may still work on the simulator.
 public struct OptimizationReconcileParams: Codable, Sendable, Hashable {
     public var holdId: String
     public var udid: String
     public var clientInstanceId: String
+    public var step: OptimizationReconcileStep
     public var surface: ApprovalSurface
 
-    public init(holdId: String, udid: String, clientInstanceId: String, surface: ApprovalSurface) {
+    public init(holdId: String, udid: String, clientInstanceId: String, step: OptimizationReconcileStep, surface: ApprovalSurface) {
+        self.step = step
         self.holdId = holdId
         self.udid = udid
         self.clientInstanceId = clientInstanceId

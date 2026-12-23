@@ -11,4 +11,4 @@ esac
 [ ${#sha} -eq 40 ] || { echo "PUSH BLOCKED: loadvian.acceptedCommit must be a full SHA." >&2; exit 1; }
 guard=$(git cat-file blob "$sha:scripts/guardrails/pre_push.py") && [ -n "$guard" ] || {
   echo "PUSH BLOCKED: the accepted commit has no pre-push guard." >&2; exit 1; }
-exec /usr/bin/python3 -I -c "$guard" "$root" "$sha" "$1"
+exec /usr/bin/python3 -I -c "$guard" "$root" "$sha"

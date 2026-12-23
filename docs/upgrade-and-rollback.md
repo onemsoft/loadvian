@@ -202,8 +202,16 @@ The scan admission lock is **per macOS user**: `<DARWIN_USER_TEMP_DIR>/loadvian-
 - History through a real production service (needs RB-F1-01). Verified with isolated test-namespace services only (M8-F.2A).
 - A real disk-full condition on the volume. Only the free-space pre-check path is tested.
 
-## 11. M9 (IPC 7, schema 6 unchanged)
+## 11. M9 (IPC 7, schema 6 with a downgrade fence)
 
-No store migration. Before going back to v1.2.0 rc2 or older:
-1. Finish or `recover` every optimization. An older daemon does not know the ledger operations `optimize_simulator`/`restore_simulator`, reports its ledger as unavailable and refuses coordinated work until the newer version resolved them (fail closed; expected from the source, not tested with the rc2 binary).
-2. Restore optimized simulators if wanted; older versions ignore the records in `Loadvian/optimization/`. Without Loadvian, `simslim off <UDID>` returns a simulator to the Apple standard.
+No table changes. v1.2.0 rc2 and older do not know the ledger operations `optimize_simulator`/`restore_simulator`: rc2 starts normally on a store that holds one (tested) and would not protect that simulator. Therefore the store itself is closed to them (D-224):
+
+- In the transaction that writes such a row, `user_version` becomes 7 and `schema_meta.downgrade_fence` is set. In the transaction that removes the last one, it becomes 6 again. The tables stay those of schema 6; 7 is reserved, the next real schema is 8.
+- rc2 refuses version 7 as `unsupported_schema`, grants nothing and does not modify the file (tested with the installed rc2 binary on an isolated store).
+
+**Supported downgrade**
+1. `loadvian optimize downgrade-check` must report that an older version can be used (exit status 0). It lists interrupted operations, unreadable records and simulators that are still optimized.
+2. For each listed simulator: `optimize recover`, then `optimize restore`.
+3. Stop the newer daemon, install the older version, start it. If it reports `unsupported_schema`, go back to the newer version and repeat step 1.
+
+The fence covers unresolved operations only. A simulator that is optimized and released is safe to lease, but an older version can neither show nor restore it. **Restoring an old store backup bypasses the fence:** do step 1 first.
