@@ -15,6 +15,10 @@ extension AppModel {
         FileCleanupJournal(homeDirectory: cleanupTestHome?.path ?? StorageRootResolver().homeDirectory)
     }
 
+    nonisolated static var cleanupResolver: StorageRootResolver {
+        cleanupTestHome.map { StorageRootResolver(homeDirectory: $0.path) } ?? StorageRootResolver()
+    }
+
     nonisolated static func cleanupSystem() -> LiveCleanupSystem { LiveCleanupSystem(testHome: cleanupTestHome) }
 
     /// With a test home (development builds only) the optimization of this app uses the isolated service started by hand in
@@ -29,14 +33,14 @@ extension AppModel {
         DaemonCleanupCoordination(socketPath: socketPath, surface: .app, appInstanceID: cleanupAppInstanceID)
     }
 
-    /// Cleanup execution exists only in development builds launched with the development variables.
-    var cleanupExecutionEnabled: Bool { !isDemo && Self.cleanupTestHome != nil }
+    /// The one gate (D-290): a test home in a development build, otherwise the release gate, which is closed.
+    var cleanupExecutionEnabled: Bool { !isDemo && CleanupFeatureGate.mayExecute(testHome: Self.cleanupTestHome) }
 
-    /// M7-D (D-164): v1.1 analyzes and plans only. True in every Release build (demo included) and in a
+    /// M7-D (D-164): planning only while the release gate is closed (demo included) and in a
     /// development build without the development variable outside demo mode: the review shows estimates
     /// and no approval or run control at all (no disabled "Approve and Run"). Only a development build's
     /// demo keeps the walkthrough of the approval steps.
-    var cleanupPlanningOnly: Bool { !cleanupExecutionEnabled && !(isDemo && CleanupFeatureGate.compiledIn) }
+    var cleanupPlanningOnly: Bool { !cleanupExecutionEnabled && !(isDemo && CleanupFeatureGate.developmentBuild) }
 
     /// One bounded, cancellable detailed scan of the allow-listed developer roots. Explicit user action only;
     /// never in demo mode; refused under constrained conditions (the scanner also refuses unless memory
@@ -131,9 +135,9 @@ extension AppModel {
     }
 
     /// Mode, gate and pins as they are now; read by the executor at every operation boundary.
-    func currentCleanupConditions() -> CleanupRunConditions {
+    func currentCleanupConditions(_ service: CleanupServiceState?) -> CleanupRunConditions {
         CleanupRunConditions(gateEnabled: cleanupExecutionEnabled, demo: isDemo, pinned: pins.udids,
-                             isolatedNamespace: !isDemo && connection.negotiated?.hello.namespaceKind == .test)
+                             serviceMatches: CleanupFeatureGate.matches(service, testHome: Self.cleanupTestHome))
     }
 
     /// Approves and runs the selected items. Called only from the explicit confirmation sheet; each item
@@ -170,7 +174,8 @@ extension AppModel {
             }
             let executor = CleanupExecutor(system: system, coordination: coordination, approvals: book, journal: Self.cleanupJournal)
             let report = await executor.run(work, planID: planID) { @Sendable in
-                await MainActor.run { self.currentCleanupConditions() }
+                let service = await coordination.service()
+                return await MainActor.run { self.currentCleanupConditions(service) }
             }
             let results = refused + report.results
             self.cleanupPendingFinishes += report.pendingFinishes
@@ -231,6 +236,31 @@ extension AppModel {
             self.cleanupHistoryUnreadable = all.unreadable
             self.cleanupLeftovers = left
             self.cleanupUnrecognized = unrecognized
+        }
+    }
+
+    /// What retention could remove now; the user sees it before anything happens (D-292).
+    func planCleanupRetention(_ scope: CleanupRetentionPlan.Scope) async -> CleanupRetentionPlan? {
+        cleanupRetentionMessage = nil
+        guard cleanupExecutionEnabled, !cleanupSequence.isCleaning else { return nil }
+        switch await CleanupPruner.plan(scope, journal: Self.cleanupJournal, coordination: cleanupCoordination(), resolver: Self.cleanupResolver) {
+        case .success(let p) where p.items.isEmpty: cleanupRetentionMessage = L("cleanup.retention.nothing")
+        case .success(let p): return p
+        case .failure(let e): cleanupRetentionMessage = L("cleanup.retention.problem.\(e.rawValue)")
+        }
+        return nil
+    }
+
+    func pruneCleanupRecords(_ approved: CleanupRetentionPlan) {
+        guard cleanupExecutionEnabled, !cleanupSequence.isCleaning else { return }
+        let coordination = cleanupCoordination()
+        Task {
+            switch await CleanupPruner.run(approved, journal: Self.cleanupJournal, coordination: coordination, resolver: Self.cleanupResolver) {
+            case .success(let r):
+                self.cleanupRetentionMessage = r.failed > 0 ? L("cleanup.retention.partial", Fmt.count(r.failed)) : L("cleanup.retention.done", Fmt.diskBytes(r.bytes))
+            case .failure(let e): self.cleanupRetentionMessage = L("cleanup.retention.problem.\(e.rawValue)")
+            }
+            self.loadCleanupHistory()
         }
     }
 

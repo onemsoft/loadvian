@@ -11,29 +11,51 @@ import StorageKit
 // folder to the Trash stays implemented and tested, but the live adapter refuses it, because active use of the index and of
 // package checkouts cannot be excluded (D-242). Simulator deletion is deferred (D-154).
 //
-// Execution is compiled out of release builds. In development builds it runs only inside a marked test home (D-243) and
-// with an isolated test-namespace service, until the release gate opens (M14). Nothing here is reachable from MCP.
+// `CleanupFeatureGate` decides for the app, the CLI and the live adapter alike (D-290): a development build may run inside a
+// marked test home with the isolated service (D-243); on the user's own files everything follows `CleanupReleaseGate`, which is
+// closed. Nothing here is reachable from MCP.
 
 public enum CleanupFeatureGate {
     public static let environmentKey = "LOADVIAN_DEV_CLEANUP_EXECUTION"
     public static let homeEnvironmentKey = "LOADVIAN_DEV_CLEANUP_HOME"
 
-    public static var compiledIn: Bool {
-        #if LOADVIAN_CLEANUP_EXECUTION
+    /// Development builds only: test homes and the walkthrough of the demo.
+    public static var developmentBuild: Bool {
+        #if LOADVIAN_CLEANUP_DEVELOPMENT
         true
         #else
         false
         #endif
     }
 
-    /// The app's test home: only in development builds with both variables, and never in demo mode.
-    public static func testHome(environment: [String: String] = ProcessInfo.processInfo.environment, demo: Bool) -> CleanupTestHome? {
-        guard compiledIn, !demo, environment[environmentKey] == "1", let path = environment[homeEnvironmentKey] else { return nil }
-        return try? CleanupTestHome(path)
+    /// Whether this client may change anything at all. A test home never opens the way to the user's own files, and the release
+    /// gate never opens one for a test home.
+    public static func mayExecute(testHome: CleanupTestHome?, released: Bool = CleanupReleaseGate.defaultNamespaceExecution) -> Bool {
+        testHome != nil ? developmentBuild : released
     }
 
-    public static func isEnabled(environment: [String: String] = ProcessInfo.processInfo.environment, demo: Bool) -> Bool {
-        testHome(environment: environment, demo: demo) != nil
+    /// The service must belong to the files: the isolated one to a test home, the production one, which says itself that it
+    /// grants cleanup, to the user's own.
+    public static func matches(_ service: CleanupServiceState?, testHome: CleanupTestHome?) -> Bool {
+        guard let service else { return false }
+        return testHome != nil ? service.namespace == .test : service.namespace == .default && service.executionAvailable
+    }
+
+    /// The app's test home: only in development builds with both variables, and never in demo mode.
+    public static func testHome(environment: [String: String] = ProcessInfo.processInfo.environment, demo: Bool) -> CleanupTestHome? {
+        guard developmentBuild, !demo, environment[environmentKey] == "1", let path = environment[homeEnvironmentKey] else { return nil }
+        return try? CleanupTestHome(path)
+    }
+}
+
+/// What a running service says about itself.
+public struct CleanupServiceState: Sendable, Hashable {
+    public var namespace: AuthorityNamespaceKind
+    public var executionAvailable: Bool
+
+    public init(namespace: AuthorityNamespaceKind, executionAvailable: Bool) {
+        self.namespace = namespace
+        self.executionAvailable = executionAvailable
     }
 }
 
@@ -164,19 +186,18 @@ public struct CleanupRunConditions: Sendable, Hashable {
     public var gateEnabled: Bool
     public var demo: Bool
     public var pinned: Set<String>
-    /// The coordination service is an isolated test-namespace daemon (M7-B.2, D-158): execution never holds
-    /// work in the default (production) namespace, which also refuses such holds itself.
-    public var isolatedNamespace: Bool
+    /// The running service is the one that belongs to the files (`CleanupFeatureGate.matches`). It checks the same itself.
+    public var serviceMatches: Bool
 
-    public init(gateEnabled: Bool, demo: Bool, pinned: Set<String>, isolatedNamespace: Bool) {
+    public init(gateEnabled: Bool, demo: Bool, pinned: Set<String>, serviceMatches: Bool) {
         self.gateEnabled = gateEnabled
         self.demo = demo
         self.pinned = pinned
-        self.isolatedNamespace = isolatedNamespace
+        self.serviceMatches = serviceMatches
     }
 
-    /// Execution may (still) proceed: compiled in, gate on, not demo, isolated namespace.
-    public var permitsExecution: Bool { CleanupFeatureGate.compiledIn && gateEnabled && !demo && isolatedNamespace }
+    /// Execution may (still) proceed.
+    public var permitsExecution: Bool { gateEnabled && !demo && serviceMatches }
 }
 
 /// A completion report the service has not acknowledged yet (retried by the app; the hold stays meanwhile).
@@ -214,7 +235,7 @@ public struct CleanupExecutor: Sendable {
 
     /// Runs items one at a time. Conditions are read again before each item and immediately before each
     /// operation; a failure refuses that item only. Cancellation stops before the next item (the operation in
-    /// progress finishes and is reported). Nothing runs unless execution is compiled in, whatever the caller says.
+    /// progress finishes and is reported). The live adapter checks the gate again itself, whatever the caller says.
     public func run(_ items: [CleanupWorkItem], planID: String,
                     conditions: @Sendable () async -> CleanupRunConditions) async -> CleanupRunReport {
         var out: [CleanupItemResult] = []
@@ -223,12 +244,12 @@ public struct CleanupExecutor: Sendable {
         for item in items {
             let started = system.now().wallClock
             let c = await conditions()
-            if !CleanupFeatureGate.compiledIn || !c.gateEnabled || c.demo {
+            if !c.gateEnabled || c.demo {
                 out.append(result(item, .refused, failures: c.demo ? [.modeChanged] : [], errorCode: "feature_disabled",
                                   started: started))
                 continue
             }
-            if !c.isolatedNamespace {
+            if !c.serviceMatches {
                 out.append(result(item, .refused, errorCode: LeaseReasonCode.cleanupNamespaceRefused.rawValue, started: started))
                 continue
             }
@@ -269,6 +290,16 @@ public struct CleanupExecutor: Sendable {
             return (result(item, .refused, errorCode: CleanupApprovalError.operationMismatch.rawValue, started: started), nil)
         }
         if permanent, journal == nil { return (result(item, .refused, errorCode: "journal_unavailable", started: started), nil) }
+        // Held until the last record of this operation is written, so that retention never runs next to it (D-292).
+        var use: CleanupJournalLock?
+        defer { withExtendedLifetime(use) {} }
+        if permanent, let journal {
+            switch await Self.beginUse(journal, create: true) {
+            case .held(let l): use = l
+            case .busy: return (result(item, .refused, errorCode: CleanupRetentionProblem.busy.rawValue, started: started), nil)
+            case .unavailable: return (result(item, .refused, errorCode: "journal_failed", started: started), nil)
+            }
+        }
         // Records are never dropped to make room (D-257). Continuing an earlier removal stays possible: it needs no new list.
         if case .buildProducts = a.target, journal?.hasRoom(for: FileCleanupJournal.maxFileBytes) == false {
             return (result(item, .refused, errorCode: "journal_budget_exceeded", started: started), nil)
@@ -421,6 +452,16 @@ public struct CleanupExecutor: Sendable {
         return (r, pending)
     }
 
+    /// Retention takes moments, so a taken lock is asked for again for two seconds.
+    static func beginUse(_ journal: any CleanupJournal, create: Bool) async -> CleanupJournalLock.Attempt {
+        for _ in 0..<20 {
+            let a = journal.beginUse(create: create)
+            guard case .busy = a else { return a }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return journal.beginUse(create: create)
+    }
+
     /// A partial removal is a known outcome: the rest lies in staging, where it is in nobody's way, so the hold ends.
     static func map(_ r: BuildRemovalResult) -> (CleanupOutcome, CleanupFinishOutcome, String?, CleanupRemovalStats?) {
         switch r {
@@ -563,6 +604,16 @@ public enum CleanupReconciler {
 
     public static func run(system: any CleanupSystem, coordination: any CleanupCoordination, pending: [CleanupPendingFinish],
                            journal: (any CleanupJournal)? = nil) async -> (Summary?, [CleanupPendingFinish]) {
+        // It writes records too. Without a records folder there is nothing to protect.
+        var use: CleanupJournalLock?
+        defer { withExtendedLifetime(use) {} }
+        if let journal {
+            switch await CleanupExecutor.beginUse(journal, create: false) {
+            case .held(let l): use = l
+            case .busy: return (nil, pending)
+            case .unavailable: break
+            }
+        }
         // Read before the ledger: a record written for a running operation is then always listed in it.
         let unfinished = journal?.all().records.filter { $0.phase != .finished } ?? []
         // Retried reports: only "no answer" stays pending. An applied, already resolved or refused report is
@@ -662,8 +713,9 @@ extension CleanupIdentityRecord {
 
 // MARK: - Live adapters
 
-/// Real host adapter. It observes whatever home it is given and changes something only inside a marked test home (D-243).
-/// Release builds contain no moving or deleting code (D-155).
+/// Real host adapter. It observes whatever home it is given and changes something only where `CleanupFeatureGate.mayExecute`
+/// says so: today inside a marked test home of a development build. The gate cannot be injected here. Release builds contain
+/// the build output remover but no Trash mover (D-290).
 public struct LiveCleanupSystem: CleanupSystem {
     let resolver: StorageRootResolver
     let testHome: CleanupTestHome?
@@ -676,7 +728,7 @@ public struct LiveCleanupSystem: CleanupSystem {
     var deliverOverride: (@Sendable (String) throws -> String)?
     var locateOverride: (@Sendable (FileIdentity) -> TrashLookup)?
 
-    /// - Parameter testHome: nil observes the user's own home and refuses every change.
+    /// - Parameter testHome: nil observes the user's own home; changes follow the release gate.
     public init(runner: any CommandRunner = ProcessCommandRunner(), testHome: CleanupTestHome? = nil,
                 toolchain: (@Sendable () async -> BuildToolchain?)? = nil) {
         self.runner = runner
@@ -689,7 +741,7 @@ public struct LiveCleanupSystem: CleanupSystem {
         }
     }
 
-    #if LOADVIAN_CLEANUP_EXECUTION
+    #if LOADVIAN_CLEANUP_DEVELOPMENT
     /// Same adapter over a disposable root with a fake Trash (tests of the product reconciliation path).
     init(derivedDataRoot: String, deliver: @escaping @Sendable (String) throws -> String,
          locate: @escaping @Sendable (FileIdentity) -> TrashLookup) {
@@ -705,8 +757,10 @@ public struct LiveCleanupSystem: CleanupSystem {
         return DerivedDataStager(rootPath: rootOverride, deliver: deliverOverride, locate: locateOverride)
     }
 
+    #endif
+
     func remover() -> BuildProductsRemover? {
-        guard testHome != nil, case .success(let root) = resolver.resolve(.derivedData) else { return nil }
+        guard CleanupFeatureGate.mayExecute(testHome: testHome), case .success(let root) = resolver.resolve(.derivedData) else { return nil }
         return BuildProductsRemover(rootPath: root, busy: {
             let a = activity(at: clock.now())
             let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]
@@ -714,14 +768,13 @@ public struct LiveCleanupSystem: CleanupSystem {
             return builds.contains(nil) ? "activity_unknown" : nil
         })
     }
-    #endif
 
     public func observeDerivedData(_ directory: String) -> Result<CleanupIdentity, CleanupPathProblem> {
         DerivedDataPathGuard.observe(directory, resolver: resolver)
     }
 
     public func stageToTrash(_ directory: String, approved: CleanupIdentity, token: String) -> DerivedDataStagingResult {
-        #if LOADVIAN_CLEANUP_EXECUTION
+        #if LOADVIAN_CLEANUP_DEVELOPMENT
         guard let stager = stager() else { return .refused("active_use_unproven") }
         return stager.trash(directory: directory, approved: approved, token: token)
         #else
@@ -731,7 +784,7 @@ public struct LiveCleanupSystem: CleanupSystem {
 
     public func reconcileDerivedData(_ directory: String, recorded: CleanupIdentityRecord,
                                      token: String) -> DerivedDataReconcileResult {
-        #if LOADVIAN_CLEANUP_EXECUTION
+        #if LOADVIAN_CLEANUP_DEVELOPMENT
         guard let stager = stager() else { return .unknown("active_use_unproven") }
         return stager.reconcile(directory: directory,
                                 approved: FileIdentity(device: recorded.targetDevice, inode: recorded.targetInode),
@@ -746,16 +799,11 @@ public struct LiveCleanupSystem: CleanupSystem {
     }
 
     public func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> {
-        #if LOADVIAN_CLEANUP_EXECUTION
         remover()?.observeLeftover(token: operationID, original: original) ?? .failure(.rootUnavailable)
-        #else
-        .failure(.missing)
-        #endif
     }
 
     public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
                                     saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
-        #if LOADVIAN_CLEANUP_EXECUTION
         guard let remover = remover() else { return .refused("production_execution_locked") }
         if case .buildLeftover = approved {
             guard let original else { return .refused("identity_changed") }
@@ -763,21 +811,14 @@ public struct LiveCleanupSystem: CleanupSystem {
         }
         return remover.remove(directory: directory, approved: approved, token: token, saveManifest: saveManifest, commit: commit,
                               isCancelled: isCancelled)
-        #else
-        return .refused("feature_disabled")
-        #endif
     }
 
     public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                        committed: Bool) -> BuildReconcileResult {
-        #if LOADVIAN_CLEANUP_EXECUTION
         guard let remover = remover() else { return .unknown("production_execution_locked") }
         return remover.reconcile(directory: directory, approved: FileIdentity(device: recorded.targetDevice, inode: recorded.targetInode),
                                  project: project, root: FileIdentity(device: recorded.rootDevice, inode: recorded.rootInode), token: token,
                                  committed: committed)
-        #else
-        return .unknown("feature_disabled")
-        #endif
     }
 
     public func settle() async { try? await Task.sleep(for: .seconds(1)) }
@@ -870,10 +911,11 @@ public struct DaemonCleanupCoordination: CleanupCoordination {
         }
     }
 
-    /// The service names itself; execution needs an isolated test namespace.
-    public func isIsolated() async -> Bool {
-        if case .success(let h) = await call(.daemonHello, EmptyParams(), as: HelloResult.self) { return h.namespaceKind == .test }
-        return false
+    /// What the service says about itself; nil without an answer.
+    public func service() async -> CleanupServiceState? {
+        guard case .success(let h) = await call(.daemonHello, EmptyParams(), as: HelloResult.self), let namespace = h.namespaceKind else { return nil }
+        if namespace == .test { return CleanupServiceState(namespace: .test, executionAvailable: true) }
+        return CleanupServiceState(namespace: namespace, executionAvailable: await ledger()?.executionAvailable == true)
     }
 
     static func operation(_ o: CleanupOperation) -> CleanupReservationOperation {
@@ -969,5 +1011,35 @@ public struct DaemonCleanupCoordination: CleanupCoordination {
         }
         if known { running = total }
         return CoordinationFacts(leased: leased, managed: managed, runningWorkloads: running)
+    }
+}
+
+/// Removes records and lists that nothing needs any more, on the user's request only (TD-M10-02, D-292).
+public enum CleanupPruner {
+    /// The project folders of everything the service lists. Nil unless it could read its ledger.
+    static func heldFolders(_ coordination: any CleanupCoordination) async -> Set<String>? {
+        guard let l = await coordination.ledger(), l.ledger == .ok else { return nil }
+        return Set(l.operations.map(\.target))
+    }
+
+    /// What could be removed now. Reads only.
+    public static func plan(_ scope: CleanupRetentionPlan.Scope, journal: FileCleanupJournal, coordination: any CleanupCoordination,
+                            resolver: StorageRootResolver) async -> Result<CleanupRetentionPlan, CleanupRetentionProblem> {
+        guard let held = await heldFolders(coordination) else { return .failure(.holdsUnknown) }
+        return journal.retentionPlan(scope, heldFolders: held, resolver: resolver)
+    }
+
+    /// Removes what the user approved and what is still not needed. Everything is asked again under the exclusive lock.
+    public static func run(_ approved: CleanupRetentionPlan, journal: FileCleanupJournal, coordination: any CleanupCoordination,
+                           resolver: StorageRootResolver) async -> Result<CleanupRetentionResult, CleanupRetentionProblem> {
+        let lock: CleanupJournalLock
+        switch journal.beginRetention() {
+        case .held(let l): lock = l
+        case .busy: return .failure(.busy)
+        case .unavailable: return .failure(.unavailable)
+        }
+        defer { withExtendedLifetime(lock) {} }
+        guard let held = await heldFolders(coordination) else { return .failure(.holdsUnknown) }
+        return journal.prune(approved, heldFolders: held, resolver: resolver, under: lock)
     }
 }

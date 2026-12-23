@@ -439,9 +439,10 @@ final class CleanupReservationTests: XCTestCase {
     // MARK: - Router
 
     func router(trusted: TrustedSurfacePolicy, book: CleanupReservationBook,
-                coordinator: WorkloadCoordinator? = nil, namespace: AuthorityNamespaceKind = .test) -> RequestRouter {
+                coordinator: WorkloadCoordinator? = nil, namespace: AuthorityNamespaceKind = .test,
+                released: Bool = CleanupReleaseGate.defaultNamespaceExecution) -> RequestRouter {
         let authority = LeaseAuthority(store: nil, recovery: nil, clock: ManualClock(), timing: .standard, namespaceKind: namespace,
-                                       probe: FixtureWorkloadProbe(), instanceId: "ins_t", restart: nil)
+                                       probe: FixtureWorkloadProbe(), instanceId: "ins_t", restart: nil, cleanupInDefaultNamespace: released)
         let c = coordinator ?? WorkloadCoordinator(authority: authority, clock: ManualClock(), observe: { ObservationBox.signals() },
                                                    cleanup: book)
         return RequestRouter(authority: authority, snapshots: SnapshotCache(sources: .none, clock: ManualClock()),
@@ -459,8 +460,8 @@ final class CleanupReservationTests: XCTestCase {
     let peer = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(),
                                pidStartMicroseconds: DarwinProcessObserver.startMicroseconds(pid: getpid()))
 
-    func reserveRequest(surface: String = "app", v: Int = 5) -> Data {
-        Data(#"{"v":\#(v),"id":"r1","method":"cleanup.reserve","params":{"kind":"derived_data","target":"\#(Self.dd)","planId":"plan-1","operation":"trash_derived_data","appInstanceId":"app-1","surface":"\#(surface)"}}"#.utf8)
+    func reserveRequest(surface: String = "app", v: Int = 5, operation: String = "trash_derived_data") -> Data {
+        Data(#"{"v":\#(v),"id":"r1","method":"cleanup.reserve","params":{"kind":"derived_data","target":"\#(Self.dd)","planId":"plan-1","operation":"\#(operation)","appInstanceId":"app-1","surface":"\#(surface)"}}"#.utf8)
     }
 
     func testOnlyTheVerifiedAppCanReserveAndOlderClientsGetACodeTheyKnow() throws {
@@ -526,6 +527,38 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertNil(book.workloadBlockReason())
         let isolated = router(trusted: TrustedSurfacePolicy { _ in .trusted(.app) }, book: book)
         XCTAssertNil(code(isolated.handle(reserveRequest(), context: &ctx).payload))
+        XCTAssertEqual(book.count, 1)
+    }
+
+    /// D-290: the gate is closed; an open one grants the removal of build output and nothing else, and never to a client of
+    /// another installation (a development build next to the installed service).
+    func testTheReleaseGateGrantsOnlyBuildOutputToTheOwnInstallation() throws {
+        XCTAssertFalse(CleanupReleaseGate.defaultNamespaceExecution, "opening it is a recorded Product Owner decision")
+        XCTAssertFalse(DaemonConfiguration(stateDirectory: "/x", runtimeDirectory: "/x", namespaceKind: .default).cleanupInDefaultNamespace)
+        let book = CleanupReservationBook(clock: ManualClock(), generation: "ins_t", persistence: MemoryCleanupPersistence())
+        var ctx = ConnectionContext(id: 1, peer: peer)
+        let trusted = TrustedSurfacePolicy { _ in .trusted(.app) }
+        let list = Data(#"{"v":5,"id":"l","method":"cleanup.list","params":{}}"#.utf8)
+        func available(_ r: RequestRouter) throws -> Bool? {
+            let o = try XCTUnwrap(JSONSerialization.jsonObject(with: r.handle(list, context: &ctx).payload) as? [String: Any])
+            return (o["result"] as? [String: Any])?["executionAvailable"] as? Bool
+        }
+        let build = reserveRequest(operation: "delete_build_products")
+        let closed = router(trusted: trusted, book: book, namespace: .default)
+        XCTAssertEqual(code(closed.handle(build, context: &ctx).payload), "cleanup_namespace_refused")
+        XCTAssertEqual(try available(closed), false)
+        // This test process is not an executable next to the service.
+        let foreign = router(trusted: .installed(daemonExecutable: "/Applications/Loadvian.app/Contents/Helpers/loadviand"), book: book,
+                             namespace: .default, released: true)
+        XCTAssertEqual(code(foreign.handle(build, context: &ctx).payload), "untrusted_approval_surface")
+        let open = router(trusted: trusted, book: book, namespace: .default, released: true)
+        XCTAssertEqual(try available(open), true)
+        XCTAssertEqual(code(open.handle(reserveRequest(), context: &ctx).payload), "cleanup_namespace_refused")
+        for o in [CleanupReservationOperation.trashDerivedData, .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator] {
+            XCTAssertFalse(CleanupReleaseGate.grants(o, in: .default, released: true), o.rawValue)
+        }
+        XCTAssertEqual(book.count, 0)
+        XCTAssertNil(code(open.handle(build, context: &ctx).payload))
         XCTAssertEqual(book.count, 1)
     }
 

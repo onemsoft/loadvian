@@ -1,8 +1,9 @@
-#if LOADVIAN_CLEANUP_EXECUTION
+#if LOADVIAN_CLEANUP_DEVELOPMENT
 import Darwin
 import Foundation
 import HostIntelKit
 import IPCKit
+import LeaseKit
 import PolicyKit
 import SRMCore
 @testable import SRMCLI
@@ -69,6 +70,7 @@ final class CleanupCommandTests: XCTestCase {
         func saveManifest(_ d: Data, for id: String) throws { try inner.saveManifest(d, for: id) }
         func manifest(_ id: String) -> Data? { inner.manifest(id) }
         func hasRoom(for bytes: Int) -> Bool { inner.hasRoom(for: bytes) }
+        func beginUse(create: Bool) -> CleanupJournalLock.Attempt { inner.beginUse(create: create) }
     }
 
     let fm = FileManager.default
@@ -120,11 +122,13 @@ final class CleanupCommandTests: XCTestCase {
         }
     }
 
-    func startDaemon() throws {
+    func startDaemon(_ namespace: AuthorityNamespaceKind = .test, released: Bool = false) throws {
         // One test process stands for many CLI runs, each with its own connection.
         let limits = IPCLimits(peerConnectRatePerSecond: 200, peerConnectBurst: 400)
-        let s = DaemonServer(configuration: DaemonConfiguration(stateDirectory: home + "/state", runtimeDirectory: home + "/run", namespaceKind: .test,
-                                                                fixture: nil, ipcLimits: limits, tickIntervalMilliseconds: 20),
+        var cfg = DaemonConfiguration(stateDirectory: home + "/state", runtimeDirectory: home + "/run", namespaceKind: namespace,
+                                      fixture: nil, ipcLimits: limits, tickIntervalMilliseconds: 20)
+        cfg.cleanupInDefaultNamespace = released
+        let s = DaemonServer(configuration: cfg,
                              trustedSurface: TrustedSurfacePolicy(check: { _ in .refused("x") }, cleanup: { _ in .trusted(.cli) }))
         try s.start()
         server = s
@@ -139,7 +143,7 @@ final class CleanupCommandTests: XCTestCase {
             activity: { [system] in system!.activity(at: $0) })
         let (s, d) = test.scope(storage, CLIDependencies.live())
         let c = DaemonCleanupCoordination(socketPath: test.socketPath, surface: .cli, appInstanceID: instance)
-        return CleanupCLI.Context(system: system, coordination: c, isolated: { await c.isIsolated() }, journal: journal ?? self.journal,
+        return CleanupCLI.Context(system: system, coordination: c, service: { await c.service() }, journal: journal ?? self.journal,
                                   storage: s, deps: d, testHome: test)
     }
 
@@ -256,6 +260,114 @@ final class CleanupCommandTests: XCTestCase {
         XCTAssertNotNil(CleanupFeatureGate.testHome(environment: both, demo: false))
         XCTAssertNil(CleanupFeatureGate.testHome(environment: both, demo: true))
         XCTAssertTrue(fm.fileExists(atPath: build))
+    }
+
+    /// D-290: the opened release path, end to end, in a disposable home with a production-namespace service of its own. The
+    /// live adapter of the product cannot be opened here: only this test's adapter deletes.
+    func testWithTheGateOpenOnlyTheServiceOfTheSameFilesIsUsed() async throws {
+        XCTAssertFalse(CleanupReleaseGate.defaultNamespaceExecution, "opening it is a recorded Product Owner decision")
+        func production(released: Bool = true) throws -> CleanupCLI.Context {
+            var c = try context()
+            c.testHome = nil
+            c.released = released
+            return c
+        }
+        // The isolated service never serves the user's own files.
+        var r = try await cli(["run", Self.dd], production())
+        XCTAssertEqual((r.1["result"] as? [String: Any])?["errorCode"] as? String, "cleanup_namespace_refused", "\(r)")
+        for (released, home) in [(false, false), (true, true)] {
+            server?.stop()
+            try? fm.removeItem(atPath: self.home + "/state")
+            try startDaemon(.default, released: released)
+            // A production service with a closed gate; then an open one for a test home.
+            r = try await cli(["run", Self.dd], home ? context() : production())
+            XCTAssertEqual((r.1["result"] as? [String: Any])?["errorCode"] as? String, "cleanup_namespace_refused", "\(r)")
+            let recover = try await cli(["recover"], home ? context() : production())
+            XCTAssertEqual(recover.2, "cleanup_namespace_refused")
+            let prune = try await cli(["prune"], home ? context() : production())
+            XCTAssertEqual(prune.2, "cleanup_namespace_refused")
+        }
+        // An open service, but this client's gate is closed.
+        r = try await cli(["run", Self.dd], production(released: false), confirm: { _ in XCTFail("asked"); return true })
+        XCTAssertEqual(r.2, "production_execution_locked")
+        XCTAssertTrue(fm.fileExists(atPath: build + "/Products/Debug/App.app/App"))
+        let plan = try await cli(["plan"], production(released: false))
+        XCTAssertEqual(plan.1["executionAvailable"] as? Bool, false)
+        // Everything matches.
+        r = try await cli(["run", Self.dd], production())
+        XCTAssertEqual((r.1["result"] as? [String: Any])?["outcome"] as? String, "deleted", "\(r)")
+        XCTAssertFalse(fm.fileExists(atPath: build))
+        let open = try await holds()
+        XCTAssertEqual(open.count, 0)
+    }
+
+    // MARK: Retention (D-292)
+
+    func testPruneRemovesOnlyWhatNothingNeedsAndOnlyAfterTheConfirmation() async throws {
+        let r = try await cli(["run", Self.dd])
+        let id = try XCTUnwrap((r.1["result"] as? [String: Any])?["operationID"] as? String)
+        XCTAssertNotNil(journal.manifest(id))
+        _ = try await cli(["prune"], confirm: { _ in false })
+        XCTAssertNotNil(journal.manifest(id))
+
+        // The service does not answer: nothing is known, nothing goes.
+        server?.stop()
+        server = nil
+        let c = try context()
+        let plan = try journal.retentionPlan(.lists, heldFolders: [], resolver: c.storage.resolver).get()
+        XCTAssertEqual(plan.lists, 1)
+        let none = await CleanupPruner.run(plan, journal: journal, coordination: c.coordination, resolver: c.storage.resolver)
+        XCTAssertEqual(none, .failure(.holdsUnknown))
+        XCTAssertNotNil(journal.manifest(id))
+        try startDaemon()
+
+        // A cleanup of the same project begins while the user reads the question.
+        var hold: CleanupReservation?
+        let during = try context()
+        let approved = try await CleanupPruner.plan(.lists, journal: journal, coordination: during.coordination, resolver: during.storage.resolver).get()
+        XCTAssertEqual(approved.lists, 1)
+        hold = try await during.coordination.reserve(.deleteBuildProducts, target: Self.dd, planID: "p").get()
+        let held = try await CleanupPruner.run(approved, journal: journal, coordination: during.coordination, resolver: during.storage.resolver).get()
+        XCTAssertEqual(held.lists, 0)
+        XCTAssertNotNil(journal.manifest(id))
+        _ = await during.coordination.release(try XCTUnwrap(hold).id)
+
+        var shown = ""
+        let done = try await cli(["prune"], confirm: { shown = $0; return true })
+        XCTAssertEqual(done.0, .success)
+        XCTAssertTrue(shown.contains("1 lists") && shown.contains("The history stays"), shown)
+        XCTAssertNil(journal.manifest(id))
+        let verified = try await cli(["verify", id])
+        XCTAssertEqual(verified.0, .success, "the record still explains what happened")
+        let all = try await cli(["prune", "--all"])
+        XCTAssertEqual(all.1["records"] as? Int, 1)
+        XCTAssertNil(journal.load(id))
+        let usage = try await CleanupCLI.run(["cleanup", "plan", "--all"], context().deps, context: context())
+        XCTAssertNotEqual(usage.exitCode, .success)
+    }
+
+    func testAnUnfinishedDeletionKeepsItsListAndCanStillBeFinished() async throws {
+        let id = try await interruptedRemoval()
+        let nothing = try await cli(["prune", "--all"], confirm: { _ in XCTFail("nothing to ask"); return true })
+        XCTAssertEqual(nothing.0, .success)
+        XCTAssertNotNil(journal.manifest(id))
+        let done = try await cli(["finish", id])
+        XCTAssertEqual((done.1["result"] as? [String: Any])?["outcome"] as? String, "deleted")
+        let all = try await cli(["prune", "--all"])
+        XCTAssertEqual(all.1["records"] as? Int, 2)
+        XCTAssertTrue(journal.all().records.isEmpty)
+    }
+
+    func testACleanupAndARetentionNeverRunTogether() async throws {
+        _ = try await cli(["run", Self.dd])
+        try makeBuild()
+        guard case .held(let lock) = journal.beginRetention() else { return XCTFail("free") }
+        let r = try await cli(["run", Self.dd])
+        XCTAssertEqual((r.1["result"] as? [String: Any])?["errorCode"] as? String, "journal_busy", "\(r)")
+        XCTAssertTrue(fm.fileExists(atPath: build))
+        let rec = try await cli(["recover"])
+        XCTAssertNotEqual(rec.0, .success)
+        withExtendedLifetime(lock) {}
     }
 
     func testAServiceThatDoesNotTrustTheCallerRefuses() async throws {
@@ -400,6 +512,7 @@ final class CleanupCommandTests: XCTestCase {
         func saveManifest(_ d: Data, for id: String) throws { try inner.saveManifest(d, for: id) }
         func manifest(_ id: String) -> Data? { inner.manifest(id) }
         func hasRoom(for bytes: Int) -> Bool { inner.hasRoom(for: bytes) }
+        func beginUse(create: Bool) -> CleanupJournalLock.Attempt { inner.beginUse(create: create) }
     }
 
     /// The four records of a finish: prepared, removing, the first operation without a leftover, finished.
@@ -633,6 +746,7 @@ final class CleanupCommandTests: XCTestCase {
             func saveManifest(_ d: Data, for id: String) throws { XCTFail("saved") }
             func manifest(_ id: String) -> Data? { inner.manifest(id) }
             func hasRoom(for bytes: Int) -> Bool { bytes == FileCleanupJournal.maxFileBytes }
+            func beginUse(create: Bool) -> CleanupJournalLock.Attempt { inner.beginUse(create: create) }
         }
         let late = try await cli(["run", Self.dd], context(NoRoomForList(journal)))
         XCTAssertEqual((late.1["result"] as? [String: Any])?["errorCode"] as? String, "journal_budget_exceeded", "\(late)")
@@ -718,7 +832,7 @@ final class CleanupCommandTests: XCTestCase {
             work.append(CleanupWorkItem(candidate: b, approval: try book.grant(b, planID: review.planID, reviewed: id, identity: id, surface: .terminalConfirmation)))
         }
         let r = await CleanupExecutor(system: system, coordination: c.coordination, approvals: book, journal: journal)
-            .run(work, planID: review.planID) { CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], isolatedNamespace: true) }
+            .run(work, planID: review.planID) { CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], serviceMatches: true) }
         XCTAssertEqual(r.results.map(\.outcome), [.deleted, .refused])
         XCTAssertEqual(r.results.last?.errorCode, "overlapping_target")
         XCTAssertTrue(fm.fileExists(atPath: (build as NSString).deletingLastPathComponent))

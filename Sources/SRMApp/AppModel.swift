@@ -190,6 +190,7 @@ final class AppModel {
     @ObservationIgnored var cleanupPendingFinishes: [CleanupPendingFinish] = []
     /// Started cleanup operations whose outcome is not established yet (they keep blocking).
     var cleanupUnresolved: [CleanupReservation] = []
+    var cleanupRetentionMessage: String?
     /// M7-B.2: why an unresolved operation could not be reconciled (operation id → stable code).
     var cleanupAttention: [String: String] = [:]
     /// M7-B.2: the service could not read its stored cleanup operations (explicit recovery state).

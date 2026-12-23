@@ -135,7 +135,7 @@ final class CleanupExecutorTests: XCTestCase {
     var system: MockSystem!
     var coordination: MockCoordination!
     var book: CleanupApprovalBook!
-    let on = CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], isolatedNamespace: true)
+    let on = CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], serviceMatches: true)
 
     override func setUp() { reset() }
 
@@ -160,8 +160,8 @@ final class CleanupExecutorTests: XCTestCase {
     }
 
     func testGateOffOrDemoTouchesNothing() async throws {
-        for c in [CleanupRunConditions(gateEnabled: false, demo: false, pinned: [], isolatedNamespace: true),
-                  CleanupRunConditions(gateEnabled: true, demo: true, pinned: [], isolatedNamespace: true)] {
+        for c in [CleanupRunConditions(gateEnabled: false, demo: false, pinned: [], serviceMatches: true),
+                  CleanupRunConditions(gateEnabled: true, demo: true, pinned: [], serviceMatches: true)] {
             let r = await run([try ddItem()], c)
             XCTAssertEqual(r.results.map(\.outcome), [.refused])
             XCTAssertEqual(r.results.first?.errorCode, "feature_disabled")
@@ -222,8 +222,8 @@ final class CleanupExecutorTests: XCTestCase {
     func testModeChangeIsReadAtEveryOperationBoundary() async throws {
         let calls = Counter()
         let report = await executor.run([try ddItem()], planID: "plan-1") { @Sendable in
-            calls.increment() > 1 ? CleanupRunConditions(gateEnabled: true, demo: true, pinned: [], isolatedNamespace: true)
-                : CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], isolatedNamespace: true)
+            calls.increment() > 1 ? CleanupRunConditions(gateEnabled: true, demo: true, pinned: [], serviceMatches: true)
+                : CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], serviceMatches: true)
         }
         XCTAssertEqual(report.results.first?.outcome, .refused)
         XCTAssertEqual(report.results.first?.failures, [.modeChanged])
@@ -377,7 +377,7 @@ final class CleanupExecutorTests: XCTestCase {
         let demo = Flag()
         coordination.onBegin = { demo.set() }
         let report = await executor.run([try ddItem()], planID: "plan-1") { @Sendable in
-            CleanupRunConditions(gateEnabled: true, demo: demo.value, pinned: [], isolatedNamespace: true)
+            CleanupRunConditions(gateEnabled: true, demo: demo.value, pinned: [], serviceMatches: true)
         }
         XCTAssertEqual(report.results.first?.outcome, .refused)
         XCTAssertEqual(report.results.first?.failures, [.modeChanged])
@@ -395,7 +395,7 @@ final class CleanupExecutorTests: XCTestCase {
 
     /// D-158: execution never runs against a non-isolated (default namespace) coordination service.
     func testDefaultNamespaceServiceIsRefusedBeforeAnything() async throws {
-        let r = await run([try ddItem()], CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], isolatedNamespace: false))
+        let r = await run([try ddItem()], CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], serviceMatches: false))
         XCTAssertEqual(r.results.first?.errorCode, "cleanup_namespace_refused")
         XCTAssertTrue(coordination.reserved.isEmpty)
         XCTAssertTrue(system.staged.isEmpty)

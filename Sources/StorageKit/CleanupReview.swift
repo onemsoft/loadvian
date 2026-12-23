@@ -113,6 +113,27 @@ public enum CleanupBlocker: String, Sendable, Hashable, Codable, CaseIterable, C
     public static func < (a: CleanupBlocker, b: CleanupBlocker) -> Bool { a.rawValue < b.rawValue }
 }
 
+/// How recently a project was used (D-291). Only positive evidence of a long pause counts as unused.
+public enum ProjectUse: String, Sendable, Hashable, Codable {
+    /// Used within `ProjectUse.window`.
+    case recent
+    case unused
+    /// Xcode recorded no use, or not everything was measured. Never treated as old.
+    case unknown
+
+    public static let window: TimeInterval = 14 * 86_400
+
+    /// - Parameters:
+    ///   - lastAccessed: Xcode's own `LastAccessedDate`.
+    ///   - modified: newest change of each measured part; nil where unknown.
+    static func assess(lastAccessed: Date?, modified: [Date?], complete: Bool, at now: Date) -> (use: ProjectUse, last: Date?) {
+        let last = (modified + [lastAccessed]).compactMap { $0 }.max()
+        // A date in the future counts as now.
+        if let last, now.timeIntervalSince(last) < window { return (.recent, last) }
+        return (lastAccessed != nil && complete ? .unused : .unknown, last)
+    }
+}
+
 /// One reviewed item. Data only.
 public struct CleanupCandidate: Sendable, Hashable, Codable, Identifiable {
     public var id: String { target.key }
@@ -135,6 +156,12 @@ public struct CleanupCandidate: Sendable, Hashable, Codable, Identifiable {
     public var dataLoss: Bool
     public var reversibility: CleanupReversibility
     public var measuredAt: Date?
+    /// Project folders and their build output only.
+    public var use: ProjectUse?
+    public var lastUsed: Date?
+
+    /// The only items that may be selected without the user picking each one (D-291).
+    public var isSuggested: Bool { cleanupClass == .potentiallyEligible && operation?.isExecutable == true && use == .unused }
 }
 
 public struct CleanupReview: Sendable, Hashable, Codable {
@@ -217,13 +244,20 @@ public enum CleanupReviewBuilder {
             }
             out.append(genericCandidate(item, entry: entry, at: measuredAt))
         }
+        let accessed = Dictionary(inventory.derivedData.map { ($0.directoryName, $0.lastAccessed) }, uniquingKeysWith: { _, _ in nil })
         for (dir, items) in derivedGroups {
             let groupEntries = items.compactMap { entries[$0.id] }
-            out.append(derivedDataCandidate(dir, items: items, entries: groupEntries, context: context, at: measuredAt))
+            // The whole project counts, also for its build output: opening it changes the index, not the products.
+            let use = ProjectUse.assess(lastAccessed: accessed[dir] ?? nil, modified: items.map(\.lastModified),
+                                        complete: items.allSatisfy { $0.measurement.completeness.status == .complete }, at: measuredAt)
+            var project = derivedDataCandidate(dir, items: items, entries: groupEntries, context: context, at: measuredAt)
+            (project.use, project.lastUsed) = use
+            out.append(project)
             let build = items.filter { $0.category == .derivedDataBuildProducts || $0.category == .derivedDataIntermediates }
             if !build.isEmpty {
                 var c = derivedDataCandidate(dir, items: build, entries: build.compactMap { entries[$0.id] }, context: context, at: measuredAt)
                 c.target = .buildProducts(directory: dir)
+                (c.use, c.lastUsed) = use
                 c.category = .derivedDataBuildProducts
                 c.location += "/" + BuildProductsLayout.directoryName
                 c.recreationCosts = Array(Set(c.recreationCosts + [.symbolicationLoss])).sorted()

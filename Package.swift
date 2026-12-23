@@ -39,8 +39,8 @@ let package = Package(
         .target(name: "ProviderKit", dependencies: ["SRMCore"]),
         // Phase 03: read-only storage intelligence and non-executable cleanup planning.
         .target(name: "StorageKit", dependencies: ["SRMCore"],
-                // M7-B.1 (H4): the DerivedData staging mover exists only where cleanup execution does.
-                swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
+                // Development builds only: test homes, the DerivedData Trash mover and the test seams of the remover (D-290).
+                swiftSettings: [.define("LOADVIAN_CLEANUP_DEVELOPMENT", .when(configuration: .debug))]),
         // Phase 04: pure lease model and rules (no I/O).
         .target(name: "LeaseKit"),
         // Phase 04: native SQLite (Darwin SQLite3 module, no package dependency).
@@ -56,9 +56,9 @@ let package = Package(
         .target(name: "SRMCLI",
                 dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit",
                                "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "AdvisorKit"],
-                // M7-B, shared with the CLI since M10 (D-241): cleanup execution exists only in debug builds, and runs
-                // only in a marked test home. Release builds never contain it.
-                swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
+                // Development builds only: cleanup in a marked test home (D-243, D-290). Release builds follow
+                // `CleanupReleaseGate` alone.
+                swiftSettings: [.define("LOADVIAN_CLEANUP_DEVELOPMENT", .when(configuration: .debug))]),
         // Phase 07 (M4-A): MCP stdio server over the CLI and the daemon protocol (no dependencies).
         .target(name: "SRMMCP", dependencies: ["SRMCLI", "SRMCore", "StorageKit", "IPCKit", "LeaseKit", "PolicyKit"]),
         .executableTarget(name: "loadvian", dependencies: ["SRMCLI", "SRMMCP"]),
@@ -83,7 +83,7 @@ let package = Package(
         .testTarget(name: "HostIntelKitTests", dependencies: ["HostIntelKit", "SRMCore"]),
         .testTarget(name: "ProviderKitTests", dependencies: ["ProviderKit", "SRMCore"]),
         .testTarget(name: "StorageKitTests", dependencies: ["StorageKit", "SRMCore"],
-                    swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
+                    swiftSettings: [.define("LOADVIAN_CLEANUP_DEVELOPMENT", .when(configuration: .debug))]),
         .testTarget(name: "LeaseKitTests", dependencies: ["LeaseKit"]),
         .testTarget(name: "AdvisorKitTests", dependencies: ["AdvisorKit", "SRMCore", "HostIntelKit", "PolicyKit", "StorageKit"]),
         .testTarget(name: "PolicyKitTests", dependencies: ["PolicyKit"]),
@@ -96,12 +96,12 @@ let package = Package(
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
                                    "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "SRMDaemon", "AdvisorKit"],
-                    swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
+                    swiftSettings: [.define("LOADVIAN_CLEANUP_DEVELOPMENT", .when(configuration: .debug))]),
         .testTarget(name: "SRMMCPTests",
                     dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
         .testTarget(name: "SRMAppCoreTests",
                     dependencies: ["SRMAppCore", "SRMCLI", "AdvisorKit", "ProviderKit", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"],
-                    swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
+                    swiftSettings: [.define("LOADVIAN_CLEANUP_DEVELOPMENT", .when(configuration: .debug))]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -91,6 +91,8 @@ public struct DaemonConfiguration: Sendable {
     public var legacyAuthorityCheck: (@Sendable () -> String?)?
     /// M14 (D-278): whether the default namespace grants holds that optimize a simulator. Test namespaces always do.
     public var optimizeInDefaultNamespace = OptimizationReleaseGate.defaultNamespaceExecution
+    /// Whether the default namespace grants holds that delete build output (D-290).
+    public var cleanupInDefaultNamespace = CleanupReleaseGate.defaultNamespaceExecution
 
     public init(stateDirectory: String, runtimeDirectory: String, namespaceKind: AuthorityNamespaceKind,
                 fixture: PoolFixture? = nil, ipcLimits: IPCLimits = .standard, leaseLimits: LeaseLimits = .standard,

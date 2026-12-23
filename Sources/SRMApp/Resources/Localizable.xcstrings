@@ -29434,13 +29434,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The storage for cleanup records is full, so no new cleanup starts. Loadvian does not delete records"
+            "value": "The storage for cleanup records is full, so no new cleanup starts. Remove old records under Cleanup history"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temizlik kayıtlarının depolama alanı dolu, bu yüzden yeni temizlik başlamaz. Loadvian kayıtları silmez"
+            "value": "Temizlik kayıtlarının depolama alanı dolu, bu yüzden yeni temizlik başlamaz. Temizlik geçmişi bölümünden eski kayıtları kaldırın"
           }
         }
       }
@@ -34541,6 +34541,380 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loadvian’ı Aç"
+          }
+        }
+      }
+    },
+    "cleanup.retention.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove old records"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski kayıtları kaldır"
+          }
+        }
+      }
+    },
+    "cleanup.retention.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian keeps a list of the approved files for each cleanup. You can remove what no open cleanup needs any more."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian her temizlik için onaylanan dosyaların listesini saklar. Açık bir temizliğin artık ihtiyaç duymadığı listeleri kaldırabilirsiniz."
+          }
+        }
+      }
+    },
+    "cleanup.retention.lists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File lists only…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca dosya listeleri…"
+          }
+        }
+      }
+    },
+    "cleanup.retention.history": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File lists and history…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosya listeleri ve geçmiş…"
+          }
+        }
+      }
+    },
+    "cleanup.retention.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove cleanup records?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik kayıtları kaldırılsın mı?"
+          }
+        }
+      }
+    },
+    "cleanup.retention.confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove records"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıtları kaldır"
+          }
+        }
+      }
+    },
+    "cleanup.retention.message.lists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File lists: %@, using %@. The history stays. Your own files are not touched."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosya listesi: %@, kapladığı alan: %@. Geçmiş kalır. Kendi dosyalarınıza dokunulmaz."
+          }
+        }
+      }
+    },
+    "cleanup.retention.message.history": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File lists: %@, history records: %@, using %@. The history of these cleanups is lost. Your own files are not touched."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dosya listesi: %@, geçmiş kaydı: %@, kapladığı alan: %@. Bu temizliklerin geçmişi kaybolur. Kendi dosyalarınıza dokunulmaz."
+          }
+        }
+      }
+    },
+    "cleanup.retention.nothing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to remove. Records that may still be needed stay."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldırılacak bir şey yok. Hâlâ gerekebilecek kayıtlar kalır."
+          }
+        }
+      }
+    },
+    "cleanup.retention.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records removed, %@ freed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıtlar kaldırıldı, %@ boşaldı."
+          }
+        }
+      }
+    },
+    "cleanup.retention.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ files could not be removed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosya kaldırılamadı."
+          }
+        }
+      }
+    },
+    "cleanup.retention.problem.journal_busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A cleanup or its check is running. Try again when it has ended."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir temizlik veya kontrolü çalışıyor. Bitince yeniden deneyin."
+          }
+        }
+      }
+    },
+    "cleanup.retention.problem.journal_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder of the cleanup records cannot be used."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik kayıtlarının klasörü kullanılamıyor."
+          }
+        }
+      }
+    },
+    "cleanup.retention.problem.records_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A record cannot be read. It could belong to any other one, so nothing was removed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir kayıt okunamıyor. Başka bir kayda ait olabileceği için hiçbir şey kaldırılmadı."
+          }
+        }
+      }
+    },
+    "cleanup.retention.problem.holds_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Loadvian service did not say which cleanups are open, so nothing was removed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian hizmeti hangi temizliklerin açık olduğunu bildirmediği için hiçbir şey kaldırılmadı."
+          }
+        }
+      }
+    },
+    "cleanup.use.recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used in the last 14 days"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son 14 günde kullanıldı"
+          }
+        }
+      }
+    },
+    "cleanup.use.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last use unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son kullanım bilinmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.detail.lastUsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last used"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son kullanım"
+          }
+        }
+      }
+    },
+    "cleanup.warn.use.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You may still be working on this"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunun üzerinde hâlâ çalışıyor olabilirsiniz"
+          }
+        }
+      }
+    },
+    "cleanup.warn.use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least one selected project was used in the last 14 days, or Loadvian does not know when it was last used. The next build takes longer."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçilen projelerden en az biri son 14 günde kullanıldı veya son kullanım zamanı bilinmiyor. Sonraki derleme daha uzun sürer."
+          }
+        }
+      }
+    },
+    "cleanup.unresolved.downgrade": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settle this before you go back to an older version of Loadvian. Older versions cannot finish it, and builds they coordinate would keep waiting."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian'ın eski bir sürümüne dönmeden önce bunu sonuçlandırın. Eski sürümler bunu tamamlayamaz ve yönettikleri derlemeler beklemeye devam eder."
+          }
+        }
+      }
+    },
+    "cleanup.code.journal_busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup records are being removed right now. Try again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anda temizlik kayıtları kaldırılıyor. Yeniden deneyin"
           }
         }
       }

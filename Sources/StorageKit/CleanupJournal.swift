@@ -70,6 +70,8 @@ public protocol CleanupJournal: Sendable {
     func manifest(_ id: String) -> Data?
     /// Whether the storage budget allows `bytes` more. False when that cannot be determined.
     func hasRoom(for bytes: Int) -> Bool
+    /// Keeps retention out while records are written (D-292). `create`: make the records folder when it is missing.
+    func beginUse(create: Bool) -> CleanupJournalLock.Attempt
 }
 
 extension CleanupJournal {
@@ -85,9 +87,8 @@ extension CleanupJournal {
 
 /// One 0600 file per operation, so that the app and the CLI never overwrite each other's records.
 ///
-/// Nothing in this folder is ever removed by Loadvian: recovery and `finish` depend on it, and no automatic rule has been
-/// proven to know which records are not needed any more (D-257, TD-M10-02). When the budget is used up, a new cleanup is
-/// refused instead.
+/// Nothing in this folder is removed automatically: recovery and `finish` depend on it (D-257). When the budget is used up, a
+/// new cleanup is refused; the user can then remove what is not needed any more (`CleanupRetention.swift`, D-292).
 public struct FileCleanupJournal: CleanupJournal {
     public static let maxFileBytes = 64 * 1024
     public static let defaultBudgetBytes = 512 * 1024 * 1024
@@ -110,7 +111,7 @@ public struct FileCleanupJournal: CleanupJournal {
         id.hasPrefix("clr_") && id.utf8.count == 36 && id.dropFirst(4).allSatisfy { $0.isASCII && ($0.isNumber || ("a"..."f").contains($0)) }
     }
 
-    private func url(_ id: String) -> URL { directory.appendingPathComponent(id + ".json") }
+    func url(_ id: String) -> URL { directory.appendingPathComponent(id + ".json") }
 
     public func save(_ record: CleanupJournalRecord) throws {
         guard Self.isValidID(record.id) else { throw CocoaError(.fileWriteInvalidFileName) }
@@ -137,7 +138,7 @@ public struct FileCleanupJournal: CleanupJournal {
         return (records.sorted { ($0.startedAt, $0.id) > ($1.startedAt, $1.id) }, ids.count - records.count)
     }
 
-    private func manifestURL(_ id: String) -> URL { directory.appendingPathComponent(id + ".manifest") }
+    func manifestURL(_ id: String) -> URL { directory.appendingPathComponent(id + ".manifest") }
 
     public func saveManifest(_ data: Data, for id: String) throws {
         guard Self.isValidID(id), data.count <= BuildManifest.maxBytes else { throw CocoaError(.fileWriteUnknown) }
@@ -148,6 +149,10 @@ public struct FileCleanupJournal: CleanupJournal {
     public func manifest(_ id: String) -> Data? {
         Self.isValidID(id) ? PrivateFile.read(manifestURL(id), maxBytes: BuildManifest.maxBytes) : nil
     }
+
+    public func beginUse(create: Bool) -> CleanupJournalLock.Attempt { CleanupJournalLock.attempt(directory, exclusive: false, create: create) }
+    /// For retention only. `busy` while any process runs a cleanup or a recovery.
+    public func beginRetention() -> CleanupJournalLock.Attempt { CleanupJournalLock.attempt(directory, exclusive: true, create: false) }
 
     public func hasRoom(for bytes: Int) -> Bool {
         let names: [String]
@@ -171,7 +176,7 @@ public struct FileCleanupJournal: CleanupJournal {
     }
 }
 
-/// The only home folder in which cleanup may run before the release gate opens (M14; D-243). Never the user's own home:
+/// The only home folder in which cleanup may run while the release gate is closed (D-243, D-290). Never the user's own home:
 /// a separate folder that someone marked for this purpose.
 public struct CleanupTestHome: Sendable, Hashable {
     public static let markerName = ".loadvian-cleanup-test-home"

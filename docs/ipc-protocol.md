@@ -157,7 +157,7 @@ While any record is *reserved*, *executing* or *uncertain*, `workload.submit`, `
 admission are held (`cleanup_reserved`, retryable); for a simulator target, lease acquire/renew, pool
 selection, enroll/unenroll, quarantine resolution and `device.power` authorization refuse the device.
 Stored records become *uncertain* when the daemon starts. The daemon never deletes anything.
-`cleanup.reserve` is refused with `cleanup_namespace_refused` in the default namespace (D-158): holds exist
+`cleanup.list` also returns `executionAvailable` (additive since v1.4.0): whether this service grants holds that delete build output. Since D-290 the default namespace follows `CleanupReleaseGate`; while it is closed, the following holds. `cleanup.reserve` is refused with `cleanup_namespace_refused` in the default namespace (D-158): holds exist
 only in isolated test namespaces. Workload refusals carry `args.cause` (`cleanup_in_progress` or
 `ledger_unavailable`); for older clients the original cause moves to `args.detail`.
 

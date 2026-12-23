@@ -227,3 +227,5 @@ In recovery mode rc2 opens no session, and all three operations need one. Withou
 The fence covers unresolved operations only. A simulator that is optimized and released is safe to lease, but an older version cannot show it; restarting the simulator is enough to end the optimization, and `downgrade-check` no longer lists it then. **Restoring an old store backup bypasses the fence:** do step 1 first.
 
 **M10:** an unresolved `delete_build_products` operation closes the store in the same way until `loadvian cleanup recover` settled it (checked with a killed service, `storage-cleanup.md` §10.7). Schema and IPC version are unchanged.
+
+**v1.4.0 → 1.3.0 (D-290):** 1.3.0 opens the store with an unresolved cleanup, but its release build has no code to put the folder back or to finish it: the hold stays and coordinated builds wait. Nothing is lost. Before going back, open the Storage page (or run `loadvian cleanup recover` and `cleanup finish <id>`) until nothing is listed as open; the app says so while something is. This matters only once the cleanup gate is open.

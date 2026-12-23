@@ -59,8 +59,8 @@ A DerivedData project folder (`<Name>-<28 letters>`) is potentially eligible onl
 
 ## 5. Limited execution behind a development gate
 
-- **The gate.** The gate is the compile-time flag `LOADVIAN_CLEANUP_EXECUTION` (set **only** in debug builds of `StorageKit` and `SRMCLI`, `Package.swift`) **and** a marked test home (§10.5, D-243). It is also off in demo mode, whatever the development variable says, and the executor refuses synthetic demo targets (`DE000000-` UDIDs and the three exact fixture folder names in `DemoStorageFixture.directoryNames`; there is no generic `Demo*` rule, corrected in M7-B.1) with `demo_target` even when the gate is on (D-142).
-- **Release builds (D-155).** The staging engine (`DerivedDataStager`, `renameatx_np`, `trashItem`) is compiled out of Release; `LiveCleanupSystem.stageToTrash` is a stub that returns `feature_disabled`, and `CleanupFeatureGate.compiledIn`/`isEnabled` are constant `false`. No caller flag or environment variable can re-enable them. Verified by binary inspection of an isolated Release `SRMApp` (M7-B.1 report §8). [V]
+- **The gate (D-290).** `CleanupFeatureGate.mayExecute` decides for the app, the CLI and the live adapter: in a development build only inside a marked test home (§10.5, D-243); for the user's own files only when `CleanupReleaseGate.defaultNamespaceExecution` is true. It is **false**. The gate is also off in demo mode, whatever the development variable says, and the executor refuses synthetic demo targets (`DE000000-` UDIDs and the three exact fixture folder names in `DemoStorageFixture.directoryNames`) with `demo_target` even when the gate is on (D-142).
+- **Release builds (D-155, changed by D-290).** The Trash mover (`DerivedDataStager`, `trashItem`), test homes and the interleaving points for tests are compiled out (`LOADVIAN_CLEANUP_DEVELOPMENT`, debug builds only). The build output remover is compiled in and unreachable while the gate is closed. No argument or environment variable opens it.
 
 | Operation | How | Reversibility |
 |---|---|---|
@@ -90,7 +90,7 @@ A DerivedData project folder (`<Name>-<28 letters>`) is potentially eligible onl
    - *Ledger.* A ledger that cannot be read is an explicit recovery state (`cleanup.list` → `ledger: unavailable`, workloads refused with `cleanup_reserved` / `cause: ledger_unavailable`). Nothing is cleared; the daemon retries the read on `cleanup.list`.
    - The Storage page lists unresolved operations and the reason; *Check* reconciles; *Acknowledge* is an explicit user release, subject to the same owner rule.
 7. **Final boundary (M7-B.2).** Between a successful `begin` and the first filesystem mutation the executor checks cancellation, mode, gate and namespace once more; if execution is no longer authorized it reports `not_started` and nothing moves.
-8. **Namespace isolation (D-158).** Cleanup holds exist only in isolated `test` namespaces: the default (production) namespace refuses `cleanup.reserve` with `cleanup_namespace_refused` in every build, and the executor refuses to run unless the connected daemon reports a test namespace. A development build therefore cannot hold production builds; the existing coordination (leases, workloads, approvals) is unchanged.
+8. **Namespace isolation (D-158).** Cleanup holds exist only in isolated `test` namespaces: the default (production) namespace refuses `cleanup.reserve` with `cleanup_namespace_refused` in every build, and the executor refuses to run unless the connected daemon reports a test namespace. A development build therefore cannot hold production builds; the existing coordination (leases, workloads, approvals) is unchanged. Since D-290 the default namespace follows the release gate, which is closed (§10.5).
 
 Known race limitations [A]:
 
@@ -164,8 +164,8 @@ A file with a second name outside keeps its contents there.
 ### 10.4 Results, record and recovery
 
 - Every result separates deleted, failed and skipped entries, the logical size, the allocated size and the observed change of free space on the volume that holds the DerivedData root. Folder and volume identity are read with the value; if they differ, or one reading is missing, the change is unknown. The last one includes everything else that happened on the disk; a clone, a snapshot or a second hard link can make it smaller. Hard-linked files are never counted as gain.
-- `~/Library/Application Support/Loadvian/cleanup/<id>.json` (in the test home until M14): 0600, no file names from inside the folder, but the path of the project folder. **No record and no list is ever removed automatically (D-257).** When the folder reaches its budget of 512 MB, or its size cannot be read, a new cleanup is refused (`journal_budget_exceeded`) before anything changes. `recover`, `verify` and `finish` of earlier operations still work. Nothing is sent anywhere.
-- `<id>.manifest` next to it: the approved list, 0600. It does contain relative file names, and stays after the operation is resolved until retention is solved (TD-M10-02). A folder whose list would exceed 256 MB is refused.
+- `~/Library/Application Support/Loadvian/cleanup/<id>.json` (in the test home while the gate is closed): 0600, no file names from inside the folder, but the path of the project folder. **No record and no list is ever removed automatically (D-257); see §10.10.** When the folder reaches its budget of 512 MB, or its size cannot be read, a new cleanup is refused (`journal_budget_exceeded`) before anything changes. `recover`, `verify` and `finish` of earlier operations still work. Nothing is sent anywhere.
+- `<id>.manifest` next to it: the approved list, 0600. It does contain relative file names, and stays after the operation is resolved until the user removes it (§10.10). A folder whose list would exceed 256 MB is refused.
 - `cleanup verify <id>` compares the record with the disk.
 
 | Interrupted | Afterwards |
@@ -183,7 +183,13 @@ There is no rollback after the point of no return, and none is claimed.
 
 ### 10.5 Gate
 
-Removing code exists in development builds only. There it needs a **marked test home**: a folder of the same user with the file `.loadvian-cleanup-test-home`, which is no user's home and contains none, and an isolated test-namespace service. CLI: `--test-home <dir> --socket <path>`. App: `LOADVIAN_DEV_CLEANUP_EXECUTION=1` and `LOADVIAN_DEV_CLEANUP_HOME=<dir>`; it then scans that folder and uses `<dir>/run/loadviand.sock`. Opening the gate for real folders is an M14 decision.
+One constant, `CleanupReleaseGate.defaultNamespaceExecution` in `IPCKit`, is the release gate for service, app and CLI (D-290). It is closed; opening it is a recorded decision of the Product Owner for one accepted commit. When it is open:
+
+- the service grants `delete_build_products` in the default namespace and refuses every other cleanup operation there;
+- it does so only for the app and the CLI of its own installation (verified executable path and process), so a development build can never hold or delete production work;
+- the client uses the service that belongs to the files: the default service, which says that it grants cleanup (`executionAvailable` in `cleanup.list`), for the user's own files, and the isolated one for a test home. Never crosswise.
+
+While it is closed, execution needs a development build and a **marked test home**: a folder of the same user with the file `.loadvian-cleanup-test-home`, which is no user's home and contains none, and an isolated test-namespace service. CLI: `--test-home <dir> --socket <path>`. App: `LOADVIAN_DEV_CLEANUP_EXECUTION=1` and `LOADVIAN_DEV_CLEANUP_HOME=<dir>`; it then scans that folder and uses `<dir>/run/loadviand.sock`. Running it once on one chosen real folder (V-2601) needs a separate path and the PO's approval (S-3104).
 
 ### 10.6 Categories
 
@@ -246,3 +252,16 @@ Same setting as §10.7; only the changed behavior.
 | Rebuild | Succeeded (165,012 KiB), product runs |
 
 Afterwards only two messages of the CLI were changed.
+
+### 10.10 Removing records (D-292)
+
+Only the user starts it: `loadvian cleanup prune` (lists of file names), `cleanup prune --all` (history as well), or "Remove old records" under the cleanup history in the app. Number and size are shown first. It removes Loadvian's own files only.
+
+- **May go:** an operation that is finished with a known result, left nothing, has no entry in staging, and whose project folder has no held and no unfinished operation. The list goes before the record, so an interruption never leaves a list that nothing refers to.
+- **Stays:** everything else, and anything unknown. One unreadable record, an unreadable service ledger or no answer from the service stops the whole removal. Operations with the result `uncertain` or `preserved` keep their records.
+- **Never next to a cleanup.** Every cleanup and every recovery holds a shared lock on the records folder (`.lock`) from before the first record until after the last; removal needs it exclusively and asks the service again under it. The lock ends with the process.
+- What the user approved is an upper limit: something that became needed meanwhile is taken out, nothing is added.
+
+### 10.11 Projects in use (D-291)
+
+The latest of Xcode's `LastAccessedDate` and the newest change in the project folder counts. Within 14 days the project is `recent`; without Xcode's date, or without a complete measurement, it is `unknown`. Both can be chosen by hand and carry a warning. Only `unused` projects may ever be preselected (`CleanupCandidate.isSuggested`); today nothing is preselected. The one-hour protection stays a hard block.

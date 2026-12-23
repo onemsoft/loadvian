@@ -2,6 +2,18 @@ import Foundation
 import LeaseKit
 import SRMCore
 
+/// The one release gate for deleting in the default (production) namespace (D-290): service, app and CLI all follow it. The
+/// per-user service refuses every cleanup hold there while it is closed, and grants only the removal of build output when it
+/// is open; isolated test namespaces are never gated. Opening it is a Product Owner decision recorded for one accepted commit.
+public enum CleanupReleaseGate {
+    public static let defaultNamespaceExecution = false
+
+    public static func grants(_ operation: CleanupReservationOperation, in namespace: AuthorityNamespaceKind,
+                              released: Bool = defaultNamespaceExecution) -> Bool {
+        namespace == .test || (released && operation == .deleteBuildProducts)
+    }
+}
+
 // Protocol v5 (M7-B, lifecycle M7-B.1): cleanup operations. The daemon never deletes or moves anything. A
 // reservation tells the authoritative service that the Loadvian app is about to run one explicitly approved
 // cleanup operation on one exact target, so participating work cannot start against it in the meantime.
@@ -281,9 +293,12 @@ public struct CleanupListResult: Codable, Sendable, Hashable {
     /// M7-B.2: explicit recovery state when stored operations cannot be read (nil from older daemons = ok).
     public var ledger: CleanupLedgerStatus?
     public var ledgerReason: String?
+    /// Whether this service grants holds that delete build output (D-290). Absent from services before v1.4.0.
+    public var executionAvailable: Bool?
 
     public init(generation: String, operations: [CleanupReservation], ledger: CleanupLedgerStatus? = nil,
-                ledgerReason: String? = nil) {
+                ledgerReason: String? = nil, executionAvailable: Bool? = nil) {
+        self.executionAvailable = executionAvailable
         self.generation = generation
         self.operations = operations
         self.ledger = ledger

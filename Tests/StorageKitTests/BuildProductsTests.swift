@@ -1,4 +1,4 @@
-#if LOADVIAN_CLEANUP_EXECUTION
+#if LOADVIAN_CLEANUP_DEVELOPMENT
 import Darwin
 import Foundation
 @testable import StorageKit
@@ -594,7 +594,7 @@ final class BuildProductsTests: XCTestCase {
             guard path == "Products" else { return }
             answers.value = ["\(other.reconcile(directory: Self.dd, approved: o.build, project: nil, root: root, token: Self.token, committed: true))",
                              "\(other.observeLeftover(token: Self.token, original: o))"]
-            reach(other.stager.stagingLocation + "/" + Self.token + ".removing/Build")
+            reach(other.area.location + "/" + Self.token + ".removing/Build")
         }
         guard case .removed = r.remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true }) else { return XCTFail("not removed") }
         XCTAssertEqual(results.value, Array(repeating: EACCES, count: 6))
@@ -638,7 +638,7 @@ final class BuildProductsTests: XCTestCase {
     func identity(_ path: String) throws -> FileIdentity {
         var st = stat()
         XCTAssertEqual(lstat(path, &st), 0)
-        return DerivedDataStager.identity(st)
+        return StagingArea.identity(st)
     }
 
     func testAnotherProjectFolderWithTheSameNameGetsNothingBack() throws {

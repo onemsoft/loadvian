@@ -52,7 +52,7 @@ struct StorageView: View {
                 }
                 if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable > 0) {
                     ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.prefix(10)),
-                                unreadable: model.cleanupHistoryUnreadable)
+                                unreadable: model.cleanupHistoryUnreadable, retention: model.cleanupExecutionEnabled)
                 }
             } else {
                 VolumeCard()
@@ -113,11 +113,14 @@ private struct CleanupGatePill: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        StatusPill(level: model.cleanupExecutionEnabled ? .warning : .neutral,
-                   text: model.cleanupExecutionEnabled ? L("cleanup.gate.dev")
-                       : model.cleanupPlanningOnly ? L("cleanup.gate.plan") : L("cleanup.gate.readOnly"),
-                   showsSymbol: false)
-            .help(model.cleanupPlanningOnly ? L("cleanup.gate.help.plan") : L("cleanup.gate.help"))
+        // Nothing to point out once cleanup is released (D-290).
+        if !model.cleanupExecutionEnabled || AppModel.cleanupTestHome != nil {
+            StatusPill(level: model.cleanupExecutionEnabled ? .warning : .neutral,
+                       text: model.cleanupExecutionEnabled ? L("cleanup.gate.dev")
+                           : model.cleanupPlanningOnly ? L("cleanup.gate.plan") : L("cleanup.gate.readOnly"),
+                       showsSymbol: false)
+                .help(model.cleanupPlanningOnly ? L("cleanup.gate.help.plan") : L("cleanup.gate.help"))
+        }
     }
 }
 
@@ -191,6 +194,10 @@ private struct UnresolvedCleanupCard: View {
             ForEach(model.cleanupPreserved, id: \.self) { path in
                 Text(L("cleanup.unresolved.preserved", path)).font(DS.Font.caption).foregroundStyle(.secondary)
                     .lineLimit(2).truncationMode(.middle)
+            }
+            if !model.cleanupUnresolved.isEmpty {
+                Text(L("cleanup.unresolved.downgrade")).font(DS.Font.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Button(L("cleanup.unresolved.check")) { model.reconcileCleanupOperations() }
         }
@@ -526,7 +533,7 @@ private struct CleanupReviewPage: View {
     }
 
     private func summary(_ c: CleanupCandidate) -> String {
-        if let op = c.operation { return L("cleanup.op.\(op.rawValue)") }
+        if let op = c.operation { return [L("cleanup.op.\(op.rawValue)"), useText(c.use)].compactMap { $0 }.joined(separator: " · ") }
         return c.blockers.prefix(2).map { L("cleanup.blocker.\($0.rawValue)") }.joined(separator: " · ")
     }
 
@@ -592,6 +599,10 @@ private struct CandidateDetail: View {
             KeyValueRow(key: L("cleanup.detail.blocking"),
                         value: c.blockers.isEmpty ? L("cleanup.blocking.none")
                             : c.blockers.map { L("cleanup.blocker.\($0.rawValue)") }.joined(separator: ", "))
+            if let use = c.use {
+                KeyValueRow(key: L("cleanup.detail.lastUsed"),
+                            value: use == .unknown ? L("cleanup.use.unknown") : c.lastUsed.map { Fmt.dateTime($0) } ?? L("cleanup.use.unknown"))
+            }
             KeyValueRow(key: L("sim.storage.measuredAt"), value: c.measuredAt.map { Fmt.dateTime($0) } ?? L("storage.notMeasured"))
         }
         .padding(DS.Space.m)
@@ -645,6 +656,9 @@ private struct ConfirmCleanupSheet: View {
                 NoticeView(level: .critical, title: L("cleanup.warn.irreversible.title"), message: L("cleanup.warn.irreversible"))
             }
             if trash { NoticeView(level: .info, title: L("cleanup.warn.trash.title"), message: L("cleanup.warn.trash")) }
+            if selected.contains(where: { $0.use == .recent || $0.use == .unknown }) {
+                NoticeView(level: .warning, title: L("cleanup.warn.use.title"), message: L("cleanup.warn.use"))
+            }
             NoticeView(level: .neutral, title: L("cleanup.warn.race.title"), message: L("cleanup.warn.race"))
             if simulator {
                 NoticeView(level: .info, title: L("cleanup.simulator.deferred.title"), message: L("cleanup.simulator.deferred"))
@@ -680,10 +694,50 @@ private struct ConfirmCleanupSheet: View {
     }
 }
 
+/// D-291: a project that may still be worked on is pointed out, never preselected.
+@MainActor private func useText(_ u: ProjectUse?) -> String? {
+    switch u {
+    case .recent: L("cleanup.use.recent")
+    case .unknown: L("cleanup.use.unknown")
+    case .unused, nil: nil
+    }
+}
+
+/// D-292: frees the space of records nothing needs any more, after the user saw how much that is.
+private struct RetentionControl: View {
+    @Environment(AppModel.self) private var model
+    @State private var plan: CleanupRetentionPlan?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            Menu(L("cleanup.retention.button")) {
+                Button(L("cleanup.retention.lists")) { ask(.lists) }
+                Button(L("cleanup.retention.history")) { ask(.history) }
+            }
+            .fixedSize().disabled(model.cleanupExecuting).help(L("cleanup.retention.help"))
+            if let m = model.cleanupRetentionMessage {
+                Text(m).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .confirmationDialog(L("cleanup.retention.title"), isPresented: Binding(get: { plan != nil }, set: { if !$0 { plan = nil } }), presenting: plan) { p in
+            Button(L("cleanup.retention.confirm"), role: .destructive) { model.pruneCleanupRecords(p) }
+            Button(L("sim.measure.cancel"), role: .cancel) {}
+        } message: { p in
+            Text(p.scope == .history ? L("cleanup.retention.message.history", Fmt.count(p.lists), Fmt.count(p.records), Fmt.diskBytes(p.bytes))
+                 : L("cleanup.retention.message.lists", Fmt.count(p.lists), Fmt.diskBytes(p.bytes)))
+        }
+    }
+
+    private func ask(_ scope: CleanupRetentionPlan.Scope) {
+        Task { plan = await model.planCleanupRetention(scope) }
+    }
+}
+
 private struct ResultsCard: View {
     let title: String
     let results: [CleanupItemResult]
     var unreadable = 0
+    var retention = false
 
     var body: some View {
         Card {
@@ -704,6 +758,7 @@ private struct ResultsCard: View {
             }
             Text(L("cleanup.results.note")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if retention { RetentionControl() }
         }
     }
 

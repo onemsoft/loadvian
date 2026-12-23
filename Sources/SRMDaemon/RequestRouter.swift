@@ -358,9 +358,11 @@ public final class RequestRouter: @unchecked Sendable {
             try requireCleanupSurface(context.peer, claimed: p.surface)
             guard !p.operation.isOptimization else { throw LeaseFailure(.invalidParams, ["field": "operation"]) }
             let book = try requireCleanup()
-            // M7-B.2 (D-158): holds exist only in isolated test namespaces. The default (production)
-            // namespace refuses them in every build, so a development build cannot hold production work.
-            guard authority.namespaceKind == .test else { throw LeaseFailure(.cleanupNamespaceRefused) }
+            // D-158, D-290: the default (production) namespace follows the release gate. A development build cannot hold
+            // production work even when it is open: the surface above belongs to the installation of this service.
+            guard CleanupReleaseGate.grants(p.operation, in: authority.namespaceKind, released: authority.cleanupInDefaultNamespace) else {
+                throw LeaseFailure(.cleanupNamespaceRefused)
+            }
             try CleanupReservationBook.validate(p)
             let owner = Self.owner(context.peer, p.appInstanceId)
             // M7-B.1 (H2/H3): created under the authoritative lock of the conflicting transitions.
@@ -400,7 +402,10 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, CleanupReleaseResult(released: true))
         case .cleanupList:
             try requireCleanupSurface(context.peer, claimed: nil)
-            return ok(id, try requireCleanup().listResult())
+            var list = try requireCleanup().listResult()
+            list.executionAvailable = CleanupReleaseGate.grants(.deleteBuildProducts, in: authority.namespaceKind,
+                                                                released: authority.cleanupInDefaultNamespace)
+            return ok(id, list)
         case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister:
             return try aiHistory(method, id: id, data: data, peer: context.peer)
         case .aiHistorySummary:

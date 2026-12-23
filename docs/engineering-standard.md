@@ -30,4 +30,4 @@ Limits: this is a local safety net against mistakes, not a security boundary. `g
 
 ## 3. Production protections already in the code
 
-Not repeated in the guard: cleanup execution is compiled out of release builds, tests use isolated namespaces, and the store refuses unknown schemas and keeps a backup before migration.
+Not repeated in the guard: cleanup execution follows one closed release gate (D-290), tests use isolated namespaces, and the store refuses unknown schemas and keeps a backup before migration.
