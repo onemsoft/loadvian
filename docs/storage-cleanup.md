@@ -211,3 +211,19 @@ Synthetic Xcode project in a marked test home, isolated service, development bui
 | `finish` after a new approval | 53,338 entries, 303.1 MB allocated; 320.8 MB observed on the disk |
 
 The last line shows why the observed value is reported separately: other activity on the disk is part of it.
+
+### 10.8 Repetition with M10-R1 (2026-12-23)
+
+Source `16560eb`, same setting as §10.7.
+
+| Check | Result |
+|---|---|
+| Removal | 57 entries, 169 MB allocated, 168.9 MB observed; `df` 169,177,088 bytes; everything else in the project folder identical |
+| Rebuild | Succeeded (165,012 KiB), product runs |
+| CLI killed during the deletion (60,035 files), then the service | Staging folder still sealed (`r--------`); `recover` settled it, 55,438 files left; a second `recover` settled nothing and left the same 55,438 |
+| Another `Build` folder under the same name | `finish` refused with `identity_changed`, the foreign file is unchanged |
+| CLI killed during `finish`, then the service | `recover` settled it, 50,692 files left; a second `recover` changed nothing |
+| `finish` after a new approval | 50,761 entries, 292.5 MB allocated, 311.7 MB observed; a further `finish` has nothing to do; `verify` agrees; no hold left, store open (`user_version` 6) |
+| Rebuild | Succeeded, product runs |
+
+Not checked physically: a DerivedData root on a separately mounted disk. The measurement was compared between two real volumes of the Mac in a test (`testFreeSpaceIsOnlyComparedOnTheSameVolume`).
