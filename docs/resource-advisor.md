@@ -37,6 +37,8 @@ Pressure, swap, CPU and free-disk limits are those of `PolicyConfiguration`. The
 ## Freshness, duplicates, bounds
 
 - Limits: host 90 s, service 120 s, volume and processes 5 min, simulators 15 min, storage scan 6 h, AI measurement 7 days. Older or future-dated data becomes a **gap**, never a recommendation. Without a current host reading or a known pressure the report is `insufficient`, never `healthy`.
+- **Partial service data:** a request to the service that fails leaves only its own part unknown (`service_partial`); it is never an empty list or zero, and an older answer is not used instead. Without reservations, managed devices and running work it is unknown whether a simulator can be optimized (`optimization_unknown`), an available cleanup action is blocked, and old or unavailable simulators are not proposed. The app and the CLI use the same mapping.
+- **Unused runtimes** must be confirmed by the current, complete device list: still installed and not used by any simulator in it. A simulator without a named runtime, or an incomplete or old list, gives no runtime recommendation.
 - One recommendation per cause (memory, CPU, disk, AI size): the most urgent stays, takes over the evidence and limits of the others and names them in `includes`.
 - At most 20 recommendations; the rest is counted in `omitted`.
 - The app evaluates at most every 5 s and only while the Overview or Recommendations page is visible. Scan results are reduced once per scan.
@@ -45,4 +47,5 @@ Pressure, swap, CPU and free-disk limits are those of `PolicyConfiguration`. The
 
 - The CLI takes two readings one second apart, so a CPU or swap statement there has low confidence. It does not know the app's pinned simulators.
 - Whether a simulator can be optimized is confirmed only by the optimization workflow itself; before that the confidence is medium.
+- The order of programs by memory is called "among measurable processes" as soon as the memory of one process could not be read or assigned; without special rights that is the normal case.
 - The largest program is measured while the Resources or Recommendations page is open, and by the CLI only when memory pressure is not normal. The Overview summary may not know it yet.

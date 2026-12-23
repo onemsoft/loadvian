@@ -12,18 +12,20 @@ import StorageKit
 // mapping. Nothing here scans the disk, starts the service or changes anything.
 
 extension AdvisorCoordination {
-    /// One successful read of the service. `policy`, `workloads` and `approvals` are nil when the service does not offer them.
-    public static func make(at: Date, mode: AuthorityMode, devices: [PoolDeviceView], leases: [LeaseRecord], policy: PolicyStatusResult?,
+    /// One read of the service. An answer that failed or is not offered is nil and stays unknown. `leases` must hold every
+    /// active lease.
+    public static func make(at: Date, mode: AuthorityMode, devices: [PoolDeviceView]?, leases: [LeaseRecord]?, policy: PolicyStatusResult?,
                             workloads: [WorkloadRecord]?, approvals: [ApprovalRecord]?) -> AdvisorCoordination {
         let queued = (workloads ?? []).filter { $0.state == .queued }.sorted { ($0.queuePosition ?? .max, $0.id) < ($1.queuePosition ?? .max, $1.id) }
         return AdvisorCoordination(
-            observedAt: at, recovery: mode == .recovery || policy?.health == .recovery, constrained: policy?.constrained ?? false,
-            activeWorkloads: (workloads ?? []).filter { $0.state == .admitted || $0.state == .running }.count,
-            queuedWorkloads: max(queued.count, policy?.queueLength ?? 0),
+            observedAt: at, recovery: mode == .recovery || policy?.health == .recovery, constrained: policy?.constrained,
+            activeWorkloads: workloads.map { $0.filter { $0.state == .admitted || $0.state == .running }.count },
+            queuedWorkloads: workloads == nil ? policy?.queueLength : max(queued.count, policy?.queueLength ?? 0),
             waitReasons: queued.first?.lastEvaluation.reasons.filter(\.blocking).map(\.code) ?? [],
-            pendingApprovals: (approvals ?? []).filter { $0.state == .pending }.count,
-            quarantinedDevices: devices.filter { $0.effectiveAvailability == .quarantined }.count,
-            leasedDevices: Set(leases.filter { $0.state == .active }.map(\.deviceId)), managedDevices: Set(devices.map(\.device.id)))
+            pendingApprovals: approvals.map { $0.filter { $0.state == .pending }.count },
+            quarantinedDevices: devices.map { $0.filter { $0.effectiveAvailability == .quarantined }.count },
+            leasedDevices: leases.map { Set($0.filter { $0.state == .active }.map(\.deviceId)) },
+            managedDevices: devices.map { Set($0.map(\.device.id)) })
     }
 }
 
@@ -117,7 +119,7 @@ enum RecommendationsCLI {
         return input
     }
 
-    /// Read-only requests. Without a running service the result is nil.
+    /// Read-only requests. Without a running service the result is nil; a failed request leaves only its own part unknown.
     static func observe(_ socket: String, _ deps: CLIDependencies) -> AdvisorCoordination? {
         guard case .success(let client) = Phase04CLI.connect(socket) else { return nil }
         defer { client.close() }
@@ -125,9 +127,9 @@ enum RecommendationsCLI {
             guard case .success(let r)? = try? client.call(m, params, as: R.self) else { return nil }
             return r
         }
-        guard let status = call(.daemonStatus, EmptyParams(), DaemonStatusResult.self), let pool = call(.poolList, EmptyParams(), PoolListResult.self),
-              let leases = call(.leasesList, ListParams(state: "active", limit: 100), LeasesListResult.self) else { return nil }
-        return .make(at: deps.clock.now().wallClock, mode: status.mode, devices: pool.devices, leases: leases.leases,
+        guard let status = call(.daemonStatus, EmptyParams(), DaemonStatusResult.self) else { return nil }
+        return .make(at: deps.clock.now().wallClock, mode: status.mode, devices: call(.poolList, EmptyParams(), PoolListResult.self)?.devices,
+                     leases: call(.leasesList, ListParams(state: "active", limit: 100), LeasesListResult.self)?.leases,
                      policy: call(.policyStatus, EmptyParams(), PolicyStatusResult.self),
                      workloads: call(.workloadsList, WorkloadsListParams(limit: 200), WorkloadsListResult.self)?.workloads,
                      approvals: call(.approvalList, ApprovalListParams(limit: 100), ApprovalListResult.self)?.approvals)

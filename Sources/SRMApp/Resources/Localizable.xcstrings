@@ -31587,6 +31587,23 @@
         }
       }
     },
+    "advice.evidence.largest_measured_memory_group": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most memory among measurable processes"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülebilen süreçler arasında en çok bellek"
+          }
+        }
+      }
+    },
     "advice.evidence.largest_memory_bytes": {
       "extractionState": "manual",
       "localizations": {
@@ -33032,6 +33049,23 @@
         }
       }
     },
+    "advice.reason.service_data_incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some data of the background service is missing."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arka plan hizmetinin bazı verileri eksik."
+          }
+        }
+      }
+    },
     "advice.reason.service_not_connected": {
       "extractionState": "manual",
       "localizations": {
@@ -33283,6 +33317,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Arka plan hizmeti bağlı değil: ayrılan simülatörler, kuyruk ve istekler bilinmiyor."
+          }
+        }
+      }
+    },
+    "advice.gap.service_partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The background service did not answer every question: reservations, work or requests are partly unknown."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arka plan hizmeti her soruyu yanıtlamadı: ayrılan simülatörler, işler veya istekler kısmen bilinmiyor."
+          }
+        }
+      }
+    },
+    "advice.gap.optimization_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not known whether a running simulator can be optimized, because reservations or running work are unknown."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılan simülatörler veya çalışan işler bilinmediği için çalışan bir simülatörün optimize edilip edilemeyeceği bilinmiyor."
           }
         }
       }

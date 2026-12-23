@@ -128,17 +128,25 @@ public enum AdvisorEngine {
             var reasons: [ActionReason] = []
             if i.demo { reasons.append(.demo) }
             if freshHost?.pressure != .normal { reasons.append(.memoryPressure) }
-            if service?.constrained == true { reasons.append(.policyConstrained) }
+            if let s = service {
+                if s.constrained == nil { reasons.append(.serviceDataIncomplete) } else if s.constrained == true { reasons.append(.policyConstrained) }
+            }
             return RecommendedAction(.runFreshScan, destination, reasons.isEmpty ? .available : .blocked, reasons, command: command)
         }
 
-        /// Running simulators that no session holds. Nil when unknown.
+        /// Running simulators without a known reservation (see `reservationLimit`). Nil without a device list.
         var freeBooted: [SimulatorFact]? {
-            devices.map { d in d.devices.filter { $0.state == .booted && !(service?.leasedDevices.contains($0.udid) ?? false) } }
+            devices.map { d in d.devices.filter { $0.state == .booted && !(service?.leasedDevices?.contains($0.udid) ?? false) } }
         }
 
-        /// Simulators for which the existing optimization workflow can be opened with a real chance.
-        var optimizable: [SimulatorFact] {
+        var reservationLimit: LimitationCode { service?.leasedDevices == nil ? .leasesUnknown : .simulatorMayBeInUse }
+
+        /// Simulators for which the existing optimization workflow can be opened with a real chance. Empty while the
+        /// service did not say which simulators are in use.
+        var optimizable: [SimulatorFact] { service?.useIsKnown == true ? optimizationCandidates : [] }
+
+        /// What fits apart from reservations and running work.
+        var optimizationCandidates: [SimulatorFact] {
             guard i.optimizer?.availability == .available else { return [] }
             return (freeBooted ?? []).filter {
                 $0.available == true && $0.optimizationVerified && $0.optimization?.refusal == nil && $0.optimization?.alreadyChanged != true
@@ -180,7 +188,7 @@ public enum AdvisorEngine {
             func load(_ extra: [RecommendationEvidence]) -> [RecommendationEvidence] {
                 var e = extra
                 if let booted, booted > 0 { e.append(.init(.bootedSimulators, .measured, .count(booted))) }
-                if let s = service, s.activeWorkloads > 0 { e.append(.init(.activeWorkloads, .measured, .count(s.activeWorkloads))) }
+                if let n = service?.activeWorkloads, n > 0 { e.append(.init(.activeWorkloads, .measured, .count(n))) }
                 return e
             }
 
@@ -192,7 +200,7 @@ public enum AdvisorEngine {
                 if let u = h.swapUsedBytes { e.append(.init(.swapUsed, .measured, .bytes(u))) }
                 var limits: [LimitationCode] = [.gainNotPredictable]
                 if let p = processes, let g = p.memoryGroup, let b = p.memoryBytes {
-                    e += [.init(.largestMemoryGroup, .measured, .text(g)), .init(.largestMemoryBytes, .measured, .bytes(b))]
+                    e += [.init(p.memoryComplete ? .largestMemoryGroup : .largestMeasuredMemoryGroup, .measured, .text(g)), .init(.largestMemoryBytes, .measured, .bytes(b))]
                     if !p.memoryComplete { limits.append(.processGroupsIncomplete) }
                 }
                 // What the user can influence first: an optimization, a free simulator, running work, any program.
@@ -204,8 +212,8 @@ public enum AdvisorEngine {
                 } else if let free = freeBooted, !free.isEmpty {
                     action = RecommendedAction(.reviewSimulator, .simulators, .reviewOnly, [.notDoneByLoadvian])
                     about = free
-                    limits.append(service == nil ? .leasesUnknown : .simulatorMayBeInUse)
-                } else if let s = service, s.activeWorkloads > 0 {
+                    limits.append(reservationLimit)
+                } else if let n = service?.activeWorkloads, n > 0 {
                     action = RecommendedAction(.reviewWorkloadPolicy, .policies)
                 } else {
                     action = RecommendedAction(.reviewResources, .resources)
@@ -235,25 +243,26 @@ public enum AdvisorEngine {
                 gap(.serviceNotObserved, at: i.coordination?.observedAt, RecommendedAction(.startService, .overview))
                 return
             }
+            if s.partial { gap(.servicePartial, at: s.observedAt) }
             if s.recovery {
                 add(.serviceRecovery, .high, .high, at: s.observedAt, [], ExpectedBenefit(.coordinationRecovers), [],
                     RecommendedAction(.reviewWorkloadPolicy, .policies))
             }
-            if s.pendingApprovals > 0 {
-                add(.approvalsPending, .medium, .high, at: s.observedAt, [.init(.pendingApprovals, .measured, .count(s.pendingApprovals))],
+            if let n = s.pendingApprovals, n > 0 {
+                add(.approvalsPending, .medium, .high, at: s.observedAt, [.init(.pendingApprovals, .measured, .count(n))],
                     ExpectedBenefit(.waitingWorkStarts), [], RecommendedAction(.reviewApprovals, .production, .available, [.needsApproval]))
             }
             // In recovery mode every managed device counts as quarantined: the service itself is the cause.
-            if s.quarantinedDevices > 0, !s.recovery {
-                add(.quarantined, .medium, .high, at: s.observedAt, [.init(.quarantinedDevices, .measured, .count(s.quarantinedDevices))],
+            if let n = s.quarantinedDevices, n > 0, !s.recovery {
+                add(.quarantined, .medium, .high, at: s.observedAt, [.init(.quarantinedDevices, .measured, .count(n))],
                     ExpectedBenefit(.deviceUsableAgain), [], RecommendedAction(.reviewSimulator, .production, .available, [.needsApproval],
                                                                               command: "loadvian pool list"))
             }
-            if s.queuedWorkloads > 0 {
-                var e: [RecommendationEvidence] = [.init(.queuedWorkloads, .measured, .count(s.queuedWorkloads))]
+            if let n = s.queuedWorkloads, n > 0 {
+                var e: [RecommendationEvidence] = [.init(.queuedWorkloads, .measured, .count(n))]
                 if let r = s.waitReasons.first { e.append(.init(.waitReason, .measured, .code(r.rawValue))) }
-                if s.activeWorkloads > 0 { e.append(.init(.activeWorkloads, .measured, .count(s.activeWorkloads))) }
-                if !s.leasedDevices.isEmpty { e.append(.init(.leasedSimulators, .measured, .count(s.leasedDevices.count))) }
+                if let a = s.activeWorkloads, a > 0 { e.append(.init(.activeWorkloads, .measured, .count(a))) }
+                if let d = s.leasedDevices, !d.isEmpty { e.append(.init(.leasedSimulators, .measured, .count(d.count))) }
                 add(.queueWaiting, cause: Self.cause(of: s.waitReasons), .medium, .high, at: s.observedAt, e, ExpectedBenefit(.waitingWorkStarts), [],
                     RecommendedAction(.reviewWorkloadPolicy, .queue))
             }
@@ -290,12 +299,16 @@ public enum AdvisorEngine {
             }
             if booted.count >= 2, !free.isEmpty {
                 var e: [RecommendationEvidence] = [.init(.bootedSimulators, .measured, .count(booted.count))]
-                if let s = service { e.append(.init(.leasedSimulators, .measured, .count(booted.filter { s.leasedDevices.contains($0.udid) }.count))) }
+                if let held = service?.leasedDevices { e.append(.init(.leasedSimulators, .measured, .count(booted.filter { held.contains($0.udid) }.count))) }
                 let optimize = !optimizable.isEmpty && optimizationAction.availability == .available
                 add(.severalBooted, cause: .memory, .medium, .high, at: d.observedAt, e, ExpectedBenefit(.lessMemoryLoad),
-                    [.gainNotPredictable, service == nil ? .leasesUnknown : .simulatorMayBeInUse],
+                    [.gainNotPredictable, reservationLimit],
                     optimize ? optimizationAction : RecommendedAction(.reviewSimulator, .simulators, .reviewOnly, [.notDoneByLoadvian]),
                     subjects: subjects(optimize ? optimizable : free))
+            }
+            // Without reservations and running work the answer is unknown, whether the service is missing or only one request failed.
+            if !optimizationCandidates.isEmpty, service?.useIsKnown != true {
+                gap(.optimizationUnknown, at: service?.observedAt, service == nil ? RecommendedAction(.startService, .overview) : nil)
             }
             if !optimizable.isEmpty {
                 let asked = optimizable.allSatisfy { $0.optimization != nil }
@@ -304,9 +317,10 @@ public enum AdvisorEngine {
                     [.gainNotPredictable, .stopsSimulatorFeatures, .untilNextStart], optimizationAction, subjects: subjects(optimizable))
             }
 
-            // Removal is never offered for what is in use, managed or pinned.
+            // Never proposed for what is in use, managed or pinned, nor while that is unknown.
             func untouched(_ x: SimulatorFact) -> Bool {
-                x.state == .shutdown && !x.pinned && !(service?.managedDevices.contains(x.udid) ?? false) && !(service?.leasedDevices.contains(x.udid) ?? false)
+                guard let managed = service?.managedDevices, let leased = service?.leasedDevices else { return false }
+                return x.state == .shutdown && !x.pinned && !managed.contains(x.udid) && !leased.contains(x.udid)
             }
             func reported(_ x: [SimulatorFact]) -> RecommendationEvidence {
                 let sizes = x.compactMap(\.reportedBytes)
@@ -324,14 +338,18 @@ public enum AdvisorEngine {
                 add(.simulatorsOld, .low, .low, at: d.observedAt, [.init(.unusedSinceDays, .reported, .count(l.oldDays)), reported(old)],
                     ExpectedBenefit(.freeSpaceUnknown), [.ageIsNotDisuse, .simulatorDataIsLost, .reportedNotMeasured], review, subjects: subjects(old))
             }
-            if let r = i.runtimes, current(r.observedAt, l.storageSeconds), !d.partial, !r.withoutDevice.isEmpty {
-                let sizes = r.withoutDevice.compactMap(\.reportedBytes)
-                add(.runtimesUnreferenced, .low, .medium, at: r.observedAt,
-                    [.init(.runtimeCount, .measured, .count(r.withoutDevice.count)),
-                     .bytes(.reportedSize, .reported, sizes.count == r.withoutDevice.count ? StorageInventoryBuilder.saturatingSum(sizes) : nil)],
+            // The runtime overview can be hours older than the device list. Both must agree: still installed, and no simulator
+            // of the current, complete list uses it. A simulator without a named runtime could use any of them.
+            let used = d.devices.map(\.runtimeID)
+            let unused = d.partial || used.contains(nil) ? [] : (i.runtimes?.withoutDevice ?? []).filter { d.runtimeIDs.contains($0.id) && !used.contains($0.id) }
+            if let r = i.runtimes, current(r.observedAt, l.storageSeconds), !unused.isEmpty {
+                let sizes = unused.compactMap(\.reportedBytes)
+                add(.runtimesUnreferenced, .low, .medium, at: min(r.observedAt, d.observedAt),
+                    [.init(.runtimeCount, .measured, .count(unused.count)),
+                     .bytes(.reportedSize, .reported, sizes.count == unused.count ? StorageInventoryBuilder.saturatingSum(sizes) : nil)],
                     ExpectedBenefit(.freeSpaceUnknown), [.runtimeMayBeNeeded, .reportedNotMeasured],
                     RecommendedAction(.reviewSimulator, .simulators, .reviewOnly, [.notDoneByLoadvian], command: "loadvian storage runtimes"),
-                    subjects: r.withoutDevice.map { .init(id: $0.id, name: $0.name) })
+                    subjects: unused.map { .init(id: $0.id, name: $0.name) })
             }
         }
 
@@ -342,7 +360,8 @@ public enum AdvisorEngine {
             if i.demo { return RecommendedAction(.reviewCleanupPlan, .storage, .reviewOnly, [.demo]) }
             guard candidates.contains(where: \.executable) else { return RecommendedAction(.reviewCleanupPlan, .storage, .reviewOnly, [.notDoneByLoadvian]) }
             guard i.cleanupExecutable else { return RecommendedAction(.reviewCleanupPlan, .storage, .reviewOnly, [.executionNotInThisBuild]) }
-            guard service != nil else { return RecommendedAction(.reviewCleanupPlan, .storage, .blocked, [.serviceNotConnected]) }
+            guard let s = service else { return RecommendedAction(.reviewCleanupPlan, .storage, .blocked, [.serviceNotConnected]) }
+            guard s.useIsKnown else { return RecommendedAction(.reviewCleanupPlan, .storage, .blocked, [.serviceDataIncomplete]) }
             return RecommendedAction(.reviewCleanupPlan, .storage, .available, [.needsApproval])
         }
 

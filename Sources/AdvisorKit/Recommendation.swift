@@ -88,6 +88,8 @@ public enum EvidenceKey: String, Sendable, Hashable, Codable, CaseIterable {
     case swapUsed = "swap_used"
     case cpuBusy = "cpu_busy"
     case largestMemoryGroup = "largest_memory_group"
+    /// Leads only among the processes that could be measured.
+    case largestMeasuredMemoryGroup = "largest_measured_memory_group"
     case largestMemoryBytes = "largest_memory_bytes"
     case largestCPUGroup = "largest_cpu_group"
     case bootedSimulators = "booted_simulators"
@@ -222,6 +224,7 @@ public enum ActionReason: String, Sendable, Hashable, Codable, CaseIterable {
     case memoryPressure = "memory_pressure"
     case policyConstrained = "policy_constrained"
     case serviceNotConnected = "service_not_connected"
+    case serviceDataIncomplete = "service_data_incomplete"
     case demo
 }
 
@@ -340,6 +343,8 @@ public enum AdvisorGapCode: String, Sendable, Hashable, Codable, CaseIterable {
     case ratesPending = "rates_pending"
     case diskUnknown = "disk_unknown"
     case serviceNotObserved = "service_not_observed"
+    case servicePartial = "service_partial"
+    case optimizationUnknown = "optimization_unknown"
     case simulatorsUnavailable = "simulators_unavailable"
     case simulatorsPartial = "simulators_partial"
     case storageNotScanned = "storage_not_scanned"

@@ -1,9 +1,12 @@
 import AdvisorKit
+import Darwin
 import Foundation
+import IPCKit
 import ResourceKit
 import SimulatorKit
 @testable import SRMCLI
 import SRMCore
+import SRMDaemon
 import StorageKit
 import XCTest
 
@@ -71,11 +74,96 @@ final class RecommendationsCLITests: XCTestCase {
         }
     }
 
+    /// A real isolated service behind a relay that lets single requests fail, like a busy store or a timeout would.
+    func testAFailedServiceRequestStaysUnknown() throws {
+        let base = "/private/tmp/adv-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let server = DaemonServer(configuration: DaemonConfiguration(stateDirectory: base + "/state", runtimeDirectory: base + "/run", namespaceKind: .test,
+                                                                     fixture: nil, tickIntervalMilliseconds: 50),
+                                  trustedSurface: .refuseAll)
+        try server.start()
+        defer { server.stop() }
+        let socket = base + "/run/" + SRMPaths.socketFileName
+        func read(_ failing: Set<String>) throws -> AdvisorCoordination {
+            let relay = try FailingRelay(path: base + "/relay.sock", to: socket, failing: failing)
+            defer { relay.stop() }
+            return try XCTUnwrap(RecommendationsCLI.observe(relay.path, deps()), "\(failing): still connected")
+        }
+        let all = try read([])
+        XCTAssertFalse(all.partial)
+        XCTAssertEqual(all.leasedDevices, [])
+        XCTAssertEqual(all.activeWorkloads, 0)
+
+        let leases = try read(["leases.list"])
+        XCTAssertNil(leases.leasedDevices)
+        XCTAssertEqual(leases.activeWorkloads, 0, "the other answers stay")
+        let work = try read(["workloads.list", "policy.status"])
+        XCTAssertNil(work.activeWorkloads)
+        XCTAssertNil(work.queuedWorkloads)
+        XCTAssertNil(work.constrained)
+        XCTAssertEqual(work.leasedDevices, [])
+        let pool = try read(["pool.list", "approval.list"])
+        XCTAssertNil(pool.managedDevices)
+        XCTAssertNil(pool.quarantinedDevices)
+        XCTAssertNil(pool.pendingApprovals)
+        for x in [leases, work, pool] {
+            XCTAssertTrue(x.partial)
+            XCTAssertFalse(x.useIsKnown)
+        }
+    }
+
     func testOnlyItsOwnOptionsAreAccepted() async {
         for bad in [["recommendations", "apply"], ["recommendations", "--limit", "3"], ["recommendations", "--force"]] {
             let out = await SRMCommandLine.run(bad, dependencies: deps())
             XCTAssertEqual(out.exitCode, .usage, bad.joined(separator: " "))
         }
         XCTAssertTrue(SRMCommandLine.helpText.contains("recommendations "))
+    }
+}
+
+/// Forwards frames to a service and answers the named methods with an error.
+final class FailingRelay: @unchecked Sendable {
+    let path: String
+    private let listener: Int32
+
+    init(path: String, to target: String, failing: Set<String>) throws {
+        self.path = path
+        unlink(path)
+        listener = try UnixSocket.listen(path: path)
+        let listener = listener
+        Thread {
+            while let fd = try? UnixSocket.accept(listener, timeoutMilliseconds: 5_000) {
+                Thread { Self.serve(fd, target, failing) }.start()
+            }
+        }.start()
+    }
+
+    func stop() {
+        shutdown(listener, SHUT_RDWR)
+        close(listener)
+        unlink(path)
+    }
+
+    private static func serve(_ fd: Int32, _ target: String, _ failing: Set<String>) {
+        defer { close(fd) }
+        guard let up = try? UnixSocket.connect(path: target) else { return }
+        defer { close(up) }
+        func read(_ s: Int32) -> Data? {
+            try? FrameIO.readFrame(s, limit: 1 << 20, idleTimeoutMilliseconds: 5_000, frameTimeoutMilliseconds: 5_000).get()
+        }
+        func write(_ s: Int32, _ d: Data) -> Bool {
+            guard let f = try? FrameCodec.encode(d, limit: 1 << 20), case .success = FrameIO.writeAll(s, f, timeoutMilliseconds: 5_000) else { return false }
+            return true
+        }
+        while let request = read(fd) {
+            let o = (try? JSONSerialization.jsonObject(with: request) as? [String: Any]) ?? [:]
+            if let m = o["method"] as? String, failing.contains(m) {
+                let e = #"{"v":\#(IPCProtocol.version),"id":"\#(o["id"] as? String ?? "")","ok":false,"error":{"code":"store_busy","args":{},"retryable":true}}"#
+                guard write(fd, Data(e.utf8)) else { return }
+            } else {
+                guard write(up, request), let answer = read(up), write(fd, answer) else { return }
+            }
+        }
     }
 }

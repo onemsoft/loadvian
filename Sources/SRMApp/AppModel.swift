@@ -83,6 +83,8 @@ final class AppModel {
     private(set) var approvalMessage: String?
     private(set) var deciding = false
     private(set) var daemonObservedAt: Date?
+    /// Only the answers of the last poll. The lists above keep their last value when one request fails; decisions must not.
+    private(set) var coordinationFacts: AdvisorCoordination?
     private(set) var lastPollSucceeded = false
     private(set) var launchedStandard: LaunchedDaemon?
     private(set) var launchedDemo: LaunchedDaemon?
@@ -394,21 +396,32 @@ final class AppModel {
             connection = .connected(negotiated, mode: s.mode)
         case .failure(let f): return f
         }
-        if case .success(let p) = await t.call(.poolList, EmptyParams(), as: PoolListResult.self) { pool = p }
+        var devices: [PoolDeviceView]?, active: [LeaseRecord]?, state: PolicyStatusResult?, work: [WorkloadRecord]?, requests: [ApprovalRecord]?
+        if case .success(let p) = await t.call(.poolList, EmptyParams(), as: PoolListResult.self) {
+            pool = p
+            devices = p.devices
+        }
         if case .success(let s) = await t.call(.sessionsList, ListParams(limit: 100), as: SessionsListResult.self) {
             sessions = s.sessions
         }
         if case .success(let l) = await t.call(.leasesList, ListParams(limit: 100), as: LeasesListResult.self) {
             leases = l.leases
+            active = l.leases
+            // The page holds ended leases too; a full one can hide an active lease.
+            if l.leases.count >= 100 {
+                active = try? await t.call(.leasesList, ListParams(state: "active", limit: 100), as: LeasesListResult.self).get().leases
+            }
         }
         if negotiated.supportsCoordination {
             if case .success(let p) = await t.call(.policyStatus, EmptyParams(), as: PolicyStatusResult.self) {
                 policy = p
+                state = p
                 updateMenuBar()
             }
             if case .success(let w) = await t.call(.workloadsList, WorkloadsListParams(limit: 200),
                                                    as: WorkloadsListResult.self) {
                 workloads = w
+                work = w.workloads
             }
         } else {
             policy = nil
@@ -420,12 +433,17 @@ final class AppModel {
             }
             if case .success(let a) = await t.call(.approvalList, ApprovalListParams(limit: 100), as: ApprovalListResult.self) {
                 approvals = a.approvals
+                requests = a.approvals
             }
         } else {
             production = nil
             approvals = []
         }
-        daemonObservedAt = Date()
+        let at = Date()
+        coordinationFacts = daemonStatus.map {
+            .make(at: at, mode: $0.mode, devices: devices, leases: active, policy: state, workloads: work, approvals: requests)
+        }
+        daemonObservedAt = at
         lastPollSucceeded = true
         return nil
     }
@@ -482,6 +500,7 @@ final class AppModel {
         policy = nil
         workloads = nil
         daemonObservedAt = nil
+        coordinationFacts = nil
         lastPollSucceeded = false
         connection = .idle
     }

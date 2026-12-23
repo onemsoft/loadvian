@@ -85,12 +85,10 @@ extension AppModel {
             c.pinnedDevices = Set(pins.udids.map { $0.uppercased() })
             return c
         }
-        let observed = daemonObserved
-        let leased = observed ? Set(leases.filter { $0.state == .active }.map(\.deviceId)) : nil
-        let managed = observed ? Set((pool?.devices ?? []).map(\.device.id)) : nil
-        let running = observed ? workloads.map { $0.workloads.filter { $0.state == .admitted || $0.state == .running }.count } : nil
-        return CleanupReviewContext(pinnedDevices: pins.udids, leasedDevices: leased, managedDevices: managed,
-                                    runningWorkloads: running ?? nil)
+        // A request that failed in the last poll is unknown, which blocks; an older answer is not used instead.
+        let facts = daemonObserved ? coordinationFacts : nil
+        return CleanupReviewContext(pinnedDevices: pins.udids, leasedDevices: facts?.leasedDevices, managedDevices: facts?.managedDevices,
+                                    runningWorkloads: facts?.activeWorkloads)
     }
 
     var cleanupReview: CleanupReview? {

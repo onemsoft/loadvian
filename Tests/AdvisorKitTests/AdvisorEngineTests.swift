@@ -1,4 +1,5 @@
 import AdvisorKit
+@testable import HostIntelKit
 import PolicyKit
 import SRMCore
 import StorageKit
@@ -19,7 +20,7 @@ final class AdvisorEngineTests: XCTestCase {
 
     func sim(_ id: String, _ state: DeviceState = .booted, available: Bool? = true, verified: Bool = false, usedDaysAgo: Double? = nil,
              pinned: Bool = false, optimization: OptimizationFact? = nil) -> SimulatorFact {
-        SimulatorFact(udid: id, name: "Sim " + id.suffix(1), state: state, available: available, runtimeName: "iOS", optimizationVerified: verified,
+        SimulatorFact(udid: id, name: "Sim " + id.suffix(1), state: state, available: available, runtimeID: "ios", runtimeName: "iOS", optimizationVerified: verified,
                       lastUsedAt: usedDaysAgo.map { now - $0 * 86_400 }, reportedBytes: 5 * gb, pinned: pinned, optimization: optimization)
     }
 
@@ -127,9 +128,38 @@ final class AdvisorEngineTests: XCTestCase {
             }
         }
         let known = try with(10)
-        XCTAssertEqual(evidence(known, .largestMemoryGroup)?.value, .text("Browser"))
+        XCTAssertEqual(evidence(known, .largestMeasuredMemoryGroup)?.value, .text("Browser"))
+        XCTAssertNil(evidence(known, .largestMemoryGroup), "a partial measurement does not name the largest program")
         XCTAssertTrue(known.limitations.contains(.processGroupsIncomplete))
-        XCTAssertNil(evidence(try with(3_600), .largestMemoryGroup))
+        XCTAssertNil(evidence(try with(3_600), .largestMeasuredMemoryGroup))
+        let complete = try only(.memoryPressure) { i in
+            i.host = self.host(.warning)
+            i.processes = ProcessFacts(observedAt: self.now, memoryGroup: "Browser", memoryBytes: 6 * self.gb, memoryComplete: true, cpuGroup: nil)
+        }
+        XCTAssertEqual(evidence(complete, .largestMemoryGroup)?.value, .text("Browser"))
+        XCTAssertFalse(complete.limitations.contains(.processGroupsIncomplete))
+    }
+
+    /// The leading group can be fully read while another one is not.
+    func testOneUnreadProcessAnywhereMakesTheMemoryOrderPartial() {
+        func group(_ id: String, _ bytes: UInt64?, unread: Int = 0, _ c: GroupConfidence = .high) -> GroupSummary {
+            GroupSummary(id: id, kind: .otherApplication, label: id, key: nil, processCount: 1,
+                         footprintBytes: bytes.map { .valid($0, unit: "bytes", source: "t") } ?? .missing(unit: "bytes", source: "t", validity: .permissionDenied),
+                         footprintUnreadableCount: unread, residentBytesNonAdditive: .missing(unit: "bytes", source: "t", validity: .insufficientData),
+                         cpuPercent: .missing(unit: "%", source: "t", validity: .insufficientData), confidence: c, reasons: [], topProcesses: [])
+        }
+        func facts(_ groups: [GroupSummary], denied: Int = 0) -> ProcessFacts {
+            .make(AttributionScan(collectedAt: MeasurementTimestamp(wallClock: now, monotonicNanoseconds: 1), scanDurationSeconds: 0, processesListed: 2,
+                                  processesRead: 2, exitedDuringScan: 0, deniedBasicInfo: denied, groups: groups, simulatorDevices: [],
+                                  cpuIntervalSeconds: nil, notes: []))
+        }
+        let a = group("A", 6 * gb)
+        XCTAssertTrue(facts([a, group("B", gb)]).memoryComplete)
+        for (n, f) in [facts([a, group("B", gb, unread: 1, .partial)]), facts([a, group("B", nil, unread: 1)]), facts([a, group("B", gb, .unknown)]),
+                       facts([a], denied: 1)].enumerated() {
+            XCTAssertEqual(f.memoryGroup, "A", "\(n)")
+            XCTAssertFalse(f.memoryComplete, "\(n)")
+        }
     }
 
     func testSwapActivityUsesThePolicyLimits() throws {
@@ -190,6 +220,49 @@ final class AdvisorEngineTests: XCTestCase {
         XCTAssertEqual(evidence(q, .leasedSimulators)?.value, .count(1))
     }
 
+    // MARK: Partial service data
+
+    func testAFailedServiceRequestIsUnknownAndNeverEmpty() throws {
+        let failed: [(String, (inout AdvisorCoordination) -> Void)] = [
+            ("leases", { $0.leasedDevices = nil }), ("workloads", { $0.activeWorkloads = nil; $0.queuedWorkloads = nil }), ("pool", { $0.managedDevices = nil; $0.quarantinedDevices = nil })]
+        for (name, edit) in failed {
+            let r = run { i in
+                edit(&i.coordination!)
+                i.simulators?.devices = [self.sim(self.a, verified: true)]
+                i.storage?.candidates = [self.candidate()]
+                i.cleanupExecutable = true
+            }
+            XCTAssertEqual(r.gaps.map(\.code), [.servicePartial, .optimizationUnknown], name)
+            XCTAssertEqual(rules(r), [.cleanupCandidates], "\(name): no optimization while its conditions are unknown")
+            XCTAssertEqual(r.recommendations.first?.action.reasons, [.serviceDataIncomplete], name)
+            XCTAssertEqual(r.recommendations.first?.action.availability, .blocked, name)
+        }
+        // The other answers of the same read still count.
+        let queue = try XCTUnwrap(run { $0.coordination?.leasedDevices = nil; $0.coordination?.queuedWorkloads = 1 }.recommendations.first)
+        XCTAssertEqual(queue.rule, .queueWaiting)
+        XCTAssertNil(evidence(queue, .leasedSimulators))
+        let policy = run { $0.coordination?.constrained = nil; $0.storage = nil }
+        XCTAssertEqual(policy.gaps.first { $0.code == .storageNotScanned }?.action?.reasons, [.serviceDataIncomplete])
+    }
+
+    func testRunningSimulatorsWithUnknownReservationsAreNotCalledFree() throws {
+        let r = run { i in
+            i.host = self.host(.warning)
+            i.simulators?.devices = [self.sim(self.a, verified: true), self.sim(self.b, verified: true)]
+            i.coordination?.leasedDevices = nil
+        }
+        let m = try XCTUnwrap(r.recommendations.first)
+        XCTAssertEqual(m.rule, .memoryPressure)
+        XCTAssertEqual(m.action.kind, .reviewSimulator)
+        XCTAssertTrue(m.limitations.contains(.leasesUnknown))
+        XCTAssertFalse(m.limitations.contains(.simulatorMayBeInUse))
+        XCTAssertNil(evidence(m, .leasedSimulators), "unknown is not zero")
+        XCTAssertFalse(m.includes.contains(.optimizationPossible))
+        for edit in [{ $0.leasedDevices = nil }, { $0.managedDevices = nil }] as [(inout AdvisorCoordination) -> Void] {
+            XCTAssertEqual(rules(run { edit(&$0.coordination!); $0.simulators?.devices = [self.sim(self.a, .shutdown, available: false), self.sim(self.b, .shutdown, usedDaysAgo: 120)] }), [])
+        }
+    }
+
     // MARK: One recommendation per cause
 
     func testTheSameCauseIsReportedOnce() throws {
@@ -241,9 +314,9 @@ final class AdvisorEngineTests: XCTestCase {
         XCTAssertTrue(ok.limitations.contains(.stopsSimulatorFeatures))
         XCTAssertNil(ok.benefit.upperBoundBytes, "no memory gain is predicted")
 
-        let offline = run { $0.simulators?.devices = [self.sim(self.a, verified: true)]; $0.coordination = nil }.recommendations.first
-        XCTAssertEqual(offline?.action.availability, .blocked)
-        XCTAssertEqual(offline?.action.reasons, [.serviceNotConnected])
+        let offline = run { $0.simulators?.devices = [self.sim(self.a, verified: true)]; $0.coordination = nil }
+        XCTAssertEqual(rules(offline), [])
+        XCTAssertEqual(offline.gaps.map(\.code), [.serviceNotObserved, .optimizationUnknown])
 
         let refused = OptimizationFact(alreadyChanged: false, needsRecovery: false, refusal: "leased")
         let done = OptimizationFact(alreadyChanged: true, needsRecovery: false, refusal: nil)
@@ -293,9 +366,29 @@ final class AdvisorEngineTests: XCTestCase {
             XCTAssertEqual(rules(run { $0.simulators?.devices = [s] }), [])
         }
         XCTAssertEqual(rules(run { $0.simulators?.devices = [self.sim(self.a, .shutdown, usedDaysAgo: 120)]; $0.coordination?.managedDevices = [self.a] }), [])
-        let rt = try only(.runtimesUnreferenced) { $0.runtimes?.withoutDevice = [.init(id: "r", name: "iOS 26.5", reportedBytes: nil)] }
+        let rt = try only(.runtimesUnreferenced) { $0.runtimes?.withoutDevice = [.init(id: "r", name: "iOS 26.5", reportedBytes: nil)]; $0.simulators?.runtimeIDs = ["r"] }
         XCTAssertEqual(evidence(rt, .reportedSize)?.kind, .unknown)
         XCTAssertTrue(rt.limitations.contains(.runtimeMayBeNeeded))
+    }
+
+    /// The runtime overview may be hours older than the device list.
+    func testAnUnusedRuntimeMustBeConfirmedByTheCurrentDeviceList() throws {
+        func result(_ devices: [SimulatorFact], installed: Set<String> = ["ios", "old"], partial: Bool = false, age: TimeInterval = 60) -> [String] {
+            run { i in
+                i.runtimes = RuntimeFacts(observedAt: self.now - 3 * 3_600, withoutDevice: [.init(id: "ios", name: "iOS", reportedBytes: 1), .init(id: "old", name: "Old", reportedBytes: 2)])
+                i.simulators = SimulatorFacts(observedAt: self.now - age, partial: partial, devices: devices, runtimeIDs: installed)
+            }.recommendations.filter { $0.rule == .runtimesUnreferenced }.flatMap(\.subjects).map(\.id)
+        }
+        XCTAssertEqual(result([]), ["ios", "old"])
+        XCTAssertEqual(result([sim(a, .shutdown)]), ["old"], "a simulator was created since")
+        XCTAssertEqual(result([sim(a, .shutdown, available: false)]), ["old"], "an unavailable simulator also refers to it")
+        XCTAssertEqual(result([], installed: ["old"]), ["old"], "no longer installed")
+        XCTAssertEqual(result([], installed: []), [])
+        XCTAssertEqual(result([], partial: true), [])
+        XCTAssertEqual(result([], age: 3_600), [], "an old device list proves nothing")
+        var unnamed = sim(a, .shutdown)
+        unnamed.runtimeID = nil
+        XCTAssertEqual(result([unnamed]), [])
     }
 
     // MARK: Storage, cleanup, AI

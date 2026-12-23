@@ -43,6 +43,7 @@ public struct ProcessFacts: Sendable, Hashable {
     public var observedAt: Date
     public var memoryGroup: String?
     public var memoryBytes: UInt64?
+    /// The memory of every process was read and assigned. Otherwise `memoryGroup` leads only among the measured ones.
     public var memoryComplete: Bool
     public var cpuGroup: String?
 
@@ -60,29 +61,39 @@ public struct ProcessFacts: Sendable, Hashable {
         let memory = named.filter(\.footprintBytes.isValid)
             .max { ($0.footprintBytes.value ?? 0, $1.id) < ($1.footprintBytes.value ?? 0, $0.id) }
         let cpu = named.filter(\.cpuPercent.isValid).max { ($0.cpuPercent.value ?? 0, $1.id) < ($1.cpuPercent.value ?? 0, $0.id) }
+        // One unread process anywhere can change the order, not only one of the leading group.
+        let complete = scan.deniedBasicInfo == 0 && named.count == scan.groups.count
+            && scan.groups.allSatisfy { $0.footprintUnreadableCount == 0 && $0.footprintBytes.isValid }
         return ProcessFacts(observedAt: scan.collectedAt.wallClock, memoryGroup: memory?.label, memoryBytes: memory?.footprintBytes.value,
-                            memoryComplete: memory?.footprintUnreadableCount == 0, cpuGroup: cpu?.label)
+                            memoryComplete: complete, cpuGroup: cpu?.label)
     }
 }
 
-/// State of the coordination service from one successful read. Without one the whole value is nil.
+/// State of the coordination service from one read. Without a connection the whole value is nil; a single answer that is
+/// missing is nil here, never an empty list or zero.
 public struct AdvisorCoordination: Sendable, Hashable {
     public var observedAt: Date
     public var recovery: Bool
-    public var constrained: Bool
+    public var constrained: Bool?
     /// Admitted or running work.
-    public var activeWorkloads: Int
-    public var queuedWorkloads: Int
+    public var activeWorkloads: Int?
+    public var queuedWorkloads: Int?
     /// Blocking reasons of the first waiting workload.
     public var waitReasons: [PolicyReasonCode]
-    public var pendingApprovals: Int
-    public var quarantinedDevices: Int
-    public var leasedDevices: Set<String>
-    public var managedDevices: Set<String>
+    public var pendingApprovals: Int?
+    public var quarantinedDevices: Int?
+    public var leasedDevices: Set<String>?
+    public var managedDevices: Set<String>?
 
-    public init(observedAt: Date, recovery: Bool = false, constrained: Bool = false, activeWorkloads: Int = 0, queuedWorkloads: Int = 0,
-                waitReasons: [PolicyReasonCode] = [], pendingApprovals: Int = 0, quarantinedDevices: Int = 0,
-                leasedDevices: Set<String> = [], managedDevices: Set<String> = []) {
+    /// Reservations and running work are known, so a simulator can be called free.
+    public var useIsKnown: Bool { leasedDevices != nil && managedDevices != nil && activeWorkloads != nil }
+    public var partial: Bool {
+        !useIsKnown || constrained == nil || queuedWorkloads == nil || pendingApprovals == nil || quarantinedDevices == nil
+    }
+
+    public init(observedAt: Date, recovery: Bool = false, constrained: Bool? = false, activeWorkloads: Int? = 0, queuedWorkloads: Int? = 0,
+                waitReasons: [PolicyReasonCode] = [], pendingApprovals: Int? = 0, quarantinedDevices: Int? = 0,
+                leasedDevices: Set<String>? = [], managedDevices: Set<String>? = []) {
         self.observedAt = observedAt
         self.recovery = recovery
         self.constrained = constrained
@@ -91,8 +102,8 @@ public struct AdvisorCoordination: Sendable, Hashable {
         self.waitReasons = waitReasons
         self.pendingApprovals = pendingApprovals
         self.quarantinedDevices = quarantinedDevices
-        self.leasedDevices = Set(leasedDevices.map { $0.uppercased() })
-        self.managedDevices = Set(managedDevices.map { $0.uppercased() })
+        self.leasedDevices = leasedDevices.map { Set($0.map { $0.uppercased() }) }
+        self.managedDevices = managedDevices.map { Set($0.map { $0.uppercased() }) }
     }
 }
 
@@ -115,6 +126,8 @@ public struct SimulatorFact: Sendable, Hashable {
     public var name: String
     public var state: DeviceState
     public var available: Bool?
+    /// Nil when simctl did not name one.
+    public var runtimeID: String?
     public var runtimeName: String
     /// Optimizing was verified on exactly this system build and device family.
     public var optimizationVerified: Bool
@@ -123,12 +136,13 @@ public struct SimulatorFact: Sendable, Hashable {
     public var pinned: Bool
     public var optimization: OptimizationFact?
 
-    public init(udid: String, name: String, state: DeviceState, available: Bool?, runtimeName: String = "", optimizationVerified: Bool = false,
+    public init(udid: String, name: String, state: DeviceState, available: Bool?, runtimeID: String? = nil, runtimeName: String = "", optimizationVerified: Bool = false,
                 lastUsedAt: Date? = nil, reportedBytes: UInt64? = nil, pinned: Bool = false, optimization: OptimizationFact? = nil) {
         self.udid = udid.uppercased()
         self.name = name
         self.state = state
         self.available = available
+        self.runtimeID = runtimeID
         self.runtimeName = runtimeName
         self.optimizationVerified = optimizationVerified
         self.lastUsedAt = lastUsedAt
@@ -142,8 +156,11 @@ public struct SimulatorFacts: Sendable, Hashable {
     public var observedAt: Date
     public var partial: Bool
     public var devices: [SimulatorFact]
+    /// Runtimes in the same list as the devices.
+    public var runtimeIDs: Set<String>
 
-    public init(observedAt: Date, partial: Bool = false, devices: [SimulatorFact]) {
+    public init(observedAt: Date, partial: Bool = false, devices: [SimulatorFact], runtimeIDs: Set<String> = []) {
+        self.runtimeIDs = runtimeIDs
         self.observedAt = observedAt
         self.partial = partial
         self.devices = devices
@@ -161,12 +178,13 @@ public struct SimulatorFacts: Sendable, Hashable {
             case .unknown: nil
             }
             return SimulatorFact(
-                udid: d.udid, name: d.name, state: d.state, available: available, runtimeName: r?.name ?? d.runtimeIdentifier,
+                udid: d.udid, name: d.name, state: d.state, available: available,
+                runtimeID: d.runtimeIdentifier.isEmpty ? nil : d.runtimeIdentifier, runtimeName: r?.name ?? d.runtimeIdentifier,
                 optimizationVerified: OptimizationCompatibility.isVerified(platform: r?.platform, version: r?.version, build: r?.buildVersion,
                                                                            deviceFamily: d.deviceTypeIdentifier.flatMap { families[$0] ?? nil }),
                 lastUsedAt: d.lastUsedAt.flatMap(date), reportedBytes: d.reportedDataSizeBytes.flatMap { $0 >= 0 ? UInt64($0) : nil },
                 pinned: pins.contains(d.udid.uppercased()), optimization: optimization[d.udid] ?? optimization[d.udid.uppercased()])
-        })
+        }, runtimeIDs: Set(runtimes.keys))
     }
 
     /// The format is not guaranteed by simctl; anything else is unknown.

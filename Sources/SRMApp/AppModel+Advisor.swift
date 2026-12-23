@@ -71,10 +71,7 @@ extension AppModel {
                                cpuBusyPercent: recent.compactMap { p in p.cpuUserPercent.flatMap { u in p.cpuSystemPercent.map { min(100, max(0, u + $0)) } } })
         }
         i.volume = volume.map { .make(at: $0.collectedAt, important: $0.importantUsageBytes, available: $0.availableBytes) }
-        if daemonObserved, let at = daemonObservedAt, let status = daemonStatus {
-            i.coordination = .make(at: at, mode: status.mode, devices: pool?.devices ?? [], leases: leases, policy: policy,
-                                   workloads: workloads?.workloads, approvals: approvals)
-        }
+        if daemonObserved { i.coordination = coordinationFacts }
         i.cleanupExecutable = cleanupExecutionEnabled
         if let inv = shownDeveloperStorage {
             let context = cleanupContext
