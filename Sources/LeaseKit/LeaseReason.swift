@@ -117,6 +117,8 @@ public enum LeaseReasonCode: String, Codable, Sendable, CaseIterable, Hashable {
     // M7-B.2 (protocol v5): previous owner may still run; holds only in isolated test namespaces.
     case cleanupOwnerActive = "cleanup_owner_active"
     case cleanupNamespaceRefused = "cleanup_namespace_refused"
+    /// M14 (D-278): this service does not optimize simulators in its namespace (release gate closed).
+    case optimizationNotReleased = "optimization_not_released"
 
     // Recovery / persistence
     case recoveryMode = "recovery_mode"

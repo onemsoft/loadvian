@@ -83,6 +83,8 @@ public final class LeaseAuthority: @unchecked Sendable {
     private var sleepIntervals = 0
     // M4-B production state (guarded by `lock`).
     var activationState: ProductionActivation = .disabled
+    /// M14 (D-278): release gate for optimizing in the default namespace. Fixed after construction.
+    let optimizeInDefaultNamespace: Bool
     /// Last positive idle evidence per available real device (monotonic ns).
     var verifiedIdle: [String: UInt64] = [:]
     var lastVerifyCheck: [String: UInt64] = [:]
@@ -109,7 +111,9 @@ public final class LeaseAuthority: @unchecked Sendable {
                 namespaceKind: AuthorityNamespaceKind, probe: any WorkloadProbe, instanceId: String,
                 restart: RestartSummary?, probeExecution: ProbeExecution = .inline, maxSessionsPerPeer: Int = 32,
                 legacyAuthorityCheck: (@Sendable () -> String?)? = nil, cleanup: CleanupReservationBook? = nil,
+                optimizeInDefaultNamespace: Bool = OptimizationReleaseGate.defaultNamespaceExecution,
                 log: @escaping @Sendable (String) -> Void = { _ in }) {
+        self.optimizeInDefaultNamespace = optimizeInDefaultNamespace
         self.cleanup = cleanup
         self.legacyAuthorityCheck = legacyAuthorityCheck
         self.store = store

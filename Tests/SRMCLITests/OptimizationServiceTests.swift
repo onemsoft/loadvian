@@ -19,6 +19,8 @@ private let udid = "FA4E0000-0000-4000-8000-000000000001"
 private final class World: SimulatorOptimizationTool, OptimizationCoordinating, @unchecked Sendable {
     let instanceId: String
     var catalogValue: OptimizationCatalog
+    /// What the service says about its release gate (D-278).
+    var optimizeAvailable = true
     var boot = "Booted"
     var runtime = "iOS 26.5"
     var build = "23F73"
@@ -215,6 +217,18 @@ final class OptimizationServiceTests: XCTestCase {
     private func assertRefused<T>(_ r: Result<T, OptimizationRefusal>, _ code: OptimizationRefusal.Code, line: UInt = #line) {
         guard case .failure(let e) = r else { return XCTFail("expected \(code)", line: line) }
         XCTAssertEqual(e.code, code, line: line)
+    }
+
+    /// D-278: a service whose release gate is closed is no reason to offer a preview the user could approve.
+    /// What an earlier version stopped can still be restored.
+    func testClosedReleaseGateRefusesThePreviewButNotTheRestore() async throws {
+        let s = service()
+        _ = try await optimize(s, .balanced)
+        world.optimizeAvailable = false
+        assertRefused(await s.preview(udid: udid, profile: .maximum), .notReleased)
+        let restore = try await s.restorePreview(udid: udid).get()
+        XCTAssertEqual(restore.operation, .restore)
+        XCTAssertFalse(OptimizationRefusal.Code.notReleased.preventsRestore)
     }
 
     func testOptimizeThenRestoreByRestart() async throws {

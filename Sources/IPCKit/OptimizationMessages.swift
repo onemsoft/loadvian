@@ -8,6 +8,13 @@ import SRMCore
 // rules of the cleanup operation ledger: `reserved` (short TTL) → `executing` (persisted, no TTL) → finished or
 // `uncertain` (persisted; keeps blocking until reconciled from the observed state).
 
+/// Release gate for optimizing in the default (production) namespace (M14, D-278). The per-user service refuses
+/// a hold that could begin an `optimize` operation there while this is false; restoring, recovery and isolated
+/// test namespaces are never gated. Opening it is a Product Owner decision recorded for one accepted commit.
+public enum OptimizationReleaseGate {
+    public static let defaultNamespaceExecution = false
+}
+
 public enum SimulatorOptimizationOperation: String, Codable, Sendable, Hashable {
     case optimize
     case restore
@@ -168,10 +175,13 @@ public struct OptimizationListResult: Codable, Sendable, Hashable {
     public var generation: String
     public var holds: [OptimizationHold]
     public var ledger: CleanupLedgerStatus
+    /// Whether this service grants holds that optimize (D-278). Absent from services before M14, which did.
+    public var optimizeAvailable: Bool?
 
-    public init(generation: String, holds: [OptimizationHold], ledger: CleanupLedgerStatus) {
+    public init(generation: String, holds: [OptimizationHold], ledger: CleanupLedgerStatus, optimizeAvailable: Bool? = nil) {
         self.generation = generation
         self.holds = holds
         self.ledger = ledger
+        self.optimizeAvailable = optimizeAvailable
     }
 }

@@ -31,12 +31,13 @@ final class ProductionServerTests: XCTestCase {
     static let alwaysCLI = TrustedSurfacePolicy { _ in .trusted(.cli) }
 
     @discardableResult
-    func start(trusted: TrustedSurfacePolicy, legacy: (@Sendable () -> String?)? = nil) throws -> DaemonServer {
+    func start(trusted: TrustedSurfacePolicy, legacy: (@Sendable () -> String?)? = nil, optimize: Bool = true) throws -> DaemonServer {
         var timing = LeaseTiming.standard
         timing.reconcileIntervalMilliseconds = 0
         var cfg = DaemonConfiguration(stateDirectory: dirs.state, runtimeDirectory: dirs.runtime, namespaceKind: .default,
                                       timing: timing, tickIntervalMilliseconds: 20)
         cfg.legacyAuthorityCheck = legacy
+        cfg.optimizeInDefaultNamespace = optimize
         let box = inventory!
         let sources = SnapshotSources(observedDevices: { .success(box.current) })
         let s = DaemonServer(configuration: cfg, snapshots: sources, processes: processes, trustedSurface: trusted)
@@ -129,6 +130,45 @@ final class ProductionServerTests: XCTestCase {
         XCTAssertEqual(errorCode(try reserveOptimization(d, surface: .app)), .untrustedApprovalSurface, "claimed surface must match")
     }
 
+    /// D-278: with the release gate closed, the default namespace grants no hold that could begin an optimization;
+    /// reading (recovery) and restoring stay possible, and the service says so before anything is approved.
+    func testClosedReleaseGateRefusesOptimizingInTheDefaultNamespace() throws {
+        XCTAssertFalse(OptimizationReleaseGate.defaultNamespaceExecution, "opening the gate is a recorded Product Owner decision")
+        XCTAssertFalse(DaemonConfiguration(stateDirectory: dirs.state, runtimeDirectory: dirs.runtime, namespaceKind: .default)
+            .optimizeInDefaultNamespace, "closed unless a caller opens it")
+        try start(trusted: Self.alwaysCLI, optimize: false)
+        let c = try client()
+        waitForInventory(c)
+        processes.set([start(500)])
+        let list = try ok(c.call(.optimizationList, OptimizationListParams(surface: .cli), as: OptimizationListResult.self))
+        XCTAssertEqual(list.optimizeAvailable, false)
+        XCTAssertEqual(errorCode(try reserveOptimization(c)), .optimizationNotReleased)
+        XCTAssertTrue(try ok(c.call(.optimizationList, OptimizationListParams(surface: .cli), as: OptimizationListResult.self)).holds.isEmpty)
+        // An untrusted caller learns nothing about the gate.
+        servers.removeLast().stop()
+        try start(trusted: .refuseAll, optimize: false)
+        let u = try client()
+        waitForInventory(u)
+        XCTAssertEqual(errorCode(try reserveOptimization(u)), .untrustedApprovalSurface)
+        servers.removeLast().stop()
+        try start(trusted: Self.alwaysCLI, optimize: false)
+        let d = try client()
+        waitForInventory(d)
+        func reserve(_ operation: SimulatorOptimizationOperation, session: Int32?) throws -> Result<OptimizationHoldResult, IPCErrorBody> {
+            try d.call(.optimizationReserve, OptimizationReserveParams(
+                udid: udid, operation: operation, planId: "plan-1", clientInstanceId: "opt-1", ttlSeconds: 120, surface: .cli,
+                session: session.map { SimulatorBootSession(processID: $0, startMicroseconds: 1) }), as: OptimizationHoldResult.self)
+        }
+        func end(_ hold: OptimizationHold) throws {
+            _ = try ok(d.call(.optimizationFinish, OptimizationFinishParams(holdId: hold.id, clientInstanceId: "opt-1", outcome: .notStarted,
+                                                                            reason: nil, surface: .cli), as: OptimizationReleaseResult.self))
+        }
+        try end(try ok(reserve(.restore, session: 500)).hold)
+        // A hold without a session can never begin: it only reads the simulator.
+        try end(try ok(reserve(.optimize, session: nil)).hold)
+        XCTAssertEqual(errorCode(try reserve(.optimize, session: 500)), .optimizationNotReleased)
+    }
+
     /// Lease, running tests and other work exclude an optimization, and an optimization excludes a lease.
     func testOptimizationAndCoordinatedWorkExcludeEachOther() throws {
         try start(trusted: Self.alwaysCLI)
@@ -178,9 +218,11 @@ final class ProductionServerTests: XCTestCase {
         _ = try ok(c.call(.optimizationFinish, OptimizationFinishParams(holdId: held.id, clientInstanceId: "opt-1", outcome: .notStarted,
                                                                         reason: nil, surface: .cli), as: OptimizationReleaseResult.self))
         processes.set([])
-        // The optimization restarted the simulator: it needs new idle evidence before the next lease.
+        // The optimization restarted the simulator: it needs new idle evidence before the next lease. The service
+        // verifies an available device at most once per `verifyIntervalNanoseconds` (10 s), so the lease may be
+        // refused for that long (TD-M12-03); the wait has to be longer than the interval.
         var sequence: Int64 = 1
-        XCTAssertTrue(waitUntil {
+        XCTAssertTrue(waitUntil(timeout: 15) {
             sequence += 1
             usleep(150_000) // stay below the connection rate limit
             let r = try? c.call(.leaseAcquire, AcquireParams(requestId: "a\(sequence)", sequence: sequence, deviceId: self.udid, project: "proj"),

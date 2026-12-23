@@ -19,6 +19,12 @@ public protocol OptimizationCoordinating: Sendable {
     /// Ends a hold taken over by this process. Call only after the simulator's state is verified and recorded.
     func release(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal>
     func holds() async -> Result<[OptimizationHold], OptimizationRefusal>
+    /// Whether the service optimizes simulators at all (D-278), as its last answer to `holds()` said.
+    var optimizeAvailable: Bool { get }
+}
+
+extension OptimizationCoordinating {
+    public var optimizeAvailable: Bool { true }
 }
 
 /// One short connection per call. Ownership is the verified process plus `instanceId`, not the connection.
@@ -28,6 +34,9 @@ public final class DaemonOptimizationCoordination: OptimizationCoordinating {
     private let surface: ApprovalSurface
     /// Holds whose operation ended in this process, whether or not the service heard about it.
     private let ended = Mutex<Set<String>>([])
+    /// A service before M14 does not say; it optimized.
+    private let available = Mutex(true)
+    public var optimizeAvailable: Bool { available.withLock { $0 } }
 
     public init(socketPath: String, surface: ApprovalSurface, instanceId: String = "opt-" + UUID().uuidString.lowercased()) {
         self.socketPath = socketPath
@@ -63,6 +72,7 @@ public final class DaemonOptimizationCoordination: OptimizationCoordinating {
         let code: OptimizationRefusal.Code = switch e.code {
         case .unsupportedProtocolVersion, .unknownMethod, .methodRequiresNewerProtocol: .serviceOutdated
         case .untrustedApprovalSurface: .untrustedSurface
+        case .optimizationNotReleased: .notReleased
         case .deviceNotObserved: .inventoryNotReady
         case .deviceStateConflict where e.args["reason"] == "session_changed": .planChanged
         case .deviceStateConflict: e.args["boot_state"] != nil ? .deviceChanging : .deviceNotAvailable
@@ -131,9 +141,10 @@ public final class DaemonOptimizationCoordination: OptimizationCoordinating {
     public func holds() async -> Result<[OptimizationHold], OptimizationRefusal> {
         switch await call(.optimizationList, OptimizationListParams(surface: surface), OptimizationListResult.self) {
         case .success(let r):
+            available.withLock { $0 = r.optimizeAvailable ?? true }
             // An unreadable ledger may hide a hold of this simulator.
-            r.ledger == .ok ? .success(r.holds) : .failure(OptimizationRefusal(.serviceRefused, detail: "ledger_unavailable"))
-        case .failure(let e): .failure(e)
+            return r.ledger == .ok ? .success(r.holds) : .failure(OptimizationRefusal(.serviceRefused, detail: "ledger_unavailable"))
+        case .failure(let e): return .failure(e)
         }
     }
 }

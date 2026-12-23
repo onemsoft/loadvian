@@ -6937,6 +6937,23 @@
         }
       }
     },
+    "opt.refusal.not_released": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version of Loadvian does not optimize simulators yet."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian'ın bu sürümü simülatörleri henüz optimize etmiyor."
+          }
+        }
+      }
+    },
     "opt.refusal.unknown_category": {
       "extractionState": "manual",
       "localizations": {
@@ -20924,6 +20941,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu temizliği başlatan uygulama işlemi hâlâ sürdürüyor olabilir"
+          }
+        }
+      }
+    },
+    "lease.reason.optimization_not_released": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version of Loadvian does not optimize simulators yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian'ın bu sürümü simülatörleri henüz optimize etmiyor"
           }
         }
       }

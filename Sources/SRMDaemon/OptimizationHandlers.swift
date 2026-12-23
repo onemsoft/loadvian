@@ -64,7 +64,9 @@ extension RequestRouter {
         default:
             let p = try params(OptimizationListParams.self, data)
             try requireOptimizationSurface(peer, claimed: p.surface)
-            return ok(id, book.optimizationList())
+            var list = book.optimizationList()
+            list.optimizeAvailable = authority.optimizeAvailable
+            return ok(id, list)
         }
     }
 

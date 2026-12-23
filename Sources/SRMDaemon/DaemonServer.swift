@@ -218,7 +218,7 @@ public final class DaemonServer: @unchecked Sendable {
                                        restart: restart, probeExecution: .queue(probeQueue),
                                        maxSessionsPerPeer: cfg.maxSessionsPerPeer,
                                        legacyAuthorityCheck: cfg.namespaceKind == .default ? cfg.legacyAuthorityCheck : nil,
-                                       cleanup: cleanup, log: log)
+                                       cleanup: cleanup, optimizeInDefaultNamespace: cfg.optimizeInDefaultNamespace, log: log)
         let approvals = ApprovalBook(clock: clock)
         let coordinator = WorkloadCoordinator(authority: authority, clock: clock, configuration: cfg.policy,
                                               limits: cfg.coordinatorLimits, observe: { cache.policyObservation() },

@@ -146,7 +146,7 @@ enum OptimizationCLI {
 
     static func exitCode(_ c: OptimizationRefusal.Code) -> ExitCode {
         switch c {
-        case .providerNotInstalled, .providerIncompatible, .serviceUnavailable, .serviceOutdated: .unavailable
+        case .providerNotInstalled, .providerIncompatible, .serviceUnavailable, .serviceOutdated, .notReleased: .unavailable
         case .deviceChanging, .memoryPressure, .inventoryNotReady, .activeLease, .deviceInUse, .activityUnknown, .anotherOperation,
              .operationStillRunning: .tempFailure
         case .unknownCategory: .usage
@@ -339,6 +339,7 @@ enum OptimizationCLI {
             case .serviceOutdated: "The running Loadvian service is an older version. Restart it."
             case .serviceRefused: "The Loadvian service refused the operation."
             case .untrustedSurface: "Only the Loadvian app and the 'loadvian optimize' command next to the service may do this."
+            case .notReleased: "This version of Loadvian does not optimize simulators yet. Restoring and checking still work."
             case .inventoryNotReady: "The service has no current simulator list yet. Try again in a moment."
             case .activeLease: "The simulator is leased to a session."
             case .deviceInUse: "A build, test or other tool is using the simulator."

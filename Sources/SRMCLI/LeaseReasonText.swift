@@ -120,6 +120,7 @@ public enum LeaseReasonText {
         case .cleanupStateConflict: "Cleanup operation is in another state"
         case .cleanupOwnerActive: "The app that started this cleanup may still be running it"
         case .cleanupNamespaceRefused: "Cleanup holds are not available in this daemon namespace"
+        case .optimizationNotReleased: "This version of Loadvian does not optimize simulators yet"
         case .unrecognizedReason: "Unrecognized reason code"
         }
     }

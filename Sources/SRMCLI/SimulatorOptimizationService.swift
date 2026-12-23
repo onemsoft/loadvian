@@ -56,6 +56,8 @@ public struct OptimizationRefusal: Error, Sendable, Hashable {
         case serviceOutdated = "service_outdated"
         case serviceRefused = "service_refused"
         case untrustedSurface = "untrusted_surface"
+        /// The service does not optimize simulators in this version (release gate, D-278).
+        case notReleased = "not_released"
         case inventoryNotReady = "inventory_not_ready"
         case activeLease = "active_lease"
         case deviceInUse = "device_in_use"
@@ -66,7 +68,7 @@ public struct OptimizationRefusal: Error, Sendable, Hashable {
         /// Going back is a restart of the simulator: it needs neither SimSlim nor a possible optimization.
         public var preventsRestore: Bool {
             switch self {
-            case .providerNotInstalled, .providerIncompatible, .providerFailed, .journalIncompatible, .runtimeUnsupported: false
+            case .providerNotInstalled, .providerIncompatible, .providerFailed, .journalIncompatible, .runtimeUnsupported, .notReleased: false
             default: true
             }
         }
@@ -436,6 +438,7 @@ public struct SimulatorOptimizationService: Sendable {
                 return refuse(h.udid == udid && h.state == .uncertain ? .recoveryNeeded : .anotherOperation)
             }
         }
+        if operation == .optimize, !coordination.optimizeAvailable { return refuse(.notReleased) }
         guard d.booted else { return refuse(operation == .optimize ? .notRunning : .noRecordedState) }
         let p = pressure()
         guard p == .normal || p == .warning else { return refuse(.memoryPressure) }

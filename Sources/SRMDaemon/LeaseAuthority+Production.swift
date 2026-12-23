@@ -152,8 +152,10 @@ extension LeaseAuthority {
     }
 
     /// Creates an optimization hold atomically with the lease, availability and power facts of the device.
-    /// Works for unmanaged simulators and for available managed ones, in every namespace, without production
-    /// activation: each operation is approved individually by the user on a trusted surface.
+    /// Works for unmanaged simulators and for available managed ones, without production activation: each
+    /// operation is approved individually by the user on a trusted surface. In the default namespace a hold that
+    /// could begin an `optimize` operation also needs the release gate (D-278); a hold without a session only
+    /// reads (recovery), and restoring gives the simulator back, so neither is gated.
     public func reserveOptimization(_ p: OptimizationReserveParams, owner: CleanupReservationBook.Owner,
                                     observation: OptimizationObservation, book: CleanupReservationBook) throws -> OptimizationHold {
         let params = CleanupReserveParams(kind: .simulator, target: p.udid, planId: p.planId,
@@ -162,6 +164,9 @@ extension LeaseAuthority {
         try CleanupReservationBook.validate(params)
         return try lock.withLock {
             let store = try requireMutable(scope: nil)
+            if p.operation == .optimize, p.session != nil, !optimizeAvailable {
+                throw LeaseFailure(.optimizationNotReleased)
+            }
             let mono = clock.now().monotonicNanoseconds
             if try !guarded({ try store.leases(state: .active, deviceId: p.udid, limit: 1) }).isEmpty {
                 throw LeaseFailure(.deviceBusy, ["reason": "active_lease"])
@@ -182,6 +187,9 @@ extension LeaseAuthority {
             return hold
         }
     }
+
+    /// Whether this service grants holds that optimize (D-278).
+    public var optimizeAvailable: Bool { namespaceKind == .test || optimizeInDefaultNamespace }
 
     /// Audit trail of started and ended operations (best effort, like power operations).
     func auditOptimization(_ kind: String, _ hold: OptimizationHold, detail: String) {
