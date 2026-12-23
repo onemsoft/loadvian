@@ -2,7 +2,7 @@
 
 Tarih: 2026-12-23 · Dal: `claude/project-thread-ytrfog` (yerel, push yok) · Başlangıç: `943a74e` (M13 belgeleri; uygulama kodu `e1a286b`) · Kararlar: D-278 – D-286
 
-Durum: **optimizasyon kapısı açık (D-285), yayın adayı henüz üretilmedi.** Hedefli denetim ve imzalı aday bekliyor.
+Durum: **kapandı. PO kararı: yerel production kabulü GO, kabul edilen kaynak `0510304` (D-287).** Genel yayın M15.
 
 ## Yapılanlar
 
@@ -65,10 +65,15 @@ Son işlemi bitmemiş (kaydı `applying`, `restoring` ya da okunamayan) simülat
 - Fiziksel: `testFStopCommandsAreBoundToOneStart` (153 saniye) ve `testGACommandCreatedUnderAnotherStartIsEndedNotResumed` (57 saniye) geçti. İki tek kullanımlık simülatör de silindi.
 - Yayın derlemesi: temizlik yürütme ve inceleme modu simgeleri yok; `cleanup run/finish` → `feature_disabled` (inceleme sırasında doğrulandı). Temizlik kapısına dokunulmadı.
 
-## Açık kalanlar
+## Kurulum ve kabul (2026-12-23)
 
-1. **İmzalı ve notarize edilmiş yayın adayı**, ardından `release/v1.3.0/RC_MANIFEST.md`.
-2. **Kurulum için ayrı PO onayı:** kaynak SHA, artifact SHA-256, yedek ve geri dönüş adımlarıyla.
-3. Elle yapılacak denetimler: V-2602, V-2701, V-2801, V-2802, V-2803, V-2901 (S-3006 dahil), V-2902. V-2505 (iOS 27.x ve iPad) sonraki sürümde.
+- İmzalı ve notarize edilmiş aday `rc-0510304` PO onayıyla referans Mac'e kuruldu; ayrıntı `release/v1.3.0/RC_MANIFEST.md`. Depo yedeği ve RC2 uygulaması saklanıyor.
+- Servis 1.3.0, IPC 8, schema 6; kayıtlar korundu.
+- Kabulden sonra: menü çubuğu paneli açıldı, canlı değerleri gösterdi, "Simülatörler" düğmesi sayfayı açtı. Onay penceresi başlık, açıklama ve adlandırılmış iki düğme sunuyor; vazgeçme düğmesi tanımlı, varsayılan düğme yok. Kenar çubuğunda ok tuşlarıyla gezinme çalışıyor. Hiçbir işlem onaylanmadı.
+- Engelleyici olmayan bulgular: S-3008 (bir kez görülen anlık "hizmete ulaşılamıyor" uyarısı), S-3009 (Tab sırası ve Escape arka planda denetlenemedi).
+
+## Sonraki sürüme kalanlar
+
+V-2505 (iOS 27.x ve iPad), V-2602, V-2701, V-2801 (kalan kısım), V-2802, V-2803, V-2901, V-2902, V-2402.
 
 Push, merge, tag, GitHub Release, Homebrew ve web sitesi yapılmadı.

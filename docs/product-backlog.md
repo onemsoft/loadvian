@@ -478,7 +478,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 
 | ID | Item | P |
 |---|---|---|
-| V-2801 | By hand in the running app, EN and TR: menu bar panel with the service running, stopped and incompatible; the confirmation for deleting the measurement history; the client list in Integrations. M12 checked these by build, logic and text tests only | P0, M14 |
+| V-2801 | (Partly done 2026-12-23 on installed 1.3.0, TR, service running: the panel opens, shows live values and zero counts, and its Simulators button opens that page.) By hand in the running app, EN and TR: menu bar panel with the service running, stopped and incompatible; the confirmation for deleting the measurement history; the client list in Integrations. M12 checked these by build, logic and text tests only | P0, M14 |
 | V-2802 | Cursor: one real tool call from a current version. Its editor has to be operated by hand and its configuration belongs to the user | M14 |
 | V-2803 | Codex: tools used from an agent session. M12 checked only its MCP connection, because a session needs the user's account | M14 |
 | TD-M12-01 | An installed service older than IPC 8 answers growth and projects with `service_outdated`; `loadvian recommendations` then works without the saved history, as before M12 | With the next installation |
@@ -507,5 +507,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | S-3005 | Audit records of M9–M11 are quoted in the phase reports but not stored under `docs/reviews/` | P2 |
 | S-3006 | Accessibility: while the simulator detail panel is open, the controls of the list under it stay reachable. A press aimed at a button of the panel was delivered to the filter segment or pop-up behind it (seen in V-2508 with accessibility actions; a mouse click is not affected). Hide the covered list from accessibility while the panel is over it; check with VoiceOver in V-2901 | P1 |
 | S-3007 | A simulator with an unfinished optimization was offered for optimizing. **Done (D-285):** the advisor, `optimize eligibility` and the MCP tool know it from the record alone (`recovery_needed`) | Done |
+| S-3008 | Once, right after the activation dialog was cancelled, the app showed "service cannot be reached" (`frame_io`, errno 32) for a moment and reconnected by itself; the service had not stopped (same instance). One failed request should be retried before the banner is shown | P2 |
+| S-3009 | Accessibility: Tab order and the focus ring in the main window and Escape in the approval dialog could not be checked with background input (installed 1.3.0, 2026-12-23). Seen: arrow keys move the sidebar selection; the dialog exposes title, message, two named buttons and a cancel button, and has no default button. A pass by hand with the app in front and VoiceOver stays in V-2901 | P2 |
 | V-2505 | Not part of 1.3.0 (D-279): iOS 27.x and iPad stay refused | Next version |
 | V-2601, V-2602 (execution), V-2603, TD-M10-02 | Not part of 1.3.0: cleanup execution stays out of release builds. Mandatory before the cleanup gate is opened | Own milestone |
