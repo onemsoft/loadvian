@@ -48,7 +48,7 @@ struct AIWorkspaceView: View {
 enum AIText {
     /// Localized evidence/reason code; an unknown code stays visible as its technical identifier.
     static func code(_ c: String) -> String {
-        if c.hasPrefix("protected_class_") { return L("ai.class." + c.dropFirst(16).uppercased()) }
+        if c.hasPrefix("protected_class_") { return L("ai.class.\(c.dropFirst(16).uppercased())") }
         let key = "ai.code.\(c)"
         let v = L(key)
         return v == key ? c : v

@@ -147,7 +147,7 @@ private struct Vital: View {
                     Image(systemName: level.symbol).font(.system(size: 9.5)).foregroundStyle(level.color)
                 }
             }
-            Text(value).font(DS.Font.metricSmall).lineLimit(1).minimumScaleFactor(0.7).rollingNumber(value)
+            Text(value).font(DS.Font.metricSmall).lineLimit(1).minimumScaleFactor(0.7).liveNumber()
             if let trail {
                 Sparkline(values: trail, domain: domain, color: level == .warning || level == .critical ? level.color : DS.Palette.series1)
             } else {

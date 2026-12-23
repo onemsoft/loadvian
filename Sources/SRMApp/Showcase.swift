@@ -410,8 +410,8 @@ enum ShowcaseDriver {
                 model.paletteOpen = o["palette"] == "1"
                 model.welcomeOpen = o["welcome"] == "1"
                 NSApp.activate()
-                let panel = o["panel"] == "1"
-                if panel { showPanel(model) } else { panelWindow?.orderOut(nil) }
+                let panel = o["panel"] == "1" || o["sheet"] != nil
+                if let kind = o["sheet"] { showPanel(model, AnyView(sheet(kind, model))) } else if panel { showPanel(model) } else { panelWindow?.orderOut(nil) }
                 let window = panel ? panelWindow : mainWindow
                 if let size = o["size"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2, !panel {
                     window?.setContentSize(NSSize(width: size[0], height: size[1]))
@@ -428,10 +428,15 @@ enum ShowcaseDriver {
     static var mainWindow: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true } }
     static var panelWindow: NSWindow?
 
-    private static func showPanel(_ model: AppModel) {
+    /// The approval sheets on their own; their buttons stay disabled because the showcase has no execution.
+    @ViewBuilder private static func sheet(_ kind: String, _ model: AppModel) -> some View {
+        if kind == "cleanup" { showcaseCleanupSheet(model) } else { showcaseOptimizationSheet(ShowcaseFactory.udid(1), restore: kind == "restore") }
+    }
+
+    private static func showPanel(_ model: AppModel, _ view: AnyView = AnyView(MenuBarPanel())) {
         panelWindow?.orderOut(nil)
         let w = NSWindow(contentViewController: NSHostingController(
-            rootView: MenuBarPanel().environment(model).tint(DS.Brand.accent).environment(\.locale, Loc.locale)))
+            rootView: view.safeAreaInset(edge: .top, spacing: 0) { ShowcaseBanner() }.environment(model).tint(DS.Brand.accent).environment(\.locale, Loc.locale)))
         w.styleMask = [.titled, .fullSizeContentView]
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
@@ -465,7 +470,7 @@ struct ShowcaseBanner: View {
     var body: some View {
         Label(Loc.code == "tr" ? "Örnek veri: bu ekrandaki hiçbir değer bu Mac'te ölçülmedi." : "Sample data: nothing on this screen was measured on this Mac.",
               systemImage: "theatermasks")
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
             .foregroundStyle(DS.Palette.demo)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 5)

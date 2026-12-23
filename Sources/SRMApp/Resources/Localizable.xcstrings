@@ -2415,23 +2415,6 @@
         }
       }
     },
-    "cpu.busy": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Busy"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meşgul"
-          }
-        }
-      }
-    },
     "cpu.system": {
       "extractionState": "manual",
       "localizations": {
@@ -3061,40 +3044,6 @@
         }
       }
     },
-    "hw.arch": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Architecture"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mimari"
-          }
-        }
-      }
-    },
-    "hw.cores": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CPU cores"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CPU çekirdekleri"
-          }
-        }
-      }
-    },
     "hw.cores.split": {
       "extractionState": "manual",
       "localizations": {
@@ -3112,23 +3061,6 @@
         }
       }
     },
-    "hw.memory": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bellek"
-          }
-        }
-      }
-    },
     "hw.model": {
       "extractionState": "manual",
       "localizations": {
@@ -3142,23 +3074,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Model"
-          }
-        }
-      }
-    },
-    "hw.os": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS"
           }
         }
       }
@@ -4863,23 +4778,6 @@
         }
       }
     },
-    "mem.used": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kullanılan"
-          }
-        }
-      }
-    },
     "mem.wired": {
       "extractionState": "manual",
       "localizations": {
@@ -4982,40 +4880,6 @@
         }
       }
     },
-    "metric.memoryUsed": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory used"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kullanılan bellek"
-          }
-        }
-      }
-    },
-    "metric.memoryUsed.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "of %1$@ · %2$@ compressed"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ içinden · %2$@ sıkıştırılmış"
-          }
-        }
-      }
-    },
     "metric.needsTwoSamples": {
       "extractionState": "manual",
       "localizations": {
@@ -5084,23 +4948,6 @@
         }
       }
     },
-    "metric.swapActivity.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swap-in %@"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swap-in %@"
-          }
-        }
-      }
-    },
     "metric.swapUsed": {
       "extractionState": "manual",
       "localizations": {
@@ -5114,23 +4961,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Swap doluluğu"
-          }
-        }
-      }
-    },
-    "metric.swapUsed.detail": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "of %@ allocated"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ ayrılmış alanın"
           }
         }
       }
@@ -7753,142 +7583,6 @@
         }
       }
     },
-    "overview.insights": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recommendations"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öneriler"
-          }
-        }
-      }
-    },
-    "overview.live": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Live metrics"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Canlı ölçümler"
-          }
-        }
-      }
-    },
-    "overview.policy": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resource policy"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kaynak politikası"
-          }
-        }
-      }
-    },
-    "overview.simulators": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulators"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simülatörler"
-          }
-        }
-      }
-    },
-    "overview.subtitle": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conditions on this Mac, coordination status and recommendations."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu Mac’in durumu, koordinasyon durumu ve öneriler."
-          }
-        }
-      }
-    },
-    "overview.trend.cpu": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CPU busy (recent)"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CPU meşguliyeti (son dönem)"
-          }
-        }
-      }
-    },
-    "overview.trend.pressure": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory pressure (recent)"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bellek baskısı (son dönem)"
-          }
-        }
-      }
-    },
-    "overview.workloads": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Managed workloads"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yönetilen iş yükleri"
-          }
-        }
-      }
-    },
     "policies.configuration": {
       "extractionState": "manual",
       "localizations": {
@@ -8331,23 +8025,6 @@
         }
       }
     },
-    "policy.needsDaemon": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start the background service to see this."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bunu görmek için arka plan hizmetini başlatın."
-          }
-        }
-      }
-    },
     "policy.observation": {
       "extractionState": "manual",
       "localizations": {
@@ -8429,23 +8106,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kullanılamıyor"
-          }
-        }
-      }
-    },
-    "policy.pressureSignal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pressure signal"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Baskı sinyali"
           }
         }
       }
@@ -9245,23 +8905,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ önce"
-          }
-        }
-      }
-    },
-    "policy.unsupported": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Update the background service to see policy status."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Politika durumunu görmek için arka plan hizmetini güncelleyin."
           }
         }
       }
@@ -11408,23 +11051,6 @@
         }
       }
     },
-    "source.sysctl": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sysctl"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sysctl"
-          }
-        }
-      }
-    },
     "state.loading": {
       "extractionState": "manual",
       "localizations": {
@@ -12496,40 +12122,6 @@
         }
       }
     },
-    "target.demo": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demo environment"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demo ortamı"
-          }
-        }
-      }
-    },
-    "target.standard": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Background service"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arka plan hizmeti"
-          }
-        }
-      }
-    },
     "unit.perSecond": {
       "extractionState": "manual",
       "localizations": {
@@ -12870,23 +12462,6 @@
         }
       }
     },
-    "workloads.active": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Running or admitted"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Çalışan ya da kabul edilen"
-          }
-        }
-      }
-    },
     "workloads.empty": {
       "extractionState": "manual",
       "localizations": {
@@ -13002,40 +12577,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loadvian’ın koordine ettiği build ve testler: kararlar, durumlar ve nedenler."
-          }
-        }
-      }
-    },
-    "workloads.summary.demoNote": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synthetic workloads from the demo scenario."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demo senaryosundan sentetik iş yükleri."
-          }
-        }
-      }
-    },
-    "workloads.summary.note": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Builds are coordinated only after you turn on active management; until then agents can only observe."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Build’ler yalnızca aktif yönetimi açtıktan sonra koordine edilir; o zamana kadar ajanlar yalnızca gözleyebilir."
           }
         }
       }
@@ -15029,23 +14570,6 @@
         }
       }
     },
-    "menubar.section.resources": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resources"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kaynaklar"
-          }
-        }
-      }
-    },
     "menubar.section.coordination": {
       "extractionState": "manual",
       "localizations": {
@@ -15059,40 +14583,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Koordinasyon"
-          }
-        }
-      }
-    },
-    "menubar.ram": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RAM in use"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kullanılan RAM"
-          }
-        }
-      }
-    },
-    "menubar.ofTotal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ of %2$@"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ / %2$@"
           }
         }
       }
@@ -15365,40 +14855,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Başlatmak için Pano'yu açın. Bu Mac'in izlenmesi hizmet olmadan da çalışır."
-          }
-        }
-      }
-    },
-    "menubar.open.dashboard": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dashboard"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pano"
-          }
-        }
-      }
-    },
-    "menubar.open.approvals": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Approvals"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Onaylar"
           }
         }
       }
@@ -17001,125 +16457,6 @@
         }
       }
     },
-    "overview.fact.daemon": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Background service"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arka plan hizmeti"
-          }
-        }
-      }
-    },
-    "overview.fact.production": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active management"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktif yönetim"
-          }
-        }
-      }
-    },
-    "overview.fact.production.off": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Off (default)"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kapalı (varsayılan)"
-          }
-        }
-      }
-    },
-    "overview.fact.simulators": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulators"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simülatörler"
-          }
-        }
-      }
-    },
-    "overview.fact.simulators.value": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ running of %@"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ çalışıyor · toplam %@"
-          }
-        }
-      }
-    },
-    "overview.fact.workloads": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Workloads"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "İş yükleri"
-          }
-        }
-      }
-    },
-    "overview.fact.workloads.value": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ running · %@ waiting"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ çalışıyor · %@ bekliyor"
-          }
-        }
-      }
-    },
     "settings.advanced": {
       "extractionState": "manual",
       "localizations": {
@@ -17150,23 +16487,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desteklenen protokol sürümleri"
-          }
-        }
-      }
-    },
-    "overview.technical": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Technical details"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Teknik ayrıntılar"
           }
         }
       }
@@ -19258,23 +18578,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ tarandı"
-          }
-        }
-      }
-    },
-    "storage.scan.never": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not scanned yet. Nothing is scanned automatically."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Henüz taranmadı. Hiçbir şey otomatik taranmaz."
           }
         }
       }
@@ -21995,23 +21298,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temizlik Fırsatlarını İncele"
-          }
-        }
-      }
-    },
-    "storage.review.hide": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Review"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "İncelemeyi Gizle"
           }
         }
       }

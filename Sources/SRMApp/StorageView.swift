@@ -323,7 +323,7 @@ private struct DashboardCard: View {
         return VStack(alignment: .leading, spacing: DS.Space.m) {
             if total > 0 {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Fmt.diskBytes(total)).font(DS.Font.metric).rollingNumber(total)
+                    Text(Fmt.diskBytes(total)).font(DS.Font.metric).liveNumber()
                     Text(L(dashboard.distributionScope.isPartial ? "storage.distribution.captionSoFar" : "storage.distribution.caption",
                            Fmt.diskBytes(total)))
                         .font(DS.Font.caption).foregroundStyle(.secondary)
@@ -652,7 +652,7 @@ private struct ConfirmCleanupSheet: View {
             if unreadable {
                 NoticeView(level: .warning, title: L("cleanup.confirm.unreadable.title"), message: L("cleanup.confirm.unreadable"))
             }
-            Toggle(L("cleanup.confirm.ack"), isOn: $acknowledged).toggleStyle(.checkbox)
+            Toggle(isOn: $acknowledged) { Text(L("cleanup.confirm.ack")).fixedSize(horizontal: false, vertical: true) }.toggleStyle(.checkbox)
             if !model.cleanupExecutionEnabled {
                 Text(model.isDemo ? L("cleanup.exec.demo") : L("cleanup.exec.unavailable"))
                     .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -775,3 +775,11 @@ private struct CategoriesCard: View {
     case nil: return L("sim.storage.reclaimable.value", Fmt.diskBytes(b))
     }
 }
+
+#if DEBUG
+/// The approval sheet for design reviews (`Showcase`): it cannot approve, because execution is off there.
+@MainActor func showcaseCleanupSheet(_ model: AppModel) -> some View {
+    let review = model.cleanupReview
+    return ConfirmCleanupSheet(planID: review?.planID ?? "", selected: Array((review?.candidates ?? []).prefix(2)))
+}
+#endif

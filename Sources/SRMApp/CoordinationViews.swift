@@ -309,7 +309,7 @@ private struct CapacityCard: View {
     private func gauge(_ title: String, _ value: Int, _ max: Int) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.s) {
             Text(title).font(DS.Font.caption).foregroundStyle(.secondary)
-            Text("\(Fmt.count(value)) / \(Fmt.count(max))").font(DS.Font.metricSmall).rollingNumber(value)
+            Text("\(Fmt.count(value)) / \(Fmt.count(max))").font(DS.Font.metricSmall).liveNumber()
             let full = value >= max
             if max <= 8 {
                 HStack(spacing: 3) {

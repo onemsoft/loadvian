@@ -287,7 +287,7 @@ private struct OptimizationSheet: View {
                 NoticeView(level: kind == .restore ? .warning : .info, title: L("opt.warn.\(kind.rawValue).title"),
                            message: L("opt.warn.\(kind.rawValue)"))
             }
-            Toggle(L(kind == .optimize ? "opt.ack.optimize" : "opt.ack.restore"), isOn: $acknowledged)
+            Toggle(isOn: $acknowledged) { Text(L(kind == .optimize ? "opt.ack.optimize" : "opt.ack.restore")).fixedSize(horizontal: false, vertical: true) }
                 .toggleStyle(.checkbox).disabled(preview == nil)
             HStack {
                 if preview == nil, problem == nil { ProgressView().controlSize(.small) }
@@ -362,3 +362,10 @@ private struct OptimizationSheet: View {
         if preview != nil { Text(L("opt.restore.previous")).fixedSize(horizontal: false, vertical: true) }
     }
 }
+
+#if DEBUG
+/// The approval sheet for design reviews (`Showcase`).
+@MainActor func showcaseOptimizationSheet(_ udid: String, restore: Bool) -> some View {
+    OptimizationSheet(udid: udid, kind: restore ? .restore : .optimize)
+}
+#endif
