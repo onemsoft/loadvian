@@ -276,7 +276,8 @@ public struct SimulatorOptimizationService: Sendable {
         self.timing = timing
     }
 
-    public static func live(_ deps: CLIDependencies, surface: ApprovalSurface, socketPath: String? = nil) -> SimulatorOptimizationService {
+    public static func live(_ deps: CLIDependencies, surface: ApprovalSurface, socketPath: String? = nil,
+                            journal: FileOptimizationJournal = .live()) -> SimulatorOptimizationService {
         SimulatorOptimizationService(
             tool: SessionOptimizer(runner: deps.commandRunner, sessions: { udid in
                 SimulatorFootprintReader.roots(udid: udid)?.map {
@@ -284,7 +285,7 @@ public struct SimulatorOptimizationService: Sendable {
                 }
             }),
             coordination: DaemonOptimizationCoordination(socketPath: socketPath ?? deps.socketPath(), surface: surface),
-            journal: FileOptimizationJournal.live(),
+            journal: journal,
             inventory: { try? await deps.inventory() },
             pressure: { deps.snapshot().memory.pressure.state },
             measure: { SimulatorFootprintReader.read(udid: $0, bootedUDIDs: $1) })

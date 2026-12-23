@@ -17,6 +17,14 @@ extension AppModel {
 
     nonisolated static func cleanupSystem() -> LiveCleanupSystem { LiveCleanupSystem(testHome: cleanupTestHome) }
 
+    /// With a test home (development builds only) the optimization of this app uses the isolated service started by hand in
+    /// that folder and keeps its records there, like cleanup (D-282). Otherwise the user's own service and records.
+    nonisolated static func optimizationService() -> SimulatorOptimizationService {
+        guard let home = cleanupTestHome else { return .live(.live(), surface: .app) }
+        return .live(.live(), surface: .app, socketPath: home.socketPath,
+                     journal: FileOptimizationJournal(directory: URL(fileURLWithPath: home.path + "/optimization")))
+    }
+
     private func cleanupCoordination() -> DaemonCleanupCoordination {
         DaemonCleanupCoordination(socketPath: socketPath, surface: .app, appInstanceID: cleanupAppInstanceID)
     }
