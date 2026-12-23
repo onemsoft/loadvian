@@ -119,6 +119,19 @@ final class AdvisorEngineTests: XCTestCase {
         XCTAssertEqual(run { $0.host?.swapUsedBytes = 20 << 30 }.state, .healthy)
     }
 
+    func testPressureNamesTheLargestProgramOnlyFromACurrentScan() throws {
+        func with(_ age: TimeInterval) throws -> Recommendation {
+            try only(.memoryPressure) { i in
+                i.host = self.host(.warning)
+                i.processes = ProcessFacts(observedAt: self.now - age, memoryGroup: "Browser", memoryBytes: 6 * self.gb, memoryComplete: false, cpuGroup: nil)
+            }
+        }
+        let known = try with(10)
+        XCTAssertEqual(evidence(known, .largestMemoryGroup)?.value, .text("Browser"))
+        XCTAssertTrue(known.limitations.contains(.processGroupsIncomplete))
+        XCTAssertNil(evidence(try with(3_600), .largestMemoryGroup))
+    }
+
     func testSwapActivityUsesThePolicyLimits() throws {
         let high = try only(.swapActivity) { $0.host = self.host(swap: self.t.swapOutWarnBytesPerSecond) }
         XCTAssertEqual(high.priority, .high)

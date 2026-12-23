@@ -45,4 +45,4 @@ Pressure, swap, CPU and free-disk limits are those of `PolicyConfiguration`. The
 
 - The CLI takes two readings one second apart, so a CPU or swap statement there has low confidence. It does not know the app's pinned simulators.
 - Whether a simulator can be optimized is confirmed only by the optimization workflow itself; before that the confidence is medium.
-- The largest program is known only after the Resources page was open (process attribution runs there only).
+- The largest program is measured while the Resources or Recommendations page is open, and by the CLI only when memory pressure is not normal. The Overview summary may not know it yet.

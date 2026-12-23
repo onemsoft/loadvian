@@ -612,10 +612,10 @@ final class AppModel {
         demoScenarioRunning = false
     }
 
-    // MARK: Process attribution (only while the Resources page is visible)
+    // MARK: Process attribution (only while the Resources or Recommendations page is visible)
 
     private func updateAttributionLoop() {
-        let shouldRun = selection == .resources && isVisible
+        let shouldRun = (selection == .resources || selection == .recommendations) && isVisible
         if !shouldRun {
             attributionTask?.cancel()
             attributionTask = nil

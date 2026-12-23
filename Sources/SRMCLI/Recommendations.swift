@@ -94,6 +94,11 @@ enum RecommendationsCLI {
         input.coordination = coordination
         input.simulators = (try? listed.get()).map { SimulatorFacts.make($0) }
         input.optimizer = provider.map(OptimizerFacts.make)
+        // Which program uses the most memory matters only when memory is short.
+        if host.pressure != .normal, let scanner = deps.makeScanner?() {
+            let booted = Set(((try? listed.get())?.devices ?? []).filter { $0.state == .booted }.map(\.udid))
+            if case .success(let s) = await scanner.scan(bootedUDIDs: booted) { input.processes = ProcessFacts.make(s) }
+        }
         if let env = deps.storage {
             let summary = await SRMCommandLine.observeStorageSummary(env, deps).inventory
             input.runtimes = RuntimeFacts.make(summary.runtimes, at: summary.collectedAt.wallClock)
