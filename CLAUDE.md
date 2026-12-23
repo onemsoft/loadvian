@@ -2,7 +2,7 @@
 
 Rules for Claude Code in this repository. This file is the single source of project rules; `AGENTS.md` is the short entry for other agents and auditors and defers to it. The working method is described in `docs/engineering-standard.md`.
 
-## Current state (2026-12-23)
+## Current state (2026-12-24)
 
 Overwrite this section when the state changes; do not append. History lives in `docs/roadmap.md`, `docs/decision-log.md` and `docs/phases/`.
 
@@ -16,6 +16,7 @@ Overwrite this section when the state changes; do not append. History lives in `
 - **Source, M14 (in progress, branch `claude/project-thread-ytrfog`, local):** independent review at `e1a286b`: CONDITIONAL GO, accepted by the PO as the final technical review (D-279, `docs/reviews/m14-independent-review.md`). Version 1.3.0 with a narrowed scope: cleanup is plan and preview only. Stop commands are bound to one start of the simulator (D-284: created suspended with `simctl spawn -w`, resumed only as a child of the approved `launchd_sim`). The release gate `OptimizationReleaseGate.defaultNamespaceExecution` is **open** (D-285, PO instruction of 2026-12-23); only iOS 26.5 (23F73) iPhone simulators are optimized. TD-M12-03 closed (D-281). Packaging writes one folder per commit (D-280). Report: `docs/phases/m14-report.md`.
 - **M14 closed (D-287, 2026-12-23):** local production acceptance GO at `0510304`. For v1.3.0 a Fable 5.2 audit in a separate session replaced the Codex audit (D-286, exception for this version).
 - **M15:** 1.3.0 is published (`docs/distribution.md`). Never move the tag `v1.3.0`, never change the release assets, never rebuild `build/release/v1.3.0/rc-0510304/`. Open: website. Further pushes still need the PO's instruction and the accepted SHA (`loadvian.acceptedCommit`).
+- **Source, v1.4.0:** plan accepted (M15-A, D-289, `docs/intelligent-resource-optimization.md`; its M15-A to M18 are v1.4.0 milestones, not the release milestone M15 above). M15-B production cleanup preparation is in progress on branch `claude/project-thread-nc490x`; the cleanup gate is closed.
 - **Physical checks:** V-2504, V-2501, V-2506, the binding V-2507 and the app's optimization screens V-2508 passed on disposable iOS 26.5 iPhones (deleted). Not in 1.3.0: iOS 27.x and iPad (V-2505, Q-058). Open: cleanup screens (V-2602), Recommendations, menu bar and reset by hand (V-2701, V-2801), Cursor and Codex sessions (V-2802, V-2803), accessibility by hand and release performance (V-2901, V-2902; S-3006), V-2402. The iOS 26.5 runtime stays installed.
 
 ## Hard limits
@@ -39,7 +40,7 @@ These need an explicit instruction or approval from the Product Owner (Onur) for
 - Production activation, enrollment, real builds of other projects and scans of the real host need approval.
 
 **Files and privacy**
-- Never delete user files, caches or developer data. Cleanup execution stays compiled out of release builds; AI provider data is never cleaned.
+- Never delete user files, caches or developer data. AI provider data is never cleaned. For v1.4.0 (D-289) the build output remover may be compiled into release builds, but `CleanupReleaseGate.defaultNamespaceExecution` stays `false`: execution runs only in development builds, in a marked disposable test home with an isolated service. Opening the gate, and deleting any real project folder, each need the PO's approval.
 - Never read AI transcripts, provider databases, credentials, environment secrets or unrelated personal files.
 - No `sudo`, privileged helper, Full Disk Access requirement or mandatory external service. No new dependency without approval. Never change other projects, Xcode settings, `xcode-select` or client configurations (Claude Code, Codex, Cursor).
 - Never weaken a safety, leasing or authorization guarantee, a test or a guard to get a green result. If something is blocked, report it; do not look for another way.

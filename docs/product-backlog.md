@@ -447,7 +447,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | V-2505 | Session optimization on iOS 27.x and on an iPad (Q-058). Part of the M14 release acceptance (PO, 2026-12-23); each passed combination becomes a row of `OptimizationCompatibility` | P0, M14 |
 | V-2506 | One start of the simulator on a real device. **Passed on iOS 26.5 (2026-12-23)**, `docs/simslim-integration.md` §11.3 | Done |
 | V-2507 | Binding of a stop command to one start with `simctl spawn -w`. **Implemented and passed on a disposable iOS 26.5 iPhone (2026-12-23, D-284)**, `docs/simslim-integration.md` §11.5 | Done |
-| TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works | P1 |
+| TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works. Raised in v1.4.0 M15-A: upstream is at 0.19.0 (2026-12-23), only 0.16.0 is trusted, so new installations cannot optimize | P0, M17 or earlier |
 | TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
 | S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |
 | S-2223 | Session optimization for normal simulators (D-231): **implemented**, pending Codex verification and PO acceptance | Done |
@@ -511,3 +511,27 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | S-3009 | Accessibility: Tab order and the focus ring in the main window and Escape in the approval dialog could not be checked with background input (installed 1.3.0, 2026-12-23). Seen: arrow keys move the sidebar selection; the dialog exposes title, message, two named buttons and a cancel button, and has no default button. A pass by hand with the app in front and VoiceOver stays in V-2901 | P2 |
 | V-2505 | Not part of 1.3.0 (D-279): iOS 27.x and iPad stay refused | Next version |
 | V-2601, V-2602 (execution), V-2603, TD-M10-02 | Not part of 1.3.0: cleanup execution stays out of release builds. Mandatory before the cleanup gate is opened | Own milestone |
+
+## v1.4.0 — Intelligent Resource Optimization (proposed in v1.4.0 M15-A)
+
+Plan: `docs/intelligent-resource-optimization.md`. Nothing here is started; each milestone needs PO approval. "M15" alone is the closed v1.3.0 release (D-288).
+
+| ID | Item | P |
+|---|---|---|
+| S-3101 | One release gate for cleanup in service, app and CLI, production hold only for a client of the same installation, release builds with the build output remover only (plan §4.1, items 1–3) | P0, M15-B |
+| TD-M10-02 | Retention started by the user; lists and records apart; unknown keeps everything (plan §4.2) | P0, M15-B |
+| S-3102 | Projects used in the last 14 days are not preselected; an unknown date is never "old" | P0, M15-B |
+| S-3103 | Going back to 1.3.0 with an open cleanup: message in the app and step in `upgrade-and-rollback.md` | P0, M15-B |
+| V-2602 | Cleanup screens by hand in a test home | P0, M15-B |
+| S-3104 | Pilot path for exactly one real project folder with an isolated service; then V-2601 | P0, M15-C |
+| S-3105 | Smart Optimize: `SpaceGoalPlanner` in `AdvisorKit`, Storage page, `loadvian cleanup goal` (plan §7) | P0, M15-C |
+| S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them | P1, M16 |
+| S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones | P1, M16 |
+| S-3108 | Cursor is now Grok Build: check bundle identifier, process name and roots on macOS, then the names in the app. Everything stays protected | P1, M16 |
+| S-3109 | "Seems idle" for booted simulators, with evidence; before/after memory measurement | P1, M17 |
+| S-3110 | Shut down an idle simulator. Needs a PO decision (D-238) and a spike on a disposable iOS 26.5 iPhone | P1, M17, PO decision |
+| S-3111 | Ask a normal app to quit, never forced. Needs a PO decision (D-022, D-035) | P1, M17, PO decision |
+| V-3101 | Upgrade of a real 1.0.0 installation and `brew upgrade` to the new version | P0, M18 |
+| V-3102 | Observed free space with a local Time Machine snapshot present | P2 |
+| V-2603 | Repeat for the Xcode build that is current at release | P0, M18 |
+| S-3112 | Spikes: project index, module, SDK, symbol and compilation caches, old Claude Code versions | P2 |
