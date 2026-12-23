@@ -18,10 +18,16 @@ final class OptimizationModel {
     private(set) var running: (udid: String, phase: OptimizationPhase?)?
     private(set) var results: [String: OptimizationReport] = [:]
     private(set) var loading: Set<String> = []
+    /// Simulators whose last change did not end. Known from Loadvian's records before anyone opens their details, so
+    /// that nothing recommends optimizing them (S-3007).
+    private(set) var unfinished: Set<String> = []
 
     @ObservationIgnored private let service: SimulatorOptimizationService
 
-    init(service: SimulatorOptimizationService = .live(.live(), surface: .app)) { self.service = service }
+    init(service: SimulatorOptimizationService = .live(.live(), surface: .app)) {
+        self.service = service
+        if !Showcase.isActive { unfinished = service.unfinished() }
+    }
 
     func refresh(_ udid: String) async {
         guard !Showcase.isActive else { return }
@@ -106,6 +112,7 @@ final class OptimizationModel {
     }
 
     private func store(_ udid: String, _ r: Result<OptimizationStatus, OptimizationRefusal>) {
+        unfinished = service.unfinished()
         switch r {
         case .success(let s):
             statuses[udid] = s

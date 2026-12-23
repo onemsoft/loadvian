@@ -34,6 +34,8 @@ public struct CLIDependencies: Sendable {
     public var environment: @Sendable () -> [String: String]
     /// Phase 05: runs the fixed fixture commands of `workloads run` (argv only, bounded).
     public var commandRunner: any CommandRunner
+    /// Simulators whose last optimization did not end (S-3007). Reads Loadvian's own records only; empty in tests.
+    public var unfinishedOptimizations: @Sendable () -> Set<String> = { [] }
 
     public init(inventory: @escaping @Sendable () async throws(DiagnosticError) -> SimulatorInventory,
                 xcode: @escaping @Sendable () async -> XcodeEnvironment,
@@ -71,7 +73,7 @@ public struct CLIDependencies: Sendable {
         let discovery = SimulatorDiscovery(runner: runner, clock: clock)
         let locator = XcodeLocator(runner: runner, clock: clock)
         let collector = HostCollector(clock: clock)
-        return CLIDependencies(
+        var deps = CLIDependencies(
             inventory: { () async throws(DiagnosticError) -> SimulatorInventory in try await discovery.inventory() },
             xcode: { await locator.environment() },
             host: { collector.hostEnvironment() },
@@ -86,5 +88,7 @@ public struct CLIDependencies: Sendable {
             socketPath: { SRMPaths.defaultSocketPath() },
             environment: { [:] }
         )
+        deps.unfinishedOptimizations = { FileOptimizationJournal.live().unfinished() }
+        return deps
     }
 }

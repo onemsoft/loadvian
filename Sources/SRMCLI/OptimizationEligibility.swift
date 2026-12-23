@@ -63,6 +63,7 @@ struct OptimizationEligibility: Codable, Sendable, Hashable {
                 if !d.optimizationVerified { codes.append(.runtimeUnsupported) }
                 if d.state != .booted { codes.append(.notRunning) }
                 if c?.leasedDevices?.contains(d.udid) == true { codes.append(.activeLease) }
+                if d.optimization?.needsRecovery == true { codes.append(.recoveryNeeded) }
                 codes += common
                 return Simulator(udid: d.udid, name: d.name, runtime: d.runtimeName, state: d.state.rawValue, previewPossible: codes.isEmpty,
                                  blockers: codes.map(\.rawValue))
@@ -71,7 +72,7 @@ struct OptimizationEligibility: Codable, Sendable, Hashable {
 
     static func collect(_ deps: CLIDependencies, socket: String) async throws(DiagnosticError) -> OptimizationEligibility {
         let inventory = try await deps.inventory()
-        return make(now: deps.clock.now().wallClock, simulators: SimulatorFacts.make(inventory),
+        return make(now: deps.clock.now().wallClock, simulators: SimulatorFacts.make(inventory, unfinished: deps.unfinishedOptimizations()),
                     tool: await deps.providers().first?.status(includeCatalog: false),
                     coordination: RecommendationsCLI.observe(socket, deps), pressure: deps.snapshot().memory.pressure.state)
     }

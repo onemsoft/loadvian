@@ -166,7 +166,16 @@ public struct SimulatorFacts: Sendable, Hashable {
         self.devices = devices
     }
 
-    public static func make(_ inv: SimulatorInventory, pinned: Set<String> = [], optimization: [String: OptimizationFact] = [:]) -> SimulatorFacts {
+    /// - Parameter unfinished: simulators whose last optimization did not end. They count as needing a check even when
+    ///   nobody asked for their status yet, so nothing recommends optimizing them (S-3007).
+    public static func make(_ inv: SimulatorInventory, pinned: Set<String> = [], optimization: [String: OptimizationFact] = [:],
+                            unfinished: Set<String> = []) -> SimulatorFacts {
+        let open = Set(unfinished.map { $0.uppercased() })
+        func fact(_ udid: String) -> OptimizationFact? {
+            let asked = optimization[udid] ?? optimization[udid.uppercased()]
+            guard open.contains(udid.uppercased()) else { return asked }
+            return OptimizationFact(alreadyChanged: asked?.alreadyChanged ?? true, needsRecovery: true, refusal: asked?.refusal)
+        }
         let runtimes = Dictionary(inv.runtimes.map { ($0.identifier, $0) }, uniquingKeysWith: { a, _ in a })
         let families = Dictionary(inv.deviceTypes.map { ($0.identifier, $0.productFamily) }, uniquingKeysWith: { a, _ in a })
         let pins = Set(pinned.map { $0.uppercased() })
@@ -183,7 +192,7 @@ public struct SimulatorFacts: Sendable, Hashable {
                 optimizationVerified: OptimizationCompatibility.isVerified(platform: r?.platform, version: r?.version, build: r?.buildVersion,
                                                                            deviceFamily: d.deviceTypeIdentifier.flatMap { families[$0] ?? nil }),
                 lastUsedAt: d.lastUsedAt.flatMap(date), reportedBytes: d.reportedDataSizeBytes.flatMap { $0 >= 0 ? UInt64($0) : nil },
-                pinned: pins.contains(d.udid.uppercased()), optimization: optimization[d.udid] ?? optimization[d.udid.uppercased()])
+                pinned: pins.contains(d.udid.uppercased()), optimization: fact(d.udid))
         }, runtimeIDs: Set(runtimes.keys))
     }
 

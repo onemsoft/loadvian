@@ -446,7 +446,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | V-2508 | Physical check of the app's optimization screens (D-240). **Passed on a disposable iOS 26.5 iPhone (2026-12-23)**, `docs/simslim-integration.md` §11.4 | Done |
 | V-2505 | Session optimization on iOS 27.x and on an iPad (Q-058). Part of the M14 release acceptance (PO, 2026-12-23); each passed combination becomes a row of `OptimizationCompatibility` | P0, M14 |
 | V-2506 | One start of the simulator on a real device. **Passed on iOS 26.5 (2026-12-23)**, `docs/simslim-integration.md` §11.3 | Done |
-| V-2507 | (Repetition and decision in M14, D-240) Probe of `simctl spawn -w` as a binding to one start. **Supported in one attempt on iOS 26.5 (2026-12-23)**, §11.3; implementing it is a PO decision (D-239) | Done |
+| V-2507 | Binding of a stop command to one start with `simctl spawn -w`. **Implemented and passed on a disposable iOS 26.5 iPhone (2026-12-23, D-284)**, `docs/simslim-integration.md` §11.5 | Done |
 | TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works | P1 |
 | TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
 | S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |
@@ -501,11 +501,11 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | ID | Item | P |
 |---|---|---|
 | S-3001 | When an optimization hold ends, reset `lastVerifyCheck` of the device, so that a lease is possible at once and not up to 10 s later (D-281) | P2 |
-| S-3002 | While the release gate is closed (D-278), `get_optimization_eligibility`, `loadvian optimize eligibility` and the rule "A running simulator can be optimized" do not know it: they read the service without a trusted call. Only relevant if a version ships with the gate closed | P1 if the gate stays closed |
+| S-3002 | (Obsolete: the gate is open since D-285.) Eligibility and the advisor did not know a closed release gate | Closed |
 | S-3003 | The segments of the storage bar can be selected with the mouse only (`DesignSystem.swift`, `onTapGesture`); the list below offers the same information | P2 |
 | S-3004 | MCP identifiers may start with `-` (`^[A-Za-z0-9._:-]{1,64}$`). Only read-only commands are reachable with them, and values are passed as separate arguments | P2 |
 | S-3005 | Audit records of M9–M11 are quoted in the phase reports but not stored under `docs/reviews/` | P2 |
 | S-3006 | Accessibility: while the simulator detail panel is open, the controls of the list under it stay reachable. A press aimed at a button of the panel was delivered to the filter segment or pop-up behind it (seen in V-2508 with accessibility actions; a mouse click is not affected). Hide the covered list from accessibility while the panel is over it; check with VoiceOver in V-2901 | P1 |
-| S-3007 | The rule "A running simulator can be optimized" is shown on the Overview while that simulator has an unfinished operation that needs a check (seen in V-2508). The detail panel is correct; the rule should give way to the check | P2 |
+| S-3007 | A simulator with an unfinished optimization was offered for optimizing. **Done (D-285):** the advisor, `optimize eligibility` and the MCP tool know it from the record alone (`recovery_needed`) | Done |
 | V-2505 | Not part of 1.3.0 (D-279): iOS 27.x and iPad stay refused | Next version |
 | V-2601, V-2602 (execution), V-2603, TD-M10-02 | Not part of 1.3.0: cleanup execution stays out of release builds. Mandatory before the cleanup gate is opened | Own milestone |

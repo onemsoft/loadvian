@@ -133,9 +133,9 @@ final class ProductionServerTests: XCTestCase {
     /// D-278: with the release gate closed, the default namespace grants no hold that could begin an optimization;
     /// reading (recovery) and restoring stay possible, and the service says so before anything is approved.
     func testClosedReleaseGateRefusesOptimizingInTheDefaultNamespace() throws {
-        XCTAssertFalse(OptimizationReleaseGate.defaultNamespaceExecution, "opening the gate is a recorded Product Owner decision")
-        XCTAssertFalse(DaemonConfiguration(stateDirectory: dirs.state, runtimeDirectory: dirs.runtime, namespaceKind: .default)
-            .optimizeInDefaultNamespace, "closed unless a caller opens it")
+        XCTAssertTrue(OptimizationReleaseGate.defaultNamespaceExecution, "open since D-285; closing or opening it is a recorded Product Owner decision")
+        XCTAssertEqual(DaemonConfiguration(stateDirectory: dirs.state, runtimeDirectory: dirs.runtime, namespaceKind: .default)
+            .optimizeInDefaultNamespace, OptimizationReleaseGate.defaultNamespaceExecution, "a service follows the gate unless a caller sets it")
         try start(trusted: Self.alwaysCLI, optimize: false)
         let c = try client()
         waitForInventory(c)

@@ -361,6 +361,7 @@ final class OptimizationServiceTests: XCTestCase {
         XCTAssertEqual(record()?.state, .applying)
         let st = try await s.status(udid: udid).get()
         XCTAssertEqual(st.state, .needsRecovery)
+        XCTAssertEqual(s.unfinished(), [udid], "known from the record alone (S-3007)")
         assertRefused(await s.preview(udid: udid, profile: .maximum), .recoveryNeeded)
         assertRefused(await s.restorePreview(udid: udid), .recoveryNeeded)
 

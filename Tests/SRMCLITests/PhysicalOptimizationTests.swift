@@ -218,6 +218,63 @@ final class PhysicalOptimizationTests: XCTestCase {
         XCTAssertEqual(try settings(), before)
     }
 
+    /// V-2507 (D-284): a stop command is bound to the approved start. The simulator is restarted directly before the 40th
+    /// stop command is created; that command and the later ones must not stop anything in the new start.
+    func testFStopCommandsAreBoundToOneStart() async throws {
+        let before = try settings()
+        struct Restarting: CommandRunner {
+            let count = EndingRunner.Count(), inner = ProcessCommandRunner(), udid: String
+            func run(_ spec: CommandSpec) async throws -> CommandResult {
+                if spec.arguments.contains("bootout"), count.next() == 40 {
+                    for verb in ["shutdown", "boot"] {
+                        _ = try await inner.run(CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", verb, udid], label: verb,
+                                                            timeout: .seconds(120), maxStdoutBytes: 4096))
+                    }
+                }
+                return try await inner.run(spec)
+            }
+        }
+        func suspended() throws -> [SessionChild] {
+            let now = try XCTUnwrap(try service().tool.session(udid: udid).get())
+            return try XCTUnwrap(SessionProcesses.live.children(now.processID)).filter { $0.arguments.contains("bootout") }
+        }
+        let cut = service(Restarting(udid: udid))
+        let plan = try await cut.preview(udid: udid, profile: .balanced).get()
+        let r = try await cut.execute(plan).get()
+        show("F1 " + OptimizationCLI.Text.report(r))
+        XCTAssertEqual(r.outcome, .uncertain)
+        XCTAssertNotEqual(try cut.tool.session(udid: udid).get(), plan.session, "the simulator runs in another start")
+        try await Task.sleep(for: .seconds(25))
+        // Nothing reached the new start: every service of the plan is loaded there, and no command waits in it.
+        let seen = try await cut.tool.observe(udid: udid, booted: true, services: Set(plan.target)).get()
+        show("F1 new start: \(seen.loaded.count) of \(plan.target.count) loaded, \(try suspended().count) suspended commands")
+        XCTAssertEqual(seen.loaded, Set(plan.target).subtracting(plan.current))
+        XCTAssertEqual(try suspended(), [])
+        let st = try await cut.recover(udid: udid).get()
+        show("F1 recovered: " + OptimizationCLI.Text.status(st))
+        XCTAssertEqual(st.state, .standard)
+
+        // The undisturbed path with bound commands, and the restore by the user's own restart.
+        let s = service(), clock = ContinuousClock()
+        // Another app may watch a simulator that was just started; Loadvian refuses meanwhile, so the preview waits for it.
+        var free = await s.preview(udid: udid, profile: .balanced)
+        for _ in 0..<60 {
+            guard case .failure(let e) = free, e.code == .deviceInUse else { break }
+            try await Task.sleep(for: .seconds(2))
+            free = await s.preview(udid: udid, profile: .balanced)
+        }
+        let again = try free.get()
+        var done: OptimizationReport?
+        let took = try await clock.measure { done = try await s.execute(again).get() }
+        show("F2 " + OptimizationCLI.Text.report(try XCTUnwrap(done)) + " in \(took)")
+        XCTAssertEqual(done?.outcome, .verified)
+        XCTAssertEqual(try suspended(), [])
+        try await restore(s)
+        let end = try await s.downgradeCheck().get()
+        XCTAssertTrue(end.isSafe)
+        XCTAssertEqual(try settings(), before)
+    }
+
     /// The simulator is restarted by something else while it is optimized: nothing is left, and nothing has to be done.
     func testDARestartFromOutsideEndsIt() async throws {
         let s = service(), before = try settings()

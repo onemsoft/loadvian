@@ -1,13 +1,13 @@
 # M14 — Bağımsız Kabul ve Yayın Hazırlığı: Ara Rapor
 
-Tarih: 2026-12-23 · Dal: `claude/project-thread-ytrfog` (yerel, push yok) · Başlangıç: `943a74e` (M13 belgeleri; uygulama kodu `e1a286b`) · Kararlar: D-278 – D-283
+Tarih: 2026-12-23 · Dal: `claude/project-thread-ytrfog` (yerel, push yok) · Başlangıç: `943a74e` (M13 belgeleri; uygulama kodu `e1a286b`) · Kararlar: D-278 – D-285
 
-Durum: **yayın adayı henüz üretilmedi.** Kod ve fiziksel doğrulama tamam; Codex denetimi, kapı kararı ve imzalı aday bekliyor.
+Durum: **optimizasyon kapısı açık (D-285), yayın adayı henüz üretilmedi.** Hedefli denetim ve imzalı aday bekliyor.
 
 ## Yapılanlar
 
 - **Bağımsız inceleme** (`docs/reviews/m14-independent-review.md`): `e1a286b` için KOŞULLU GO. PO tarafından nihai teknik inceleme olarak kabul edildi (D-279).
-- **F-01 giderildi (D-278):** varsayılan ad alanında optimizasyon artık kodla zorlanan bir yayın kapısının arkasında. `OptimizationReleaseGate.defaultNamespaceExecution = false`. Hizmet tutmayı reddediyor (`optimization_not_released`), CLI ve uygulama önizlemeyi reddediyor (`not_released`). Geri yükleme, kurtarma ve okuma açık kalıyor. Test ad alanı etkilenmiyor.
+- **F-01 giderildi (D-278):** varsayılan ad alanında optimizasyon kodla zorlanan bir yayın kapısının arkasında. Kapı, oturum bağlama doğrulandıktan sonra PO talimatıyla açıldı (D-285); kapalıyken Hizmet tutmayı reddediyor (`optimization_not_released`), CLI ve uygulama önizlemeyi reddediyor (`not_released`). Geri yükleme, kurtarma ve okuma açık kalıyor. Test ad alanı etkilenmiyor.
 - **TD-M12-03 kapandı (D-281):** hata testteydi; hizmet 10 saniyelik doğrulama aralığında güvenli yönde reddediyor, test artık aralıktan uzun bekliyor. Ürün davranışı değişmedi.
 - **Sürüm 1.3.0:** kimlikler, README, CHANGELOG, sürüm notu taslağı (`release/v1.3.0/RELEASE_NOTES.md`), MCP araç sonuçlarının ne içerdiği (`docs/mcp.md` §5).
 - **Paketleme (D-280):** her commit için ayrı klasör (`build/release/v1.3.0/rc-<sha7>/`), kirli çalışma ağacını ve var olan klasörü reddediyor, kaynak commit'i ve SHA-256'yı yazıyor. Kabul edilmiş bir aday bir daha üzerine yazılamıyor.
@@ -30,17 +30,36 @@ Temizlik: test simülatörü silindi. iOS 27.2 cihazları kapalı ve değişmemi
 
 Bulgular: ayrıntı bölmesi açıkken altındaki liste denetimleri erişilebilirlik üzerinden ulaşılabilir kalıyor (S-3006, P1, V-2901 ile VoiceOver'da denenmeli). Yarım kalmış işlemi olan simülatör için Genel Bakış'ta "optimize edilebilir" önerisi görünüyor (S-3007, P2).
 
+## V-2507: oturum bağlama (D-284)
+
+Durdurma komutları artık onaylanan simülatör başlangıcına bağlı. Her komut `simctl spawn -w` ile askıda oluşturuluyor. Loadvian komutu yalnız şu koşullarda sürdürüyor: onaylanan `launchd_sim` sürecinin doğrudan çocuğu, durdurulmuş durumda, beklenen argümanlarla, tek ve yeni; ve o `launchd_sim` hâlâ simülatörün başlangıcı. Başka her durumda komut sürdürülmüyor ve sonlandırılıyor. Loadvian yalnız kendi oluşturduğu süreçlere sinyal gönderiyor; hizmet (daemon) hâlâ hiçbir sürece dokunmuyor.
+
+Tek kullanımlık iPhone 17, iOS 26.5 (23F73), sonra silindi. Ayrıntı: `docs/simslim-integration.md` §11.5.
+
+| Adım | Sonuç |
+|---|---|
+| 40. durdurma komutundan hemen önce simülatör yeniden başlatıldı | Yeni başlangıçta planın **106 servisinden 106'sı yüklü**, askıda komut kalmadı, kurtarma "Standart" dedi. Bağlama olmadan aynı adım yeni başlangıçta bir servisi durduruyordu (V-2506) |
+| Kesintisiz Dengeli profil, bağlı komutlarla | Doğrulandı, iki kez geri okundu, ölçümlerle birlikte yaklaşık 80 saniye |
+| Dışarıdan yeniden başlatmayla geri yükleme | Doğrulandı; kayıtlı ayarlar değişmedi |
+
+Sınırlar: tek sistem sürümü ve iPhone. İstemci, komutlar askıdayken kapanırsa o komutlar askıda kalır, hiçbir şey yapmaz ve simülatörün o başlangıcıyla birlikte biter.
+
+## S-3007
+
+Son işlemi bitmemiş (kaydı `applying`, `restoring` ya da okunamayan) simülatör artık optimize edilebilir gösterilmiyor. Öneri motoru, `loadvian optimize eligibility` ve MCP aracı bunu yalnız kayıttan biliyor (`recovery_needed`); kimsenin önce durumu sorması gerekmiyor.
+
 ## Doğrulama
 
-- Tam regresyon `8dffb21` üzerinde: **865 test, 0 hata**. Sonraki değişiklikler (uygulamanın geliştirme bağlantısı, geliştirmeye özel hizmet seçeneği, belgeler) için tam koşu tekrarlanmadı; derleme (debug ve release) geçti.
-- Yayın derlemesi: temizlik yürütme ve inceleme modu simgeleri yok; `cleanup run/finish` → `feature_disabled` (inceleme sırasında doğrulandı).
+- Tam regresyon `8dffb21` üzerinde: **865 test, 0 hata**. PO talimatıyla tekrarlanmadı.
+- Son değişiklik için hedefli koşu (ProviderKit, SRMCLI, hizmetin production testleri, AdvisorKit, MCP, IPC, çeviri): **266 test, 0 hata**.
+- Fiziksel: `testFStopCommandsAreBoundToOneStart` geçti (153 saniye).
+- Yayın derlemesi: temizlik yürütme ve inceleme modu simgeleri yok; `cleanup run/finish` → `feature_disabled` (inceleme sırasında doğrulandı). Temizlik kapısına dokunulmadı.
 
 ## Açık kalanlar
 
-1. **Kapı kararı (PO):** kapı bu kaynakta kapalı. V-2508 geçti; bağlama algılama ile (D-235), D-239'daki daha sıkı bağlama uygulanmadı. Kapıyı açmak tek sabit ve kesin bir commit üzerinde PO kararı ister.
-2. **Dar Codex denetimi:** kapsam `docs/reviews/m14-codex-audit-brief.md` içinde. Codex bu makinede komut satırından çalıştırılamadı; denetimi PO başlatıyor.
-3. **İmzalı ve notarize edilmiş yayın adayı**, ardından `release/v1.3.0/RC_MANIFEST.md`.
-4. **Kurulum için ayrı PO onayı:** kaynak SHA, artifact SHA-256, yedek ve geri dönüş adımlarıyla.
-5. Elle yapılacak denetimler: V-2602, V-2701, V-2801, V-2802, V-2803, V-2901, V-2902.
+1. **Hedefli denetim** (ayrı oturum): kapsam `docs/reviews/m14-codex-audit-brief.md` içinde.
+2. **İmzalı ve notarize edilmiş yayın adayı**, ardından `release/v1.3.0/RC_MANIFEST.md`.
+3. **Kurulum için ayrı PO onayı:** kaynak SHA, artifact SHA-256, yedek ve geri dönüş adımlarıyla.
+4. Elle yapılacak denetimler: V-2602, V-2701, V-2801, V-2802, V-2803, V-2901 (S-3006 dahil), V-2902. V-2505 (iOS 27.x ve iPad) sonraki sürümde.
 
 Push, merge, tag, GitHub Release, Homebrew ve web sitesi yapılmadı.

@@ -121,6 +121,20 @@ public protocol OptimizationJournaling: Sendable {
     func recorded() -> [String]?
 }
 
+extension OptimizationJournaling {
+    /// Simulators whose last change did not end, or whose record cannot be read: the result must be checked before
+    /// anything else is offered for them (S-3007). Empty when the records cannot be listed; a preview refuses then anyway.
+    public func unfinished() -> Set<String> {
+        Set((recorded() ?? []).filter {
+            switch load($0) {
+            case .unreadable: true
+            case .record(let r): r.isUnresolved
+            case .none: false
+            }
+        }.map { $0.uppercased() })
+    }
+}
+
 /// One private (0600) file per simulator in Loadvian's own application support folder. Separate from the
 /// authority store: no schema change, and the file of one simulator is written only under its daemon hold.
 public struct FileOptimizationJournal: OptimizationJournaling {

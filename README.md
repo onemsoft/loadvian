@@ -128,7 +128,7 @@ The published version is 1.0.0. The client table above and the items marked 1.3.
 - Policy thresholds are starting values from the reference Mac, not universally calibrated.
 - No cleanup execution; storage plans are dry-run data.
 - MCP clients: see the table above. 1.0.0 was released with Claude Code verified, Cursor partially verified and Codex not verified.
-- 1.3.0: simulator optimization is verified for iOS 26.5 (23F73) iPhone simulators only and is switched off by a release gate until its acceptance is complete. iOS 27.x and iPad simulators are refused.
+- 1.3.0: simulator optimization works on iOS 26.5 (23F73) iPhone simulators only. iOS 27.x and iPad simulators are refused as not verified.
 - Energy impact and wake-ups were not measured (they require root tools).
 - Real devices are observed, never managed. No Android support.
 

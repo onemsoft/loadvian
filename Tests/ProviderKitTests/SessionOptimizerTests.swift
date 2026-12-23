@@ -6,7 +6,46 @@ import XCTest
 private let exe = "/opt/homebrew/bin/simslim"
 private let udid = "FA4E0000-0000-4000-8000-000000000001"
 
+/// The processes a simulator would hold: every `spawn -w` command appears suspended and waits to be resumed or ended.
+private final class Procs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var table: [Int32: (child: SessionChild, parent: Int32)] = [:]
+    private var pid: Int32 = 100
+    private var _resumed: [SessionChild] = [], _killed: [SessionChild] = []
+    /// The `launchd_sim` under which new commands appear.
+    var parent: Int32 = 7
+    var stopped = true
+    var readable = true
+    var resumed: [SessionChild] { lock.withLock { _resumed } }
+    var killed: [SessionChild] { lock.withLock { _killed } }
+
+    func spawn(_ arguments: [String]) -> SessionChild {
+        lock.withLock {
+            pid += 1
+            let c = SessionChild(pid: pid, startMicroseconds: SessionOptimizer.nowMicroseconds(), stopped: stopped, arguments: arguments)
+            table[pid] = (c, parent)
+            return c
+        }
+    }
+    /// nil while suspended; true once resumed, false once ended.
+    func outcome(_ c: SessionChild) -> Bool? {
+        lock.withLock { _resumed.contains(c) ? true : _killed.contains(c) ? false : nil }
+    }
+    var value: SessionProcesses {
+        SessionProcesses(children: { [self] parent in
+            lock.withLock { readable ? table.values.filter { $0.parent == parent }.map(\.child) : nil }
+        }, signal: { [self] child, signal in
+            lock.withLock {
+                guard table.removeValue(forKey: child.pid) != nil else { return false }
+                if signal == SIGCONT { _resumed.append(child) } else { _killed.append(child) }
+                return true
+            }
+        })
+    }
+}
+
 private final class Runner: CommandRunner, @unchecked Sendable {
+    let procs = Procs()
     private let lock = NSLock()
     private var _argv: [[String]] = []
     private var running = 0
@@ -31,6 +70,18 @@ private final class Runner: CommandRunner, @unchecked Sendable {
             return answers[spec.arguments.last ?? ""] ?? answers[spec.arguments[1]] ?? .success(.exited(0))
         }
         defer { lock.withLock { running -= 1 } }
+        if spec.arguments.contains("-w") {
+            // Suspended until someone resumes or ends it; a cancelled `simctl` leaves it behind.
+            let child = procs.spawn(Array(spec.arguments.dropFirst(4)))
+            while true {
+                if let resumed = procs.outcome(child) {
+                    if resumed { break }
+                    return CommandResult(label: spec.label, termination: .signaled(15), stdout: Data(), stderr: Data())
+                }
+                if Task.isCancelled { throw CommandError.cancelled(label: spec.label) }
+                try? await Task.sleep(for: .milliseconds(1))
+            }
+        }
         if spec.arguments.contains("bootout") { try? await Task.sleep(for: .milliseconds(5)) }
         onCommand(spec.arguments.last ?? "")
         let out = spec.arguments[0] == "profiles" ? profiles : spec.arguments.last == "list" ? list : ""
@@ -57,7 +108,8 @@ final class SessionOptimizerTests: XCTestCase {
         let one = [running]
         return SessionOptimizer(runner: runner, provider: SimSlimProvider(
             runner: runner, homeDirectory: "/Users/x", trust: trust ?? .catalog(runner.profiles),
-            isExecutable: { installed && $0 == exe }), sessions: sessions ?? { _ in one }, storeRoot: root)
+            isExecutable: { installed && $0 == exe }), sessions: sessions ?? { _ in one }, storeRoot: root,
+            processes: runner.procs.value, bindWait: .milliseconds(150))
     }
 
     private var storeDir: String { root + "/com.apple.CoreSimulator.SimDevice." + udid }
@@ -160,7 +212,9 @@ final class SessionOptimizerTests: XCTestCase {
         let services = Set((1...12).map { "com.apple.s" + String(format: "%02d", $0) })
         let done = await tool.stop(udid: udid, services: services, in: running)
         XCTAssertEqual(done, .finished)
-        XCTAssertEqual(Set(runner.argv), Set(services.map { ["/usr/bin/xcrun", "simctl", "spawn", udid, "launchctl", "bootout", "system/" + $0] }))
+        XCTAssertEqual(Set(runner.argv), Set(services.map { ["/usr/bin/xcrun", "simctl", "spawn", "-w", udid, "launchctl", "bootout", "system/" + $0] }))
+        XCTAssertEqual(runner.procs.resumed.count, 12)
+        XCTAssertEqual(runner.procs.killed, [])
         XCTAssertEqual(runner.argv.count, 12)
         XCTAssertLessThanOrEqual(runner.mostAtOnce, SessionOptimizer.concurrentStops)
 
@@ -230,15 +284,87 @@ final class SessionOptimizerTests: XCTestCase {
         }
         XCTAssertEqual(runner.argv, [], "nothing was started")
 
-        // Another start after five checks: the commands already running end, no other one starts.
-        let checks = Counter()
-        let stop = await tool(sessions: { _ in [checks.next() <= 5 ? one : other] }).stop(udid: udid, services: services, in: one)
+        // Another start once five commands were created: what was resumed ends, nothing else is resumed.
+        let runner = self.runner
+        let stop = await tool(sessions: { _ in [runner.argv.count <= 5 ? one : other] }).stop(udid: udid, services: services, in: one)
         XCTAssertEqual(stop, .sessionChanged)
-        XCTAssertEqual(runner.argv.count, 5)
+        XCTAssertLessThan(runner.argv.count, 12)
+        XCTAssertLessThanOrEqual(runner.procs.resumed.count, 5)
         // A single gap in the process list is read again.
         let gaps = Counter()
         let read = await tool(sessions: { _ in gaps.next() % 2 == 0 ? [one] : nil }).stop(udid: udid, services: ["com.apple.a"], in: one)
         XCTAssertEqual(read, .finished)
+    }
+
+    /// D-284: a stop command runs only as a stopped, direct child of the approved start.
+    func testAStopCommandIsResumedOnlyUnderTheApprovedStart() async {
+        let one = running, other = SimulatorBootSession(processID: 8, startMicroseconds: 2), procs = runner.procs
+        let service: Set<String> = ["com.apple.a"]
+        let expected = ["launchctl", "bootout", "system/com.apple.a"]
+
+        // A command left suspended by an earlier run is not resumed; the new one is.
+        let old = procs.spawn(expected)
+        var r = await tool.stop(udid: udid, services: service, in: one)
+        XCTAssertEqual(r, .finished)
+        XCTAssertEqual(procs.resumed.map(\.arguments), [expected])
+        XCTAssertFalse(procs.resumed.contains(old))
+
+        // It appears under another start of the simulator: never resumed.
+        procs.parent = other.processID
+        r = await tool.stop(udid: udid, services: service, in: one)
+        XCTAssertEqual(r, .interrupted)
+        XCTAssertEqual(procs.resumed.count, 1)
+        // The simulator now runs in that other start: the command is ended there, and the answer is "another start".
+        r = await tool(sessions: { _ in [other] }).stop(udid: udid, services: service, in: one)
+        XCTAssertEqual(r, .wrongSession)
+        procs.parent = one.processID
+
+        // It is not stopped, so it is not what was created: never resumed.
+        procs.stopped = false
+        r = await tool.stop(udid: udid, services: service, in: one)
+        XCTAssertEqual(r, .interrupted)
+        XCTAssertEqual(procs.resumed.count, 1)
+        procs.stopped = true
+
+        // The approved start is replaced while the command is suspended: it is ended, not resumed.
+        let runner = self.runner, started = runner.argv.count
+        r = await tool(sessions: { _ in [runner.argv.count == started ? one : other] }).stop(udid: udid, services: service, in: one)
+        XCTAssertEqual(r, .wrongSession)
+        XCTAssertEqual(procs.resumed.count, 1)
+        XCTAssertEqual(procs.killed.count, 1)
+
+        // The children of the approved start cannot be read: nothing is created.
+        procs.readable = false
+        let before = runner.argv.count
+        r = await tool.stop(udid: udid, services: service, in: one)
+        XCTAssertEqual(r, .wrongSession)
+        XCTAssertEqual(runner.argv.count, before)
+    }
+
+    /// The real reader finds a stopped child of this process with its arguments, and signals only that exact process.
+    func testLiveProcessesReadAndSignalAStoppedChild() throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["30"]
+        try p.run()
+        defer { kill(p.processIdentifier, SIGKILL); p.waitUntilExit() }
+        kill(p.processIdentifier, SIGSTOP)
+        var child: SessionChild?
+        for _ in 0..<200 where child?.stopped != true {
+            usleep(10_000)
+            child = SessionProcesses.live.children(getpid())?.first { $0.pid == p.processIdentifier }
+        }
+        let found = try XCTUnwrap(child)
+        XCTAssertTrue(found.stopped)
+        XCTAssertEqual(found.arguments, ["/bin/sleep", "30"])
+        var stale = found
+        stale.startMicroseconds += 1
+        XCTAssertFalse(SessionProcesses.live.signal(stale, SIGCONT), "another process with this pid is not signalled")
+        XCTAssertFalse(SessionProcesses.live.signal(found, SIGTERM), "only resume and end")
+        XCTAssertTrue(SessionProcesses.live.signal(found, SIGCONT))
+        usleep(50_000)
+        XCTAssertEqual(SessionProcesses.live.children(getpid())?.first { $0.pid == p.processIdentifier }?.stopped, false)
+        XCTAssertNil(SessionProcesses.live.children(1))
     }
 
     /// M-01: a number only under comparable conditions.

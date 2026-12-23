@@ -778,6 +778,9 @@ public struct SimulatorOptimizationService: Sendable {
 
     /// What stands between this Mac and an older Loadvian version (D-224). The service enforces the first part by
     /// itself: an unresolved operation closes the store to older versions.
+    /// Simulators whose last change did not end (S-3007). Reads the records only.
+    public func unfinished() -> Set<String> { journal.unfinished() }
+
     public func downgradeCheck() async -> Result<OptimizationDowngradeCheck, OptimizationRefusal> {
         let holds: [OptimizationHold]
         switch await coordination.holds() {

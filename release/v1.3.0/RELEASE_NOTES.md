@@ -17,7 +17,7 @@ The last public release was 1.0.0. Versions 1.1.0 and 1.2.0 were never published
 | Recommendations in the app, the CLI and MCP | Yes, advice only |
 | Cleanup plan and preview | Yes, analysis only |
 | Cleanup execution | **No.** A release build contains no code that deletes build output or any other file |
-| Simulator optimization | Built in, but **switched off by a release gate** in this draft's build. If the gate is opened after the physical acceptance (**open**), it applies to iOS 26.5 (23F73) iPhone simulators only |
+| Simulator optimization | Yes, for iOS 26.5 (23F73) iPhone simulators only, after your approval of a preview |
 | Simulator optimization on iOS 27.x or on iPad | No; refused as not verified |
 | Coordination (leases, workloads, approvals) | Yes, off until you activate it, as in 1.0.0 |
 
@@ -27,12 +27,13 @@ The last public release was 1.0.0. Versions 1.1.0 and 1.2.0 were never published
 
 A **Recommendations** page, `loadvian recommendations` and the MCP tool `get_recommendations` show the same report from one engine: what is using memory and disk now, what could be freed, and what cannot be judged because a measurement is missing. Every item names its evidence and whether a value was measured, reported by a tool or unknown. A recommendation never changes anything and opens no approval by itself.
 
-### Simulator optimization (switched off in this build)
+### Simulator optimization
 
 Loadvian can stop background services of one **running** simulator that are not needed for testing, using the optional SimSlim tool. The change lasts until that simulator's next start and writes no setting; restoring is a restart of the simulator, which you do yourself. Each operation needs your approval of a preview in the app or in an interactive terminal; an agent can never start one.
 
 - Verified on iOS 26.5 (23F73) iPhone simulators only. Every other system build and every iPad simulator is refused.
-- In this build the service refuses optimizing (`optimization_not_released`); the preview says so. Restoring and checking an earlier operation stay available.
+- Every stop command is tied to the start of the simulator you approved. If the simulator is restarted in between, the remaining commands are ended and nothing is stopped in the new start; Loadvian then asks you to check the result.
+- A simulator whose last operation did not end is offered that check first, not another optimization.
 - Memory gains differ per simulator and are shown only when Loadvian measured them.
 
 ### A redesigned app

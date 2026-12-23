@@ -102,7 +102,7 @@ enum RecommendationsCLI {
         input.host = host
         input.volume = volume
         input.coordination = coordination
-        input.simulators = (try? listed.get()).map { SimulatorFacts.make($0) }
+        input.simulators = (try? listed.get()).map { SimulatorFacts.make($0, unfinished: deps.unfinishedOptimizations()) }
         input.optimizer = provider.map(OptimizerFacts.make)
         // Which program uses the most memory matters only when memory is short.
         if host.pressure != .normal, let scanner = deps.makeScanner?() {

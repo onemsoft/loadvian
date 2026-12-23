@@ -10,9 +10,10 @@ import SRMCore
 
 /// Release gate for optimizing in the default (production) namespace (M14, D-278). The per-user service refuses
 /// a hold that could begin an `optimize` operation there while this is false; restoring, recovery and isolated
-/// test namespaces are never gated. Opening it is a Product Owner decision recorded for one accepted commit.
+/// test namespaces are never gated. Opening it is a Product Owner decision recorded for one accepted commit:
+/// open since D-285 (2026-12-23), after stop commands were bound to one start of the simulator (D-284, V-2507).
 public enum OptimizationReleaseGate {
-    public static let defaultNamespaceExecution = false
+    public static let defaultNamespaceExecution = true
 }
 
 public enum SimulatorOptimizationOperation: String, Codable, Sendable, Hashable {

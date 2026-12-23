@@ -63,6 +63,25 @@ final class RecommendationsCLITests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("Advice only. Nothing was changed.\n"))
     }
 
+    /// S-3007: a simulator whose last optimization did not end is not offered for optimizing, although nobody asked for
+    /// its status.
+    func testAnUnfinishedOptimizationIsNotOfferedAgain() async throws {
+        var d = deps()
+        let first = "DE000000-0000-4000-8000-000000000001", second = "DE000000-0000-4000-8000-000000000002"
+        d.unfinishedOptimizations = { [first.lowercased()] }
+        let input = await RecommendationsCLI.collect(d, socket: root + "/none.sock", cache: nil)
+        let facts = try XCTUnwrap(input.simulators?.devices)
+        XCTAssertEqual(facts.first { $0.udid == first }?.optimization, OptimizationFact(alreadyChanged: true, needsRecovery: true, refusal: nil))
+        XCTAssertNil(facts.first { $0.udid == second }?.optimization)
+
+        // The engine proposes nothing for such a fact and reports the interruption (AdvisorEngineTests).
+        let known = AdvisorCoordination(observedAt: input.now, activeWorkloads: 0, leasedDevices: [], managedDevices: [])
+        let e = OptimizationEligibility.make(now: Date(), simulators: try XCTUnwrap(input.simulators), tool: nil,
+                                             coordination: known, pressure: .normal)
+        XCTAssertTrue(e.simulators.first { $0.udid == first }?.blockers.contains("recovery_needed") == true)
+        XCTAssertFalse(e.simulators.first { $0.udid == second }?.blockers.contains("recovery_needed") == true)
+    }
+
     /// M12 (D-270): eligibility names every known reason and claims nothing about what it did not see.
     func testOptimizationEligibility() async throws {
         func device(_ n: Int, state: DeviceState = .booted, verified: Bool = true, available: Bool? = true) -> SimulatorFact {

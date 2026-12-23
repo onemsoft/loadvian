@@ -13,7 +13,7 @@ Versions 1.1.0 and 1.2.0 were never published; 1.3.0 contains their features. Fu
 - AI Workspace: read-only view of the disk space used by Claude, Cursor and Codex, with growth between saved scans and probable project attribution.
 - Recommendations: one advisor for the app, `loadvian recommendations` and the MCP tool `get_recommendations`.
 - MCP: 17 read-only tools (new: `plan_storage_recovery`, `get_recommendations`, `get_ai_workspace`, `get_optimization_eligibility`) and 7 coordination tools.
-- Session optimization of a running simulator (stops background services until its next start, writes no setting), verified for iOS 26.5 (23F73) on iPhone simulators only. **Switched off in this build by a release gate** until its physical acceptance is complete.
+- Session optimization of a running simulator (stops background services until its next start, writes no setting), for iOS 26.5 (23F73) iPhone simulators only. Each stop command is bound to the approved start of the simulator: it is created suspended and resumed only as a child of that start, so a simulator that was restarted in between is not touched. A simulator with an unfinished operation is offered a check, not another optimization.
 - A redesigned app: one design language, a command palette, clearer approval and recovery sheets.
 
 ### Changed

@@ -253,11 +253,12 @@ public enum SRMCommandLine {
         NOTES:
           Commands are read-only, except the coordination commands (sessions, leases, workloads, approvals),
           which the service accepts only after you activate production or in an isolated test namespace,
-          `optimize apply|restore`, which change one simulator after you type a confirmation code (the service
-          refuses `apply` where optimizing is not released), and `cleanup run|finish`, which exist in development
-          builds only and delete in a marked test folder only.
+          `optimize apply|restore`, which change one simulator after you type a confirmation code (iOS 26.5
+          (23F73) iPhone simulators only), and `cleanup run|finish`, which exist in development builds only and
+          delete in a marked test folder only.
           Storage commands never delete, move, trash or modify files; plans are previews only.
-          No command terminates, suspends or signals other processes.
+          No command terminates, suspends or signals other processes. `optimize apply` resumes or ends only the
+          stop commands it created itself inside the approved simulator.
           `simctl list` may cause launchd to start CoreSimulatorService on demand; it never boots a device.
 
         """

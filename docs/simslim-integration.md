@@ -182,13 +182,13 @@ The user can keep further groups. A service shared with a kept group stays on. A
 
 **One start of the simulator (D-235).** The start is the `launchd_sim` process: its pid and start time. The user approves it with the preview; the hold carries it; the service reads it from the process list itself and compares at `reserve` and `begin`; the client compares directly before every `simctl` command and starts no further one after a mismatch. An unreadable process list counts as a mismatch.
 
-*This is not atomic.* `simctl` accepts a UDID, not a start. Between the last comparison and CoreSimulator's handling of the command something else can restart the simulator, and the command then reaches the new start. Loadvian does not prevent this. It relies on the reading afterwards:
+*Bound to one start (D-284).* `simctl` accepts a UDID, not a start. Each stop command is therefore created suspended with `simctl spawn -w`. Loadvian resumes it only when it is exactly one new, stopped, direct child of the approved `launchd_sim` with the expected arguments, and that process is still the simulator's start. A process ends with the start that created it, so a resumed command cannot reach another start. A command that appears anywhere else, or does not appear in 10 seconds, is ended and never resumed. The reading afterwards stays:
 
 - Optimize: the approved process still being the current one proves that every finished command reached it. Any other reading, also "shut down", is `uncertain`: the record stays `applying`, the hold stays, and the downgrade check reports it.
 - Restore: Loadvian runs no command, so there is no such window (D-238).
 - `recover` reads the new start. If services are missing there, the record goes on for that start (`partial`), and a restore of it needs its own approval. If nothing is missing, or it is shut down, the record is closed.
 
-A real binding looks possible for stopping (V-2507, §11.3): `simctl spawn -w` creates the process suspended, as a direct child of the running start's `launchd_sim`, and it ended with that start. It is not implemented (D-239).
+If the client ends while a command is suspended, that command stays suspended, does nothing, and ends with that start of the simulator.
 
 **Restore (D-238).** After the approval the hold and the record (`restoring`) stay while Loadvian waits. Another start with every service: `verified`. No restart in time: `not_applied`, the simulator is still optimized. Shut down and not started: `uncertain` (`restart_not_finished`); `recover` then refuses with `not_running` until the simulator runs again and its services can be read.
 
@@ -281,3 +281,17 @@ Development build of `e41039b` plus the option of D-282, started with a marked t
 | App ended by force during the operation (record `applying`) | After the next start: "Check needed", Optimize off, "Check Result" offered; the check read the simulator and reported "Partly applied" with the stopped groups (record `partial`); restore and a restart by hand ended in `resolved` |
 
 Not covered: the installed app with the default namespace (the gate is closed, D-278), iOS 27.x and iPad (V-2505), VoiceOver (V-2901). Findings: S-3006 and S-3007 in `docs/product-backlog.md`.
+
+### 11.5 Stop commands bound to one start (V-2507, D-284, 2026-12-23)
+
+New disposable iPhone 17, iOS 26.5 (23F73), deleted afterwards. Isolated service and private folder; `testFStopCommandsAreBoundToOneStart`.
+
+| Step | Result |
+|---|---|
+| Probe by hand: `simctl spawn -w … launchctl bootout` | A `launchctl` in state stopped (`T`), parent the current `launchd_sim`, arguments `launchctl bootout system/<label>`; the service stayed loaded until `SIGCONT`, then `simctl` returned 0 and it was gone |
+| Probe: the suspended command ended with `SIGKILL` | The service stayed loaded |
+| Probe: simulator restarted while a command was suspended | The command ended with its start; the service was loaded in the new start |
+| Test: simulator restarted directly before the 40th stop command was created | Result `uncertain`. In the new start **106 of 106** services of the plan were loaded and no suspended command was left; `recover` reported Standard. Without the binding the same step stopped one service in the new start (§11.3) |
+| Test: undisturbed Balanced with bound commands, then restore by a restart from outside | Verified, read back twice, about 80 s for 106 services including both measurements; restore verified; stored settings unchanged |
+
+Not covered: other system builds, iPad, and a client that ends while commands are suspended (they are left suspended and end with the start; seen by hand for one command).
