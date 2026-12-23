@@ -1,4 +1,5 @@
 import Foundation
+import SRMCore
 
 // Protocol v7 (M9, D-216): simulator optimization holds. The daemon never runs the optimization tool and never
 // touches a simulator (D-081): a hold tells the authoritative service that the user approved one optimize or
@@ -22,9 +23,13 @@ public struct OptimizationReserveParams: Codable, Sendable, Hashable {
     public var clientInstanceId: String
     public var ttlSeconds: Int?
     public var surface: ApprovalSurface
+    /// The start of the simulator the user approved (M9-R3, D-235). The service compares it with the running one here
+    /// and again at `begin`. Without it the hold can only be used to read the simulator (recovery), never to begin.
+    public var session: SimulatorBootSession?
 
     public init(udid: String, operation: SimulatorOptimizationOperation, planId: String, clientInstanceId: String,
-                ttlSeconds: Int? = nil, surface: ApprovalSurface) {
+                ttlSeconds: Int? = nil, surface: ApprovalSurface, session: SimulatorBootSession? = nil) {
+        self.session = session
         self.udid = udid
         self.operation = operation
         self.planId = planId
@@ -48,10 +53,13 @@ public struct OptimizationHold: Codable, Sendable, Hashable {
     public var uncertainReason: String?
     /// Owner liveness at the time of the response (`optimization.list`).
     public var ownerState: CleanupOwnerState?
+    /// The approved start of the simulator, as the service checked it at `reserve`.
+    public var session: SimulatorBootSession?
 
     public init(id: String, udid: String, operation: SimulatorOptimizationOperation, state: CleanupReservationState,
                 planId: String, generation: String, clientInstanceId: String, createdAt: Date, expiresAt: Date? = nil,
-                uncertainReason: String? = nil, ownerState: CleanupOwnerState? = nil) {
+                uncertainReason: String? = nil, ownerState: CleanupOwnerState? = nil, session: SimulatorBootSession? = nil) {
+        self.session = session
         self.id = id
         self.udid = udid
         self.operation = operation
@@ -74,8 +82,10 @@ public struct OptimizationBeginParams: Codable, Sendable, Hashable {
     public var generation: String
     public var clientInstanceId: String
     public var surface: ApprovalSurface
+    public var session: SimulatorBootSession?
 
     public init(hold: OptimizationHold, surface: ApprovalSurface) {
+        session = hold.session
         holdId = hold.id
         udid = hold.udid
         operation = hold.operation

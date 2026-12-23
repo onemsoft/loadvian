@@ -441,7 +441,9 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | V-2502 | Mac restart while a simulator is optimized (expected: `reverted`, nothing to do) | P2 |
 | V-2503 | Rollback of rc2 with an open optimization hold: **done on an isolated store (M9-R1)**, the fence is refused by the real rc2 binary. Open: the same through the installed app | P2 |
 | V-2504 | Probe of session optimization. **Passed on iOS 26.5 (2026-12-23)**, `docs/simslim-integration.md` §11.1 | Done |
-| V-2505 | Session optimization on iOS 27.x and on an iPad (Q-058). Condition for the release | P0 |
+| V-2505 | Session optimization on iOS 27.x and on an iPad (Q-058). Condition for the release; each passed combination becomes a row of `OptimizationCompatibility` | P0 |
+| V-2506 | M9-R3 on a real simulator, smallest check: `balanced` optimize and restore once through the service's own reading of the start, and one restart by another command after the approval (expected: refused). Needs an approved disposable iOS 26.5 iPhone | P0, before the release |
+| V-2507 | Probe: can `simctl spawn -w` bind a stop command to one start (parent of the suspended process compared, then continued)? Only if the PO wants the remaining window of D-235 closed | P2 |
 | TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works | P1 |
 | TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
 | S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |

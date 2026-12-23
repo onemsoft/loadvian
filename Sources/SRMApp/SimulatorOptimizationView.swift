@@ -108,7 +108,9 @@ enum OptimizationText {
         OptimizationProfile.reviewedCategories.contains(e.id) ? L("opt.effect.\(e.id)") : e.downside
     }
 
-    static func refusal(_ c: OptimizationRefusal.Code) -> String { L("opt.refusal.\(c.rawValue)") }
+    static func refusal(_ c: OptimizationRefusal.Code) -> String {
+        c == .runtimeUnsupported ? L("opt.refusal.\(c.rawValue)", OptimizationCompatibility.scope) : L("opt.refusal.\(c.rawValue)")
+    }
 
     static func level(_ s: OptimizationDeviceState) -> StatusLevel {
         switch s {
@@ -179,6 +181,8 @@ struct SimulatorOptimizationSection: View {
 
     @ViewBuilder private func rows(_ s: OptimizationStatus) -> some View {
         caption(L("opt.state.\(s.state.rawValue).detail"))
+        KeyValueRow(key: L("opt.compat"), value: [s.runtime, s.deviceFamily, L(s.runtimeVerified ? "opt.compat.verified" : "opt.compat.readOnly")]
+            .compactMap { $0 }.joined(separator: " · "))
         if let p = s.profile, s.state != .standard { KeyValueRow(key: L("opt.profile"), value: L("opt.profile.\(p.rawValue)")) }
         if !s.affectedCategories.isEmpty {
             caption(L("opt.disabled") + ": " + s.affectedCategories.map(OptimizationText.category).joined(separator: ", "))
@@ -205,9 +209,9 @@ struct SimulatorOptimizationSection: View {
     @ViewBuilder private func result(_ r: OptimizationReport) -> some View {
         let op = r.operation.rawValue
         let title = r.outcome == .verified ? L("opt.result.verified.\(op)") : L("opt.result.\(r.outcome.rawValue)")
-        let notes = [L(r.outcome == .verified ? "opt.result.verified.\(op).detail" : "opt.result.\(r.outcome.rawValue).detail"),
+        let notes = [r.problem.map { L("opt.problem.\($0.rawValue)") },
+                     L(r.outcome == .verified ? "opt.result.verified.\(op).detail" : "opt.result.\(r.outcome.rawValue).detail"),
                      r.bootStateChanged ? L("opt.result.bootStateChanged") : nil,
-                     r.holdPending && r.outcome != .uncertain ? L("opt.result.holdPending") : nil,
                      r.foreignChanges > 0 ? L("opt.result.foreignChanges", String(r.foreignChanges)) : nil,
                      r.unrestoredServices > 0 ? L("opt.result.unrestored", String(r.unrestoredServices)) : nil,
                      r.outcome == .verified && r.operation == .optimize && r.comparison == nil ? noComparison(r.comparisonObstacles) : nil]
@@ -227,7 +231,7 @@ struct SimulatorOptimizationSection: View {
             if s?.restorable == true {
                 Button(L("opt.restore")) { sheet = .restore }.disabled(!restoreAllowed || o.running != nil)
             }
-            if s?.state == .needsRecovery || o.results[udid]?.holdPending == true {
+            if s?.state == .needsRecovery || o.results[udid]?.recoveryRequired == true {
                 Button(L("opt.recover")) { o.recover(udid) }.disabled(o.running != nil).help(L("opt.recover.help"))
             }
         }

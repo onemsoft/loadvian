@@ -1,6 +1,7 @@
 import Foundation
 import IPCKit
 import LeaseKit
+import SRMCore
 
 /// M4-B minimum S-01 workload attribution for explicitly enrolled real devices.
 ///
@@ -75,6 +76,18 @@ extension DeviceEvidenceRules {
             if exe.hasSuffix("/Simulator.app/Contents/MacOS/Simulator") { return false }
             return p.references(udid: udid) || isUnattributedWork(p, executable: exe)
         }.count
+    }
+
+    /// The running start of a simulator, from its `launchd_sim` process: `.some(nil)` when it has none, nil when that cannot
+    /// be told (a `launchd_sim` that names no simulator, or more than one for this simulator).
+    static func session(udid: String, processes: [ObservedProcess]) -> SimulatorBootSession?? {
+        var found: [SimulatorBootSession] = []
+        for p in processes where ((p.executablePath ?? p.arguments.first ?? "") as NSString).lastPathComponent == "launchd_sim" {
+            let named = p.arguments.contains { a in a.split(separator: "/").contains { UUID(uuidString: String($0)) != nil } }
+            guard named else { return nil }
+            if p.references(udid: udid) { found.append(SimulatorBootSession(processID: p.pid, startMicroseconds: p.startMicroseconds)) }
+        }
+        return found.count > 1 ? nil : .some(found.first)
     }
 
     /// Tools whose arguments select simulators.

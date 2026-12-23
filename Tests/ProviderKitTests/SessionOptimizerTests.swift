@@ -98,11 +98,15 @@ final class SessionOptimizerTests: XCTestCase {
         XCTAssertEqual(altered, .failure(.incompatible))
     }
 
-    func testRuntimeGate() {
-        for v in ["26.5", "26.6", "27.3"] { XCTAssertTrue(OptimizationRuntimeGate.isSupported(platform: "iOS", version: v), v) }
-        for v in ["26.4", "18.5", "28.0", "26", "26.x", ""] { XCTAssertFalse(OptimizationRuntimeGate.isSupported(platform: "iOS", version: v), v) }
-        XCTAssertFalse(OptimizationRuntimeGate.isSupported(platform: "watchOS", version: "26.5"))
-        XCTAssertFalse(OptimizationRuntimeGate.isSupported(platform: nil, version: "26.5"))
+    /// D-236: exactly the measured combination, nothing near it.
+    func testOnlyMeasuredCombinationsAreVerified() {
+        func ok(_ p: String? = "iOS", _ v: String? = "26.5", _ b: String? = "23F73", _ f: String? = "iPhone") -> Bool {
+            OptimizationCompatibility.isVerified(platform: p, version: v, build: b, deviceFamily: f)
+        }
+        XCTAssertTrue(ok())
+        for other in [ok("watchOS"), ok(nil), ok("iOS", "26.6"), ok("iOS", "27.2", "24B8117"), ok("iOS", nil), ok("iOS", "26.5", "23F74"),
+                      ok("iOS", "26.5", nil), ok("iOS", "26.5", "23F73", "iPad"), ok("iOS", "26.5", "23F73", nil)] { XCTAssertFalse(other) }
+        XCTAssertEqual(OptimizationCompatibility.scope, "iOS 26.5 (23F73), iPhone")
     }
 
     func testObservationReadsServicesAndSettingsAndRefusesWhatItCannotTrust() async throws {
@@ -154,17 +158,17 @@ final class SessionOptimizerTests: XCTestCase {
 
     func testStopUsesExactArgumentsAndStopsAtTheFirstProblem() async throws {
         let services = Set((1...12).map { "com.apple.s" + String(format: "%02d", $0) })
-        let done = await tool.stop(udid: udid, services: services)
+        let done = await tool.stop(udid: udid, services: services, in: running)
         XCTAssertEqual(done, .finished)
         XCTAssertEqual(Set(runner.argv), Set(services.map { ["/usr/bin/xcrun", "simctl", "spawn", udid, "launchctl", "bootout", "system/" + $0] }))
         XCTAssertEqual(runner.argv.count, 12)
         XCTAssertLessThanOrEqual(runner.mostAtOnce, SessionOptimizer.concurrentStops)
 
         for bad in [Set<String>(), ["com.apple.a", "-k"], ["com.apple.a/b"]] {
-            let r = await tool.stop(udid: udid, services: bad)
+            let r = await tool.stop(udid: udid, services: bad, in: running)
             XCTAssertEqual(r, .notStarted)
         }
-        let any = await tool.stop(udid: "booted", services: ["com.apple.a"])
+        let any = await tool.stop(udid: "booted", services: ["com.apple.a"], in: running)
         XCTAssertEqual(any, .notStarted)
         XCTAssertEqual(runner.argv.count, 12)
 
@@ -176,14 +180,14 @@ final class SessionOptimizerTests: XCTestCase {
         for (answer, expected, commands) in first {
             runner.answers = ["system/com.apple.s01": answer]
             let before = runner.argv.count
-            let r = await tool.stop(udid: udid, services: services)
+            let r = await tool.stop(udid: udid, services: services, in: running)
             XCTAssertEqual(r, expected)
             XCTAssertEqual(runner.argv.count - before, commands)
         }
         // Later ones: nothing new starts, and an unknown end counts more than an error.
         runner.answers = ["system/com.apple.s03": .success(.exited(1)), "system/com.apple.s04": .failure(.cancelled(label: "x"))]
         let before = runner.argv.count
-        let r = await tool.stop(udid: udid, services: services)
+        let r = await tool.stop(udid: udid, services: services, in: running)
         XCTAssertEqual(r, .interrupted)
         XCTAssertLessThan(runner.argv.count - before, 12)
         // Stopping the first one changed a stored setting: this system behaves differently, so it ends there.
@@ -194,7 +198,7 @@ final class SessionOptimizerTests: XCTestCase {
             try? PropertyListSerialization.data(fromPropertyList: ["com.apple.s01": true], format: .xml, options: 0).write(to: URL(fileURLWithPath: file))
         }
         let start = runner.argv.count
-        let wrote = await tool.stop(udid: udid, services: services)
+        let wrote = await tool.stop(udid: udid, services: services, in: running)
         XCTAssertEqual(wrote, .failed)
         XCTAssertEqual(runner.argv.count - start, 1)
     }
@@ -203,7 +207,7 @@ final class SessionOptimizerTests: XCTestCase {
         func restart(_ answers: [String: Result<CommandTermination, CommandError>]) async -> (OptimizationToolRun, [String]) {
             runner.answers = answers
             let before = runner.argv.count
-            let r = await tool.restart(udid: udid)
+            let r = await tool.restart(udid: udid, from: running)
             let new = runner.argv.dropFirst(before)
             XCTAssertTrue(new.allSatisfy { $0.count == 4 && $0[0] == "/usr/bin/xcrun" && $0[1] == "simctl" && $0[3] == udid })
             return (r, new.map { $0[2] })
@@ -220,8 +224,39 @@ final class SessionOptimizerTests: XCTestCase {
             XCTAssertEqual(r.0, run)
             XCTAssertEqual(r.1, verbs)
         }
-        let all = await tool.restart(udid: "all")
+        let all = await tool.restart(udid: "all", from: running)
         XCTAssertEqual(all, .notStarted)
+    }
+
+    /// D-235: the approved start is compared before every command.
+    func testCommandsStopWithTheApprovedStart() async {
+        let services = Set((1...12).map { "com.apple.s\($0)" }), one = running
+        let other = SimulatorBootSession(processID: 8, startMicroseconds: 2)
+        let readings: [[SimulatorBootSession]?] = [[other], [], nil, [one, other]]
+        for reading in readings {
+            let sessions: @Sendable (String) -> [SimulatorBootSession]? = { _ in reading }
+            let stop = await tool(sessions: sessions).stop(udid: udid, services: services, in: one)
+            XCTAssertEqual(stop, .wrongSession)
+            let restart = await tool(sessions: sessions).restart(udid: udid, from: one)
+            XCTAssertEqual(restart, .wrongSession)
+        }
+        XCTAssertEqual(runner.argv, [], "nothing was started")
+
+        // Another start after five checks: the commands already running end, no other one starts.
+        let checks = Counter()
+        let stop = await tool(sessions: { _ in [checks.next() <= 5 ? one : other] }).stop(udid: udid, services: services, in: one)
+        XCTAssertEqual(stop, .sessionChanged)
+        XCTAssertEqual(runner.argv.count, 5)
+        // A single gap in the process list is read again.
+        let gaps = Counter()
+        let read = await tool(sessions: { _ in gaps.next() % 2 == 0 ? [one] : nil }).stop(udid: udid, services: ["com.apple.a"], in: one)
+        XCTAssertEqual(read, .finished)
+
+        // Somebody else started it between our shutdown and our boot.
+        let before = runner.argv.count, again = Counter()
+        let restart = await tool(sessions: { _ in [again.next() == 1 ? one : other] }).restart(udid: udid, from: one)
+        XCTAssertEqual(restart, .sessionChanged)
+        XCTAssertEqual(runner.argv.dropFirst(before).map { $0[2] }, ["shutdown"])
     }
 
     /// M-01: a number only under comparable conditions.

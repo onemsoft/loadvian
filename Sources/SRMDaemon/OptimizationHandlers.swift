@@ -18,7 +18,13 @@ extension RequestRouter {
             try requireOptimizationSurface(peer, claimed: p.surface)
             try book.requireClass(p.holdId, optimization: true)
             // Work that does not use Loadvian may have started since the reservation.
-            try observe(p.udid, peer: peer).requireIdle(p.udid)
+            let now = observe(p.udid, peer: peer)
+            try now.requireIdle(p.udid)
+            // The hold was granted for one start of the simulator; it may have been restarted since.
+            guard let approved = book.optimization(p.holdId)?.session, p.session == approved else {
+                throw LeaseFailure(.deviceStateConflict, ["reason": "session_changed"])
+            }
+            try now.requireSession(approved)
             let r = try book.begin(CleanupBeginParams(reservationId: p.holdId, appInstanceId: p.clientInstanceId,
                                                       generation: p.generation, kind: .simulator, target: p.udid,
                                                       operation: CleanupReservationBook.operation(p.operation), surface: p.surface),
@@ -71,11 +77,13 @@ extension RequestRouter {
     /// Observed outside every lock.
     private func observe(_ udid: String, peer: PeerCredentials) -> LeaseAuthority.OptimizationObservation {
         let inventory = snapshots.deviceInventory()
+        let scan = processes?.evidenceScan()
         return LeaseAuthority.OptimizationObservation(
             bootState: inventory?.fresh == true ? inventory?.states[udid] : nil,
-            hostWork: processes?.evidenceScan().map {
+            hostWork: scan.map {
                 DeviceEvidenceRules.optimizationHostWork(udid: udid, processes: $0, excludingPID: peer.pid)
             },
-            trackedExecution: coordinator?.isDeviceBusy(udid) ?? false)
+            trackedExecution: coordinator?.isDeviceBusy(udid) ?? false,
+            session: scan.flatMap { DeviceEvidenceRules.session(udid: udid, processes: $0) })
     }
 }

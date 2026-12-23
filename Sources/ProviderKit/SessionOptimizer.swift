@@ -9,10 +9,10 @@ public protocol SimulatorOptimizationTool: Sendable {
     func session(udid: String) -> Result<SimulatorBootSession?, OptimizationToolProblem>
     /// Reads which of `services` are loaded, and every stored override. Never boots, stops or changes anything.
     func observe(udid: String, booted: Bool, services: Set<String>) async -> Result<OptimizationObservation, OptimizationToolProblem>
-    /// Stops `services` until the simulator's next start. Writes no setting.
-    func stop(udid: String, services: Set<String>) async -> OptimizationToolRun
-    /// Shuts the simulator down and starts it again: the only way to get stopped services back.
-    func restart(udid: String) async -> OptimizationToolRun
+    /// Stops `services` in exactly the start `session` of the simulator. Writes no setting.
+    func stop(udid: String, services: Set<String>, in session: SimulatorBootSession) async -> OptimizationToolRun
+    /// Shuts down the start `session` and starts the simulator again: the only way to get stopped services back.
+    func restart(udid: String, from session: SimulatorBootSession) async -> OptimizationToolRun
 }
 
 /// Stable codes; the presentation layers render them.
@@ -32,6 +32,10 @@ public enum OptimizationToolRun: Sendable, Hashable {
     case interrupted
     /// Nothing was started.
     case notStarted
+    /// Nothing was started, because the approved start of the simulator is not (provably) the current one.
+    case wrongSession
+    /// The approved start ended after a command was started: that command may have reached the next start.
+    case sessionChanged
 }
 
 /// Session optimization (D-231): Apple's own `simctl` stops an explicit list of background services in a running
@@ -40,6 +44,11 @@ public enum OptimizationToolRun: Sendable, Hashable {
 ///
 /// SimSlim provides the reviewed service groups only (`profiles --json` of the exact verified build, D-220) and never
 /// changes a simulator.
+///
+/// **Binding to one start (D-235).** `simctl` takes a UDID, not a start of the simulator, so a command cannot be tied to
+/// the approved one. The start is compared directly before each command, which narrows the gap and does not close it.
+/// What the service relies on is the reading afterwards: only when the approved `launchd_sim` process is still the
+/// current one did every finished command reach it.
 public struct SessionOptimizer: SimulatorOptimizationTool {
     static let maxStoreBytes = 1024 * 1024
     /// Each command is a short round trip into the simulator.
@@ -188,10 +197,20 @@ public struct SessionOptimizer: SimulatorOptimizationTool {
     /// launchctl's "no such process": the service was not loaded any more.
     static let notLoaded: Int32 = 3
 
-    public func stop(udid: String, services: Set<String>) async -> OptimizationToolRun {
+    /// Whether `session` is the current start. A process list with a gap is read again; after that it counts as no.
+    private func isCurrent(_ session: SimulatorBootSession, _ udid: String) async -> Bool {
+        for attempt in 0..<4 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(50)) }
+            if case .success(let now) = self.session(udid: udid) { return now == session }
+        }
+        return false
+    }
+
+    public func stop(udid: String, services: Set<String>, in session: SimulatorBootSession) async -> OptimizationToolRun {
         guard let commands = Self.stopCommands(udid: udid, services: services), let first = commands.first,
               let stored = Self.readStore(root: storeRoot, udid: udid) else { return .notStarted }
         // One service first: if stopping it touched a stored setting on this system version, nothing else is stopped.
+        guard await isCurrent(session, udid) else { return .wrongSession }
         let probe = await run(first, accepting: [0, Self.notLoaded])
         guard probe == .finished else { return probe }
         guard Self.readStore(root: storeRoot, udid: udid) == stored else { return .failed }
@@ -201,25 +220,36 @@ public struct SessionOptimizer: SimulatorOptimizationTool {
             func next() {
                 // After a problem nothing new starts; what runs is waited for.
                 guard result == .finished, let c = rest.next() else { return }
-                group.addTask { await run(c, accepting: [0, Self.notLoaded]) }
+                group.addTask {
+                    guard await isCurrent(session, udid) else { return .sessionChanged }
+                    return await run(c, accepting: [0, Self.notLoaded])
+                }
             }
             for _ in 0..<Self.concurrentStops { next() }
             while let r = await group.next() {
-                if r == .interrupted { result = .interrupted } else if r != .finished, result == .finished { result = .failed }
+                switch r {
+                case .finished: break
+                case .interrupted: result = .interrupted
+                case .sessionChanged: if result != .interrupted { result = .sessionChanged }
+                default: if result == .finished { result = .failed }
+                }
                 next()
             }
             return result
         }
     }
 
-    public func restart(udid: String) async -> OptimizationToolRun {
+    public func restart(udid: String, from session: SimulatorBootSession) async -> OptimizationToolRun {
         guard SimSlimProvider.canonicalUDID(udid) == udid else { return .notStarted }
         func power(_ verb: String) async -> OptimizationToolRun {
             await run(CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", verb, udid], label: "simctl \(verb)",
                                   timeout: .seconds(180), maxStdoutBytes: 16 * 1024, maxStderrBytes: 16 * 1024), accepting: [0])
         }
+        guard await isCurrent(session, udid) else { return .wrongSession }
         let down = await power("shutdown")
         guard down == .finished else { return down }
+        // Something else already started it again: that start is not ours to touch.
+        if case .success(let now?) = self.session(udid: udid), now != session { return .sessionChanged }
         let up = await power("boot")
         return up == .notStarted ? .failed : up
     }

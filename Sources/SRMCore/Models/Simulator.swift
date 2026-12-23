@@ -188,3 +188,14 @@ public struct SimulatorInventory: Sendable, Hashable, Codable {
 
     public func devices(in state: DeviceState) -> [SimulatorDevice] { devices.filter { $0.state == state } }
 }
+
+/// One start of a simulator: its `launchd_sim` process. A restart of the simulator or of the Mac gives another one.
+public struct SimulatorBootSession: Sendable, Hashable, Codable {
+    public var processID: Int32
+    public var startMicroseconds: Int64
+
+    public init(processID: Int32, startMicroseconds: Int64) {
+        self.processID = processID
+        self.startMicroseconds = startMicroseconds
+    }
+}

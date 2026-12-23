@@ -98,10 +98,16 @@ final class ProductionServerTests: XCTestCase {
 
     // MARK: - M9 simulator optimization holds (D-216)
 
-    private func reserveOptimization(_ c: IPCClient, surface: ApprovalSurface = .cli, client: String = "opt-1")
+    /// The simulator's own process: one start of it.
+    private func start(_ pid: Int32) -> ObservedProcess {
+        process(pid, "/x/RuntimeRoot/sbin/launchd_sim", ["launchd_sim", "/Users/x/Library/Developer/CoreSimulator/Devices/\(udid)/data/var/run/launchd_bootstrap.plist"])
+    }
+
+    private func reserveOptimization(_ c: IPCClient, surface: ApprovalSurface = .cli, client: String = "opt-1", session: Int32? = 500)
         throws -> Result<OptimizationHoldResult, IPCErrorBody> {
         try c.call(.optimizationReserve, OptimizationReserveParams(udid: udid, operation: .optimize, planId: "plan-1",
-                                                                   clientInstanceId: client, ttlSeconds: 120, surface: surface),
+                                                                   clientInstanceId: client, ttlSeconds: 120, surface: surface,
+                                                                   session: session.map { SimulatorBootSession(processID: $0, startMicroseconds: 1) }),
                    as: OptimizationHoldResult.self)
     }
 
@@ -130,10 +136,10 @@ final class ProductionServerTests: XCTestCase {
         waitForInventory(c)
         // Works without production activation: it is the user's own direct action.
         for args in [["xcodebuild", "test", "-destination", "id=\(udid)"], ["xcodebuild", "test", "-destination", "name=iPhone 17 Pro"]] {
-            processes.set([process(4242, "/usr/bin/xcodebuild", args)])
+            processes.set([start(500), process(4242, "/usr/bin/xcodebuild", args)])
             XCTAssertEqual(errorCode(try reserveOptimization(c)), .deviceBusy, "\(args)")
         }
-        processes.set([process(4242, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "platform=iOS Simulator,id=0F4E2A1C-1111-4222-8333-94445555FFFF"])])
+        processes.set([start(500), process(4242, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "platform=iOS Simulator,id=0F4E2A1C-1111-4222-8333-94445555FFFF"])])
         // H-04: a process that exists but cannot be read is unknown, not idle.
         processes.hideProcess(true)
         XCTAssertEqual(errorCode(try reserveOptimization(c)), .deviceBusy)
@@ -144,10 +150,10 @@ final class ProductionServerTests: XCTestCase {
                                             as: OptimizationHoldResult.self)), .deviceBusy)
         processes.hideProcess(false)
         // Work that started after the reservation stops `begin`.
-        processes.set([process(4243, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "id=\(udid)"])])
+        processes.set([start(500), process(4243, "/usr/bin/xcodebuild", ["xcodebuild", "test", "-destination", "id=\(udid)"])])
         XCTAssertEqual(errorCode(try c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli),
                                             as: OptimizationHoldResult.self)), .deviceBusy)
-        processes.set([])
+        processes.set([start(500)])
         _ = try ok(c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli), as: OptimizationHoldResult.self))
         XCTAssertEqual(errorCode(try reserveOptimization(c, client: "opt-2")), .cleanupReservationConflict)
 
@@ -157,17 +163,21 @@ final class ProductionServerTests: XCTestCase {
         XCTAssertTrue(try ok(c.call(.optimizationFinish, finish, as: OptimizationReleaseResult.self)).released)
         XCTAssertTrue(try ok(c.call(.optimizationFinish, finish, as: OptimizationReleaseResult.self)).released, "a repeated finish is answered")
 
+        // A pool device is shut down while it is idle, so it has no `launchd_sim`.
+        processes.set([])
         _ = try ok(decide(c, .enrollDevice, target: udid, scope: ApprovalScope(pool: "p")))
         try openSession(c)
         XCTAssertTrue(waitUntil {
             guard case .success(let p) = try? c.call(.poolList, EmptyParams(), as: PoolListResult.self) else { return false }
             return p.devices.first?.effectiveAvailability == .available
         })
+        processes.set([start(500)])
         let held = try ok(reserveOptimization(c)).hold
         XCTAssertEqual(errorCode(try c.call(.leaseAcquire, AcquireParams(requestId: "a0", sequence: 1, deviceId: udid, project: "proj"),
                                             as: LeaseGrantResult.self)), .deviceBusy)
         _ = try ok(c.call(.optimizationFinish, OptimizationFinishParams(holdId: held.id, clientInstanceId: "opt-1", outcome: .notStarted,
                                                                         reason: nil, surface: .cli), as: OptimizationReleaseResult.self))
+        processes.set([])
         // The optimization restarted the simulator: it needs new idle evidence before the next lease.
         var sequence: Int64 = 1
         XCTAssertTrue(waitUntil {
@@ -184,6 +194,7 @@ final class ProductionServerTests: XCTestCase {
         try start(trusted: Self.alwaysCLI)
         var c = try client()
         waitForInventory(c)
+        processes.set([start(500)])
         let hold = try ok(reserveOptimization(c)).hold
         _ = try ok(c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli), as: OptimizationHoldResult.self))
         servers.removeLast().stop()
@@ -197,12 +208,12 @@ final class ProductionServerTests: XCTestCase {
         func p(_ step: OptimizationReconcileStep, _ client: String = "opt-1") -> OptimizationReconcileParams {
             OptimizationReconcileParams(holdId: hold.id, udid: udid, clientInstanceId: client, step: step, surface: .cli)
         }
-        processes.set([process(77, "/opt/homebrew/bin/simslim", ["simslim", "on", udid])])
+        processes.set([start(500), process(77, "/opt/homebrew/bin/simslim", ["simslim", "on", udid])])
         for step in [OptimizationReconcileStep.takeOver, .release] {
             XCTAssertEqual(errorCode(try c.call(.optimizationReconcile, p(step), as: OptimizationReleaseResult.self)), .deviceBusy,
                            "the tool may still be running")
         }
-        processes.set([])
+        processes.set([start(500)])
         XCTAssertEqual(errorCode(try c.call(.optimizationReconcile, p(.release, "opt-2"), as: OptimizationReleaseResult.self)),
                        .cleanupOwnerMismatch, "only the process that took it over may release it")
         let taken = try ok(c.call(.optimizationReconcile, p(.takeOver), as: OptimizationReleaseResult.self))
@@ -211,6 +222,41 @@ final class ProductionServerTests: XCTestCase {
         XCTAssertEqual(errorCode(try reserveOptimization(c, client: "opt-2")), .cleanupReservationConflict, "taking over releases nothing")
         XCTAssertTrue(try ok(c.call(.optimizationReconcile, p(.release), as: OptimizationReleaseResult.self)).released)
         _ = try ok(reserveOptimization(c, client: "opt-2"))
+    }
+
+    /// D-235: the hold is for the approved start of the simulator, at `reserve` and again at `begin`.
+    func testAHoldIsBoundToOneStartOfTheSimulator() throws {
+        try start(trusted: Self.alwaysCLI)
+        let c = try client()
+        waitForInventory(c)
+        func begin(_ h: OptimizationHold) throws -> Result<OptimizationHoldResult, IPCErrorBody> {
+            try c.call(.optimizationBegin, OptimizationBeginParams(hold: h, surface: .cli), as: OptimizationHoldResult.self)
+        }
+        for other in [[], [start(501)]] {
+            processes.set(other)
+            XCTAssertEqual(errorCode(try reserveOptimization(c)), .deviceStateConflict)
+        }
+        // More than one, or one that names no simulator: unknown.
+        for unknown in [[start(500), start(501)], [start(500), process(502, "/x/RuntimeRoot/sbin/launchd_sim", ["launchd_sim"])]] {
+            processes.set(unknown)
+            XCTAssertEqual(errorCode(try reserveOptimization(c)), .deviceBusy)
+        }
+        processes.set([start(500)])
+        let hold = try ok(reserveOptimization(c)).hold
+        XCTAssertEqual(hold.session, SimulatorBootSession(processID: 500, startMicroseconds: 1))
+        // Restarted between the hold and `begin`; naming the new start does not help either.
+        processes.set([start(501)])
+        XCTAssertEqual(errorCode(try begin(hold)), .deviceStateConflict)
+        var renamed = hold
+        renamed.session = SimulatorBootSession(processID: 501, startMicroseconds: 1)
+        XCTAssertEqual(errorCode(try begin(renamed)), .deviceStateConflict)
+        processes.set([start(500)])
+        XCTAssertEqual(try ok(begin(hold)).hold.state, .executing)
+        _ = try ok(c.call(.optimizationFinish, OptimizationFinishParams(holdId: hold.id, clientInstanceId: "opt-1", outcome: .completed,
+                                                                        reason: nil, surface: .cli), as: OptimizationReleaseResult.self))
+        // A hold without an approved start is for reading only.
+        let reading = try ok(reserveOptimization(c, session: nil)).hold
+        XCTAssertEqual(errorCode(try begin(reading)), .deviceStateConflict)
     }
 
     /// H-04: which processes count as work on a simulator.

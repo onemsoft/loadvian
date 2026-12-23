@@ -2,13 +2,16 @@ import Dispatch
 import Foundation
 import IPCKit
 import LeaseKit
+import SRMCore
 import Synchronization
 
 /// The service side of an optimization: every change of a simulator happens under a hold of the running
 /// `loadviand`. Without the service nothing is changed.
 public protocol OptimizationCoordinating: Sendable {
     var instanceId: String { get }
-    func reserve(udid: String, operation: SimulatorOptimizationOperation, planId: String) async -> Result<OptimizationHold, OptimizationRefusal>
+    /// `session`: the approved start of the simulator. Nil only for a recovery, which changes nothing and never begins.
+    func reserve(udid: String, operation: SimulatorOptimizationOperation, planId: String, session: SimulatorBootSession?) async
+        -> Result<OptimizationHold, OptimizationRefusal>
     func begin(_ hold: OptimizationHold) async -> Result<Void, OptimizationRefusal>
     func finish(_ holdId: String, outcome: CleanupFinishOutcome, reason: String?) async -> Bool
     /// Makes this process the owner of an interrupted hold, which keeps blocking the simulator.
@@ -61,6 +64,7 @@ public final class DaemonOptimizationCoordination: OptimizationCoordinating {
         case .unsupportedProtocolVersion, .unknownMethod, .methodRequiresNewerProtocol: .serviceOutdated
         case .untrustedApprovalSurface: .untrustedSurface
         case .deviceNotObserved: .inventoryNotReady
+        case .deviceStateConflict where e.args["reason"] == "session_changed": .planChanged
         case .deviceStateConflict: e.args["boot_state"] != nil ? .deviceChanging : .deviceNotAvailable
         case .cleanupReservationConflict: .anotherOperation
         case .cleanupOwnerActive: .operationStillRunning
@@ -77,10 +81,11 @@ public final class DaemonOptimizationCoordination: OptimizationCoordinating {
         return OptimizationRefusal(code, detail: e.args["reason"] ?? e.code.rawValue)
     }
 
-    public func reserve(udid: String, operation: SimulatorOptimizationOperation, planId: String) async
+    public func reserve(udid: String, operation: SimulatorOptimizationOperation, planId: String, session: SimulatorBootSession?) async
         -> Result<OptimizationHold, OptimizationRefusal> {
         await call(.optimizationReserve, OptimizationReserveParams(udid: udid, operation: operation, planId: planId,
-                                                                   clientInstanceId: instanceId, ttlSeconds: 120, surface: surface),
+                                                                   clientInstanceId: instanceId, ttlSeconds: 120, surface: surface,
+                                                                   session: session),
                    OptimizationHoldResult.self).map(\.hold)
     }
 

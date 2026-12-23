@@ -1,5 +1,6 @@
 import Foundation
 import LeaseKit
+import SRMCore
 
 // Protocol v5 (M7-B, lifecycle M7-B.1): cleanup operations. The daemon never deletes or moves anything. A
 // reservation tells the authoritative service that the Loadvian app is about to run one explicitly approved
@@ -121,11 +122,14 @@ public struct CleanupReservation: Codable, Sendable, Hashable {
     public var identity: CleanupIdentityRecord?
     /// Owner liveness at the time of the response (`cleanup.list`; M7-B.2).
     public var ownerState: CleanupOwnerState?
+    /// Optimization holds only (M9-R3): the approved start of the simulator. Kept in memory, so nil after a restart of
+    /// the daemon; it matters until `begin`, which a hold of an earlier daemon can no longer reach.
+    public var session: SimulatorBootSession?
 
     public init(id: String, kind: CleanupReservationKind, target: String, planId: String,
                 operation: CleanupReservationOperation, state: CleanupReservationState, generation: String,
                 appInstanceId: String, createdAt: Date, expiresAt: Date?, uncertainReason: String? = nil,
-                identity: CleanupIdentityRecord? = nil, ownerState: CleanupOwnerState? = nil) {
+                identity: CleanupIdentityRecord? = nil, ownerState: CleanupOwnerState? = nil, session: SimulatorBootSession? = nil) {
         self.id = id
         self.kind = kind
         self.target = target
@@ -139,6 +143,7 @@ public struct CleanupReservation: Codable, Sendable, Hashable {
         self.uncertainReason = uncertainReason
         self.identity = identity
         self.ownerState = ownerState
+        self.session = session
     }
 }
 

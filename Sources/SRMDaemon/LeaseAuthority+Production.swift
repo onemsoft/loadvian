@@ -119,11 +119,20 @@ extension LeaseAuthority {
         /// Host-side work that uses or may use the simulator; nil = the process scan failed.
         public var hostWork: Int?
         public var trackedExecution: Bool
+        /// The running start of the simulator: `.some(nil)` when there is none, nil when it is not known.
+        public var session: SimulatorBootSession??
 
-        public init(bootState: String?, hostWork: Int?, trackedExecution: Bool) {
+        public init(bootState: String?, hostWork: Int?, trackedExecution: Bool, session: SimulatorBootSession??) {
             self.bootState = bootState
             self.hostWork = hostWork
             self.trackedExecution = trackedExecution
+            self.session = session
+        }
+
+        /// The approval covers one start of the simulator only (D-235).
+        func requireSession(_ approved: SimulatorBootSession) throws {
+            guard let session else { throw LeaseFailure(.deviceBusy, ["reason": "process_scan_unavailable"]) }
+            guard session == approved else { throw LeaseFailure(.deviceStateConflict, ["reason": "session_changed"]) }
         }
 
         /// Unknown evidence never authorizes anything.
@@ -164,8 +173,9 @@ extension LeaseAuthority {
                 throw LeaseFailure(.deviceBusy, ["reason": "power_operation_in_flight"])
             }
             try observation.requireIdle(p.udid)
+            if let approved = p.session { try observation.requireSession(approved) }
             let r = try book.reserve(params, owner: owner, facts: CleanupReservationBook.WorkFacts(
-                managedDevices: [], leasedDevice: false, deviceBusy: false, activeWorkloads: 0))
+                managedDevices: [], leasedDevice: false, deviceBusy: false, activeWorkloads: 0), session: p.session)
             // Earlier idle evidence does not survive an operation that restarts the simulator.
             verifiedIdle[p.udid] = nil
             guard let hold = CleanupReservationBook.hold(r) else { throw LeaseFailure(.internalError, ["component": "optimization"]) }

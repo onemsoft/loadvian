@@ -52,7 +52,9 @@ final class OlderVersionTests: XCTestCase {
                                                fixture: Fixtures.pool(1, workload: .idle), tickIntervalMilliseconds: 20),
             snapshots: SnapshotSources(observedDevices: { .success([ObservedDevice(udid: udid, name: "iPhone", bootState: "Shutdown",
                                                                                   runtime: "iOS 26.5")]) }),
-            processes: FixtureProcessObserver(), trustedSurface: TrustedSurfacePolicy { _ in .trusted(.cli) })
+            processes: FixtureProcessObserver([ObservedProcess(pid: 500, startMicroseconds: 1, arguments: ["launchd_sim", "/x/Devices/\(udid)/data"],
+                                                               executablePath: "/x/sbin/launchd_sim")]),
+            trustedSurface: TrustedSurfacePolicy { _ in .trusted(.cli) })
         try s.start()
         let c = try IPCClient(socketPath: dirs.socket, timeoutMilliseconds: 5_000)
         XCTAssertTrue(waitUntil {
@@ -120,7 +122,8 @@ final class OlderVersionTests: XCTestCase {
         // A real unresolved operation, through the real service of this version: begun, then the service ends.
         var (server, c) = try current()
         let hold = try ok(c.call(.optimizationReserve, OptimizationReserveParams(
-            udid: udid, operation: .optimize, planId: "plan-1", clientInstanceId: "opt-1", ttlSeconds: 120, surface: .cli),
+            udid: udid, operation: .optimize, planId: "plan-1", clientInstanceId: "opt-1", ttlSeconds: 120, surface: .cli,
+            session: SimulatorBootSession(processID: 500, startMicroseconds: 1)),
                                  as: OptimizationHoldResult.self)).hold
         _ = try ok(c.call(.optimizationBegin, OptimizationBeginParams(hold: hold, surface: .cli), as: OptimizationHoldResult.self))
         c.close()

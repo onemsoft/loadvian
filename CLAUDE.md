@@ -8,9 +8,9 @@ Overwrite this section when the state changes; do not append. History lives in `
 
 - **Public:** v1.0.0 (GitHub, Homebrew, website). v1.1.0 and v1.2.0 are not published.
 - **Installed on the reference Mac:** v1.2.0 rc2, source `be978f5`, store schema 6, IPC 6, in PO evaluation (D-214). Production activation is off.
-- **Source:** M9 Active Simulator Optimization (D-215–D-219, IPC 7) with the remediations M9-R1 (D-220–D-226, downgrade fence) and M9-R2 (D-227–D-230). Session optimization (D-231–D-234) replaced the persistent method: services of a running simulator are stopped until its next start, no setting is written. On `claude/project-thread-qy6ebx`, awaits Codex verification and PO acceptance. Report: `docs/phases/m9-session-report.md`.
+- **Source:** M9 Active Simulator Optimization (D-215–D-219, IPC 7) with the remediations M9-R1 (D-220–D-226, downgrade fence) and M9-R2 (D-227–D-230). Session optimization (D-231–D-234) replaced the persistent method: services of a running simulator are stopped until its next start, no setting is written. M9-R3 (D-235–D-237) binds approval, hold and commands to one start of the simulator, reports success only when saved and confirmed, and optimizes only physically verified runtimes (iOS 26.5 23F73, iPhone). On `claude/project-thread-qy6ebx`, awaits Codex verification and PO acceptance. Report: `docs/phases/m9-r3-report.md`.
 - **Product decision:** no new public release before real optimization, safe cleanup and actionable recommendations are complete. M10 is not started.
-- **Physical checks:** V-2504 and V-2501 passed on a disposable iOS 26.5 iPhone (deleted). Open: iOS 27.x and iPad (V-2505, Q-058), V-2402. The iOS 26.5 runtime is still installed.
+- **Physical checks:** V-2504 and V-2501 passed on a disposable iOS 26.5 iPhone (deleted). Open: M9-R3 on a real simulator (V-2506), iOS 27.x and iPad (V-2505, Q-058; release condition), V-2402. The iOS 26.5 runtime stays installed until M14.
 
 ## Hard limits
 

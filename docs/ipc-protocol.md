@@ -199,10 +199,12 @@ Additive: the daemon accepts v2 to v7. The five methods below hold one simulator
 | Method | Notes |
 |---|---|
 | `optimization.reserve` | One hold per Mac. Refused for an active lease (`device_busy`, `active_lease`), a power operation, a managed device that is not `available`, a boot state other than Booted/Shutdown (`device_state_conflict`), an old simulator list (`device_not_observed`) and host work on the simulator: a process naming its UDID, a tracked execution, or work whose simulator cannot be told: an `xcodebuild` test run without exact `id=` destinations, or a simulator tool whose selector is not an exact UDID. The selector is read only where the tool itself reads it, per command (D-229): a UUID in app arguments, names, files, pairs or option values selects nothing, and an unknown command or option, a name, `booted`, `all` or a missing selector counts as work. A process list with a gap (a process that exists but cannot be read) is unknown and refuses |
-| `optimization.begin` | Checks the work again, then `executing`: no expiry from here on. Idempotent |
+| `optimization.begin` | Checks the work and the start of the simulator again, then `executing`: no expiry from here on. Idempotent |
 | `optimization.finish` | `completed` and `not_started` release; `uncertain` keeps the hold. Idempotent |
 | `optimization.reconcile` | `step: take_over`: the caller becomes the owner of an `uncertain` hold whose owner ended; it keeps blocking. `step: release`: only that owner ends it. Both need that no process works on the simulator |
 | `optimization.list` | Holds with owner state, and the ledger status |
+
+**Start of the simulator (M9-R3, D-235).** `reserve` and `begin` carry `session` (`processID`, `startMicroseconds` of the simulator's `launchd_sim`). The daemon reads it from its own process scan and refuses another one, or none, with `device_state_conflict` (`reason: session_changed`), and an unknown one with `device_busy` (`process_scan_unavailable`). A hold reserved without `session` is for a recovery and can never begin. The value is kept in memory; the persisted `planId` covers it, and a hold from before a restart of the daemon cannot begin anyway. A client refuses a service that does not return it.
 
 While a hold exists, leases, power operations, enrollment changes and cleanup of that device are refused with the retryable `device_busy` (`optimization_in_progress`). Idle evidence from before the hold is discarded. Holds use the persisted reservation ledger of §10 (operations `optimize_simulator`, `restore_simulator`; schema unchanged); a started hold becomes `uncertain` when its owner or the daemon ends. `cleanup.*` neither lists nor releases them. Clients report an older service as outdated and change nothing.
 

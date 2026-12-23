@@ -89,7 +89,7 @@ final class PhysicalOptimizationTests: XCTestCase {
         show(OptimizationCLI.Text.report(r))
         XCTAssertEqual(r.outcome, .verified)
         XCTAssertEqual(r.unrestoredServices, 0)
-        XCTAssertFalse(r.holdPending)
+        XCTAssertFalse(r.recoveryRequired)
     }
 
     func testAOptimizeMeasureAndRestore() async throws {

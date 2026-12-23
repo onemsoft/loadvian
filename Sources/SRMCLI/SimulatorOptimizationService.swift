@@ -19,6 +19,10 @@ import SRMCore
 // this start of the simulator. The hold ends only after the state was read back and durably recorded, never the other way
 // round; every journal write happens under the hold of its operation and replaces only what that operation knows
 // (D-220–D-222, D-228).
+//
+// The approval, the hold and every command are for one start of the simulator (D-235). `simctl` cannot be bound to a
+// start, so the proof comes afterwards: a result counts only when the approved start is still running. Otherwise a
+// command may have reached another start: the result is `uncertain`, and the record and the hold stay for `recover`.
 
 /// Why something was refused. Stable codes; the CLI and the app render them.
 public struct OptimizationRefusal: Error, Sendable, Hashable {
@@ -62,7 +66,7 @@ public struct OptimizationRefusal: Error, Sendable, Hashable {
         /// Going back is a restart of the simulator: it needs neither SimSlim nor a possible optimization.
         public var preventsRestore: Bool {
             switch self {
-            case .providerNotInstalled, .providerIncompatible, .providerFailed, .journalIncompatible: false
+            case .providerNotInstalled, .providerIncompatible, .providerFailed, .journalIncompatible, .runtimeUnsupported: false
             default: true
             }
         }
@@ -110,7 +114,11 @@ public enum OptimizationDeviceState: String, Codable, Sendable, Hashable, CaseIt
 public struct OptimizationStatus: Codable, Sendable, Hashable {
     public var udid: String
     public var name: String
+    /// With its build, e.g. `iOS 26.5 (23F73)`.
     public var runtime: String
+    public var deviceFamily: String?
+    /// Optimizing was physically verified on exactly this system build and device family.
+    public var runtimeVerified = false
     public var bootState: String
     public var state: OptimizationDeviceState
     public var profile: OptimizationProfile?
@@ -143,6 +151,7 @@ public struct OptimizationPreview: Codable, Sendable, Hashable, Identifiable {
     public var udid: String
     public var name: String
     public var runtime: String
+    public var deviceFamily: String
     public var booted: Bool
     public var profile: OptimizationProfile?
     public var keptCategories: [String]
@@ -184,14 +193,26 @@ public enum OptimizationPhase: String, Codable, Sendable, Hashable, CaseIterable
 
 public struct OptimizationReport: Codable, Sendable, Hashable {
     public enum Outcome: String, Codable, Sendable, Hashable, CaseIterable {
-        /// The wanted state was read back from the simulator.
+        /// The wanted state was read back from the simulator and saved, and the service confirmed the end.
         case verified
         /// It failed, and the simulator is in its previous state.
         case notApplied = "not_applied"
         /// Neither the previous nor the wanted state.
         case partial
-        /// The result could not be established; the simulator stays held until `recover`.
+        /// The result could not be established, saved or confirmed; the simulator stays held until `recover`.
         case uncertain
+    }
+
+    /// Why the operation is `uncertain`.
+    public enum Problem: String, Codable, Sendable, Hashable, CaseIterable {
+        case commandInterrupted = "command_interrupted"
+        /// The simulator was shut down or restarted by something else while commands were running.
+        case sessionChanged = "session_changed"
+        case stateUnreadable = "state_unreadable"
+        /// The state was read, but Loadvian's record of it could not be saved.
+        case journalFailed = "journal_failed"
+        /// The state was read and saved, but the service did not confirm the end of the operation.
+        case endNotConfirmed = "end_not_confirmed"
     }
 
     public var operation: SimulatorOptimizationOperation
@@ -208,8 +229,9 @@ public struct OptimizationReport: Codable, Sendable, Hashable {
     public var unrestoredServices = 0
     /// The simulator is not running any more.
     public var bootStateChanged: Bool
-    /// The service did not confirm the end of the operation; `recover` releases the hold.
-    public var holdPending: Bool
+    /// `recover` must run before the simulator can be used with Loadvian again. True exactly when `uncertain`.
+    public var recoveryRequired: Bool
+    public var problem: Problem?
 }
 
 public struct SimulatorOptimizationService: Sendable {
@@ -269,7 +291,9 @@ public struct SimulatorOptimizationService: Sendable {
     private struct Device {
         var device: SimulatorDevice
         var runtimeName: String
-        var supported: Bool
+        var platform: String?
+        var family: String?
+        var verified: Bool
         var booted: Bool { device.state == .booted }
         var allBooted: Set<String>
     }
@@ -279,16 +303,20 @@ public struct SimulatorOptimizationService: Sendable {
         let matches = inv.devices.filter { $0.udid == udid }
         guard matches.count == 1, let d = matches.first else { return .failure(OptimizationRefusal(.deviceNotFound)) }
         let runtime = inv.runtimes.first { $0.identifier == d.runtimeIdentifier }
+        let family = inv.deviceTypes.first { $0.identifier == d.deviceTypeIdentifier }?.productFamily
         return .success(Device(
-            device: d, runtimeName: runtime?.name ?? d.runtimeIdentifier,
-            supported: OptimizationRuntimeGate.isSupported(platform: runtime?.platform, version: runtime?.version),
+            device: d, runtimeName: (runtime?.name ?? d.runtimeIdentifier) + (runtime?.buildVersion.map { " (\($0))" } ?? ""),
+            platform: runtime?.platform, family: family,
+            verified: OptimizationCompatibility.isVerified(platform: runtime?.platform, version: runtime?.version,
+                                                           build: runtime?.buildVersion, deviceFamily: family),
             allBooted: Set(inv.devices.filter { $0.state == .booted }.map(\.udid))))
     }
 
-    private func requireStable(_ d: Device) -> OptimizationRefusal? {
+    private func requireStable(_ d: Device, _ operation: SimulatorOptimizationOperation) -> OptimizationRefusal? {
         guard d.device.availability == .available else { return OptimizationRefusal(.deviceNotAvailable) }
         guard d.device.state == .booted || d.device.state == .shutdown else { return OptimizationRefusal(.deviceChanging) }
-        return d.supported ? nil : OptimizationRefusal(.runtimeUnsupported)
+        // The way back stays open for what Loadvian stopped earlier: a restart is what the user can do as well.
+        return d.verified || operation == .restore ? nil : OptimizationRefusal(.runtimeUnsupported)
     }
 
     public func catalog() async -> Result<OptimizationCatalog, OptimizationRefusal> {
@@ -306,13 +334,15 @@ public struct SimulatorOptimizationService: Sendable {
         var s = OptimizationStatus(udid: udid, name: d.device.name, runtime: d.runtimeName, bootState: d.device.state.rawValue,
                                    state: .unknown, profile: nil, affectedCategories: [], disabledServices: nil,
                                    providerVersion: nil, refusal: nil, restorable: false, memory: nil, comparison: nil)
+        s.deviceFamily = d.family
+        s.runtimeVerified = d.verified
         if d.booted { s.memory = reading(d).map { footprint([$0], expected: 1) } }
         if let r = entry.active {
             s.profile = r.profile
             s.comparison = FootprintComparison.compare(before: r.before, after: r.after)
             if r.state == .optimized { s.comparisonObstacles = FootprintComparison.obstacles(before: r.before, after: r.after) }
         }
-        if let e = requireStable(d) { s.refusal = e.code.rawValue }
+        if let e = requireStable(d, .optimize) { s.refusal = e.code.rawValue }
         // An operation in the service decides first; without the service only the recorded state is known.
         switch await coordination.holds() {
         case .success(let holds):
@@ -332,7 +362,8 @@ public struct SimulatorOptimizationService: Sendable {
         if case .failure(let e) = found { s.refusal = s.refusal ?? e.code.rawValue }
         s.providerVersion = catalog?.providerVersion
         let record = entry.active
-        guard d.supported, catalog != nil || record != nil else { return .success(s) }
+        // Reading is allowed on every iOS version; only changing needs a verified one.
+        guard d.platform == "iOS", catalog != nil || record != nil else { return .success(s) }
         switch await tool.observe(udid: udid, booted: d.booted, services: (catalog?.labels ?? []).union(record?.original.loaded ?? [])) {
         case .failure(let e): s.refusal = s.refusal ?? OptimizationRefusal(e).code.rawValue
         case .success(let o):
@@ -395,7 +426,7 @@ public struct SimulatorOptimizationService: Sendable {
         case .success(let v): d = v
         case .failure(let e): return .failure(e)
         }
-        if let e = requireStable(d) { return .failure(e) }
+        if let e = requireStable(d, operation) { return .failure(e) }
         switch await coordination.holds() {
         case .failure(let e): return .failure(e)
         case .success(let holds):
@@ -445,7 +476,7 @@ public struct SimulatorOptimizationService: Sendable {
         }
         var preview = OptimizationPreview(
             id: "", operation: operation, udid: udid, name: d.device.name, runtime: d.runtimeName,
-            booted: d.booted, profile: profile, keptCategories: keeping.sorted(), effects: catalog.map { Self.effects(target, $0) } ?? [],
+            deviceFamily: d.family ?? "-", booted: d.booted, profile: profile, keptCategories: keeping.sorted(), effects: catalog.map { Self.effects(target, $0) } ?? [],
             current: stopped.sorted(), target: target.sorted(), session: session, tool: identity)
         guard let id = OptimizationPreview.identifier(preview) else { return refuse(.stateUnreadable) }
         preview.id = id
@@ -468,7 +499,7 @@ public struct SimulatorOptimizationService: Sendable {
         progress(.checking)
         let hold: OptimizationHold
         switch await whileInventoryRefreshes({
-            await coordination.reserve(udid: approved.udid, operation: approved.operation, planId: approved.id)
+            await coordination.reserve(udid: approved.udid, operation: approved.operation, planId: approved.id, session: approved.session)
         }) {
         case .success(let h): hold = h
         case .failure(let e): return .failure(e)
@@ -480,6 +511,8 @@ public struct SimulatorOptimizationService: Sendable {
         guard hold.planId == approved.id, OptimizationPreview.identifier(approved) == approved.id else {
             return await giveBack(OptimizationRefusal(.planChanged))
         }
+        // A service that does not know the start of the simulator does not check it either.
+        guard hold.session == approved.session else { return await giveBack(OptimizationRefusal(.serviceOutdated)) }
         let current: Plan
         switch await self.plan(udid: approved.udid, operation: approved.operation, profile: approved.profile,
                                keeping: Set(approved.keptCategories), underHold: hold.id) {
@@ -512,43 +545,67 @@ public struct SimulatorOptimizationService: Sendable {
             return (true, await coordination.finish(hold.id, outcome: .notStarted, reason: nil))
         }
 
+        var report = OptimizationReport(operation: plan.operation, udid: plan.udid, outcome: .uncertain, before: before, after: nil,
+                                        comparison: nil, bootStateChanged: false, recoveryRequired: false)
+        /// Whatever was read before: without a saved record and a confirmed end nothing is reported as done.
+        func unresolved(_ p: OptimizationReport.Problem) -> Result<OptimizationReport, OptimizationRefusal> {
+            (report.outcome, report.problem, report.recoveryRequired) = (.uncertain, p, true)
+            (report.comparison, report.comparisonObstacles) = (nil, [])
+            return .success(report)
+        }
+        /// This operation's own record is still open on disk.
+        func leftOpen() -> Bool {
+            if case .record(let r) = journal.load(plan.udid) { r.operationId == hold.id && r.isUnresolved } else { false }
+        }
+
         guard write(record, hold, over: current.entry) else {
             // Not begun: nothing can have changed. If the write did reach the disk, it is taken back.
-            if case .record(let r) = journal.load(plan.udid), r.operationId == hold.id {
-                _ = write(unchanged(record, previous), hold, over: current.entry)
-            }
-            return await giveBack(OptimizationRefusal(.journalFailed))
+            if leftOpen() { _ = write(unchanged(record, previous), hold, over: current.entry) }
+            let refused = await giveBack(OptimizationRefusal(.journalFailed))
+            return leftOpen() ? unresolved(.journalFailed) : refused
         }
         // The service looks for other work once more in `begin`; the first command starts right after its answer.
         progress(.applying)
         if case .failure(let e) = await whileInventoryRefreshes({ await coordination.begin(hold) }) {
             // The answer may have been lost: nothing ran, and `not_started` releases the hold in either state.
-            return .failure(await undo().recorded ? e : OptimizationRefusal(.journalFailed))
-        }
-        let run = plan.operation == .restore ? await tool.restart(udid: plan.udid)
-            : await tool.stop(udid: plan.udid, services: Set(plan.target).subtracting(plan.current))
-        var report = OptimizationReport(operation: plan.operation, udid: plan.udid, outcome: .uncertain, before: before, after: nil,
-                                        comparison: nil, bootStateChanged: false, holdPending: false)
-        if run == .notStarted {
             let undone = await undo()
-            report.outcome = undone.recorded ? .notApplied : .uncertain
-            report.holdPending = !undone.released
+            if undone.recorded { return undone.released ? .failure(e) : unresolved(.endNotConfirmed) }
+            // If the hold did begin, only `recover` ends it. Not said when the record is another operation's by now.
+            if case .record(let r) = journal.load(plan.udid), r.operationId != hold.id { return .failure(OptimizationRefusal(.journalFailed)) }
+            return unresolved(.journalFailed)
+        }
+        let run = plan.operation == .restore ? await tool.restart(udid: plan.udid, from: plan.session)
+            : await tool.stop(udid: plan.udid, services: Set(plan.target).subtracting(plan.current), in: plan.session)
+        if run == .notStarted || run == .wrongSession {
+            let undone = await undo()
+            guard undone.recorded else { return unresolved(.journalFailed) }
+            guard undone.released else { return unresolved(.endNotConfirmed) }
+            // The approval was for a start of the simulator that is over.
+            if run == .wrongSession { return .failure(OptimizationRefusal(.planChanged, detail: "session_changed")) }
+            report.outcome = .notApplied
             return .success(report)
         }
-        /// The record stays `applying`/`restoring`, the hold becomes uncertain; `recover` resolves both.
-        func uncertain(_ reason: String) async -> Result<OptimizationReport, OptimizationRefusal> {
-            report.holdPending = true
-            _ = await coordination.finish(hold.id, outcome: .uncertain, reason: reason)
-            return .success(report)
+        /// The record stays as it is on disk, the hold becomes uncertain; `recover` resolves both.
+        func uncertain(_ p: OptimizationReport.Problem) async -> Result<OptimizationReport, OptimizationRefusal> {
+            _ = await coordination.finish(hold.id, outcome: .uncertain, reason: p.rawValue)
+            return unresolved(p)
         }
         progress(.verifying)
         // An interrupted command may still be running: the state is not final and is never judged here.
-        guard run != .interrupted else { return await uncertain("tool_interrupted") }
-        guard let observed = plan.operation == .restore ? await observeReturn(plan.udid, current) : await observeStable(plan.udid, current.services)
-        else { return await uncertain("state_unreadable") }
+        guard run != .interrupted else { return await uncertain(.commandInterrupted) }
+        guard run != .sessionChanged else { return await uncertain(.sessionChanged) }
+        guard let observed = plan.operation == .restore ? await observeReturn(plan.udid, current.services, current.original)
+            : await observeStable(plan.udid, current.services) else { return await uncertain(.stateUnreadable) }
+        /// Only an unbroken start proves which one the commands reached. A restore ends the approved start itself; when it
+        /// reports a failure and another start is running, something else started that one.
+        func foreign(_ o: OptimizationObservation) -> Bool {
+            guard o.session != plan.session else { return false }
+            return plan.operation == .optimize || (run == .failed && o.session != nil)
+        }
+        report.bootStateChanged = observed.session == nil
+        guard !foreign(observed) else { return await uncertain(.sessionChanged) }
         let changing = record
         func settle(_ o: OptimizationObservation) -> Bool {
-            report.bootStateChanged = o.session == nil
             report.foreignChanges = current.observed.overrides.differences(o.overrides)
             if plan.operation == .restore, !changing.isCurrent(o.session) { report.unrestoredServices = changing.original.missing(in: o).count }
             let after = record.after
@@ -557,7 +614,7 @@ public struct SimulatorOptimizationService: Sendable {
             return write(record, hold, over: current.entry)
         }
         // The simulator's state is known but not recorded: the hold stays, so that `recover` writes it.
-        guard settle(observed) else { return await uncertain("journal_failed") }
+        guard settle(observed) else { return await uncertain(.journalFailed) }
         if plan.operation == .optimize, report.outcome == .verified {
             progress(.measuringAfter)
             await sleep(timing.settle)
@@ -565,17 +622,18 @@ public struct SimulatorOptimizationService: Sendable {
             record.after = report.after
             // Read again: verified means that nothing came back by itself either.
             guard let later = await observeStable(plan.udid, current.services) else {
-                report.outcome = .uncertain
-                return await uncertain("state_unreadable")
+                return await uncertain(.stateUnreadable)
             }
-            guard settle(later) else { return await uncertain("journal_failed") }
+            report.bootStateChanged = later.session == nil
+            guard !foreign(later) else { return await uncertain(.sessionChanged) }
+            guard settle(later) else { return await uncertain(.journalFailed) }
             if report.outcome == .verified {
                 report.comparison = FootprintComparison.compare(before: before, after: report.after)
                 report.comparisonObstacles = FootprintComparison.obstacles(before: before, after: report.after)
             }
         }
         // The final entry is on disk. Nothing touches the journal any more: from here on it belongs to the next hold.
-        report.holdPending = await !coordination.finish(hold.id, outcome: .completed, reason: nil)
+        guard await coordination.finish(hold.id, outcome: .completed, reason: nil) else { return unresolved(.endNotConfirmed) }
         return .success(report)
     }
 
@@ -601,15 +659,12 @@ public struct SimulatorOptimizationService: Sendable {
     /// The record that describes the observed state, and what the operation achieved.
     private static func settle(_ record: OptimizationRecord, observed: OptimizationObservation, start: OptimizationObservation,
                                previous: OptimizationRecord?) -> (OptimizationRecord, OptimizationReport.Outcome) {
-        var r = record
-        r.state = record.settled(by: observed)
+        let r = record.settled(by: observed)
         if record.state == .restoring, !record.isCurrent(observed.session) {
             return (r, observed.session != nil && record.original.missing(in: observed).isEmpty ? .verified : .partial)
         }
         if record.state == .applying, record.matchesTarget(observed) { return (r, .verified) }
-        // Unchanged, or something else ended this start of the simulator: nothing of the operation is left.
-        if observed == start { return (previous ?? r, .notApplied) }
-        return (r, record.isCurrent(observed.session) ? .partial : .notApplied)
+        return observed == start ? (previous ?? r, .notApplied) : (r, .partial)
     }
 
     // MARK: - Recovery
@@ -649,7 +704,7 @@ public struct SimulatorOptimizationService: Sendable {
         } else {
             // The record is unfinished but the service knows no operation: the check itself needs a hold.
             switch await whileInventoryRefreshes({
-                await coordination.reserve(udid: udid, operation: .restore, planId: "recover-" + UUID().uuidString.lowercased())
+                await coordination.reserve(udid: udid, operation: .restore, planId: "recover-" + UUID().uuidString.lowercased(), session: nil)
             }) {
             case .success(let h): hold = h
             case .failure(let e): return .failure(e)
@@ -659,13 +714,13 @@ public struct SimulatorOptimizationService: Sendable {
             if found == nil { _ = await coordination.finish(hold.id, outcome: .notStarted, reason: nil) }
             return refuse(c)
         }
-        guard let observed = await observeStable(udid, known.original.loaded) else { return await stop(.stateUnreadable) }
+        // A later start may still be loading its services; one that lacks some at the end may have been changed.
+        guard let observed = await observeReturn(udid, known.original.loaded, known.original, started: false) else { return await stop(.stateUnreadable) }
         // Read again now that nobody else can write it.
         let current = journal.load(udid)
-        guard case .record(var r) = current else { return await stop(.journalUnreadable) }
+        guard case .record(let r) = current else { return await stop(.journalUnreadable) }
         if found != nil, r.operationId != hold.id { return await stop(.journalMissing) }
-        r.state = r.settled(by: observed)
-        guard write(r, hold, over: current) else { return await stop(.journalFailed) }
+        guard write(r.settled(by: observed), hold, over: current) else { return await stop(.journalFailed) }
         if found == nil {
             guard await coordination.finish(hold.id, outcome: .notStarted, reason: nil) else { return refuse(.serviceUnavailable) }
         } else if case .failure(let e) = await coordination.release(hold) {
@@ -758,13 +813,15 @@ public struct SimulatorOptimizationService: Sendable {
     }
 
     /// After a restart: waits until every service from before is loaded again, or for as long as `timing` allows.
-    private func observeReturn(_ udid: String, _ plan: Plan) async -> OptimizationObservation? {
+    /// `started`: a start is expected, so a simulator that is shut down is waited for as well.
+    private func observeReturn(_ udid: String, _ services: Set<String>, _ original: OptimizationRecord.Original, started: Bool = true) async
+        -> OptimizationObservation? {
         var last: OptimizationObservation?
         for attempt in 0..<timing.returnReadings {
             if attempt > 0 { await sleep(.seconds(2)) }
-            guard let o = await observeStable(udid, plan.services) else { continue }
+            guard let o = await observeStable(udid, services) else { continue }
             last = o
-            if o.session == plan.original.session || (o.session != nil && plan.original.missing(in: o).isEmpty) { break }
+            if o.session == original.session || (o.session == nil ? !started : original.missing(in: o).isEmpty) { break }
         }
         return last
     }

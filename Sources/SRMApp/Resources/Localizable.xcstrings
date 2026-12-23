@@ -7538,13 +7538,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optimization supports iOS 26.5 to 27. This simulator has another system version."
+            "value": "Optimizing was not verified for this simulator's system build and device type. It can only be read. Verified: %@."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optimizasyon iOS 26.5 – 27 sürümlerini destekler. Bu simülatörün sistem sürümü farklı."
+            "value": "Bu simülatörün sistem derlemesi ve cihaz türü için optimizasyon doğrulanmadı. Yalnızca okunabilir. Doğrulanan: %@."
           }
         }
       }
@@ -7719,23 +7719,6 @@
         }
       }
     },
-    "opt.result.holdPending": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The service did not confirm the end; check the result."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Servis bitişi onaylamadı; sonucu denetleyin."
-          }
-        }
-      }
-    },
     "opt.result.noComparison": {
       "extractionState": "manual",
       "localizations": {
@@ -7827,13 +7810,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Result not verified"
+            "value": "Not completed: check needed"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sonuç doğrulanamadı"
+            "value": "Tamamlanmadı: denetim gerekli"
           }
         }
       }
@@ -29951,6 +29934,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "Simülatör yeniden başlatıldı ve önceki tüm servisler yeniden yüklendi."
+          }
+        }
+      }
+    },
+    "opt.compat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem"
+          }
+        }
+      }
+    },
+    "opt.compat.verified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verified"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "doğrulandı"
+          }
+        }
+      }
+    },
+    "opt.compat.readOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reading only"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yalnızca okuma"
+          }
+        }
+      }
+    },
+    "opt.problem.command_interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A command did not end as expected and may have changed something."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir komut beklendiği gibi bitmedi ve bir şeyi değiştirmiş olabilir."
+          }
+        }
+      }
+    },
+    "opt.problem.session_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something else shut down or restarted the simulator meanwhile. A command may have reached the new start."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sırada simülatör başka bir araçla kapatıldı ya da yeniden başlatıldı. Bir komut yeni açılışa ulaşmış olabilir."
+          }
+        }
+      }
+    },
+    "opt.problem.state_unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator's state could not be read back."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörün durumu geri okunamadı."
+          }
+        }
+      }
+    },
+    "opt.problem.journal_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not save its record of the result."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian sonucun kaydını saklayamadı."
+          }
+        }
+      }
+    },
+    "opt.problem.end_not_confirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The state was read and saved, but the service did not confirm the end."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durum okundu ve kaydedildi, ancak servis işlemin bittiğini onaylamadı."
           }
         }
       }

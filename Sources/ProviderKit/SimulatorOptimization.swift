@@ -73,17 +73,6 @@ public enum OptimizationProfile: String, Sendable, Hashable, Codable, CaseIterab
     }
 }
 
-/// One start of a simulator: its `launchd_sim` process. A restart of the simulator or of the Mac gives another one.
-public struct SimulatorBootSession: Sendable, Hashable, Codable {
-    public var processID: Int32
-    public var startMicroseconds: Int64
-
-    public init(processID: Int32, startMicroseconds: Int64) {
-        self.processID = processID
-        self.startMicroseconds = startMicroseconds
-    }
-}
-
 /// The simulator's stored launchd settings: services turned off, and services with an explicit "enabled". Loadvian only
 /// reads them; they decide what starts at the next boot.
 public struct ServiceOverrides: Sendable, Hashable, Codable {
@@ -114,20 +103,33 @@ public struct OptimizationObservation: Sendable, Hashable {
     }
 }
 
-/// Runtimes Loadvian optimizes. Anything else is refused.
-public enum OptimizationRuntimeGate {
-    /// iOS/iPadOS 26.5 up to (not including) 28.0. The way services are stopped was measured on 26.5 and read in the
-    /// system code of 27.2. A new major version needs a new review.
-    public static let minimum = (major: 26, minor: 5)
-    public static let nextUnreviewedMajor = 28
-    public static let range = "iOS 26.5 – 27.x"
-
-    public static func isSupported(platform: String?, version: String?) -> Bool {
-        guard platform == "iOS", let version else { return false }
-        let parts = version.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
-        guard (2...3).contains(parts.count), !parts.contains(nil), let major = parts[0], let minor = parts[1] else { return false }
-        return (major, minor) >= (minimum.major, minimum.minor) && major < nextUnreviewedMajor
+/// Where stopping and restarting was measured on a real simulator (D-236). Only these combinations may be changed; every
+/// other one stays readable. The table is part of Loadvian: no network and no file outside the app can widen it. A new
+/// row needs a passed physical check of exactly that system build and device family, and a Loadvian update.
+public enum OptimizationCompatibility {
+    public struct Entry: Sendable, Hashable, Codable {
+        public var platform: String
+        public var version: String
+        public var build: String
+        public var deviceFamily: String
+        /// The physical checks behind this row.
+        public var evidence: String
+        public var verifiedOn: String
     }
+
+    /// Raised with every change of `entries`.
+    public static let revision = 1
+
+    public static let entries = [
+        Entry(platform: "iOS", version: "26.5", build: "23F73", deviceFamily: "iPhone", evidence: "V-2501, V-2504", verifiedOn: "2026-12-23"),
+    ]
+
+    /// Exact match of all four; anything unknown is not verified.
+    public static func isVerified(platform: String?, version: String?, build: String?, deviceFamily: String?) -> Bool {
+        entries.contains { $0.platform == platform && $0.version == version && $0.build == build && $0.deviceFamily == deviceFamily }
+    }
+
+    public static var scope: String { entries.map { "\($0.platform) \($0.version) (\($0.build)), \($0.deviceFamily)" }.joined(separator: "; ") }
 }
 
 /// Several memory readings of one booted simulator.

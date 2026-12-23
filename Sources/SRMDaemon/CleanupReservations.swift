@@ -175,7 +175,7 @@ public final class CleanupReservationBook: @unchecked Sendable {
     }
 
     /// Creates a `reserved` entry. Call with the authoritative lock held that also guards `facts`.
-    public func reserve(_ p: CleanupReserveParams, owner: Owner, facts: WorkFacts) throws -> CleanupReservation {
+    public func reserve(_ p: CleanupReserveParams, owner: Owner, facts: WorkFacts, session: SimulatorBootSession? = nil) throws -> CleanupReservation {
         try Self.validate(p)
         // Liveness must be checkable later (H1): no reservation for an unverified owner process.
         guard owner.pid != nil, owner.startMicroseconds != nil else {
@@ -207,7 +207,7 @@ public final class CleanupReservationBook: @unchecked Sendable {
             let r = CleanupReservation(id: Self.prefix + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: ""),
                                        kind: p.kind, target: p.target, planId: p.planId, operation: p.operation,
                                        state: .reserved, generation: generation, appInstanceId: p.appInstanceId,
-                                       createdAt: now.wallClock, expiresAt: now.wallClock.addingTimeInterval(TimeInterval(ttl)))
+                                       createdAt: now.wallClock, expiresAt: now.wallClock.addingTimeInterval(TimeInterval(ttl)), session: session)
             entries[r.id] = Entry(reservation: r, owner: owner,
                                   deadline: now.monotonicNanoseconds + UInt64(ttl) * 1_000_000_000)
             return r
@@ -492,7 +492,7 @@ public final class CleanupReservationBook: @unchecked Sendable {
         return OptimizationHold(id: r.id, udid: r.target, operation: r.operation == .optimizeSimulator ? .optimize : .restore,
                                 state: r.state, planId: r.planId, generation: r.generation,
                                 clientInstanceId: r.appInstanceId, createdAt: r.createdAt, expiresAt: r.expiresAt,
-                                uncertainReason: r.uncertainReason, ownerState: r.ownerState)
+                                uncertainReason: r.uncertainReason, ownerState: r.ownerState, session: r.session)
     }
 
     public var count: Int { list().count }

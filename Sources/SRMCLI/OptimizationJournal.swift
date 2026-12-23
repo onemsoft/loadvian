@@ -69,12 +69,22 @@ public struct OptimizationRecord: Codable, Sendable, Hashable {
         isCurrent(o.session) && o.overrides == original.overrides && original.loaded.intersection(o.loaded) == original.loaded.subtracting(target)
     }
 
-    /// The state the observation proves. Used after an operation and by recovery alike.
-    func settled(by o: OptimizationObservation) -> State {
-        // Every start loads what the simulator's own settings say.
-        guard isCurrent(o.session) else { return .resolved }
-        if matchesTarget(o), !target.isEmpty { return .optimized }
-        return original.loaded.isSubset(of: o.loaded) ? .resolved : .partial
+    /// The record of the state the observation proves. Used after an operation and by recovery alike.
+    func settled(by o: OptimizationObservation) -> OptimizationRecord {
+        var r = self
+        if isCurrent(o.session) {
+            r.state = matchesTarget(o) && !target.isEmpty ? .optimized : original.loaded.isSubset(of: o.loaded) ? .resolved : .partial
+        } else if let session = o.session, !original.missing(in: o).isEmpty {
+            // A later start lacks services: a command may have reached it (D-235). The record goes on for that start, so
+            // that a restore of it can be offered, with its own approval.
+            r.original.session = session
+            r.original.overrides = o.overrides
+            r.state = .partial
+        } else {
+            // Shut down, or started again with everything: nothing is left.
+            r.state = .resolved
+        }
+        return r
     }
 }
 

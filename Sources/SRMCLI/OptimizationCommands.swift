@@ -126,7 +126,7 @@ enum OptimizationCLI {
             case .success(let report):
                 var out = Phase04CLI.success(p4, name, deps, report, Text.report)
                 out.exitCode = switch report.outcome {
-                case .verified: report.holdPending ? .partial : .success
+                case .verified: .success
                 case .notApplied: .refused
                 case .partial, .uncertain: .partial
                 }
@@ -168,13 +168,16 @@ enum OptimizationCLI {
             var disabledCategories: [String]
         }
         var providerVersion: String
+        /// System builds and device families on which optimizing was physically verified.
         var supportedRuntimes: String
+        var compatibilityRevision: Int
         var profiles: [Profile]
         var categories: [OptimizationCategory]
 
         init(_ c: OptimizationCatalog) {
             providerVersion = c.providerVersion
-            supportedRuntimes = OptimizationRuntimeGate.range
+            supportedRuntimes = OptimizationCompatibility.scope
+            compatibilityRevision = OptimizationCompatibility.revision
             categories = c.categories
             profiles = OptimizationProfile.allCases.map { p in
                 let target = p.target(in: c)
@@ -188,7 +191,7 @@ enum OptimizationCLI {
         static func megabytes(_ b: UInt64) -> String { "\(b / 1_048_576) MB" }
 
         static func profiles(_ d: ProfilesData) -> String {
-            var s = "SimSlim \(d.providerVersion) · runtimes: \(d.supportedRuntimes)\n"
+            var s = "SimSlim \(d.providerVersion) · verified for: \(d.supportedRuntimes)\n"
             for p in d.profiles {
                 s += "\n\(p.id)\n  turns off: \(p.disabledCategories.joined(separator: ", "))\n"
                 s += "  keeps:     \(p.keptCategories.isEmpty ? "-" : p.keptCategories.joined(separator: ", "))\n"
@@ -199,7 +202,7 @@ enum OptimizationCLI {
         }
 
         static func status(_ s: OptimizationStatus) -> String {
-            var out = "\(s.name) (\(s.udid))\n  runtime:  \(s.runtime), \(s.bootState)\n  state:    \(s.state.rawValue)"
+            var out = "\(s.name) (\(s.udid))\n  runtime:  \(s.runtime), \(s.deviceFamily ?? "unknown family"), \(s.bootState)\n  verified: \(s.runtimeVerified ? "yes" : "no, reading only")\n  state:    \(s.state.rawValue)"
             if let p = s.profile { out += " (profile: \(p.rawValue))" }
             out += "\n"
             if let n = s.disabledServices { out += "  stopped or off: \(n) services\(s.affectedCategories.isEmpty ? "" : " in " + s.affectedCategories.joined(separator: ", "))\n" }
@@ -215,7 +218,7 @@ enum OptimizationCLI {
 
         static func preview(_ p: OptimizationPreview) -> String {
             var s = p.operation == .optimize
-                ? "Optimize \(p.name) (\(p.udid), \(p.runtime)) with profile \(p.profile?.rawValue ?? "-")\n"
+                ? "Optimize \(p.name) (\(p.udid), \(p.runtime), \(p.deviceFamily)) with profile \(p.profile?.rawValue ?? "-")\n"
                 : "Restore \(p.name) (\(p.udid), \(p.runtime)): restart it, so that all its services run again\n"
             if p.operation == .optimize { s += "  service list: SimSlim \(p.tool.version), verified build \(p.tool.executableSHA256.prefix(12))\n" }
             s += "  background services stopped: \(p.current.count) now, \(p.target.count) afterwards\n"
@@ -263,8 +266,10 @@ enum OptimizationCLI {
             case .verified: r.operation == .optimize ? "Optimized until the simulator is shut down or restarted. The stopped services were read back twice.\n"
                 : "Restored. The simulator was restarted and every service from before is loaded again.\n"
             case .notApplied: "Nothing changed.\n"
-            case .partial: "Only a part was applied. Run 'optimize restore' to go back, or 'optimize apply' again.\n"
-            case .uncertain: "The result could not be verified. The simulator stays reserved; run 'optimize recover \(r.udid)'.\n"
+            case .partial: r.operation == .optimize ? "Only a part was applied. Run 'optimize restore' to go back, or 'optimize apply' again.\n"
+                : "Not everything is back.\(r.bootStateChanged ? " Start the simulator: its services load with every start." : " Run 'optimize restore' again.")\n"
+            case .uncertain: "Not completed: \(r.problem.map(problem) ?? "the result could not be verified.")\n"
+                + "Loadvian keeps this simulator blocked until you run: \(SRMIdentity.cliName) optimize recover \(r.udid)\n"
             }
             if let c = r.comparison { s += "Memory: \(comparison(c))\n" } else if r.outcome == .verified, r.operation == .optimize {
                 s += "Memory: no before/after comparison (\(obstacles(r.comparisonObstacles))).\n"
@@ -274,8 +279,17 @@ enum OptimizationCLI {
             }
             if r.unrestoredServices > 0 { s += "Note: \(r.unrestoredServices) services from before are not loaded after the restart.\n" }
             if r.bootStateChanged { s += "The simulator is not running.\n" }
-            if r.holdPending, r.outcome != .uncertain { s += "The service did not confirm the end. Run 'optimize recover \(r.udid)'.\n" }
             return s
+        }
+
+        static func problem(_ p: OptimizationReport.Problem) -> String {
+            switch p {
+            case .commandInterrupted: "a command did not end as expected and may have changed something."
+            case .sessionChanged: "the simulator was shut down or restarted by something else meanwhile. A command may have reached the new start."
+            case .stateUnreadable: "the simulator's state could not be read back."
+            case .journalFailed: "Loadvian could not save its record of the result."
+            case .endNotConfirmed: "the state was read and saved, but the Loadvian service did not confirm the end."
+            }
         }
 
         static func phase(_ p: OptimizationPhase) -> String {
@@ -296,7 +310,7 @@ enum OptimizationCLI {
             case .deviceNotFound: "No simulator with this UDID."
             case .deviceNotAvailable: "The simulator is not available."
             case .deviceChanging: "The simulator is starting or stopping. Try again when it has finished."
-            case .runtimeUnsupported: "This simulator's system version is not supported (\(OptimizationRuntimeGate.range))."
+            case .runtimeUnsupported: "Optimizing was not physically verified for this simulator's system build and device family (verified: \(OptimizationCompatibility.scope)). It can only be read."
             case .stateUnreadable: "The simulator's current state could not be read reliably."
             case .notRunning: "The simulator is not running. Only a running simulator can be optimized."
             case .restoreFirst: "This choice needs services that are stopped now. Restore the simulator first, then optimize it again."

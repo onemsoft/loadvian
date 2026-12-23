@@ -158,7 +158,8 @@ The method of M9 to M9-R2 (SimSlim's persistent overrides) was removed: SimSlim 
 | Gate | Value |
 |---|---|
 | Service list | Exactly the verified SimSlim 0.16.0 build: SHA-256 of the executable and of its `profiles --json` output (`SimSlimTrust.releases`), run from a private copy (`~/Library/Application Support/Loadvian/tools`, 0700/0500, hashed before every use). Needed to optimize, not to restore |
-| Runtime | iOS/iPadOS 26.5 up to, not including, 28. **Measured on 26.5 only;** 27.2 was read statically, other versions rely on the checks below (D-233) |
+| Runtime | Exact match of system version, build and device family with a row of `OptimizationCompatibility` (D-236). Only row: **iOS 26.5 (23F73), iPhone**. Checked in the preview and again under the hold, before the first command. Every other iOS runtime can be read (`status`, memory), recovered and restored, not optimized |
+| Start of the simulator | The approved one, compared by the service at `reserve` and `begin` and by the client before each command (D-235, §10.4) |
 | Boot state | Booted; otherwise `not_running` |
 | Memory pressure | Normal or warning |
 | State | Exactly one `launchd_sim` process, the same before and after reading, and a complete `launchctl list`. The override store is read without following links; foreign owners and unknown content are refused |
@@ -179,14 +180,26 @@ The user can keep further groups. A service shared with a kept group stays on. A
 
 **Approval (D-220).** The preview holds the start of the simulator, the service list and the catalog identity, and its `id` is a digest of the whole content. The hold carries that `id`. Another catalog, target or start of the simulator is `plan_changed`.
 
+**One start of the simulator (D-235).** The start is the `launchd_sim` process: its pid and start time. The user approves it with the preview; the hold carries it; the service reads it from the process list itself and compares at `reserve` and `begin`; the client compares directly before every `simctl` command and starts no further one after a mismatch. An unreadable process list counts as a mismatch.
+
+*This is not atomic.* `simctl` accepts a UDID, not a start. Between the last comparison and CoreSimulator's handling of the command something else can restart the simulator, and the command then reaches the new start. Loadvian does not prevent this. It relies on the reading afterwards:
+
+- Optimize: the approved process still being the current one proves that every finished command reached it. Any other reading, also "shut down", is `uncertain`: the record stays `applying`, the hold stays, and the downgrade check reports it.
+- Restore: `simctl shutdown` in that window would end a start the user did not approve, and this cannot be detected with certainty, because a restore ends the start anyway. After the shutdown, another running start is left alone and gives `uncertain`.
+- `recover` reads the new start. If services are missing there, the record goes on for that start (`partial`), and a restore of it needs its own approval. If nothing is missing, or it is shut down, the record is closed.
+
+A real binding may be possible for stopping: `simctl spawn -w` starts the process suspended, so its parent could be compared before it continues. It is not implemented, because it changes the physically verified commands (V-2507).
+
 **First service.** One service is stopped alone and the override store is compared. If it changed, nothing else is stopped.
 
 | Result | Meaning | Record | Hold |
 |---|---|---|---|
 | `verified` | Optimize: exactly the chosen services are not loaded, twice, in the same start, with an unchanged override store. Restore: a new start with every service from before, except those the user turned off since | `optimized`; `resolved` after a restore | released |
-| `not_applied` | The previous state was read back, or something else restarted the simulator | as before, or `resolved` | released |
-| `partial` | A known state in between | `partial`; `resolved` after a restart | released |
-| `uncertain` | Timeout, interruption or unreadable state | stays `applying`/`restoring` | kept until recovery |
+| `not_applied` | The previous state was read back in the same start | as before, or `resolved` | released |
+| `partial` | A known state in between | `partial`; `resolved` when the simulator is shut down after a restore | released |
+| `uncertain` | See below | as it is on disk, normally `applying`/`restoring` | kept until recovery |
+
+**`verified` means read back, saved and confirmed (D-237).** If the state was read but the record could not be saved, or the service did not confirm the end, the result is `uncertain` without a memory comparison. `recoveryRequired` is then true and `problem` names the reason: `command_interrupted`, `session_changed`, `state_unreadable`, `journal_failed`, `end_not_confirmed`. CLI (non-zero exit status) and app show the reason and `recover` as the next step.
 
 A command's exit status never decides the result. Nothing is retried automatically. A started operation cannot be cancelled.
 
@@ -194,7 +207,7 @@ A command's exit status never decides the result. Nothing is retried automatical
 
 **Journal and hold (D-228).** The record names the hold that wrote it and counts its writes. A write replaces only the record the operation knows, in one step under a file lock shared by all processes. The final entry is on disk before the hold ends; afterwards the operation neither writes nor deletes anything. Only the record of a deleted simulator is deleted, under the hold. A hold whose record belongs to another operation counts as a hold without a record.
 
-**Recovery** (`loadvian optimize recover <UDID>` or "Check Result"): changes no simulator. Take the hold over (the earlier process ended, no process works on the simulator) → read the real state → write the record durably → release. A failure at any step keeps the simulator held; run it again (D-222). A new start of the simulator resolves the record. A hold without a readable record stays, unless two complete inventories show that the simulator was deleted.
+**Recovery** (`loadvian optimize recover <UDID>` or "Check Result"): changes no simulator. Take the hold over (the earlier process ended, no process works on the simulator) → read the real state → write the record durably → release. A failure at any step keeps the simulator held; run it again (D-222). A new start of the simulator with every service resolves the record; one that lacks services keeps it (D-235). A hold without a readable record stays, unless two complete inventories show that the simulator was deleted.
 
 **Device states:** `standard`, `optimized`, `partial`, `reverted` (shut down or restarted since), `changed` (by something else), `external` (services turned off in the simulator's own settings), `in_progress`, `needs_recovery`, `unknown`.
 
