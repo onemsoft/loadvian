@@ -30124,6 +30124,533 @@
           }
         }
       }
+    },
+    "cleanup.op.delete_build_products": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete build output (Xcode builds it again)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derleme çıktısını sil (Xcode yeniden oluşturur)"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.partially_deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partly deleted"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kısmen silindi"
+          }
+        }
+      }
+    },
+    "cleanup.selection.build": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build output deleted permanently: %@, up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalıcı silinecek derleme çıktısı: %@, en fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.plan.selection.build": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build output: %@, estimated up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derleme çıktısı: %@, tahmini en fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.warn.build.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted permanently"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalıcı olarak silinir"
+          }
+        }
+      }
+    },
+    "cleanup.warn.build": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build output does not go to the Trash and cannot be put back. Xcode creates it again; the next build takes longer. Symbols (dSYM) and products of builds you shared from this folder are lost. Sources, packages, archives and test results are not touched."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derleme çıktısı Çöp Sepeti’ne gitmez ve geri alınamaz. Xcode yeniden oluşturur; sonraki derleme daha uzun sürer. Bu klasörden paylaştığınız derlemelerin sembolleri (dSYM) ve ürünleri kaybolur. Kaynak kodu, paketler, arşivler ve test sonuçları etkilenmez."
+          }
+        }
+      }
+    },
+    "cleanup.confirm.content": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ files, %@ logical, %@ on disk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dosya, mantıksal %@, diskte %@"
+          }
+        }
+      }
+    },
+    "cleanup.confirm.unreadable.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot be approved"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylanamaz"
+          }
+        }
+      }
+    },
+    "cleanup.confirm.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least one item could not be checked completely, contains something unexpected, or was built with an Xcode version Loadvian has not verified."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En az bir öğe tam olarak denetlenemedi, beklenmeyen bir içerik barındırıyor veya Loadvian’ın doğrulamadığı bir Xcode sürümüyle oluşturulmuş."
+          }
+        }
+      }
+    },
+    "cleanup.result.removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deleted %@, failed %@, skipped %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "silinen %@, başarısız %@, atlanan %@"
+          }
+        }
+      }
+    },
+    "cleanup.result.removedSize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "removed %@ logical, %@ on disk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kaldırılan: mantıksal %@, diskte %@"
+          }
+        }
+      }
+    },
+    "cleanup.result.unsaved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The record of this result could not be saved"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sonucun kaydı saklanamadı"
+          }
+        }
+      }
+    },
+    "cleanup.history.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records that could not be read: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okunamayan kayıt: %@"
+          }
+        }
+      }
+    },
+    "cleanup.leftover.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unfinished deletion"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamamlanmamış silme"
+          }
+        }
+      }
+    },
+    "cleanup.leftover.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A deletion ended early. The rest is out of the way of your builds but still uses disk space. It is deleted only if you approve it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir silme işlemi erken sona erdi. Kalan bölüm derlemelerinizi etkilemez ancak disk alanı kullanmaya devam eder. Yalnızca onaylarsanız silinir."
+          }
+        }
+      }
+    },
+    "cleanup.leftover.finish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the Rest…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalanı Sil…"
+          }
+        }
+      }
+    },
+    "storage.scan.notSaved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not saved for the next launch"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sonraki açılış için kaydedilemedi"
+          }
+        }
+      }
+    },
+    "cleanup.code.content_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contents changed since the approval; everything was put back"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaydan sonra içerik değişti; her şey yerine kondu"
+          }
+        }
+      }
+    },
+    "cleanup.code.open_files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another program uses files in it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir program içindeki dosyaları kullanıyor"
+          }
+        }
+      }
+    },
+    "cleanup.code.build_database_busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A build is using it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir derleme bu klasörü kullanıyor"
+          }
+        }
+      }
+    },
+    "cleanup.code.interlock_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It has no build database, so a build could not be kept out"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derleme veritabanı yok; bir derlemenin klasörü kullanması engellenemez"
+          }
+        }
+      }
+    },
+    "cleanup.code.toolchain_unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not verified with the selected Xcode version"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçili Xcode sürümüyle doğrulanmadı"
+          }
+        }
+      }
+    },
+    "cleanup.code.unexpected_content": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It contains something that is not build output"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derleme çıktısı olmayan bir içerik var"
+          }
+        }
+      }
+    },
+    "cleanup.code.protected_content": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It contains sources, archives, test results or credentials"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaynak kodu, arşiv, test sonucu veya kimlik bilgisi içeriyor"
+          }
+        }
+      }
+    },
+    "cleanup.code.changed_since_review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It changed while you were reviewing it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siz incelerken değişti"
+          }
+        }
+      }
+    },
+    "cleanup.code.journal_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The record could not be saved, so nothing was deleted"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıt saklanamadığı için hiçbir şey silinmedi"
+          }
+        }
+      }
+    },
+    "cleanup.code.overlapping_target": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of another selected item"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçili başka bir öğenin parçası"
+          }
+        }
+      }
+    },
+    "cleanup.code.production_execution_locked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup is not released for your own files yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik kendi dosyalarınız için henüz etkin değil"
+          }
+        }
+      }
+    },
+    "cleanup.code.interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operation was interrupted"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlem yarıda kaldı"
+          }
+        }
+      }
+    },
+    "cleanup.code.remove_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some items could not be deleted"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı öğeler silinemedi"
+          }
+        }
+      }
+    },
+    "cleanup.code.cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled before everything was deleted"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümü silinmeden iptal edildi"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

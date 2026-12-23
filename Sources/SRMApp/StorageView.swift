@@ -36,12 +36,14 @@ struct StorageView: View {
                 if !model.isDemo && !model.cleanupResults.isEmpty {
                     ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
                 }
+                if !model.isDemo && !model.cleanupLeftovers.isEmpty { LeftoverCard() }
                 if !model.isDemo && (!model.cleanupUnresolved.isEmpty || !model.cleanupPreserved.isEmpty
                                      || model.cleanupLedgerUnavailable) {
                     UnresolvedCleanupCard()
                 }
-                if !model.isDemo && !model.cleanupHistory.entries.isEmpty {
-                    ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.entries.prefix(10)))
+                if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable > 0) {
+                    ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.prefix(10)),
+                                unreadable: model.cleanupHistoryUnreadable)
                 }
             } else if let inv = model.storage {
                 CategoriesCard(inventory: inv)
@@ -52,6 +54,36 @@ struct StorageView: View {
         .onAppear {
             if model.storage == nil && !model.isDemo { model.refreshStorage() }
             model.reconcileCleanupOperations()
+        }
+    }
+}
+
+/// M10: what interrupted removals left. It frees its space only after a new approval.
+private struct LeftoverCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirming: CleanupCandidate?
+
+    var body: some View {
+        Card {
+            CardHeader(L("cleanup.leftover.title"), symbol: "exclamationmark.triangle")
+            Text(L("cleanup.leftover.message")).font(DS.Font.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(model.cleanupLeftovers) { c in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(c.label).font(DS.Font.body).lineLimit(1).truncationMode(.middle)
+                        Text(impactText(c)).font(DS.Font.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(L("cleanup.leftover.finish")) { confirming = c }
+                        .disabled(!model.cleanupExecutionEnabled || model.cleanupExecuting)
+                }
+            }
+        }
+        .sheet(item: $confirming) { c in
+            if case .buildLeftover(let id, _) = c.target {
+                ConfirmCleanupSheet(planID: CleanupCandidate.leftoverPlanID(id), selected: [c])
+            }
         }
     }
 }
@@ -120,7 +152,8 @@ private struct ScanBar: View {
                 } else if let inv = model.shownDeveloperStorage {
                     let at = inv.collectedAt.wallClock
                     let stale = DeviceStorageCache.isStale(at, now: Date())
-                    Text(L("storage.scan.last", Fmt.relative(at)) + (stale ? " · " + L("sim.storage.stale") : ""))
+                    Text(L("storage.scan.last", Fmt.relative(at)) + (stale ? " · " + L("sim.storage.stale") : "")
+                         + (model.developerStorageNotSaved ? " · " + L("storage.scan.notSaved") : ""))
                         .font(DS.Font.caption).foregroundStyle(stale ? DS.Palette.warning : .secondary)
                 } else {
                     Text(L("storage.scan.never")).font(DS.Font.caption).foregroundStyle(.secondary)
@@ -276,10 +309,7 @@ private struct DashboardCard: View {
 
     private var reviewEntry: some View {
         let eligible = review?.count(.potentiallyEligible) ?? 0
-        let upper = review.map { r in
-            StorageInventoryBuilder.saturatingSum(r.candidates.filter { $0.cleanupClass == .potentiallyEligible }
-                .compactMap(\.reclaimableUpperBytes))
-        } ?? 0
+        let upper = review?.eligibleUpperBytes ?? 0
         return HStack(spacing: DS.Space.m) {
             Image(systemName: "checklist").foregroundStyle(.secondary)
             Text(eligible == 0 ? L("storage.review.none")
@@ -408,18 +438,19 @@ private struct CleanupReviewCard: View {
             }
             if let id = focused, let c = review.candidates.first(where: { $0.id == id }) { CandidateDetail(candidate: c) }
             selectionBar
+            if let p = model.cleanupProblem { Text(p).font(DS.Font.caption).foregroundStyle(DS.Palette.warning) }
         }
         .sheet(isPresented: Binding(get: { confirming && !model.cleanupPlanningOnly }, set: { confirming = $0 })) {
-            ConfirmCleanupSheet(review: review, selected: review.candidates.filter { model.cleanupSelection.contains($0.id) })
+            ConfirmCleanupSheet(planID: review.planID, selected: review.candidates.filter { model.cleanupSelection.contains($0.id) })
         }
     }
 
     private func row(_ c: CleanupCandidate) -> some View {
         HStack(spacing: DS.Space.s) {
-            if c.cleanupClass == .potentiallyEligible {
-                Toggle("", isOn: Binding(get: { model.cleanupSelection.contains(c.id) }, set: { on in
-                    if on { model.cleanupSelection.insert(c.id) } else { model.cleanupSelection.remove(c.id) }
-                }))
+            // Where Loadvian can execute, only what it may execute can be selected; plans may cover recommendations too.
+            if c.cleanupClass == .potentiallyEligible, !model.cleanupExecutionEnabled || c.operation?.isExecutable == true {
+                Toggle("", isOn: Binding(get: { model.cleanupSelection.contains(c.id) },
+                                         set: { model.setCleanupSelected(c, $0, in: review) }))
                 .labelsHidden().toggleStyle(.checkbox).disabled(model.cleanupExecuting)
                 .accessibilityLabel(L("cleanup.select", c.label))
             }
@@ -445,6 +476,7 @@ private struct CleanupReviewCard: View {
         let selected = review.candidates.filter { model.cleanupSelection.contains($0.id) }
         let trash = selected.filter { $0.operation == .trashDerivedData }
         let delete = selected.filter { $0.operation == .deleteUnavailableSimulator }
+        let build = selected.filter { $0.operation == .deleteBuildProducts }
         func sum(_ c: [CleanupCandidate]) -> String { Fmt.diskBytes(StorageInventoryBuilder.saturatingSum(c.compactMap(\.reclaimableUpperBytes))) }
         return VStack(alignment: .leading, spacing: DS.Space.xs) {
             Divider()
@@ -455,6 +487,9 @@ private struct CleanupReviewCard: View {
                     } else {
                         Text(L("cleanup.selection.count", Fmt.count(selected.count))).foregroundStyle(.primary)
                         let plan = model.cleanupPlanningOnly
+                        if !build.isEmpty {
+                            Text(L(plan ? "cleanup.plan.selection.build" : "cleanup.selection.build", Fmt.count(build.count), sum(build)))
+                        }
                         if !trash.isEmpty {
                             Text(L(plan ? "cleanup.plan.selection.trash" : "cleanup.selection.trash", Fmt.count(trash.count), sum(trash)))
                         }
@@ -509,7 +544,7 @@ private struct CandidateDetail: View {
 private struct ConfirmCleanupSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let review: CleanupReview
+    let planID: String
     let selected: [CleanupCandidate]
     @State private var acknowledged = false
     /// Identities bound when this sheet was displayed (M7-B.1); approval needs the same objects.
@@ -518,6 +553,9 @@ private struct ConfirmCleanupSheet: View {
     var body: some View {
         let irreversible = selected.contains { $0.reversibility == .irreversible }
         let trash = selected.contains { $0.reversibility == .recoverableFromTrash }
+        let simulator = selected.contains { if case .simulator = $0.target { true } else { false } }
+        let build = selected.contains { $0.operation == .deleteBuildProducts }
+        let unreadable = reviewed.map { r in selected.contains { r[$0.target.key] == nil } } ?? false
         VStack(alignment: .leading, spacing: DS.Space.m) {
             Text(L("cleanup.confirm.title")).font(.title3.weight(.semibold))
             ForEach(selected) { c in
@@ -527,18 +565,29 @@ private struct ConfirmCleanupSheet: View {
                     VStack(alignment: .leading) {
                         Text(c.label).lineLimit(1)
                         Text(c.location).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        if let content = reviewed?[c.target.key]?.content {
+                            Text(L("cleanup.confirm.content", Fmt.count(content.files), Fmt.diskBytes(content.logicalBytes),
+                                   Fmt.diskBytes(content.allocatedBytes)))
+                                .font(DS.Font.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Text(impactText(c)).font(DS.Font.caption).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                 }
             }
-            if irreversible {
+            if build {
+                NoticeView(level: .critical, title: L("cleanup.warn.build.title"), message: L("cleanup.warn.build"))
+            }
+            if simulator {
                 NoticeView(level: .critical, title: L("cleanup.warn.irreversible.title"), message: L("cleanup.warn.irreversible"))
             }
             if trash { NoticeView(level: .info, title: L("cleanup.warn.trash.title"), message: L("cleanup.warn.trash")) }
             NoticeView(level: .neutral, title: L("cleanup.warn.race.title"), message: L("cleanup.warn.race"))
-            if selected.contains(where: { if case .simulator = $0.target { true } else { false } }) {
+            if simulator {
                 NoticeView(level: .info, title: L("cleanup.simulator.deferred.title"), message: L("cleanup.simulator.deferred"))
+            }
+            if unreadable {
+                NoticeView(level: .warning, title: L("cleanup.confirm.unreadable.title"), message: L("cleanup.confirm.unreadable"))
             }
             Toggle(L("cleanup.confirm.ack"), isOn: $acknowledged).toggleStyle(.checkbox)
             if !model.cleanupExecutionEnabled {
@@ -549,10 +598,10 @@ private struct ConfirmCleanupSheet: View {
                 Spacer()
                 Button(L("sim.measure.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(irreversible ? L("cleanup.confirm.approveIrreversible") : L("cleanup.confirm.approve")) {
-                    model.executeCleanup(selected, reviewed: reviewed ?? [:], planID: review.planID)
+                    model.executeCleanup(selected, reviewed: reviewed ?? [:], planID: planID)
                     dismiss()
                 }
-                .disabled(!acknowledged || !model.cleanupExecutionEnabled || reviewed == nil)
+                .disabled(!acknowledged || !model.cleanupExecutionEnabled || reviewed == nil || unreadable)
             }
         }
         .padding(DS.Space.l)
@@ -568,6 +617,7 @@ private struct ConfirmCleanupSheet: View {
 private struct ResultsCard: View {
     let title: String
     let results: [CleanupItemResult]
+    var unreadable = 0
 
     var body: some View {
         Card {
@@ -579,9 +629,12 @@ private struct ResultsCard: View {
                         Spacer()
                         StatusPill(level: level(r.outcome), text: L("cleanup.outcome.\(r.outcome.rawValue)"), showsSymbol: false)
                     }
-                    Text(detail(r)).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(detail(r)).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(3)
                 }
                 .padding(.vertical, 2)
+            }
+            if unreadable > 0 {
+                Text(L("cleanup.history.unreadable", Fmt.count(unreadable))).font(DS.Font.caption).foregroundStyle(DS.Palette.warning)
             }
             Text(L("cleanup.results.note")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -593,16 +646,20 @@ private struct ResultsCard: View {
         case .movedToTrash, .deleted: .normal
         case .refused, .cancelled: .neutral
         case .failed: .critical
-        case .uncertain, .preserved: .warning
+        case .uncertain, .preserved, .partiallyDeleted: .warning
         }
     }
 
     private func detail(_ r: CleanupItemResult) -> String {
         var parts = [Fmt.dateTime(r.finishedAt)]
-        if let e = r.estimatedBytes { parts.append(L("cleanup.result.estimate", Fmt.diskBytes(e))) }
+        if let s = r.removal {
+            parts.append(L("cleanup.result.removed", Fmt.count(s.deleted), Fmt.count(s.failed), Fmt.count(s.skipped)))
+            parts.append(L("cleanup.result.removedSize", Fmt.diskBytes(s.logicalBytes), Fmt.diskBytes(s.allocatedBytes)))
+        } else if let e = r.estimatedBytes { parts.append(L("cleanup.result.estimate", Fmt.diskBytes(e))) }
         if let d = r.observedFreeDelta { parts.append(L("cleanup.result.observed", Fmt.bytes(d))) }
         if !r.failures.isEmpty { parts.append(r.failures.map { L("cleanup.preflight.\($0.rawValue)") }.joined(separator: ", ")) }
-        if let c = r.errorCode, r.failures.isEmpty { parts.append(c) }
+        if let c = r.errorCode, r.failures.isEmpty { parts.append(Loc.has("cleanup.code.\(c)") ? L("cleanup.code.\(c)") : c) }
+        if r.recordSaved == false { parts.append(L("cleanup.result.unsaved")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -648,7 +705,7 @@ private struct CategoriesCard: View {
     guard let b = c.reclaimableUpperBytes else { return L("state.unknown") }
     switch c.operation {
     case .trashDerivedData: return L("cleanup.impact.trash", Fmt.diskBytes(b))
-    case .deleteUnavailableSimulator: return L("cleanup.impact.delete", Fmt.diskBytes(b))
+    case .deleteUnavailableSimulator, .deleteBuildProducts: return L("cleanup.impact.delete", Fmt.diskBytes(b))
     case nil: return L("sim.storage.reclaimable.value", Fmt.diskBytes(b))
     }
 }

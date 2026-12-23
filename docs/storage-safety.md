@@ -71,6 +71,8 @@ UDIDs for `simctl` calls are validated (`^[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{
 
 DerivedData of inactive identities, `ModuleCache.noindex` / `SDKStatCaches.noindex` / `CompilationCache.noindex` (no Xcode/xcodebuild running), XCTestDevices clones (no xcodebuild/xctest running), SwiftUI Preview devices (Xcode not running), unused iOS DeviceSupport versions, unavailable simulators, old CoreSimulator logs, per-device caches/logs/tmp of managed devices, SwiftPM caches.
 
+**M10 (D-241, D-242):** the only category with an executor is one project's build output. The current table of executable, read-only and protected categories is `storage-cleanup.md` §10.6; processes of other users are not covered by the active-use check (§10.2).
+
 ## 7. Audit
 
 Plans, approvals and executed items are appended to the audit log with all five measurement fields and the observed free delta.
@@ -84,8 +86,8 @@ Local Time Machine / APFS snapshots can retain deleted blocks; observed free spa
 | Rule | Status |
 |---|---|
 | Five measurement fields, unknown ≠ 0, partial ≠ total | Implemented [V: `MeasurementTests`] |
-| Descriptor-relative traversal, `(dev, ino)` re-check, no symlink following, no mount crossing | Implemented for scanning [V]; execution-time re-validation not implemented (no executor) |
+| Descriptor-relative traversal, `(dev, ino)` re-check, no symlink following, no mount crossing | Implemented for scanning [V]; execution-time re-validation: M7-B and M10 (`storage-cleanup.md` §6, §10) |
 | Protected categories (§5) | Implemented as `protected` dispositions [V: `PlanningTests`] |
 | Candidate categories (§6) | At most `potential_candidate` in a non-executable plan |
-| Approval token, Trash-first execution, audit (§3, §7) | **Not implemented** — blocked on Q-016 |
+| Approval, execution, record (§3, §7) | Implemented for build output, development builds in a test home only (`storage-cleanup.md` §10) |
 | Pressure gate for scans | Implemented (D-038) |

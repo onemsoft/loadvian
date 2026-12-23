@@ -21,10 +21,23 @@ public enum CleanupIdentity: Sendable, Hashable, Codable {
     /// `root` pins the DerivedData root directory object the approved directory lives in (M7-B.1, H4).
     case directory(canonicalPath: String, identity: FileIdentity, root: FileIdentity)
     case simulator(udid: String, name: String, runtimeIdentifier: String)
+    /// M10: the `Build` folder of one project with everything in it, and the Xcode that will rebuild it.
+    case buildProducts(canonicalPath: String, project: FileIdentity, build: FileIdentity, root: FileIdentity,
+                       content: BuildTreeSummary, toolchain: BuildToolchain)
+    /// M10: what an interrupted removal left in Loadvian's staging folder.
+    case buildLeftover(canonicalPath: String, build: FileIdentity, root: FileIdentity, content: BuildTreeSummary)
+
+    /// Shown before the approval (nil: not measured by the identity).
+    public var content: BuildTreeSummary? {
+        switch self {
+        case .buildProducts(_, _, _, _, let c, _), .buildLeftover(_, _, _, let c): c
+        case .directory, .simulator: nil
+        }
+    }
 }
 
-/// The only surface that may create a cleanup approval: an explicit confirmation in the Loadvian app.
-/// Agents (MCP), the CLI and anything else have no way to construct one in this release.
+/// The surfaces that may create a cleanup approval: an explicit confirmation in the Loadvian app, or a code typed on an
+/// interactive terminal for `loadvian cleanup run|finish` (M10). Agents (MCP) and unattended CLI use cannot.
 ///
 /// Threat model (M7-B.1): `.appConfirmation` is an in-process value. It proves that the call came from the
 /// app's confirmation sheet code path, not that a human pressed the button: arbitrary code running as the
@@ -33,6 +46,8 @@ public enum CleanupApprovalSurface: String, Sendable, Hashable, Codable {
     case appConfirmation = "app_confirmation"
     case agent
     case cli
+    /// M10: a random code was shown and typed back on an interactive terminal.
+    case terminalConfirmation = "terminal_confirmation"
 }
 
 public struct CleanupApproval: Sendable, Hashable, Codable, Identifiable {
@@ -85,13 +100,13 @@ public final class CleanupApprovalBook: @unchecked Sendable {
 
     public init(clock: any SRMClock = SystemClock()) { self.clock = clock }
 
-    /// Grants one approval for one potentially eligible item. Only an explicit app confirmation may grant.
+    /// Grants one approval for one potentially eligible item. Only an explicit confirmation by the user may grant.
     /// `reviewed` is the identity bound when the confirmation sheet was displayed; `identity` is observed
     /// now. They must be equal, so a target that changed while the sheet was open needs a new approval.
     public func grant(_ candidate: CleanupCandidate, planID: String, reviewed: CleanupIdentity, identity: CleanupIdentity,
                       surface: CleanupApprovalSurface,
                       validity: TimeInterval = CleanupApprovalBook.defaultValidity) throws(CleanupApprovalError) -> CleanupApproval {
-        guard surface == .appConfirmation else { throw .untrustedSurface }
+        guard surface == .appConfirmation || surface == .terminalConfirmation else { throw .untrustedSurface }
         guard candidate.cleanupClass == .potentiallyEligible, let op = candidate.operation, candidate.blockers.isEmpty else {
             throw .notEligible
         }
@@ -159,6 +174,9 @@ public final class CleanupApprovalBook: @unchecked Sendable {
     static func identity(_ identity: CleanupIdentity, matches target: CleanupTarget) -> Bool {
         switch (identity, target) {
         case (.directory(let path, _, _), .derivedData(let dir)): (path as NSString).lastPathComponent == dir
+        case (.buildProducts(let path, _, _, _, _, _), .buildProducts(let dir)):
+            path.hasSuffix("/" + dir + "/" + BuildProductsLayout.directoryName)
+        case (.buildLeftover(let path, _, _, _), .buildLeftover(let id, _)): (path as NSString).lastPathComponent == id + ".removing"
         case (.simulator(let udid, _, _), .simulator(let t)): udid.uppercased() == t.uppercased()
         default: false
         }
@@ -177,6 +195,18 @@ public enum CleanupPathProblem: String, Error, Sendable, Hashable, Codable {
     case notCanonical = "not_canonical"
     case differentVolume = "different_volume"
     case unreadable
+    // M10: build output.
+    case notOwned = "not_owned"
+    /// Something in the folder is not build output.
+    case unexpectedContent = "unexpected_content"
+    /// Sources, archives, test results or credentials were found in the folder.
+    case protectedContent = "protected_content"
+    case tooLarge = "too_large"
+    /// The selected Xcode is unknown or was not verified.
+    case toolchainUnverified = "toolchain_unverified"
+    /// Without the build database Loadvian cannot keep a build out.
+    case interlockUnavailable = "interlock_unavailable"
+    case cancelled
 }
 
 /// Resolves one DerivedData project directory to its canonical path and identity. Only a direct child of
@@ -293,7 +323,7 @@ public enum CleanupPreflight {
         case let n?: if n > 0 { f.insert(.runningWorkload) }
         }
         switch approval.operation {
-        case .trashDerivedData:
+        case .trashDerivedData, .deleteBuildProducts:
             break
         case .deleteUnavailableSimulator:
             guard let state = o.deviceState else {
@@ -337,6 +367,22 @@ public enum CleanupOutcome: String, Sendable, Hashable, Codable {
     /// M7-B.1 (H4): an unexpected object was found in place of the approved one; it was put back or kept
     /// in Loadvian's staging folder, never deleted.
     case preserved
+    /// M10: the removal started and a part is left in Loadvian's staging folder. Not reversible, never retried automatically.
+    case partiallyDeleted = "partially_deleted"
+}
+
+/// What a permanent removal really did (M10). Every number is counted while removing; nothing is taken from the estimate.
+public struct CleanupRemovalStats: Sendable, Hashable, Codable {
+    public var deleted = 0
+    /// The system refused to remove these.
+    public var failed = 0
+    /// Not attempted, because the removal was cancelled.
+    public var skipped = 0
+    /// Sizes of the removed files with one hard link. `allocatedBytes` is an upper bound of what the volume gets back.
+    public var logicalBytes: UInt64 = 0
+    public var allocatedBytes: UInt64 = 0
+
+    public init() {}
 }
 
 /// One operation's result. Sizes are estimates; the free-space change is an observation of the whole
@@ -357,10 +403,17 @@ public struct CleanupItemResult: Sendable, Hashable, Codable, Identifiable {
     public var freeBytesAfter: UInt64?
     public var startedAt: Date
     public var finishedAt: Date
+    /// M10, permanent removal only.
+    public var removal: CleanupRemovalStats?
+    /// M10: the durable record of this operation (`loadvian cleanup verify <id>`); nil when nothing was recorded.
+    public var operationID: String?
+    /// M10: false when the result could not be saved.
+    public var recordSaved: Bool?
 
     public init(approvalID: String, operation: CleanupOperation, target: CleanupTarget, label: String, location: String,
                 outcome: CleanupOutcome, failures: [CleanupPreflightFailure], errorCode: String?, estimatedBytes: UInt64?,
-                freeBytesBefore: UInt64?, freeBytesAfter: UInt64?, startedAt: Date, finishedAt: Date) {
+                freeBytesBefore: UInt64?, freeBytesAfter: UInt64?, startedAt: Date, finishedAt: Date,
+                removal: CleanupRemovalStats? = nil, operationID: String? = nil, recordSaved: Bool? = nil) {
         self.approvalID = approvalID
         self.operation = operation
         self.target = target
@@ -374,40 +427,13 @@ public struct CleanupItemResult: Sendable, Hashable, Codable, Identifiable {
         self.freeBytesAfter = freeBytesAfter
         self.startedAt = startedAt
         self.finishedAt = finishedAt
+        self.removal = removal
+        self.operationID = operationID
+        self.recordSaved = recordSaved
     }
 
     public var observedFreeDelta: Int64? {
         guard let b = freeBytesBefore, let a = freeBytesAfter else { return nil }
         return Int64(clamping: a) - Int64(clamping: b)
-    }
-}
-
-/// Local cleanup history (bounded). Contains labels, sanitized `~/...` locations, codes and sizes only.
-public struct CleanupHistory: Sendable, Hashable, Codable {
-    public static let maxEntries = 200
-    public var entries: [CleanupItemResult]
-
-    public init(entries: [CleanupItemResult] = []) { self.entries = entries }
-
-    public func appending(_ results: [CleanupItemResult]) -> CleanupHistory {
-        CleanupHistory(entries: Array((results.reversed() + entries).prefix(Self.maxEntries)))
-    }
-
-    /// Bounded read (M7-B.1 Low, enforced on the descriptor in M7-B.2): 200 entries are far below this; a
-    /// larger file is ignored, not parsed.
-    public static let maxFileBytes = 1_048_576
-
-    public static func load(from url: URL) -> CleanupHistory {
-        guard let data = PrivateFile.read(url, maxBytes: maxFileBytes) else { return CleanupHistory() }
-        let dec = JSONDecoder()
-        dec.dateDecodingStrategy = .iso8601
-        return (try? dec.decode(CleanupHistory.self, from: data)) ?? CleanupHistory()
-    }
-
-    /// The history names project folders: written as a new 0600 file and renamed into place (M7-B.2).
-    public func save(to url: URL) throws {
-        let enc = JSONEncoder()
-        enc.dateEncodingStrategy = .iso8601
-        try PrivateFile.write(try enc.encode(self), to: url)
     }
 }

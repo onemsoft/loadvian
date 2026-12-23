@@ -1,0 +1,230 @@
+import Darwin
+import Foundation
+
+/// The durable record of one cleanup operation (M10, D-245). It is evidence and history, not authority: whether something
+/// is held is decided by the service's ledger alone.
+public struct CleanupJournalRecord: Sendable, Hashable, Codable, Identifiable {
+    public enum Phase: String, Sendable, Hashable, Codable {
+        /// Approved and recorded; nothing was deleted.
+        case prepared
+        /// The deletion was about to start or runs. An absent folder was deleted by Loadvian.
+        case removing
+        case finished
+    }
+
+    public static let currentSchema = 1
+
+    public var schema = currentSchema
+    /// The service's reservation id, which also names the staging entry.
+    public var id: String
+    public var operation: CleanupOperation
+    public var target: CleanupTarget
+    /// DerivedData project folder name.
+    public var directory: String
+    public var label: String
+    public var location: String
+    public var planID: String
+    public var approvalID: String
+    public var surface: CleanupApprovalSurface
+    public var identity: CleanupIdentity
+    public var phase: Phase
+    public var startedAt: Date
+    public var updatedAt: Date
+    public var result: CleanupItemResult?
+    /// Something is left in staging. Cleared when a later operation removed it.
+    public var hasLeftover: Bool
+
+    public init(id: String, operation: CleanupOperation, target: CleanupTarget, directory: String, label: String, location: String,
+                planID: String, approvalID: String, surface: CleanupApprovalSurface, identity: CleanupIdentity, startedAt: Date) {
+        self.id = id
+        self.operation = operation
+        self.target = target
+        self.directory = directory
+        self.label = label
+        self.location = location
+        self.planID = planID
+        self.approvalID = approvalID
+        self.surface = surface
+        self.identity = identity
+        phase = .prepared
+        self.startedAt = startedAt
+        updatedAt = startedAt
+        hasLeftover = false
+    }
+
+    /// The staging entry: a continued removal works on the entry of the first one.
+    public var token: String {
+        if case .buildLeftover(let first, _) = target { return first }
+        return id
+    }
+}
+
+public protocol CleanupJournal: Sendable {
+    /// Durable when it returns.
+    func save(_ record: CleanupJournalRecord) throws
+    func load(_ id: String) -> CleanupJournalRecord?
+    /// Newest first, and how many files could not be read.
+    func all() -> (records: [CleanupJournalRecord], unreadable: Int)
+}
+
+/// One 0600 file per operation, so that the app and the CLI never overwrite each other's records.
+public struct FileCleanupJournal: CleanupJournal {
+    public static let maxFileBytes = 64 * 1024
+    public static let maxRecords = 200
+
+    public let directory: URL
+
+    public init(directory: URL) { self.directory = directory }
+
+    public init(homeDirectory: String) {
+        directory = URL(fileURLWithPath: homeDirectory, isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Loadvian/cleanup", isDirectory: true)
+    }
+
+    public static func isValidID(_ id: String) -> Bool {
+        id.hasPrefix("clr_") && id.utf8.count == 36 && id.dropFirst(4).allSatisfy { $0.isASCII && ($0.isNumber || ("a"..."f").contains($0)) }
+    }
+
+    private func url(_ id: String) -> URL { directory.appendingPathComponent(id + ".json") }
+
+    public func save(_ record: CleanupJournalRecord) throws {
+        guard Self.isValidID(record.id) else { throw CocoaError(.fileWriteInvalidFileName) }
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.sortedKeys]
+        let data = try e.encode(record)
+        guard data.count <= Self.maxFileBytes else { throw CocoaError(.fileWriteUnknown) }
+        try PrivateFile.write(data, to: url(record.id), durable: true)
+        if record.phase == .finished { prune() }
+    }
+
+    public func load(_ id: String) -> CleanupJournalRecord? {
+        guard Self.isValidID(id), let data = PrivateFile.read(url(id), maxBytes: Self.maxFileBytes) else { return nil }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        guard let r = try? d.decode(CleanupJournalRecord.self, from: data), r.schema == CleanupJournalRecord.currentSchema, r.id == id else { return nil }
+        return r
+    }
+
+    public func all() -> (records: [CleanupJournalRecord], unreadable: Int) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        let ids = names.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }
+        let records = ids.compactMap(load)
+        return (records.sorted { ($0.startedAt, $0.id) > ($1.startedAt, $1.id) }, ids.count - records.count)
+    }
+
+    /// Only finished records without a leftover are ever dropped, oldest first.
+    private func prune() {
+        let records = all().records
+        for r in records.dropFirst(Self.maxRecords) where r.phase == .finished && !r.hasLeftover { _ = PrivateFile.remove(url(r.id)) }
+    }
+}
+
+/// The only home folder in which cleanup may run before the release gate opens (M14; D-243). Never the user's own home:
+/// a separate folder that someone marked for this purpose.
+public struct CleanupTestHome: Sendable, Hashable {
+    public static let markerName = ".loadvian-cleanup-test-home"
+    public let path: String
+
+    public enum Problem: String, Error, Sendable, Hashable {
+        case notAbsolute = "test_home_not_absolute"
+        case unavailable = "test_home_unavailable"
+        case userHome = "test_home_is_user_home"
+        case notMarked = "test_home_not_marked"
+    }
+
+    public init(_ path: String, userHomes: [String] = CleanupTestHome.userHomes()) throws(Problem) {
+        guard path.hasPrefix("/") else { throw .notAbsolute }
+        guard let canonical = Self.canonical(path) else { throw .unavailable }
+        var st = stat()
+        guard lstat(canonical, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR, st.st_uid == getuid() else { throw .unavailable }
+        // Neither a user's home nor a folder that contains one.
+        for home in userHomes.map({ Self.canonical($0) ?? $0 }) where canonical == "/" || home == canonical || home.hasPrefix(canonical + "/") {
+            throw .userHome
+        }
+        var mark = stat()
+        guard lstat(canonical + "/" + Self.markerName, &mark) == 0, (mark.st_mode & S_IFMT) == S_IFREG, mark.st_uid == getuid() else { throw .notMarked }
+        self.path = canonical
+    }
+
+    public static func userHomes() -> [String] {
+        var homes = [NSHomeDirectory()]
+        if let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir { homes.append(String(cString: dir)) }
+        return homes
+    }
+
+    private static func canonical(_ path: String) -> String? {
+        guard let r = realpath(path, nil) else { return nil }
+        defer { free(r) }
+        return String(cString: r)
+    }
+}
+
+/// What is on disk now, compared with the record of a permanent removal (M10). Only reads names and identities.
+public struct CleanupVerification: Sendable, Hashable, Codable {
+    public enum Folder: String, Sendable, Hashable, Codable {
+        case absent
+        /// A build made a new folder since then.
+        case rebuilt
+        /// The approved folder is still there.
+        case original
+        case unknown
+    }
+
+    public var folder: Folder
+    public var leftover: Bool?
+    /// The disk agrees with the recorded result. Nil when it cannot be decided.
+    public var consistent: Bool?
+
+    public static func check(_ record: CleanupJournalRecord, resolver: StorageRootResolver) -> CleanupVerification {
+        let approved: FileIdentity
+        switch record.identity {
+        case .buildProducts(_, _, let b, _, _, _), .buildLeftover(_, let b, _, _): approved = b
+        case .directory(_, let d, _): approved = d
+        case .simulator: return CleanupVerification(folder: .unknown, leftover: nil, consistent: nil)
+        }
+        guard case .success(let root) = resolver.resolve(.derivedData) else {
+            return CleanupVerification(folder: .unknown, leftover: nil, consistent: nil)
+        }
+        func identity(_ relative: String) -> (id: FileIdentity?, known: Bool) {
+            var st = stat()
+            if lstat(root + "/" + relative, &st) == 0 {
+                return (FileIdentity(device: UInt64(bitPattern: Int64(st.st_dev)), inode: UInt64(st.st_ino)), true)
+            }
+            return (nil, errno == ENOENT)
+        }
+        let now = identity(record.directory + "/" + BuildProductsLayout.directoryName)
+        let left = identity(".loadvian-cleanup/" + record.token + ".removing")
+        let staged = identity(".loadvian-cleanup/" + record.token)
+        let folder: Folder = !now.known ? .unknown : now.id == nil ? .absent : now.id == approved ? .original : .rebuilt
+        let leftover: Bool? = left.known && staged.known ? left.id != nil || staged.id != nil : nil
+        var consistent: Bool?
+        if folder != .unknown, let leftover, record.phase == .finished, let outcome = record.result?.outcome {
+            switch outcome {
+            case .deleted: consistent = folder != .original && !leftover
+            // Without a leftover a later operation removed the rest.
+            // A continued removal leaves that to the record of the first one.
+            case .partiallyDeleted: consistent = folder != .original && (leftover == record.hasLeftover || record.token != record.id)
+            case .refused, .cancelled, .failed: consistent = record.token != record.id || !leftover
+            case .preserved: consistent = leftover
+            case .uncertain, .movedToTrash: consistent = nil
+            }
+        }
+        return CleanupVerification(folder: folder, leftover: leftover, consistent: consistent)
+    }
+}
+
+extension CleanupCandidate {
+    public static func leftoverPlanID(_ id: String) -> String { "plan-leftover-" + id }
+
+    /// The rest of an interrupted removal as an item of its own: deleting it needs a new approval.
+    public static func leftover(of record: CleanupJournalRecord, _ identity: CleanupIdentity, at: Date) -> CleanupCandidate? {
+        guard record.hasLeftover, let content = identity.content else { return nil }
+        return CleanupCandidate(
+            target: .buildLeftover(operationID: record.id, directory: record.directory), category: .derivedDataBuildProducts,
+            label: record.label, location: StorageRoot.derivedData.displayLocation + "/.loadvian-cleanup/" + record.id + ".removing",
+            cleanupClass: .potentiallyEligible, operation: .deleteBuildProducts, blockers: [], reasons: [], risk: .low,
+            allocatedBytes: content.allocatedBytes, reclaimableUpperBytes: content.allocatedBytes, recreationCosts: [], dataLoss: false,
+            reversibility: .irreversible, measuredAt: at)
+    }
+}

@@ -80,6 +80,9 @@ final class Toolbox {
         ToolSpec(name: "get_storage_summary", title: "Storage summary",
                  description: "Lightweight developer-storage summary by category (no recursive scan, no file listing). Sizes distinguish reported/allocated; unknown stays unknown.",
                  params: [verbose]),
+        ToolSpec(name: "plan_storage_recovery", title: "Storage recovery plan",
+                 description: "Read-only plan of recoverable Xcode DerivedData: what could be removed, what needs review, what is protected and why. Runs a bounded scan of DerivedData (refused under memory pressure). Sizes are upper bounds. Nothing is removed, and no tool can remove or approve anything: only the user can, in the app or with `loadvian cleanup`.",
+                 params: [limit(20, 100)]),
         ToolSpec(name: "get_provider_status", title: "Provider status",
                  description: "Optional optimization providers (SimSlim) with availability and enabled read-only capabilities. Optimizing a simulator is not available here: only the user can do it, in the app or with `loadvian optimize`."),
         ToolSpec(name: "list_simulators", title: "Simulator inventory",
@@ -228,6 +231,7 @@ final class Toolbox {
         switch spec.name {
         case "get_host_status": return await hostStatus(a)
         case "get_storage_summary": return await storageSummary(a)
+        case "plan_storage_recovery": return await storagePlan(a)
         case "get_provider_status": return shape(await cli(["providers", "list"])) { Compact.apply($0) as? [String: Any] ?? [:] }
         case "list_simulators": return await simulators(a)
         case "get_daemon_status": return await daemonStatus()
@@ -379,6 +383,22 @@ final class Toolbox {
             out["counts"] = ["items": (d["items"] as? [Any])?.count as Any, "devices": (d["devices"] as? [Any])?.count as Any,
                              "roots": (d["roots"] as? [Any])?.count as Any]
             if verbose { out["notes"] = d["notes"]; out["activity"] = d["activity"] }
+            return Compact.apply(out) as? [String: Any] ?? out
+        }
+    }
+
+    func storagePlan(_ a: ToolArgs) async -> ToolOutcome {
+        let limit = a.int("limit") ?? 20
+        return shape(await cli(["cleanup", "plan"], daemon: true)) { d in
+            let items = (d["items"] as? [[String: Any]]) ?? []
+            var byClass: [String: Int] = [:]
+            for i in items { byClass[i["assessment"] as? String ?? "unknown", default: 0] += 1 }
+            var out: [String: Any] = ["counts": byClass, "truncated": items.count > limit]
+            for k in ["planId", "createdAt", "serviceObserved", "recoverableUpperBytes"] { out[k] = d[k] }
+            // Folder names, sizes and codes; no paths.
+            out["items"] = items.prefix(limit).map { i in
+                i.filter { ["folder", "scope", "assessment", "allocatedBytes", "operation", "loadvianCanRun", "blockers", "recreationCosts"].contains($0.key) }
+            }
             return Compact.apply(out) as? [String: Any] ?? out
         }
     }

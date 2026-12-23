@@ -76,6 +76,10 @@ leased ──end──▶ reconciling ──idle──▶ available
 - **Migration.** v1 → v2 runs in one transaction on open; a failure leaves the v1 file untouched and the daemon starts in recovery (`migration_failed`).
 - **Shutdown (F-08).** An undrained stop is recorded as unclean (`previousShutdownClean = false` on the next start); the store is closed by the authority, never under a running request.
 
+## 10. Interrupted storage cleanup (M10)
+
+Recovery reads the operation's record, the staging folder and the approved identities. It puts a complete folder back when its name is free, and otherwise reports what is there. It deletes nothing and repeats nothing. States: `storage-cleanup.md` §10.4.
+
 ## 9. Interrupted simulator optimization (M9)
 
 A started operation leaves two traces: the daemon's hold (`uncertain`) and the client's record (`applying`/`restoring`) with the previous state. Either one alone blocks a new optimization of that simulator. `loadvian optimize recover <UDID>` resolves both from the state that is read from the simulator (`docs/simslim-integration.md` §10.4). Losing the store does not lose the previous state, and losing the record does not release the hold.

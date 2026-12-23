@@ -31,9 +31,13 @@ final class PrivateFileTests: XCTestCase {
         XCTAssertNil(PrivateFile.read(link, maxBytes: 1_000), "no symbolic link")
         XCTAssertNil(PrivateFile.read(dir, maxBytes: 1_000), "regular files only")
 
-        let history = dir.appendingPathComponent("cleanup-history.json")
-        try Data(repeating: 32, count: CleanupHistory.maxFileBytes + 1).write(to: history)
-        XCTAssertEqual(CleanupHistory.load(from: history).entries, [], "an oversized history is not parsed")
+        let records = dir.appendingPathComponent("cleanup", isDirectory: true)
+        try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
+        let id = "clr_" + String(repeating: "a", count: 32)
+        try Data(repeating: 32, count: FileCleanupJournal.maxFileBytes + 1).write(to: records.appendingPathComponent(id + ".json"))
+        let journal = FileCleanupJournal(directory: records)
+        XCTAssertNil(journal.load(id), "an oversized record is not parsed")
+        XCTAssertEqual(journal.all().unreadable, 1, "and not hidden")
     }
 
     func testWritesArePrivateFromCreationAndReplaceAtomically() throws {
@@ -47,7 +51,5 @@ final class PrivateFileTests: XCTestCase {
         XCTAssertEqual(PrivateFile.read(f, maxBytes: 10), Data("b".utf8))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: f.deletingLastPathComponent().path),
                        ["cleanup-history.json"], "no temporary file left behind")
-        try CleanupHistory().save(to: f)
-        XCTAssertEqual(mode(f), 0o600)
     }
 }

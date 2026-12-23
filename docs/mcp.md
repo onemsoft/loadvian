@@ -43,6 +43,7 @@ Read-only tools (always listed; annotations `readOnlyHint: true`, `destructiveHi
 |---|---|---|
 | `get_host_status` | `loadvian status` + `resources snapshot` (+ 1 s `resources watch` for rates) | `include_rates` (default true), `verbose` |
 | `get_storage_summary` | `loadvian storage summary` (lightweight; category totals and counts only) | `verbose` |
+| `plan_storage_recovery` | `loadvian cleanup plan` (bounded DerivedData scan, refused under memory pressure): class, reasons and upper bounds per folder, no paths. No tool can approve or remove anything (M10, D-246) | `limit` |
 | `get_provider_status` | `loadvian providers list` | – |
 | `list_simulators` | `loadvian devices list` (+ `runtimes list`) | `state`, `runtime`, `limit` (1–200, 50), `include_runtimes` |
 | `get_daemon_status` | `loadvian daemon status` + this server's own session state | – |

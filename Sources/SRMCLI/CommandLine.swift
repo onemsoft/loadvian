@@ -198,6 +198,19 @@ public enum SRMCommandLine {
           optimize recover <UDID>
                                After an interruption: read the real state and release the simulator
 
+        STORAGE CLEANUP (M10; removal needs a development build and a marked test folder, see docs/storage-cleanup.md):
+          cleanup inventory    DerivedData folders and the build output in them (read-only)
+          cleanup plan         What could be removed, what needs review, what is protected (read-only)
+          cleanup preview <folder>
+                               Exact contents and consequences; changes nothing
+          cleanup run <folder> --test-home <dir> --socket <path>
+                               Permanently delete one project's build output after a typed confirmation
+                               (interactive terminal only)
+          cleanup history      Past operations with what was really deleted
+          cleanup verify <id>  Compare an operation's record with the disk (read-only)
+          cleanup recover | finish <id> | acknowledge <id>
+                               After an interruption: settle, delete the rest, or release the hold
+
         AGENT INTEGRATION (M4-A):
           mcp                  Local MCP server on stdio for AI agents (Claude Code, Codex, Cursor);
                                read-only tools by default; see docs/mcp.md
@@ -237,7 +250,8 @@ public enum SRMCommandLine {
         NOTES:
           Development harness only; not installed globally. All commands are read-only, except lease
           acquire/renew/release, which a daemon accepts only in an isolated test namespace with synthetic devices,
-          and `optimize apply|restore`, which change one simulator after you type a confirmation code.
+          and `optimize apply|restore`, which change one simulator after you type a confirmation code, and
+          `cleanup run|finish`, which delete in a marked test folder only.
           Storage commands never delete, move, trash or modify files; plans are previews only.
           No command terminates, suspends or signals other processes.
           `simctl list` may cause launchd to start CoreSimulatorService on demand; it never boots a device.
@@ -421,6 +435,10 @@ public enum SRMCommandLine {
         if arguments.first(where: { !$0.hasPrefix("-") }) == OptimizationCLI.group, !arguments.contains("-h"),
            !arguments.contains("--help") {
             return await OptimizationCLI.run(arguments, dependencies)
+        }
+        if arguments.first(where: { !$0.hasPrefix("-") }) == CleanupCLI.group, !arguments.contains("-h"),
+           !arguments.contains("--help") {
+            return await CleanupCLI.run(arguments, dependencies)
         }
         if AIHistoryCLI.handles(arguments), !arguments.contains("-h"), !arguments.contains("--help") {
             return AIHistoryCLI.run(arguments, dependencies)

@@ -97,6 +97,11 @@ final class ProductionStoreTests: XCTestCase {
         XCTAssertTrue(try s.isDowngradeFenced())
         XCTAssertTrue(try s.deleteCleanupOperation("b"))
         XCTAssertFalse(try s.isDowngradeFenced())
+        // M10: an interrupted permanent removal is unknown to older binaries too.
+        try s.saveCleanupOperation(operation("c", "delete_build_products"))
+        XCTAssertTrue(try s.isDowngradeFenced())
+        XCTAssertTrue(try s.deleteCleanupOperation("c"))
+        XCTAssertFalse(try s.isDowngradeFenced())
         s.close()
         XCTAssertEqual(try version(), StoreSchema.currentVersion)
 

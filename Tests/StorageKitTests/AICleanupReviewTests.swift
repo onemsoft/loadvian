@@ -330,7 +330,8 @@ final class AICleanupReviewTests: XCTestCase {
     }
 
     func testExistingExecutorAllowListIsUnchangedAndAIRootsNeverAuthorizeCleanup() {
-        XCTAssertEqual(Set(CleanupOperation.allCases), [.trashDerivedData, .deleteUnavailableSimulator])
+        XCTAssertEqual(Set(CleanupOperation.allCases), [.trashDerivedData, .deleteUnavailableSimulator, .deleteBuildProducts])
+        XCTAssertEqual(CleanupOperation.allCases.filter(\.isExecutable), [.deleteBuildProducts])
         for spec in AIRootCatalog.all + [syntheticRoot] {
             XCTAssertEqual(AIRootOperation.allCases.filter { spec.authorizes($0) }, [.metadataInventory], spec.id)
         }

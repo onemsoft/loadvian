@@ -355,7 +355,7 @@ public final class RequestRouter: @unchecked Sendable {
             })
         case .cleanupReserve:
             let p = try params(CleanupReserveParams.self, data)
-            try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanupSurface(context.peer, claimed: p.surface)
             guard !p.operation.isOptimization else { throw LeaseFailure(.invalidParams, ["field": "operation"]) }
             let book = try requireCleanup()
             // M7-B.2 (D-158): holds exist only in isolated test namespaces. The default (production)
@@ -375,31 +375,31 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, CleanupReservationResult(reservation: r))
         case .cleanupBegin:
             let p = try params(CleanupBeginParams.self, data)
-            try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanupSurface(context.peer, claimed: p.surface)
             try requireCleanup().requireClass(p.reservationId, optimization: false)
             let r = try requireCleanup().begin(p, owner: Self.owner(context.peer, p.appInstanceId))
             return ok(id, CleanupReservationResult(reservation: r.reservation, replayed: r.replayed))
         case .cleanupFinish:
             let p = try params(CleanupFinishParams.self, data)
-            try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanupSurface(context.peer, claimed: p.surface)
             try requireCleanup().requireClass(p.reservationId, optimization: false)
             let r = try requireCleanup().finish(p, owner: Self.owner(context.peer, p.appInstanceId))
             return ok(id, CleanupFinishResult(reservation: r.reservation, replayed: r.replayed))
         case .cleanupReconcile:
             let p = try params(CleanupReconcileParams.self, data)
-            try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanupSurface(context.peer, claimed: p.surface)
             try requireCleanup().requireClass(p.reservationId, optimization: false)
             try requireCleanup().reconcile(p, caller: Self.owner(context.peer, p.appInstanceId))
             return ok(id, CleanupReleaseResult(released: true))
         case .cleanupRelease:
             let p = try params(CleanupReleaseParams.self, data)
-            try requireAppSurface(context.peer, claimed: p.surface)
+            try requireCleanupSurface(context.peer, claimed: p.surface)
             try requireCleanup().requireClass(p.reservationId, optimization: false)
             try requireCleanup().release(p.reservationId, owner: Self.owner(context.peer, p.appInstanceId),
                                          appInstanceId: p.appInstanceId)
             return ok(id, CleanupReleaseResult(released: true))
         case .cleanupList:
-            try requireAppSurface(context.peer, claimed: .app)
+            try requireCleanupSurface(context.peer, claimed: nil)
             return ok(id, try requireCleanup().listResult())
         case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister:
             return try aiHistory(method, id: id, data: data, peer: context.peer)
@@ -412,10 +412,10 @@ public final class RequestRouter: @unchecked Sendable {
         CleanupReservationBook.Owner(appInstanceId: appInstanceId, pid: peer.pid, startMicroseconds: peer.pidStartMicroseconds)
     }
 
-    /// Cleanup reservations come only from the Loadvian app itself (verified peer executable); the CLI and
-    /// MCP have no cleanup surface in this release.
-    private func requireAppSurface(_ peer: PeerCredentials, claimed: ApprovalSurface) throws {
-        guard claimed == .app, case .trusted(.app) = trustedSurface.verify(peer) else {
+    /// Cleanup reservations come only from the Loadvian app or `loadvian cleanup` (verified peer executable), and the
+    /// caller must be what it says it is. MCP has no cleanup surface.
+    private func requireCleanupSurface(_ peer: PeerCredentials, claimed: ApprovalSurface?) throws {
+        guard case .trusted(let surface) = trustedSurface.verifyCleanup(peer), claimed == nil || claimed == surface else {
             throw LeaseFailure(.untrustedApprovalSurface)
         }
     }

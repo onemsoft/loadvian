@@ -1,6 +1,5 @@
 import Foundation
 import SRMCore
-import StorageKit
 
 /// Synthetic storage inventory for the demo environment (M7-B). Nothing here describes this Mac:
 /// the volume, items, devices and coordination facts are fixed fixtures, every name is fictional and every
@@ -20,15 +19,9 @@ public enum DemoStorageFixture {
     public static func isSynthetic(_ target: CleanupTarget) -> Bool {
         switch target {
         case .simulator(let udid): udid.uppercased().hasPrefix(udidPrefix)
-        case .derivedData(let name): directoryNames.contains(name)
+        case .derivedData(let name), .buildProducts(let name), .buildLeftover(_, let name): directoryNames.contains(name)
         case .item: false
         }
-    }
-
-    /// Synthetic volume: 494 GB total, 120 GB available, 18 GB purgeable.
-    public static func volume(at now: Date) -> VolumeReading {
-        VolumeReading(collectedAt: now, totalBytes: 494_000_000_000, availableBytes: 120_000_000_000,
-                      importantUsageBytes: 138_000_000_000)
     }
 
     /// Coordination facts of the synthetic world: one leased device, no managed device, no running workload.

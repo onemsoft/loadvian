@@ -22,6 +22,8 @@ enum Loc {
         Bundle.module.path(forResource: code, ofType: "lproj").flatMap(Bundle.init(path:))
     }
 
+    static func has(_ key: String) -> Bool { string(key) != key }
+
     static func string(_ key: String) -> String {
         let missing = "\u{1}"
         if let v = bundle?.localizedString(forKey: key, value: missing, table: nil), v != missing { return v }

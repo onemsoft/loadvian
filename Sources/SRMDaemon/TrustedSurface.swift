@@ -23,14 +23,21 @@ public struct TrustedSurfacePolicy: Sendable {
     private let check: @Sendable (PeerCredentials) -> Verdict
     private let historyCheck: @Sendable (PeerCredentials) -> Verdict
     private let optimizationCheck: @Sendable (PeerCredentials) -> Verdict
+    private let cleanupCheck: @Sendable (PeerCredentials) -> Verdict
 
     /// `history` (M8-F.2A): who may use the AI history and project registry methods. Defaults to `check`.
     public init(check: @escaping @Sendable (PeerCredentials) -> Verdict,
                 history: (@Sendable (PeerCredentials) -> Verdict)? = nil,
-                optimization: (@Sendable (PeerCredentials) -> Verdict)? = nil) {
+                optimization: (@Sendable (PeerCredentials) -> Verdict)? = nil,
+                cleanup: (@Sendable (PeerCredentials) -> Verdict)? = nil) {
         self.check = check
         historyCheck = history ?? check
         optimizationCheck = optimization ?? check
+        // Without an explicit rule only the app: a CLI trusted for approvals is not trusted for cleanup.
+        cleanupCheck = cleanup ?? { peer in
+            let v = check(peer)
+            return v == .trusted(.cli) ? .refused("cli_command_not_an_approval_surface") : v
+        }
     }
 
     public func verify(_ peer: PeerCredentials) -> Verdict { check(peer) }
@@ -42,6 +49,12 @@ public struct TrustedSurfacePolicy: Sendable {
     /// M9 (D-216): simulator optimization holds come only from Loadvian's own app and from `loadvian optimize …`
     /// (which confirms on an interactive terminal); never from `loadvian mcp`, an agent or another process.
     public func verifyOptimization(_ peer: PeerCredentials) -> Verdict { optimizationCheck(peer) }
+
+    /// M10 (D-246): cleanup holds come only from Loadvian's own app and from `loadvian cleanup …` (which confirms on an
+    /// interactive terminal); never from `loadvian mcp`, an agent or another process.
+    public func verifyCleanup(_ peer: PeerCredentials) -> Verdict { cleanupCheck(peer) }
+
+    public static let cliCleanupCommands: Set<String> = ["cleanup"]
 
     public static let cliOptimizationCommands: Set<String> = ["optimize"]
 
@@ -65,6 +78,8 @@ public struct TrustedSurfacePolicy: Sendable {
             surface(peer, cli: cli, apps: apps, commands: cliHistoryCommands)
         }, optimization: { peer in
             surface(peer, cli: cli, apps: apps, commands: cliOptimizationCommands)
+        }, cleanup: { peer in
+            surface(peer, cli: cli, apps: apps, commands: cliCleanupCommands)
         })
     }
 

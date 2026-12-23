@@ -1,0 +1,274 @@
+import CryptoKit
+import Darwin
+import Foundation
+
+// M10 (D-241–D-244): what Loadvian knows about the one category it can really remove, the build output of one Xcode
+// project (`DerivedData/<Name>-<hash>/Build`). Everything in this file only reads; the remover is in
+// `BuildProductsRemover.swift` and is compiled into development builds only.
+
+/// The Xcode that will rebuild the output. Regenerability and the build database lock were physically verified per build;
+/// an unknown build refuses, and an approval never carries over to another one.
+public struct BuildToolchain: Sendable, Hashable, Codable {
+    public var version: String
+    public var build: String
+
+    public init(version: String, build: String) {
+        self.version = version
+        self.build = build
+    }
+
+    public var label: String { "Xcode \(version) (\(build))" }
+
+    /// Evidence: `docs/phases/m10-closure-report.md`.
+    public static let verified: Set<BuildToolchain> = [BuildToolchain(version: "27.3", build: "27C47")]
+    public var isVerified: Bool { Self.verified.contains(self) }
+}
+
+public enum BuildProductsLayout {
+    public static let directoryName = "Build"
+    /// The only directories `Build` may contain. Anything else (for example `ProfileData`) refuses the whole folder.
+    public static let allowed: Set<String> = ["Products", "Intermediates.noindex"]
+    public static let ignorableFiles: Set<String> = [".DS_Store"]
+    public static let databasePath = "Intermediates.noindex/XCBuildData/build.db"
+
+    /// Things that are never build output, wherever they are found inside the folder: sources, archives, test results,
+    /// credentials. One of them refuses the whole folder.
+    public static func isProtected(_ name: String) -> Bool {
+        let n = name.lowercased()
+        if [".git", ".hg", ".svn", ".ssh", "id_rsa", "id_ed25519", "id_ecdsa"].contains(n) { return true }
+        if n == ".env" || n.hasPrefix(".env.") { return true }
+        return [".xcodeproj", ".xcworkspace", ".xcarchive", ".xcresult", ".p12", ".p8", ".jks", ".keystore", ".keychain-db"]
+            .contains(where: n.hasSuffix)
+    }
+}
+
+/// Exactly what a folder contained when it was reviewed. `digest` covers every entry's relative path, type, inode, size,
+/// modification time and mode, so any change after the review is a different summary and needs a new approval.
+public struct BuildTreeSummary: Sendable, Hashable, Codable {
+    public var files = 0
+    public var directories = 0
+    public var symbolicLinks = 0
+    /// Files with more than one hard link: removing this name does not free their blocks. Not in `allocatedBytes`.
+    public var hardLinkedFiles = 0
+    public var logicalBytes: UInt64 = 0
+    public var allocatedBytes: UInt64 = 0
+    public var digest = ""
+
+    public init() {}
+    public var entries: Int { files + directories + symbolicLinks }
+}
+
+public enum BuildTreeInspector {
+    public static let maxEntries = 1_000_000
+    public static let maxDepth = 64
+
+    /// Walks an open directory without following links. The descriptor stays open and is owned by the caller.
+    public static func inspect(_ fd: Int32, maxEntries: Int = maxEntries, checkLayout: Bool = true,
+                               isCancelled: () -> Bool = { false }) -> Result<BuildTreeSummary, CleanupPathProblem> {
+        var st = stat()
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return .failure(.unreadable) }
+        var walk = Walk(device: st.st_dev, maxEntries: maxEntries)
+        if let problem = walk.directory(fd, path: "", depth: 0, checkLayout: checkLayout, isCancelled: isCancelled) { return .failure(problem) }
+        walk.summary.digest = walk.hash.finalize().map { String(format: "%02x", $0) }.joined()
+        return .success(walk.summary)
+    }
+
+    /// Names in a directory (without `.` and `..`), sorted; nil when it cannot be read completely.
+    static func names(_ fd: Int32) -> [String]? {
+        let copy = openat(fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard copy >= 0 else { return nil }
+        guard let dir = fdopendir(copy) else {
+            close(copy)
+            return nil
+        }
+        defer { closedir(dir) }
+        var out: [String] = []
+        while true {
+            errno = 0
+            guard let e = readdir(dir) else { return errno == 0 ? out.sorted() : nil }
+            let name = withUnsafePointer(to: &e.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(e.pointee.d_namlen) + 1) { String(validatingCString: $0) }
+            }
+            // A name that is not valid UTF-8 could not be addressed again exactly.
+            guard let name else { return nil }
+            if name != ".", name != ".." { out.append(name) }
+        }
+    }
+
+    private struct Walk {
+        let device: dev_t
+        let maxEntries: Int
+        var summary = BuildTreeSummary()
+        var hash = SHA256()
+
+        mutating func directory(_ fd: Int32, path: String, depth: Int, checkLayout: Bool,
+                                isCancelled: () -> Bool) -> CleanupPathProblem? {
+            guard depth <= BuildTreeInspector.maxDepth else { return .tooLarge }
+            guard let names = BuildTreeInspector.names(fd) else { return .unreadable }
+            for name in names {
+                if isCancelled() { return .cancelled }
+                var st = stat()
+                guard fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else { return .unreadable }
+                guard st.st_dev == device else { return .differentVolume }
+                if BuildProductsLayout.isProtected(name) { return .protectedContent }
+                let type = st.st_mode & S_IFMT
+                if checkLayout, depth == 0 {
+                    let known = type == S_IFDIR ? BuildProductsLayout.allowed.contains(name)
+                        : type == S_IFREG && BuildProductsLayout.ignorableFiles.contains(name)
+                    guard known else { return .unexpectedContent }
+                }
+                let relative = path.isEmpty ? name : path + "/" + name
+                hash.update(data: Data("\(relative)\0\(type)\0\(st.st_ino)\0\(st.st_size)\0\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)\0\(st.st_mode)\0\(st.st_nlink)\n".utf8))
+                switch type {
+                case S_IFDIR:
+                    summary.directories += 1
+                    let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    guard child >= 0 else { return .unreadable }
+                    defer { close(child) }
+                    var now = stat()
+                    guard fstat(child, &now) == 0, now.st_ino == st.st_ino, now.st_dev == st.st_dev else { return .unreadable }
+                    if let p = directory(child, path: relative, depth: depth + 1, checkLayout: false, isCancelled: isCancelled) { return p }
+                case S_IFREG:
+                    summary.files += 1
+                    if st.st_nlink > 1 {
+                        summary.hardLinkedFiles += 1
+                    } else {
+                        summary.logicalBytes &+= UInt64(max(st.st_size, 0))
+                        summary.allocatedBytes &+= UInt64(max(st.st_blocks, 0)) * 512
+                    }
+                case S_IFLNK:
+                    summary.symbolicLinks += 1
+                default:
+                    // Sockets, devices, pipes: not build output.
+                    return .unexpectedContent
+                }
+                if summary.entries > maxEntries { return .tooLarge }
+            }
+            return nil
+        }
+    }
+}
+
+/// Observes one project's build output for review and right before the removal.
+public enum BuildProductsGuard {
+    public static func observe(_ directory: String, resolver: StorageRootResolver, toolchain: BuildToolchain?,
+                               isCancelled: () -> Bool = { false }) -> Result<CleanupIdentity, CleanupPathProblem> {
+        let project: FileIdentity
+        let root: FileIdentity
+        switch DerivedDataPathGuard.observe(directory, resolver: resolver) {
+        case .success(.directory(_, let p, let r)): (project, root) = (p, r)
+        case .success: return .failure(.notDirectory)
+        case .failure(let e): return .failure(e)
+        }
+        guard let toolchain, toolchain.isVerified else { return .failure(.toolchainUnverified) }
+        guard case .success(let rootPath) = resolver.resolve(.derivedData) else { return .failure(.rootUnavailable) }
+        let path = rootPath + "/" + directory + "/" + BuildProductsLayout.directoryName
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard fd >= 0 else {
+            return .failure(errno == ENOENT ? .missing : errno == ELOOP ? .symbolicLink : errno == ENOTDIR ? .notDirectory : .unreadable)
+        }
+        defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0 else { return .failure(.unreadable) }
+        let build = FileIdentity(device: UInt64(bitPattern: Int64(st.st_dev)), inode: UInt64(st.st_ino))
+        guard build.device == root.device else { return .failure(.differentVolume) }
+        guard st.st_uid == getuid() else { return .failure(.notOwned) }
+        guard hasLockableDatabase(fd) else { return .failure(.interlockUnavailable) }
+        return BuildTreeInspector.inspect(fd, isCancelled: isCancelled).map {
+            .buildProducts(canonicalPath: path, project: project, build: build, root: root, content: $0, toolchain: toolchain)
+        }
+    }
+
+    /// The build system's database exists in the format whose locks were verified. Never call while holding the lock:
+    /// closing any descriptor of a file drops the process's POSIX locks on it.
+    static func hasLockableDatabase(_ buildFD: Int32) -> Bool {
+        let fd = openat(buildFD, BuildProductsLayout.databasePath, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return isRollbackJournalDatabase(fd)
+    }
+
+    /// A regular, single-link SQLite file in rollback-journal mode (header bytes 18 and 19 are 1). WAL uses other locks.
+    static func isRollbackJournalDatabase(_ fd: Int32) -> Bool {
+        var st = stat()
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_nlink == 1, st.st_uid == getuid() else { return false }
+        var header = [UInt8](repeating: 0, count: 100)
+        guard pread(fd, &header, header.count, 0) == header.count else { return false }
+        return Array(header[0..<16]) == Array("SQLite format 3\0".utf8) && header[18] == 1 && header[19] == 1
+    }
+}
+
+/// Whether any process of this user uses something below a folder.
+public enum OpenUse: Sendable, Hashable {
+    case none
+    case inUse
+    /// A process could not be read: treated as in use.
+    case unknown
+}
+
+/// Open files, working directories, executables and mapped files of this user's processes, compared with one path prefix.
+/// Paths are compared and dropped; nothing is stored or shown. Processes of other users cannot be read without elevated
+/// rights and are not covered (`docs/storage-safety.md`).
+public enum OpenHandleScanner {
+    public static func scan(under prefix: String) -> OpenUse {
+        let needle = Array(prefix.utf8)
+        var pids = [pid_t](repeating: 0, count: 16_384)
+        let bytes = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), &pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+        guard bytes > 0, Int(bytes) < pids.count * MemoryLayout<pid_t>.stride else { return .unknown }
+        var unknown = false
+        for pid in pids.prefix(Int(bytes) / MemoryLayout<pid_t>.stride) where pid > 0 && pid != getpid() {
+            switch use(pid, needle) {
+            case .inUse: return .inUse
+            case .unknown: unknown = true
+            case .none: break
+            }
+        }
+        return unknown ? .unknown : .none
+    }
+
+    private static func below<T>(_ path: inout T, _ needle: [UInt8]) -> Bool {
+        withUnsafeBytes(of: &path) { raw in
+            guard raw.count > needle.count, raw.prefix(needle.count).elementsEqual(needle) else { return false }
+            return raw[needle.count] == 0 || raw[needle.count] == UInt8(ascii: "/")
+        }
+    }
+
+    private static func use(_ pid: pid_t, _ needle: [UInt8]) -> OpenUse {
+        /// A process that ended meanwhile (or a zombie) uses nothing.
+        func failed() -> OpenUse { errno == ESRCH ? .none : .unknown }
+        var cwd = proc_vnodepathinfo()
+        errno = 0
+        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &cwd, Int32(MemoryLayout<proc_vnodepathinfo>.size)) > 0 else { return failed() }
+        if below(&cwd.pvi_cdir.vip_path, needle) || below(&cwd.pvi_rdir.vip_path, needle) { return .inUse }
+
+        let stride = MemoryLayout<proc_fdinfo>.stride
+        var fds: [proc_fdinfo] = []
+        var got = 0
+        repeat {
+            errno = 0
+            let size = Int(proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0))
+            guard size > 0 else { return failed() }
+            fds = [proc_fdinfo](repeating: proc_fdinfo(), count: max(size / stride, fds.count) + 64)
+            errno = 0
+            got = Int(proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * stride)))
+            guard got > 0 || errno == 0 else { return failed() }
+        } while got >= fds.count * stride
+        for f in fds.prefix(got / stride) where f.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) {
+            var info = vnode_fdinfowithpath()
+            // A descriptor closed since the listing is not in use any more.
+            guard proc_pidfdinfo(pid, f.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, Int32(MemoryLayout<vnode_fdinfowithpath>.size)) > 0 else { continue }
+            if below(&info.pvip.vip_path, needle) { return .inUse }
+        }
+        // Mapped files, which include the executable and every loaded library that is not in the shared cache.
+        var address: UInt64 = 0
+        while true {
+            var region = proc_regionwithpathinfo()
+            guard proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, address, &region, Int32(MemoryLayout<proc_regionwithpathinfo>.size)) > 0 else { break }
+            if region.prp_vip.vip_vi.vi_stat.vst_ino != 0, below(&region.prp_vip.vip_path, needle) { return .inUse }
+            let next = region.prp_prinfo.pri_address &+ region.prp_prinfo.pri_size
+            guard next > address else { break }
+            address = next
+        }
+        return .none
+    }
+}

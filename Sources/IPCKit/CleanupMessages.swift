@@ -5,7 +5,7 @@ import SRMCore
 // Protocol v5 (M7-B, lifecycle M7-B.1): cleanup operations. The daemon never deletes or moves anything. A
 // reservation tells the authoritative service that the Loadvian app is about to run one explicitly approved
 // cleanup operation on one exact target, so participating work cannot start against it in the meantime.
-// Accepted only from the trusted app surface (verified peer executable); never an MCP tool or CLI command.
+// Accepted only from the app or, since M10, the `loadvian cleanup` command (verified peer executable); never from MCP.
 //
 // Lifecycle (D-150): `reserved` (short TTL, nothing started) → `executing` (no TTL; persisted) →
 // completed / not started (released) or `uncertain` (persisted, keeps blocking until reconciled).
@@ -21,6 +21,9 @@ public enum CleanupReservationKind: String, Codable, Sendable, Hashable {
 public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
     case trashDerivedData = "trash_derived_data"
     case deleteUnavailableSimulator = "delete_unavailable_simulator"
+    /// M10: permanent removal of one project's `Build` folder; the target is the project folder. An older daemon cannot
+    /// decode it and refuses, and a store that holds it is fenced against older daemons.
+    case deleteBuildProducts = "delete_build_products"
     // M9 (D-216): optimization holds share the ledger. They are reachable only through the v7
     // `optimization.*` methods; the `cleanup.*` methods refuse them and never list them.
     case optimizeSimulator = "optimize_simulator"
@@ -28,7 +31,7 @@ public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
 
     public var kind: CleanupReservationKind {
         switch self {
-        case .trashDerivedData: .derivedData
+        case .trashDerivedData, .deleteBuildProducts: .derivedData
         case .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator: .simulator
         }
     }

@@ -140,16 +140,16 @@ See docs/production-activation.md.
 ## 10. Protocol v5 additions (M7-B, lifecycle in M7-B.1)
 
 Additive: the daemon accepts v2 to v5; existing methods keep their semantics. Every `cleanup.*` method is
-trusted app peer only (claimed `surface: app` **and** verified `.trusted(.app)`, otherwise
-`untrusted_approval_surface`) and needs no session. The owner is `appInstanceId` + peer pid + peer process
+for Loadvian's app or, since M10 (D-246), `loadvian cleanup` next to the daemon; the claimed `surface` must equal
+the verified one (otherwise `untrusted_approval_surface`) and needs no session. The owner is `appInstanceId` + peer pid + peer process
 start time; the generation is the daemon instance id.
 
 | Method | Notes |
 |---|---|
-| `cleanup.reserve` | `kind` `derived_data` (target: project folder name) or `simulator` (canonical upper-case UDID), `planId`, `operation` (`trash_derived_data` / `delete_unavailable_simulator`), `appInstanceId`, `ttlSeconds` ≤ 120. Atomic with the workload (DerivedData) or lease (simulator) state. Refused with `cleanup_target_managed`, `cleanup_active_work`, `cleanup_reservation_conflict`, `invalid_identifier`, `store_unavailable` |
+| `cleanup.reserve` | `kind` `derived_data` (target: project folder name) or `simulator` (canonical upper-case UDID), `planId`, `operation` (`trash_derived_data` / `delete_unavailable_simulator` / `delete_build_products`, M10: an older service cannot decode it and refuses), `appInstanceId`, `ttlSeconds` ≤ 120. Atomic with the workload (DerivedData) or lease (simulator) state. Refused with `cleanup_target_managed`, `cleanup_active_work`, `cleanup_reservation_conflict`, `invalid_identifier`, `store_unavailable` |
 | `cleanup.begin` | `reservationId`, `appInstanceId`, `generation`, `kind`, `target`, `operation`, `identity` (required for DerivedData: root and target `st_dev`/`st_ino`). Moves *reserved* → *executing* (persisted with the identity, no TTL). Repeating it for the same started operation returns `replayed: true`. `cleanup_reservation_not_found`, `cleanup_owner_mismatch`, `cleanup_generation_mismatch`, `cleanup_state_conflict`, `invalid_params` |
-| `cleanup.finish` | `outcome` `not_started`/`completed` (record removed; `not_started` also gives back a *reserved* entry) or `uncertain` (kept, `reason`). The same report again returns `replayed: true`. After a restart the original owner may report `completed`/`not_started` for its `daemon_restart` record |
-| `cleanup.reconcile` | `resolution` `completed`/`not_applied`/`preserved`/`acknowledged` for an *uncertain* (or orphaned executing) record; releases it. Refused with `cleanup_owner_active` unless the caller is the original owner or the owner process verifiably exited |
+| `cleanup.finish` | `outcome` `not_started`/`completed` (record removed; `not_started` also gives back a *reserved* entry) or `uncertain` (kept, `reason`). The same report again returns `replayed: true`. After a restart the original owner may report `completed`/`not_started` for its `daemon_restart` record. M10: `uncertain` on it says that the owner ended without knowing the result; only then may it reconcile |
+| `cleanup.reconcile` | `resolution` `completed`/`not_applied`/`preserved`/`acknowledged` for an *uncertain* (or orphaned executing) record; releases it. Refused with `cleanup_owner_active` unless the caller is the original owner or the owner process verifiably exited. The owner of a `daemon_restart` record gets `cleanup_state_conflict` until it reported through `finish` (TD-M7B-01) |
 | `cleanup.release` | Gives back a *reserved* (not executing) reservation of the same owner |
 | `cleanup.list` | Generation, the current records (bounded, with `identity` and `ownerState`) and `ledger` (`ok`/`unavailable`, `ledgerReason`); retries an unreadable ledger first |
 

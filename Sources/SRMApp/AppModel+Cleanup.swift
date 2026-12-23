@@ -8,14 +8,21 @@ import StorageKit
 
 // M7-B: Storage dashboard scan, cleanup review and the limited, gated cleanup executor.
 extension AppModel {
-    static var cleanupHistoryURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return base.appendingPathComponent("Loadvian/app/cleanup-history.json")
+    /// Development builds launched with both cleanup variables work on this marked folder instead of the user's home (D-243).
+    nonisolated static let cleanupTestHome = CleanupFeatureGate.testHome(demo: false)
+
+    nonisolated static var cleanupJournal: FileCleanupJournal {
+        FileCleanupJournal(homeDirectory: cleanupTestHome?.path ?? StorageRootResolver().homeDirectory)
     }
 
-    /// Cleanup execution exists only in development builds launched with the development variable.
-    var cleanupExecutionEnabled: Bool { CleanupFeatureGate.isEnabled(demo: isDemo) }
+    nonisolated static func cleanupSystem() -> LiveCleanupSystem { LiveCleanupSystem(testHome: cleanupTestHome) }
+
+    private func cleanupCoordination() -> DaemonCleanupCoordination {
+        DaemonCleanupCoordination(socketPath: socketPath, surface: .app, appInstanceID: cleanupAppInstanceID)
+    }
+
+    /// Cleanup execution exists only in development builds launched with the development variables.
+    var cleanupExecutionEnabled: Bool { !isDemo && Self.cleanupTestHome != nil }
 
     /// M7-D (D-164): v1.1 analyzes and plans only. True in every Release build (demo included) and in a
     /// development build without the development variable outside demo mode: the review shows estimates
@@ -39,7 +46,9 @@ extension AppModel {
         cleanupSelection = []
         developerStorageTask = Task {
             let inner = Task.detached(priority: .utility) {
-                await SRMCommandLine.scanDeveloperStorage(.live(runner: ProcessCommandRunner()), CLIDependencies.live())
+                let live = (StorageEnvironment.live(runner: ProcessCommandRunner()), CLIDependencies.live())
+                let (env, deps) = Self.cleanupTestHome?.scope(live.0, live.1) ?? live
+                return await SRMCommandLine.scanDeveloperStorage(env, deps)
             }
             let r = await withTaskCancellationHandler { await inner.value } onCancel: { inner.cancel() }
             self.developerStorageScanning = false
@@ -51,7 +60,7 @@ extension AppModel {
             // Partial roots stay marked incomplete inside the inventory; nothing partial is summed.
             self.developerStorage = r.inventory
             self.cleanupSelection = []
-            StorageScanCache.save(r.inventory, to: StorageScanCache.url())
+            self.developerStorageNotSaved = Self.cleanupTestHome == nil && !StorageScanCache.save(r.inventory, to: StorageScanCache.url())
             if r.inventory.scans.contains(where: { $0.stopReason == .cancelled }) {
                 self.developerStorageProblem = DiagnosticError(code: .commandCancelled, message: "scan cancelled")
             } else if r.inventory.scans.contains(where: { $0.stopReason != nil }) {
@@ -96,20 +105,22 @@ extension AppModel {
     /// Identities bound when the confirmation sheet is displayed (M7-B.1). Approval requires the identity
     /// observed at the moment of approval to be the same object; otherwise the item must be reviewed again.
     func reviewCleanupIdentities(_ selected: [CleanupCandidate]) async -> [String: CleanupIdentity] {
-        let system = LiveCleanupSystem()
+        let system = Self.cleanupSystem()
         var out: [String: CleanupIdentity] = [:]
         for c in selected {
-            switch c.target {
-            case .derivedData(let d):
-                if case .success(let id) = system.observeDerivedData(d) { out[c.target.key] = id }
-            case .simulator(let u):
-                if case .found(_, _, let name, let runtime) = await system.lookupSimulator(u) {
-                    out[c.target.key] = .simulator(udid: u, name: name, runtimeIdentifier: runtime)
-                }
-            case .item: break
-            }
+            if case .success(let id) = await system.observe(c.target) { out[c.target.key] = id }
         }
         return out
+    }
+
+    /// Selecting a project folder and its build output together would clean the same files twice.
+    func setCleanupSelected(_ c: CleanupCandidate, _ on: Bool, in review: CleanupReview) {
+        guard on else {
+            cleanupSelection.remove(c.id)
+            return
+        }
+        cleanupSelection.subtract(review.overlapping(c.target).map(\.id))
+        cleanupSelection.insert(c.id)
     }
 
     /// Mode, gate and pins as they are now; read by the executor at every operation boundary.
@@ -122,7 +133,7 @@ extension AppModel {
     /// gets its own single-use approval bound to the plan, operation, the identity shown in the sheet
     /// (`reviewed`), its risk and estimate, and a 5-minute monotonic expiry.
     func executeCleanup(_ selected: [CleanupCandidate], reviewed: [String: CleanupIdentity], planID: String) {
-        guard cleanupExecutionEnabled, !cleanupExecuting, let transport = daemonTransport else {
+        guard cleanupExecutionEnabled, !cleanupExecuting else {
             cleanupProblem = L("cleanup.exec.unavailable")
             return
         }
@@ -130,22 +141,15 @@ extension AppModel {
         cleanupProblem = nil
         cleanupResults = []
         let book = cleanupApprovals
-        let coordination = DaemonCleanupCoordination(transport: transport, appInstanceID: cleanupAppInstanceID)
+        let coordination = cleanupCoordination()
+        let earlier = cleanupReconcileTask
         cleanupTask = Task {
-            let system = LiveCleanupSystem()
+            await earlier?.value
+            let system = Self.cleanupSystem()
             var work: [CleanupWorkItem] = []
             var refused: [CleanupItemResult] = []
             for c in selected {
-                var identity: CleanupIdentity?
-                switch c.target {
-                case .derivedData(let d):
-                    if case .success(let id) = system.observeDerivedData(d) { identity = id }
-                case .simulator(let u):
-                    if case .found(_, _, let name, let runtime) = await system.lookupSimulator(u) {
-                        identity = .simulator(udid: u, name: name, runtimeIdentifier: runtime)
-                    }
-                case .item: break
-                }
+                let identity = try? await system.observe(c.target).get()
                 do throws(CleanupApprovalError) {
                     guard let identity, let shown = reviewed[c.target.key] else { throw CleanupApprovalError.identityMismatch }
                     let a = try book.grant(c, planID: planID, reviewed: shown, identity: identity, surface: .appConfirmation)
@@ -153,21 +157,19 @@ extension AppModel {
                 } catch {
                     let now = Date()
                     refused.append(CleanupItemResult(
-                        approvalID: "none-" + UUID().uuidString.lowercased(), operation: c.operation ?? .trashDerivedData,
+                        approvalID: "none-" + UUID().uuidString.lowercased(), operation: c.operation ?? .deleteBuildProducts,
                         target: c.target, label: c.label, location: c.location, outcome: .refused, failures: [],
                         errorCode: error.rawValue, estimatedBytes: c.reclaimableUpperBytes, freeBytesBefore: nil,
                         freeBytesAfter: nil, startedAt: now, finishedAt: now))
                 }
             }
-            let executor = CleanupExecutor(system: system, coordination: coordination, approvals: book)
+            let executor = CleanupExecutor(system: system, coordination: coordination, approvals: book, journal: Self.cleanupJournal)
             let report = await executor.run(work, planID: planID) { @Sendable in
                 await MainActor.run { self.currentCleanupConditions() }
             }
             let results = refused + report.results
             self.cleanupPendingFinishes += report.pendingFinishes
             self.cleanupResults = results
-            self.cleanupHistory = self.cleanupHistory.appending(results)
-            try? self.cleanupHistory.save(to: Self.cleanupHistoryURL)
             self.cleanupExecuting = false
             self.cleanupSelection = []
             self.cleanupTask = nil
@@ -182,12 +184,16 @@ extension AppModel {
     func reconcileCleanupOperations() {
         // A daemon older than protocol v5 refuses `cleanup.list` locally: nothing to reconcile there. Never while
         // this instance is executing a cleanup (its own operation is reported by the executor, M7-B.2).
-        guard !isDemo, !cleanupExecuting, cleanupTask == nil, let transport = daemonTransport else { return }
-        let coordination = DaemonCleanupCoordination(transport: transport, appInstanceID: cleanupAppInstanceID)
-        let pending = cleanupPendingFinishes
-        Task {
-            let (summary, stillPending) = await CleanupReconciler.run(system: LiveCleanupSystem(), coordination: coordination,
-                                                                       pending: pending)
+        guard !isDemo, !cleanupExecuting, cleanupTask == nil else { return }
+        let coordination = cleanupCoordination()
+        let earlier = cleanupReconcileTask
+        cleanupReconcileTask = Task {
+            await earlier?.value
+            let pending = self.cleanupPendingFinishes
+            defer { self.loadCleanupHistory() }
+            guard self.daemonObserved else { return }
+            let (summary, stillPending) = await CleanupReconciler.run(system: Self.cleanupSystem(), coordination: coordination,
+                                                                       pending: pending, journal: Self.cleanupJournal)
             self.cleanupPendingFinishes = stillPending
             guard let summary, !self.isDemo else { return }
             self.cleanupUnresolved = summary.remaining
@@ -197,12 +203,33 @@ extension AppModel {
         }
     }
 
-    /// Explicit user release of an uncertain operation after reviewing it in the app (trusted surface only).
-    func acknowledgeCleanupOperation(_ id: String) {
-        guard !isDemo, let transport = daemonTransport else { return }
-        let coordination = DaemonCleanupCoordination(transport: transport, appInstanceID: cleanupAppInstanceID)
+    /// Finished operations and what they left, from the durable records.
+    func loadCleanupHistory() {
+        let journal = Self.cleanupJournal
         Task {
-            switch await coordination.reconcile(id, resolution: .acknowledged) {
+            let (all, left) = await Task.detached(priority: .utility) {
+                let all = journal.all()
+                let system = Self.cleanupSystem()
+                let left = all.records.filter(\.hasLeftover).compactMap { r in
+                    (try? system.observeLeftover(r.id).get()).flatMap { CleanupCandidate.leftover(of: r, $0, at: Date()) }
+                }
+                return (all, left)
+            }.value
+            self.cleanupHistory = all.records.compactMap(\.result)
+            self.cleanupHistoryUnreadable = all.unreadable
+            self.cleanupLeftovers = left
+        }
+    }
+
+    /// Explicit user release of an uncertain operation after reviewing it in the app (trusted surface only). Never while
+    /// this app runs a cleanup: the hold protects that operation (TD-M7B-01).
+    func acknowledgeCleanupOperation(_ id: String) {
+        guard !isDemo, !cleanupExecuting, cleanupTask == nil, let op = cleanupUnresolved.first(where: { $0.id == id }) else { return }
+        let coordination = cleanupCoordination()
+        let earlier = cleanupReconcileTask
+        cleanupReconcileTask = Task {
+            await earlier?.value
+            switch await CleanupReconciler.acknowledge(op, coordination: coordination) {
             case .success: self.cleanupUnresolved.removeAll { $0.id == id }
             case .failure(let r) where r.code == .cleanupOwnerActive: self.cleanupAttention[id] = "owner_active"
             case .failure: break

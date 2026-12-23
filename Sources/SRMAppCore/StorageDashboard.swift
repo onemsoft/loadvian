@@ -73,8 +73,8 @@ public struct StorageDashboard: Sendable, Hashable {
             var reclaim: UInt64?
             if let review {
                 let ups = review.candidates.filter { eligible.contains($0.id) && StorageGroup.of(groupCategory($0)) == g }
-                    .compactMap(\.reclaimableUpperBytes)
-                reclaim = ups.isEmpty ? nil : StorageInventoryBuilder.saturatingSum(ups)
+                    .filter { $0.reclaimableUpperBytes != nil }
+                reclaim = ups.isEmpty ? nil : CleanupReview.upperBytes(ups)
             }
             var reported: UInt64?
             if g == .runtimes {

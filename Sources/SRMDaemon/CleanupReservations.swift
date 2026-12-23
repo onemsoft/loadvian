@@ -293,7 +293,14 @@ public final class CleanupReservationBook: @unchecked Sendable {
                 entries[e.reservation.id] = e
                 return (e.reservation, false)
             case (.uncertain, .uncertain):
-                return (e.reservation, true)
+                guard e.reservation.uncertainReason == "daemon_restart" else { return (e.reservation, true) }
+                // TD-M7B-01: the owner says that its operation has ended. Only then may it reconcile the hold.
+                e.reservation.uncertainReason = Self.safeReason(p.reason)
+                do { try persistence?.saveCleanupOperation(Self.row(e.reservation, owner: e.owner, now: now.wallClock)) } catch {
+                    throw LeaseFailure(.persistenceFailure, ["component": "cleanup"])
+                }
+                entries[e.reservation.id] = e
+                return (e.reservation, false)
             case (.uncertain, _):
                 guard e.reservation.uncertainReason == "daemon_restart" else {
                     throw LeaseFailure(.cleanupStateConflict, ["state": "uncertain"])
@@ -320,6 +327,10 @@ public final class CleanupReservationBook: @unchecked Sendable {
             case .executing where isOwner:
                 // The running owner reports through `finish`.
                 throw LeaseFailure(.cleanupStateConflict, ["state": "executing"])
+            case .uncertain where isOwner && e.reservation.uncertainReason == "daemon_restart" && !e.reservation.operation.isOptimization:
+                // TD-M7B-01: this daemon does not know whether the owner's operation still runs. The owner ends it
+                // through `finish` first.
+                throw LeaseFailure(.cleanupStateConflict, ["state": "daemon_restart"])
             case .executing, .uncertain:
                 if !isOwner {
                     let state = ownerState(e.owner)

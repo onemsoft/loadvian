@@ -40,7 +40,7 @@ final class CleanupReviewTests: XCTestCase {
             m = StorageInventoryBuilder.measurement(t, completeness: .init(status: .partial, reasons: ["cancelled"]),
                                                     privateMeasured: false)
         }
-        return StorageItem(id: "derived-data:\(Self.dd)/\(sub)", category: .derivedDataBuildProducts, label: "App/\(sub)",
+        return StorageItem(id: "derived-data:\(Self.dd)/\(sub)", category: sub.hasPrefix("Build") ? .derivedDataBuildProducts : .derivedDataIndex, label: "App/\(sub)",
                            location: "~/Library/Developer/Xcode/DerivedData/\(Self.dd)/\(sub)", ownership: .xcode,
                            attribution: .confirmed, measurement: m, lastObservedAt: fixedNow, protection: protection,
                            recreationCosts: [.coldBuild])
@@ -90,7 +90,15 @@ final class CleanupReviewTests: XCTestCase {
         XCTAssertEqual(c.allocatedBytes, 3_000_000, "sub-items summed once")
         XCTAssertEqual(c.reversibility, .recoverableFromTrash)
         XCTAssertFalse(c.dataLoss)
-        XCTAssertEqual(r.candidates.count, 1, "sub-items are not listed twice")
+        // M10: the build output is offered on its own, and is never added to the folder that contains it.
+        let build = try XCTUnwrap(r.candidates.first { $0.target == .buildProducts(directory: Self.dd) })
+        XCTAssertEqual(r.candidates.count, 2, "sub-items are not listed twice")
+        XCTAssertEqual(build.allocatedBytes, 2_000_000)
+        XCTAssertEqual(build.operation, .deleteBuildProducts)
+        XCTAssertEqual(build.reversibility, .irreversible)
+        XCTAssertTrue(build.recreationCosts.contains(.symbolicationLoss))
+        XCTAssertEqual(r.eligibleUpperBytes, c.reclaimableUpperBytes, "the same bytes count once")
+        XCTAssertEqual(r.overlapping(build.target).map(\.id), [c.id])
     }
 
     func testIncompleteOrActiveOrUnknownWorkNeverBecomesEligible() throws {
@@ -367,22 +375,5 @@ final class CleanupReviewTests: XCTestCase {
         try home.file("\(dir)/b", 1)
         guard case .success(let second) = DerivedDataPathGuard.observe(Self.dd, resolver: resolver) else { return XCTFail() }
         XCTAssertNotEqual(first, second, "same name, different directory: an approval for the first no longer matches")
-    }
-
-    func testHistoryIsBoundedAndHoldsNoFileContents() throws {
-        let r = CleanupItemResult(approvalID: "cleanup-1", operation: .trashDerivedData, target: .derivedData(directory: Self.dd),
-                                  label: "App", location: "~/Library/Developer/Xcode/DerivedData/" + Self.dd, outcome: .refused,
-                                  failures: [.pinned], errorCode: nil, estimatedBytes: 10, freeBytesBefore: 100,
-                                  freeBytesAfter: 90, startedAt: fixedNow.wallClock, finishedAt: fixedNow.wallClock)
-        XCTAssertEqual(r.observedFreeDelta, -10)
-        var h = CleanupHistory()
-        for _ in 0..<(CleanupHistory.maxEntries + 5) { h = h.appending([r]) }
-        XCTAssertEqual(h.entries.count, CleanupHistory.maxEntries)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("m7b-\(UUID().uuidString)/h.json")
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        try h.save(to: url)
-        XCTAssertEqual(CleanupHistory.load(from: url), h)
-        let text = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertFalse(text.contains(NSHomeDirectory()), "sanitized locations only")
     }
 }

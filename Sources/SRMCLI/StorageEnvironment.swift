@@ -111,7 +111,14 @@ public enum ActivitySampler {
                 case "Simulator" where path.hasSuffix("Simulator.app/Contents/MacOS/Simulator") || path.isEmpty: simulator = true
                 default: break
                 }
-            case .denied: unreadable += 1
+            case .denied:
+                // Another user's process (always `launchd`) says nothing about this user's builds; only a verified owner
+                // counts (as in D-230).
+                switch probe.owner(pid: pid) {
+                case .gone: continue
+                case .user(let uid) where uid != probe.currentUID: continue
+                case .user, .unknown: unreadable += 1
+                }
             case .exited: continue
             }
         }

@@ -1,0 +1,929 @@
+import Foundation
+import HostIntelKit
+import IPCKit
+import LeaseKit
+import SRMCore
+import SimulatorKit
+import StorageKit
+
+// The one cleanup engine, shared by the app and `loadvian cleanup` (M10, D-241; before: app only, M7-B). It can really
+// run one operation: the permanent removal of one project's build output (`BuildProductsRemover`). Moving a whole DerivedData
+// folder to the Trash stays implemented and tested, but the live adapter refuses it, because active use of the index and of
+// package checkouts cannot be excluded (D-242). Simulator deletion is deferred (D-154).
+//
+// Execution is compiled out of release builds. In development builds it runs only inside a marked test home (D-243) and
+// with an isolated test-namespace service, until the release gate opens (M14). Nothing here is reachable from MCP.
+
+public enum CleanupFeatureGate {
+    public static let environmentKey = "LOADVIAN_DEV_CLEANUP_EXECUTION"
+    public static let homeEnvironmentKey = "LOADVIAN_DEV_CLEANUP_HOME"
+
+    public static var compiledIn: Bool {
+        #if LOADVIAN_CLEANUP_EXECUTION
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// The app's test home: only in development builds with both variables, and never in demo mode.
+    public static func testHome(environment: [String: String] = ProcessInfo.processInfo.environment, demo: Bool) -> CleanupTestHome? {
+        guard compiledIn, !demo, environment[environmentKey] == "1", let path = environment[homeEnvironmentKey] else { return nil }
+        return try? CleanupTestHome(path)
+    }
+
+    public static func isEnabled(environment: [String: String] = ProcessInfo.processInfo.environment, demo: Bool) -> Bool {
+        testHome(environment: environment, demo: demo) != nil
+    }
+}
+
+public enum DeviceLookup: Sendable, Hashable {
+    case found(state: String, availability: String, name: String, runtimeIdentifier: String)
+    case absent
+    case unknown
+}
+
+/// Host-side effects and observations, injected so tests use temporary directories and mocks.
+public protocol CleanupSystem: Sendable {
+    func observeDerivedData(_ directory: String) -> Result<CleanupIdentity, CleanupPathProblem>
+    /// Moves the approved directory to the Trash through staging (`token` names the staging entry).
+    func stageToTrash(_ directory: String, approved: CleanupIdentity, token: String) -> DerivedDataStagingResult
+    /// Establishes the outcome of an earlier operation from the filesystem against the identity persisted with
+    /// it (M7-B.2); never deletes or retries.
+    func reconcileDerivedData(_ directory: String, recorded: CleanupIdentityRecord, token: String) -> DerivedDataReconcileResult
+    func lookupSimulator(_ udid: String) async -> DeviceLookup
+    /// M10: the build output of a project, its complete contents and the Xcode that would rebuild it.
+    func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem>
+    /// M10: what an interrupted removal left in staging.
+    func observeLeftover(_ operationID: String) -> Result<CleanupIdentity, CleanupPathProblem>
+    /// M10: `commit` records durably that the deletion starts; false puts everything back.
+    func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, commit: () -> Bool,
+                             isCancelled: () -> Bool) -> BuildRemovalResult
+    func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, token: String, committed: Bool) -> BuildReconcileResult
+    /// Gives the volume a moment to account for freed space before it is read again.
+    func settle() async
+    func availableBytes() -> UInt64?
+    func activity(at: MeasurementTimestamp) -> ActivityObservation
+    func pressure() -> MemoryPressureState
+    func now() -> MeasurementTimestamp
+}
+
+extension CleanupSystem {
+    public func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
+    public func observeLeftover(_ operationID: String) -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
+    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, commit: () -> Bool,
+                                    isCancelled: () -> Bool) -> BuildRemovalResult { .refused("feature_disabled") }
+    public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, token: String,
+                                       committed: Bool) -> BuildReconcileResult { .unknown("feature_disabled") }
+    public func settle() async {}
+
+    /// The identity an approval for this target is bound to.
+    public func observe(_ target: CleanupTarget) async -> Result<CleanupIdentity, CleanupPathProblem> {
+        switch target {
+        case .derivedData(let d): return observeDerivedData(d)
+        case .buildProducts(let d): return await observeBuildProducts(d)
+        case .buildLeftover(let id, _): return observeLeftover(id)
+        case .simulator(let udid):
+            guard case .found(_, _, let name, let runtime) = await lookupSimulator(udid) else { return .failure(.missing) }
+            return .success(.simulator(udid: udid, name: name, runtimeIdentifier: runtime))
+        case .item: return .failure(.invalidName)
+        }
+    }
+}
+
+public struct CoordinationFacts: Sendable, Hashable {
+    public var leased: Bool?
+    public var managed: Bool?
+    public var runningWorkloads: Int?
+
+    public init(leased: Bool?, managed: Bool?, runningWorkloads: Int?) {
+        self.leased = leased
+        self.managed = managed
+        self.runningWorkloads = runningWorkloads
+    }
+}
+
+/// The authoritative coordination service (loadviand), seen from the app or the CLI.
+public protocol CleanupCoordination: Sendable {
+    func reserve(_ operation: CleanupOperation, target: String, planID: String) async
+        -> Result<CleanupReservation, CleanupReservationRefusal>
+    /// This app instance (ownership, with the verified process identity).
+    var appInstanceID: String { get }
+    /// Validated by the service immediately before the operation (owner, generation, scope, expiry) and
+    /// persisted with the identity recovery needs. Idempotent for the same operation. A refusal without a
+    /// code is ambiguous (no answer): the operation may have been recorded as started.
+    func begin(_ reservation: CleanupReservation, identity: CleanupIdentityRecord?) async
+        -> Result<CleanupReservation, CleanupReservationRefusal>
+    /// Idempotent completion report.
+    func finish(_ reservationID: String, outcome: CleanupFinishOutcome, reason: String?) async -> CleanupReportAck
+    /// Gives back a reservation that never started; false when not acknowledged.
+    func release(_ reservationID: String) async -> Bool
+    func facts(udid: String?) async -> CoordinationFacts
+    /// Stored operations and ledger state (nil = service unreachable or too old).
+    func ledger() async -> CleanupListResult?
+    func reconcile(_ reservationID: String, resolution: CleanupResolution) async -> Result<Void, CleanupReservationRefusal>
+}
+
+/// How the service answered a completion report (M7-B.2).
+public enum CleanupReportAck: Sendable, Hashable {
+    /// Applied now, or the same report had already been applied (a retry).
+    case acknowledged
+    /// No such operation: it was already finished or reconciled. Nothing is held for it.
+    case alreadyResolved
+    /// The service refused it (state conflict, owner mismatch): drop the report; reconciliation decides.
+    case refused(LeaseReasonCode)
+    /// No answer: keep the report and retry it.
+    case unreachable
+}
+
+public struct CleanupReservationRefusal: Error, Sendable, Hashable {
+    public var code: LeaseReasonCode?
+    public init(code: LeaseReasonCode?) { self.code = code }
+}
+
+/// One approved item to execute.
+public struct CleanupWorkItem: Sendable, Hashable {
+    public var candidate: CleanupCandidate
+    public var approval: CleanupApproval
+
+    public init(candidate: CleanupCandidate, approval: CleanupApproval) {
+        self.candidate = candidate
+        self.approval = approval
+    }
+}
+
+/// Conditions read again at every operation boundary (mode, gate, pins can change while a run is in progress).
+public struct CleanupRunConditions: Sendable, Hashable {
+    public var gateEnabled: Bool
+    public var demo: Bool
+    public var pinned: Set<String>
+    /// The coordination service is an isolated test-namespace daemon (M7-B.2, D-158): execution never holds
+    /// work in the default (production) namespace, which also refuses such holds itself.
+    public var isolatedNamespace: Bool
+
+    public init(gateEnabled: Bool, demo: Bool, pinned: Set<String>, isolatedNamespace: Bool) {
+        self.gateEnabled = gateEnabled
+        self.demo = demo
+        self.pinned = pinned
+        self.isolatedNamespace = isolatedNamespace
+    }
+
+    /// Execution may (still) proceed: compiled in, gate on, not demo, isolated namespace.
+    public var permitsExecution: Bool { CleanupFeatureGate.compiledIn && gateEnabled && !demo && isolatedNamespace }
+}
+
+/// A completion report the service has not acknowledged yet (retried by the app; the hold stays meanwhile).
+public struct CleanupPendingFinish: Sendable, Hashable {
+    public var reservationID: String
+    public var outcome: CleanupFinishOutcome
+    public var reason: String?
+
+    public init(reservationID: String, outcome: CleanupFinishOutcome, reason: String?) {
+        self.reservationID = reservationID
+        self.outcome = outcome
+        self.reason = reason
+    }
+}
+
+public struct CleanupRunReport: Sendable, Hashable {
+    public var results: [CleanupItemResult]
+    public var pendingFinishes: [CleanupPendingFinish]
+}
+
+public struct CleanupExecutor: Sendable {
+    public let system: any CleanupSystem
+    public let coordination: any CleanupCoordination
+    public let approvals: CleanupApprovalBook
+    /// Required for a permanent removal.
+    public let journal: (any CleanupJournal)?
+
+    public init(system: any CleanupSystem, coordination: any CleanupCoordination, approvals: CleanupApprovalBook,
+                journal: (any CleanupJournal)? = nil) {
+        self.journal = journal
+        self.system = system
+        self.coordination = coordination
+        self.approvals = approvals
+    }
+
+    /// Runs items one at a time. Conditions are read again before each item and immediately before each
+    /// operation; a failure refuses that item only. Cancellation stops before the next item (the operation in
+    /// progress finishes and is reported). Nothing runs unless execution is compiled in, whatever the caller says.
+    public func run(_ items: [CleanupWorkItem], planID: String,
+                    conditions: @Sendable () async -> CleanupRunConditions) async -> CleanupRunReport {
+        var out: [CleanupItemResult] = []
+        var pending: [CleanupPendingFinish] = []
+        var projects: Set<String> = []
+        for item in items {
+            let started = system.now().wallClock
+            let c = await conditions()
+            if !CleanupFeatureGate.compiledIn || !c.gateEnabled || c.demo {
+                out.append(result(item, .refused, failures: c.demo ? [.modeChanged] : [], errorCode: "feature_disabled",
+                                  started: started))
+                continue
+            }
+            if !c.isolatedNamespace {
+                out.append(result(item, .refused, errorCode: LeaseReasonCode.cleanupNamespaceRefused.rawValue, started: started))
+                continue
+            }
+            if DemoStorageFixture.isSynthetic(item.approval.target) {
+                out.append(result(item, .refused, errorCode: "demo_target", started: started))
+                continue
+            }
+            if Task.isCancelled {
+                out.append(result(item, .cancelled, started: started))
+                continue
+            }
+            // A project folder contains its build output: one of the two per run.
+            if let project = item.approval.target.projectDirectory, !projects.insert(project).inserted {
+                out.append(result(item, .refused, errorCode: "overlapping_target", started: started))
+                continue
+            }
+            let (r, p) = await runOne(item, planID: planID, conditions: conditions, started: started)
+            out.append(r)
+            if let p { pending.append(p) }
+        }
+        return CleanupRunReport(results: out, pendingFinishes: pending)
+    }
+
+    private func runOne(_ item: CleanupWorkItem, planID: String, conditions: @Sendable () async -> CleanupRunConditions,
+                        started: Date) async -> (CleanupItemResult, CleanupPendingFinish?) {
+        let a = item.approval
+        let targetName: String
+        switch a.target {
+        case .derivedData(let d), .buildProducts(let d), .buildLeftover(_, let d): targetName = d
+        case .simulator:
+            // H5 (D-154): irreversible simulator deletion is deferred; recommendations stay read-only.
+            return (result(item, .refused, errorCode: "simulator_deletion_deferred", started: started), nil)
+        case .item: return (result(item, .refused, errorCode: "not_executable", started: started), nil)
+        }
+        let permanent = a.operation == .deleteBuildProducts
+        let expected: CleanupOperation = if case .derivedData = a.target { .trashDerivedData } else { .deleteBuildProducts }
+        guard a.operation == item.candidate.operation, a.operation == expected else {
+            return (result(item, .refused, errorCode: CleanupApprovalError.operationMismatch.rawValue, started: started), nil)
+        }
+        if permanent, journal == nil { return (result(item, .refused, errorCode: "journal_unavailable", started: started), nil) }
+        let before = system.availableBytes()
+        let reservation: CleanupReservation
+        switch await coordination.reserve(a.operation, target: targetName, planID: planID) {
+        case .success(let r): reservation = r
+        case .failure(let r):
+            return (result(item, .refused, failures: [.noReservation], errorCode: r.code?.rawValue ?? "coordination_unreachable",
+                           before: before, started: started), nil)
+        }
+        // Not started yet: every refusal below gives the reservation back.
+        func refuse(_ failures: [CleanupPreflightFailure], _ code: String?) async -> (CleanupItemResult, CleanupPendingFinish?) {
+            _ = await coordination.release(reservation.id)
+            return (result(item, .refused, failures: failures, errorCode: code, before: before, started: started), nil)
+        }
+        let facts = await coordination.facts(udid: nil)
+        let observed = await system.observe(a.target)
+        let now = system.now()
+        let observation = CleanupObservation(identity: observed, leased: false, managed: false,
+                                             runningWorkloads: facts.runningWorkloads, activity: system.activity(at: now),
+                                             now: now, pressure: system.pressure(), pinned: false)
+        let failures = CleanupPreflight.check(a, observation)
+        if !failures.isEmpty {
+            if permanent, case .failure(let problem) = observed { return await refuse(failures, problem.rawValue) }
+            return await refuse(failures, nil)
+        }
+        guard case .success(let identity)? = observation.identity else { return await refuse([.targetMissing], nil) }
+        // Single use, full scope, monotonic deadline checked now: replayed, expired or changed is refused.
+        do throws(CleanupApprovalError) {
+            _ = try approvals.consume(a.id, planID: planID, candidate: item.candidate, identity: identity)
+        } catch {
+            return await refuse([.approvalInvalid], error.rawValue)
+        }
+        // Mode, gate and pins again, at the operation boundary.
+        let c = await conditions()
+        if !c.permitsExecution { return await refuse([.modeChanged], "feature_disabled") }
+        if Task.isCancelled {
+            _ = await coordination.release(reservation.id)
+            return (result(item, .cancelled, before: before, started: started), nil)
+        }
+        guard let ids = identity.fileIdentities else { return await refuse([.targetMissing], nil) }
+        // The record exists before the service calls the operation started: a crash at any later point can be explained.
+        var journalRecord: CleanupJournalRecord?
+        if permanent, let journal {
+            let new = CleanupJournalRecord(id: reservation.id, operation: a.operation, target: a.target, directory: targetName,
+                                           label: item.candidate.label, location: item.candidate.location, planID: planID,
+                                           approvalID: a.id, surface: a.surface, identity: identity, startedAt: started)
+            do { try journal.save(new) } catch { return await refuse([], "journal_failed") }
+            journalRecord = new
+        }
+        /// Records how the operation ended, before the service is told.
+        func close(_ r: CleanupItemResult) -> CleanupItemResult {
+            guard let journal, var record = journalRecord else { return r }
+            var r = r
+            r.operationID = record.id
+            r.recordSaved = true
+            r.recordSaved = CleanupReconciler.finish(&record, r, journal)
+            return r
+        }
+        let record = CleanupIdentityRecord(ids)
+        // H1: the service validates owner, generation, scope and expiry, persists the identity and stops any
+        // TTL from now on. `begin` is idempotent (M7-B.2): when its answer is lost it is asked once more. If it
+        // stays ambiguous the operation may be recorded as started, so it is ended with an explicit
+        // `not_started` report (never `release`, which a started operation refuses). Nothing has moved.
+        var ambiguous = false
+        var refusal: LeaseReasonCode?
+        var began = false
+        for _ in 0..<2 where !began && refusal == nil {
+            switch await coordination.begin(reservation, identity: record) {
+            case .success: began = true
+            case .failure(let r):
+                if let code = r.code { refusal = code } else { ambiguous = true }
+            }
+        }
+        if !began {
+            let code = refusal?.rawValue ?? "coordination_unreachable"
+            let r = close(result(item, .refused, failures: [.noReservation], errorCode: code, before: before, started: started))
+            guard ambiguous else {
+                _ = await coordination.release(reservation.id)
+                return (r, nil)
+            }
+            return (r, await report(reservation.id, .notStarted, nil))
+        }
+        // M7-B.2: last check between a successful `begin` and the first filesystem mutation (the user may have
+        // cancelled, entered demo mode or the gate may have changed while `begin` was in flight).
+        let last = await conditions()
+        if Task.isCancelled || !last.permitsExecution {
+            let cancelled = Task.isCancelled
+            let r = close(result(item, cancelled ? .cancelled : .refused, failures: cancelled ? [] : [.modeChanged],
+                                 errorCode: cancelled ? nil : "feature_disabled", before: before, started: started))
+            return (r, await report(reservation.id, .notStarted, nil))
+        }
+        if permanent {
+            let free = system.availableBytes()
+            let removal = system.removeBuildProducts(targetName, approved: identity, token: journalRecord?.token ?? reservation.id, commit: {
+                guard let journal, var record = journalRecord else { return false }
+                record.phase = .removing
+                record.updatedAt = system.now().wallClock
+                guard (try? journal.save(record)) != nil else { return false }
+                journalRecord = record
+                return true
+            }, isCancelled: { Task.isCancelled })
+            var after: UInt64?
+            switch removal {
+            case .removed, .partial:
+                await system.settle()
+                after = system.availableBytes()
+            default: break
+            }
+            let (outcome, finish, code, stats) = Self.map(removal)
+            var r = result(item, outcome, failures: Self.failures(code), errorCode: code, before: free, after: after, started: started)
+            r.removal = stats
+            r = close(r)
+            return (r, await report(reservation.id, finish, finish == .uncertain ? (code ?? "unspecified") : nil))
+        }
+        let staged = system.stageToTrash(targetName, approved: identity, token: reservation.id)
+        let outcome: CleanupOutcome
+        let finish: CleanupFinishOutcome
+        var code: String?
+        var fails: [CleanupPreflightFailure] = []
+        switch staged {
+        case .trashed:
+            (outcome, finish) = (.movedToTrash, .completed)
+        case .refused(let c):
+            (outcome, finish, code) = (.refused, .notStarted, c)
+            if c == "identity_changed" || c == "root_changed" { fails = [.identityChanged] }
+        case .restored(let c):
+            (outcome, finish, code, fails) = (.refused, .notStarted, c, [.identityChanged])
+        case .preserved(let c, _):
+            (outcome, finish, code, fails) = (.preserved, .uncertain, c, [.identityChanged])
+        case .uncertain(let c):
+            (outcome, finish, code) = (.uncertain, .uncertain, c)
+        }
+        let reason = finish == .uncertain ? (code ?? "unspecified") : nil
+        let pending = await report(reservation.id, finish, reason)
+        let r = result(item, outcome, failures: fails, errorCode: code, before: before,
+                       after: outcome == .movedToTrash ? system.availableBytes() : nil, started: started)
+        return (r, pending)
+    }
+
+    /// A partial removal is a known outcome: the rest lies in staging, where it is in nobody's way, so the hold ends.
+    static func map(_ r: BuildRemovalResult) -> (CleanupOutcome, CleanupFinishOutcome, String?, CleanupRemovalStats?) {
+        switch r {
+        case .refused("cancelled"), .restored("cancelled"): (.cancelled, .notStarted, nil, nil)
+        case .refused(let c), .restored(let c): (.refused, .notStarted, c, nil)
+        case .preserved(let c, _): (.preserved, .uncertain, c, nil)
+        case .removed(let s): (.deleted, .completed, nil, s)
+        case .partial(let s, let c, _): (.partiallyDeleted, .completed, c, s)
+        case .uncertain(let c): (.uncertain, .uncertain, c, nil)
+        }
+    }
+
+    static func failures(_ code: String?) -> [CleanupPreflightFailure] {
+        switch code {
+        case "identity_changed", "root_changed", "content_changed", "target_missing": [.identityChanged]
+        case "build_database_busy", "open_files", "active_build_or_test": [.activeBuildOrTest]
+        case "open_files_unknown", "activity_unknown": [.activityUnknown]
+        default: []
+        }
+    }
+
+    /// Sends one completion report; returns it as pending only when the service gave no answer. Never
+    /// repeats the filesystem operation.
+    private func report(_ id: String, _ outcome: CleanupFinishOutcome, _ reason: String?) async -> CleanupPendingFinish? {
+        switch await coordination.finish(id, outcome: outcome, reason: reason) {
+        case .acknowledged, .alreadyResolved, .refused: nil
+        case .unreachable: CleanupPendingFinish(reservationID: id, outcome: outcome, reason: reason)
+        }
+    }
+
+    private func result(_ item: CleanupWorkItem, _ outcome: CleanupOutcome, failures: [CleanupPreflightFailure] = [],
+                        errorCode: String? = nil, before: UInt64? = nil, after: UInt64? = nil,
+                        started: Date) -> CleanupItemResult {
+        CleanupItemResult(approvalID: item.approval.id, operation: item.approval.operation, target: item.approval.target,
+                          label: item.candidate.label, location: item.candidate.location, outcome: outcome,
+                          failures: failures, errorCode: errorCode, estimatedBytes: item.candidate.reclaimableUpperBytes,
+                          freeBytesBefore: before, freeBytesAfter: after, startedAt: started, finishedAt: system.now().wallClock)
+    }
+}
+
+/// Reconciliation of stored uncertain operations (M7-B.1, hardened in M7-B.2). Observes, puts the verified
+/// staged object back when its name is free, and reports; never deletes, never retries an operation. Runs
+/// only while this app instance is not executing a cleanup (the caller guarantees it).
+public enum CleanupReconciler {
+    public struct Summary: Sendable, Hashable {
+        public var resolved: Int
+        public var remaining: [CleanupReservation]
+        public var preservedLocations: [String]
+        /// Why an operation could not be resolved (operation id → stable code), for actionable guidance.
+        public var attention: [String: String]
+        /// The service could not read its stored operations: workloads stay blocked, nothing is cleared.
+        public var ledgerUnavailable: Bool
+    }
+
+    /// Writes the result into the record; false when it could not be saved. A continued removal also updates the record of
+    /// the operation it continued.
+    static func finish(_ record: inout CleanupJournalRecord, _ result: CleanupItemResult, _ journal: any CleanupJournal) -> Bool {
+        record.phase = .finished
+        record.result = result
+        record.updatedAt = result.finishedAt
+        let continues = record.token != record.id
+        record.hasLeftover = result.outcome == .partiallyDeleted && !continues
+        var saved = (try? journal.save(record)) != nil
+        if continues, result.outcome == .deleted {
+            if var first = journal.load(record.token) {
+                first.hasLeftover = false
+                saved = (try? journal.save(first)) != nil && saved
+            } else {
+                saved = false
+            }
+        }
+        return saved
+    }
+
+    /// What an interrupted removal turned out to be. Counts stay unknown (nil), never 0.
+    private static func close(_ id: String, _ outcome: CleanupOutcome, _ code: String?, _ journal: (any CleanupJournal)?, at: Date) -> Bool {
+        guard let journal else { return true }
+        // Read again: the owner may have finished it meanwhile.
+        guard var record = journal.load(id) else { return true }
+        if record.phase == .finished { return true }
+        let r = CleanupItemResult(approvalID: record.approvalID, operation: record.operation, target: record.target, label: record.label,
+                                  location: record.location, outcome: outcome, failures: [], errorCode: code,
+                                  estimatedBytes: record.identity.content?.allocatedBytes, freeBytesBefore: nil, freeBytesAfter: nil,
+                                  startedAt: record.startedAt, finishedAt: at, operationID: id, recordSaved: true)
+        return finish(&record, r, journal)
+    }
+
+    /// Resolves one interrupted removal from the disk and its record.
+    private static func resolve(_ id: String, directory: String, recorded: CleanupIdentityRecord, _ system: any CleanupSystem,
+                                _ journal: (any CleanupJournal)?) -> (CleanupResolution?, preserved: String?, attention: String?) {
+        let record = journal?.load(id)
+        let now = system.now().wallClock
+        switch system.reconcileBuildProducts(directory, recorded: recorded, token: record?.token ?? id,
+                                             committed: record.map { $0.phase != .prepared } ?? false) {
+        case .completed:
+            return close(id, .deleted, "interrupted", journal, at: now) ? (.completed, nil, nil) : (nil, nil, "journal_failed")
+        case .partial(let location):
+            // A continued removal that never started looks like the first one's leftover, which is still true.
+            return close(id, .partiallyDeleted, "interrupted", journal, at: now) ? (.completed, location, nil) : (nil, location, "journal_failed")
+        case .notApplied, .restored:
+            return close(id, .refused, "interrupted", journal, at: now) ? (.notApplied, nil, nil) : (nil, nil, "journal_failed")
+        case .preserved(let location):
+            return close(id, .preserved, "interrupted", journal, at: now) ? (.preserved, location, nil) : (nil, location, "journal_failed")
+        case .unknown(let code): return (nil, nil, code)
+        }
+    }
+
+    /// TD-M7B-01: after a restart of the service, the owner first says through `finish` that its operation has ended; the
+    /// service refuses to release the hold otherwise. Only call while this process runs no cleanup.
+    private static func endOwn(_ op: CleanupReservation, _ coordination: any CleanupCoordination) async {
+        guard op.appInstanceId == coordination.appInstanceID, op.uncertainReason == "daemon_restart" else { return }
+        _ = await coordination.finish(op.id, outcome: .uncertain, reason: "owner_ended")
+    }
+
+    /// The user reviewed the item and releases the hold. Only call while this process runs no cleanup.
+    public static func acknowledge(_ op: CleanupReservation, coordination: any CleanupCoordination) async -> Result<Void, CleanupReservationRefusal> {
+        await endOwn(op, coordination)
+        return await coordination.reconcile(op.id, resolution: .acknowledged)
+    }
+
+    public static func run(system: any CleanupSystem, coordination: any CleanupCoordination, pending: [CleanupPendingFinish],
+                           journal: (any CleanupJournal)? = nil) async -> (Summary?, [CleanupPendingFinish]) {
+        // Read before the ledger: a record written for a running operation is then always listed in it.
+        let unfinished = journal?.all().records.filter { $0.phase != .finished } ?? []
+        // Retried reports: only "no answer" stays pending. An applied, already resolved or refused report is
+        // dropped, so a pending report can never keep an operation from being reconciled (M7-B.2).
+        var stillPending: [CleanupPendingFinish] = []
+        for p in pending {
+            if case .unreachable = await coordination.finish(p.reservationID, outcome: p.outcome, reason: p.reason) {
+                stillPending.append(p)
+            }
+        }
+        guard let ledger = await coordination.ledger() else { return (nil, stillPending) }
+        var resolved = 0
+        var remaining: [CleanupReservation] = []
+        var preserved: [String] = []
+        var attention: [String: String] = [:]
+        let waiting = Set(stillPending.map(\.reservationID))
+        for op in ledger.operations where op.state == .uncertain && !waiting.contains(op.id) {
+            // H1: another app instance that may still be running the operation owns it; leave everything as is.
+            if op.appInstanceId != coordination.appInstanceID, (op.ownerState ?? .unknown) != .exited {
+                attention[op.id] = "owner_active"
+                remaining.append(op)
+                continue
+            }
+            var resolution: CleanupResolution?
+            await endOwn(op, coordination)
+            switch op.kind {
+            case .derivedData:
+                // H4: recovery acts only against the identity persisted at begin.
+                guard let recorded = op.identity else {
+                    attention[op.id] = "identity_missing"
+                    break
+                }
+                if op.operation == .deleteBuildProducts {
+                    let r = resolve(op.id, directory: op.target, recorded: recorded, system, journal)
+                    resolution = r.0
+                    if let p = r.preserved { preserved.append(p) }
+                    if let a = r.attention { attention[op.id] = a }
+                    break
+                }
+                switch system.reconcileDerivedData(op.target, recorded: recorded, token: op.id) {
+                case .completed: resolution = .completed
+                case .notApplied, .restored: resolution = .notApplied
+                case .preserved(let location):
+                    resolution = .preserved
+                    preserved.append(location)
+                case .unknown(let code): attention[op.id] = code
+                }
+            case .simulator:
+                switch await system.lookupSimulator(op.target) {
+                case .absent: resolution = .completed
+                case .found: resolution = .notApplied
+                case .unknown: attention[op.id] = "simulator_state_unknown"
+                }
+            }
+            if let resolution {
+                switch await coordination.reconcile(op.id, resolution: resolution) {
+                case .success:
+                    resolved += 1
+                    continue
+                case .failure(let r):
+                    attention[op.id] = r.code == .cleanupOwnerActive ? "owner_active" : (r.code?.rawValue ?? "coordination_unreachable")
+                }
+            }
+            remaining.append(op)
+        }
+        remaining += ledger.operations.filter { $0.state == .executing }
+        // Records without a hold: the process ended before `begin`, or after the service had already been told.
+        if ledger.ledger != .unavailable {
+            let held = Set(ledger.operations.map(\.id))
+            for record in unfinished where !held.contains(record.id) && !waiting.contains(record.id) {
+                guard let ids = record.identity.fileIdentities else { continue }
+                let r = resolve(record.id, directory: record.directory, recorded: CleanupIdentityRecord(ids), system, journal)
+                if let p = r.preserved { preserved.append(p) }
+                if let a = r.attention { attention[record.id] = a } else { resolved += 1 }
+            }
+        }
+        return (Summary(resolved: resolved, remaining: remaining, preservedLocations: preserved, attention: attention,
+                        ledgerUnavailable: ledger.ledger == .unavailable), stillPending)
+    }
+}
+
+extension CleanupIdentity {
+    /// The object an operation acts on and the DerivedData root it lives in.
+    var fileIdentities: (target: FileIdentity, root: FileIdentity)? {
+        switch self {
+        case .directory(_, let t, let r), .buildProducts(_, _, let t, let r, _, _), .buildLeftover(_, let t, let r, _): (t, r)
+        case .simulator: nil
+        }
+    }
+}
+
+extension CleanupIdentityRecord {
+    init(_ ids: (target: FileIdentity, root: FileIdentity)) {
+        self.init(rootDevice: ids.root.device, rootInode: ids.root.inode, targetDevice: ids.target.device, targetInode: ids.target.inode)
+    }
+}
+
+// MARK: - Live adapters
+
+/// Real host adapter. It observes whatever home it is given and changes something only inside a marked test home (D-243).
+/// Release builds contain no moving or deleting code (D-155).
+public struct LiveCleanupSystem: CleanupSystem {
+    let resolver: StorageRootResolver
+    let testHome: CleanupTestHome?
+    let toolchain: @Sendable () async -> BuildToolchain?
+    let runner: any CommandRunner
+    let clock: any SRMClock = SystemClock()
+    /// Test seams (temporary directories, fake Trash); nil in the app: the resolved DerivedData root, the
+    /// system Trash and the Trash lookup.
+    var rootOverride: String?
+    var deliverOverride: (@Sendable (String) throws -> String)?
+    var locateOverride: (@Sendable (FileIdentity) -> TrashLookup)?
+
+    /// - Parameter testHome: nil observes the user's own home and refuses every change.
+    public init(runner: any CommandRunner = ProcessCommandRunner(), testHome: CleanupTestHome? = nil,
+                toolchain: (@Sendable () async -> BuildToolchain?)? = nil) {
+        self.runner = runner
+        self.testHome = testHome
+        resolver = testHome.map { StorageRootResolver(homeDirectory: $0.path) } ?? StorageRootResolver()
+        self.toolchain = toolchain ?? {
+            let x = await XcodeLocator(runner: runner, clock: SystemClock()).environment()
+            guard let v = x.xcodeVersion, let b = x.buildVersion else { return nil }
+            return BuildToolchain(version: v, build: b)
+        }
+    }
+
+    #if LOADVIAN_CLEANUP_EXECUTION
+    /// Same adapter over a disposable root with a fake Trash (tests of the product reconciliation path).
+    init(derivedDataRoot: String, deliver: @escaping @Sendable (String) throws -> String,
+         locate: @escaping @Sendable (FileIdentity) -> TrashLookup) {
+        self.init()
+        self.rootOverride = derivedDataRoot
+        self.deliverOverride = deliver
+        self.locateOverride = locate
+    }
+
+    /// Only with the test seams: the whole-folder Trash operation is not offered (D-242).
+    func stager() -> DerivedDataStager? {
+        guard let rootOverride, let deliverOverride, let locateOverride else { return nil }
+        return DerivedDataStager(rootPath: rootOverride, deliver: deliverOverride, locate: locateOverride)
+    }
+
+    func remover() -> BuildProductsRemover? {
+        guard testHome != nil, case .success(let root) = resolver.resolve(.derivedData) else { return nil }
+        return BuildProductsRemover(rootPath: root, busy: {
+            let a = activity(at: clock.now())
+            let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]
+            if builds.contains(true) { return "active_build_or_test" }
+            return builds.contains(nil) ? "activity_unknown" : nil
+        })
+    }
+    #endif
+
+    public func observeDerivedData(_ directory: String) -> Result<CleanupIdentity, CleanupPathProblem> {
+        DerivedDataPathGuard.observe(directory, resolver: resolver)
+    }
+
+    public func stageToTrash(_ directory: String, approved: CleanupIdentity, token: String) -> DerivedDataStagingResult {
+        #if LOADVIAN_CLEANUP_EXECUTION
+        guard let stager = stager() else { return .refused("active_use_unproven") }
+        return stager.trash(directory: directory, approved: approved, token: token)
+        #else
+        return .refused("feature_disabled")
+        #endif
+    }
+
+    public func reconcileDerivedData(_ directory: String, recorded: CleanupIdentityRecord,
+                                     token: String) -> DerivedDataReconcileResult {
+        #if LOADVIAN_CLEANUP_EXECUTION
+        guard let stager = stager() else { return .unknown("active_use_unproven") }
+        return stager.reconcile(directory: directory,
+                                approved: FileIdentity(device: recorded.targetDevice, inode: recorded.targetInode),
+                                root: FileIdentity(device: recorded.rootDevice, inode: recorded.rootInode), token: token)
+        #else
+        return .unknown("feature_disabled")
+        #endif
+    }
+
+    public func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem> {
+        BuildProductsGuard.observe(directory, resolver: resolver, toolchain: await toolchain(), isCancelled: { Task.isCancelled })
+    }
+
+    public func observeLeftover(_ operationID: String) -> Result<CleanupIdentity, CleanupPathProblem> {
+        #if LOADVIAN_CLEANUP_EXECUTION
+        remover()?.observeLeftover(token: operationID) ?? .failure(.rootUnavailable)
+        #else
+        .failure(.missing)
+        #endif
+    }
+
+    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, commit: () -> Bool,
+                                    isCancelled: () -> Bool) -> BuildRemovalResult {
+        #if LOADVIAN_CLEANUP_EXECUTION
+        guard let remover = remover() else { return .refused("production_execution_locked") }
+        if case .buildLeftover = approved {
+            return commit() ? remover.finishRemoving(token: token, approved: approved, isCancelled: isCancelled) : .refused("journal_failed")
+        }
+        return remover.remove(directory: directory, approved: approved, token: token, commit: commit, isCancelled: isCancelled)
+        #else
+        return .refused("feature_disabled")
+        #endif
+    }
+
+    public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, token: String,
+                                       committed: Bool) -> BuildReconcileResult {
+        #if LOADVIAN_CLEANUP_EXECUTION
+        guard let remover = remover() else { return .unknown("production_execution_locked") }
+        return remover.reconcile(directory: directory, approved: FileIdentity(device: recorded.targetDevice, inode: recorded.targetInode),
+                                 root: FileIdentity(device: recorded.rootDevice, inode: recorded.rootInode), token: token, committed: committed)
+        #else
+        return .unknown("feature_disabled")
+        #endif
+    }
+
+    public func settle() async { try? await Task.sleep(for: .seconds(1)) }
+
+    public func lookupSimulator(_ udid: String) async -> DeviceLookup {
+        let discovery = SimulatorDiscovery(runner: runner, clock: clock)
+        guard let inv = try? await discovery.inventory(), !inv.isPartial else { return .unknown }
+        guard let d = inv.devices.first(where: { $0.udid.uppercased() == udid.uppercased() }) else { return .absent }
+        return .found(state: d.state.rawValue, availability: d.availability.statusString, name: d.name,
+                      runtimeIdentifier: d.runtimeIdentifier)
+    }
+
+    public func availableBytes() -> UInt64? {
+        let v = DarwinVolumeCapacityProbe().volume(path: resolver.homeDirectory, label: "~", at: clock.now())
+        return v.availableBytes.value.flatMap { $0 >= 0 ? UInt64($0) : nil }
+    }
+
+    public func activity(at: MeasurementTimestamp) -> ActivityObservation {
+        ActivitySampler.observe(probe: DarwinProcessProbe(), at: at)
+    }
+
+    public func pressure() -> MemoryPressureState {
+        var level: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else {
+            return .unknown(rawLevel: nil)
+        }
+        return MemoryPressureState(rawLevel: Int(level))
+    }
+
+    public func now() -> MeasurementTimestamp { clock.now() }
+}
+
+/// The daemon as the coordination service, over one short-lived connection. Unreachable or refusing means "no reservation"
+/// (blocks). Ownership is the verified process plus `appInstanceID`, not the connection.
+public struct DaemonCleanupCoordination: CleanupCoordination {
+    enum CallFailure: Error {
+        case refused(IPCErrorBody)
+        case noAnswer
+    }
+
+    private let connection: Connection
+    let surface: ApprovalSurface
+    /// Identifies this running app or CLI instance to the service (with its verified process identity).
+    public let appInstanceID: String
+
+    public init(socketPath: String, surface: ApprovalSurface, appInstanceID: String) {
+        connection = Connection(socketPath: socketPath)
+        self.surface = surface
+        self.appInstanceID = appInstanceID
+    }
+
+    private func call<P: Encodable & Sendable, R: Codable & Sendable>(_ method: IPCMethod, _ params: P, as: R.Type) async -> Result<R, CallFailure> {
+        let connection = connection
+        return await withCheckedContinuation { continuation in
+            connection.queue.async { continuation.resume(returning: connection.call(method, params, as: R.self)) }
+        }
+    }
+
+    /// One connection for a sequence of calls: a cleanup asks a dozen questions, and the service limits how often a process
+    /// may connect. An older or failed connection is replaced; a failed call is never repeated here.
+    private final class Connection: @unchecked Sendable {
+        static let reuseNanoseconds: UInt64 = 5_000_000_000
+        let queue = DispatchQueue(label: "loadvian.cleanup.coordination", qos: .userInitiated)
+        private let socketPath: String
+        // Used on `queue` only.
+        private var client: IPCClient?
+        private var lastUse: UInt64 = 0
+
+        init(socketPath: String) { self.socketPath = socketPath }
+        deinit { client?.close() }
+
+        func call<P: Encodable, R: Codable>(_ method: IPCMethod, _ params: P, as: R.Type) -> Result<R, CallFailure> {
+            if clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- lastUse > Self.reuseNanoseconds { drop() }
+            do {
+                let c = try client ?? IPCClient(socketPath: socketPath)
+                client = c
+                let r = try c.call(method, params, as: R.self)
+                lastUse = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                return r.mapError { .refused($0) }
+            } catch {
+                drop()
+                return .failure(.noAnswer)
+            }
+        }
+
+        private func drop() {
+            client?.close()
+            client = nil
+        }
+    }
+
+    /// The service names itself; execution needs an isolated test namespace.
+    public func isIsolated() async -> Bool {
+        if case .success(let h) = await call(.daemonHello, EmptyParams(), as: HelloResult.self) { return h.namespaceKind == .test }
+        return false
+    }
+
+    static func operation(_ o: CleanupOperation) -> CleanupReservationOperation {
+        switch o {
+        case .trashDerivedData: .trashDerivedData
+        case .deleteUnavailableSimulator: .deleteUnavailableSimulator
+        case .deleteBuildProducts: .deleteBuildProducts
+        }
+    }
+
+    public func reserve(_ operation: CleanupOperation, target: String, planID: String) async
+        -> Result<CleanupReservation, CleanupReservationRefusal> {
+        let op = Self.operation(operation)
+        let p = CleanupReserveParams(kind: op.kind, target: target, planId: planID, operation: op,
+                                     appInstanceId: appInstanceID, ttlSeconds: 120, surface: surface)
+        switch await call(.cleanupReserve, p, as: CleanupReservationResult.self) {
+        case .success(let r): return .success(r.reservation)
+        case .failure(.refused(let body)): return .failure(CleanupReservationRefusal(code: body.code))
+        case .failure: return .failure(CleanupReservationRefusal(code: nil))
+        }
+    }
+
+    public func begin(_ r: CleanupReservation, identity: CleanupIdentityRecord?) async
+        -> Result<CleanupReservation, CleanupReservationRefusal> {
+        let p = CleanupBeginParams(reservationId: r.id, appInstanceId: appInstanceID, generation: r.generation, kind: r.kind,
+                                   target: r.target, operation: r.operation, identity: identity, surface: surface)
+        switch await call(.cleanupBegin, p, as: CleanupReservationResult.self) {
+        case .success(let r): return .success(r.reservation)
+        case .failure(.refused(let body)): return .failure(CleanupReservationRefusal(code: body.code))
+        case .failure: return .failure(CleanupReservationRefusal(code: nil))
+        }
+    }
+
+    static func ack(_ body: IPCErrorBody) -> CleanupReportAck {
+        // Not found: already finished (an earlier report arrived) or reconciled after a daemon restart.
+        if body.code == .cleanupReservationNotFound { return .alreadyResolved }
+        // TD-M7B-02: the service kept the hold because it could not write. Keep the report and send it again.
+        return body.retryable || [.persistenceFailure, .storeUnavailable].contains(body.code) ? .unreachable : .refused(body.code)
+    }
+
+    public func finish(_ id: String, outcome: CleanupFinishOutcome, reason: String?) async -> CleanupReportAck {
+        let p = CleanupFinishParams(reservationId: id, appInstanceId: appInstanceID, outcome: outcome, reason: reason, surface: surface)
+        switch await call(.cleanupFinish, p, as: CleanupFinishResult.self) {
+        case .success: return .acknowledged
+        // Not found: already finished (an earlier report arrived) or reconciled after a daemon restart.
+        case .failure(.refused(let body)): return Self.ack(body)
+        case .failure: return .unreachable
+        }
+    }
+
+    public func release(_ id: String) async -> Bool {
+        let p = CleanupReleaseParams(reservationId: id, appInstanceId: appInstanceID, surface: surface)
+        if case .success = await call(.cleanupRelease, p, as: CleanupReleaseResult.self) { return true }
+        return false
+    }
+
+    public func ledger() async -> CleanupListResult? {
+        if case .success(let r) = await call(.cleanupList, EmptyParams(), as: CleanupListResult.self) { return r }
+        return nil
+    }
+
+    public func reconcile(_ id: String, resolution: CleanupResolution) async -> Result<Void, CleanupReservationRefusal> {
+        let p = CleanupReconcileParams(reservationId: id, appInstanceId: appInstanceID, resolution: resolution, surface: surface)
+        switch await call(.cleanupReconcile, p, as: CleanupReleaseResult.self) {
+        case .success: return .success(())
+        case .failure(.refused(let body)): return .failure(CleanupReservationRefusal(code: body.code))
+        case .failure: return .failure(CleanupReservationRefusal(code: nil))
+        }
+    }
+
+    public func facts(udid: String?) async -> CoordinationFacts {
+        var leased: Bool?
+        var managed: Bool?
+        if let udid {
+            if case .success(let r) = await call(.leasesList, ListParams(state: "active", deviceId: udid, limit: 1),
+                                                           as: LeasesListResult.self) {
+                leased = !r.leases.isEmpty
+            }
+            if case .success(let r) = await call(.poolList, EmptyParams(), as: PoolListResult.self) {
+                managed = r.devices.contains { $0.device.id.uppercased() == udid.uppercased() }
+            }
+        }
+        var running: Int?
+        var total = 0
+        var known = true
+        for state in ["admitted", "running"] {
+            if case .success(let r) = await call(.workloadsList, WorkloadsListParams(state: state, limit: 500),
+                                                           as: WorkloadsListResult.self) {
+                total += r.workloads.count
+            } else {
+                known = false
+            }
+        }
+        if known { running = total }
+        return CoordinationFacts(leased: leased, managed: managed, runningWorkloads: running)
+    }
+}

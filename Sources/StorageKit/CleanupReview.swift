@@ -26,17 +26,23 @@ public enum CleanupClass: String, Sendable, Hashable, Codable, CaseIterable, Com
     public static func < (a: CleanupClass, b: CleanupClass) -> Bool { a.rank < b.rank }
 }
 
-/// The only operations M7-B can execute (behind a disabled-by-default development gate).
+/// The operations a review can name. Execution is a development feature (`CleanupFeatureGate`).
 public enum CleanupOperation: String, Sendable, Hashable, Codable, CaseIterable {
     /// Move one DerivedData project directory to the user's Trash (recoverable until Trash is emptied).
     case trashDerivedData = "trash_derived_data"
     /// `xcrun simctl delete <UDID>` for one unavailable, shut-down, unmanaged device. Irreversible.
     case deleteUnavailableSimulator = "delete_unavailable_simulator"
+    /// M10: permanently remove the `Build` folder of one DerivedData project. Xcode builds it again.
+    case deleteBuildProducts = "delete_build_products"
+
+    /// Loadvian may run it (in development builds). The others are recommendations: active use cannot be excluded (D-242)
+    /// or the loss is final (D-154).
+    public var isExecutable: Bool { self == .deleteBuildProducts }
 
     public var reversibility: CleanupReversibility {
         switch self {
         case .trashDerivedData: .recoverableFromTrash
-        case .deleteUnavailableSimulator: .irreversible
+        case .deleteUnavailableSimulator, .deleteBuildProducts: .irreversible
         }
     }
 }
@@ -57,12 +63,26 @@ public enum CleanupTarget: Sendable, Hashable, Codable {
     case simulator(udid: String)
     /// Any other inventory item (review only, never executable).
     case item(id: String)
+    /// M10: the `Build` folder of a DerivedData project directory.
+    case buildProducts(directory: String)
+    /// M10: what an interrupted removal left; named by its operation.
+    case buildLeftover(operationID: String, directory: String)
 
     public var key: String {
         switch self {
         case .derivedData(let d): "derived-data:" + d
         case .simulator(let u): "simulator:" + u.uppercased()
         case .item(let id): "item:" + id
+        case .buildProducts(let d): "build-products:" + d
+        case .buildLeftover(let id, _): "build-leftover:" + id
+        }
+    }
+
+    /// The DerivedData project directory this target lives in. Two targets of one project overlap.
+    public var projectDirectory: String? {
+        switch self {
+        case .derivedData(let d), .buildProducts(let d): d
+        case .simulator, .item, .buildLeftover: nil
         }
     }
 }
@@ -124,6 +144,26 @@ public struct CleanupReview: Sendable, Hashable, Codable {
     public var candidates: [CleanupCandidate]
 
     public func count(_ c: CleanupClass) -> Int { candidates.filter { $0.cleanupClass == c }.count }
+
+    /// Upper bound of what the eligible items could free. A project folder contains its build output, so only the larger
+    /// of the two counts.
+    public var eligibleUpperBytes: UInt64 { Self.upperBytes(candidates.filter { $0.cleanupClass == .potentiallyEligible }) }
+
+    public static func upperBytes(_ candidates: [CleanupCandidate]) -> UInt64 {
+        var projects: [String: UInt64] = [:]
+        var rest: [UInt64] = []
+        for c in candidates {
+            guard let b = c.reclaimableUpperBytes else { continue }
+            if let p = c.target.projectDirectory { projects[p] = max(projects[p] ?? 0, b) } else { rest.append(b) }
+        }
+        return StorageInventoryBuilder.saturatingSum(rest + projects.values)
+    }
+
+    /// Items that cannot be cleaned together with `target` because one contains the other.
+    public func overlapping(_ target: CleanupTarget) -> [CleanupCandidate] {
+        guard let p = target.projectDirectory else { return [] }
+        return candidates.filter { $0.target != target && $0.target.projectDirectory == p }
+    }
 }
 
 /// What the review needs to know besides the inventory. Unknown is `nil` and blocks.
@@ -180,6 +220,19 @@ public enum CleanupReviewBuilder {
         for (dir, items) in derivedGroups {
             let groupEntries = items.compactMap { entries[$0.id] }
             out.append(derivedDataCandidate(dir, items: items, entries: groupEntries, context: context, at: measuredAt))
+            let build = items.filter { $0.category == .derivedDataBuildProducts || $0.category == .derivedDataIntermediates }
+            if !build.isEmpty {
+                var c = derivedDataCandidate(dir, items: build, entries: build.compactMap { entries[$0.id] }, context: context, at: measuredAt)
+                c.target = .buildProducts(directory: dir)
+                c.category = .derivedDataBuildProducts
+                c.location += "/" + BuildProductsLayout.directoryName
+                c.recreationCosts = Array(Set(c.recreationCosts + [.symbolicationLoss])).sorted()
+                if c.operation != nil {
+                    c.operation = .deleteBuildProducts
+                    c.reversibility = .irreversible
+                }
+                out.append(c)
+            }
         }
         out = out.map { c in
             var c = c

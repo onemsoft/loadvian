@@ -2,7 +2,7 @@ import Foundation
 import IPCKit
 import LeaseKit
 import SRMCore
-@testable import SRMAppCore
+@testable import SRMCLI
 @testable import StorageKit
 import XCTest
 

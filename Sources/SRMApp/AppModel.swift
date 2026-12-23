@@ -175,7 +175,9 @@ final class AppModel {
 
     // M7-B: developer storage scan, cleanup review, pins and limited execution.
     /// Last on-demand detailed scan (persisted in Caches; never refreshed automatically).
-    var developerStorage: StorageInventory? = StorageScanCache.load(StorageScanCache.url())
+    var developerStorage: StorageInventory? = AppModel.cleanupTestHome == nil ? StorageScanCache.load(StorageScanCache.url()) : nil
+    /// TD-M7B-03: the last scan could not be kept for the next launch.
+    var developerStorageNotSaved = false
     /// Fixed timestamp of the synthetic demo inventory (stable plan ids while the app runs).
     let demoStorageEpoch = Date()
     var developerStorageScanning = false
@@ -202,10 +204,16 @@ final class AppModel {
     var cleanupSelection: Set<String> = []
     var cleanupExecuting = false
     var cleanupResults: [CleanupItemResult] = []
-    var cleanupHistory = CleanupHistory.load(from: AppModel.cleanupHistoryURL)
+    var cleanupHistory: [CleanupItemResult] = []
+    /// Records that could not be read (shown, never hidden).
+    var cleanupHistoryUnreadable = 0
+    /// What interrupted removals left; deleting it needs a new approval.
+    var cleanupLeftovers: [CleanupCandidate] = []
     var cleanupProblem: String?
     @ObservationIgnored let cleanupApprovals = CleanupApprovalBook()
     @ObservationIgnored var cleanupTask: Task<Void, Never>?
+    /// The last reconciliation or acknowledgement. A cleanup waits for it: both say "this app runs nothing" to the service.
+    @ObservationIgnored var cleanupReconcileTask: Task<Void, Never>?
     /// M7-B.1 (H1): identifies this app launch to the coordination service (ownership, with the process).
     @ObservationIgnored let cleanupAppInstanceID = "app-" + UUID().uuidString.lowercased()
     /// Completion reports the service has not acknowledged yet; retried on reconciliation (the hold stays).
@@ -358,7 +366,7 @@ final class AppModel {
 
     // MARK: Daemon loop
 
-    var socketPath: String { target == .demo ? demoPaths.socketPath : SRMPaths.defaultSocketPath() }
+    var socketPath: String { target == .demo ? demoPaths.socketPath : Self.cleanupTestHome?.socketPath ?? SRMPaths.defaultSocketPath() }
     var isDemo: Bool { target == .demo }
 
     var daemonFreshness: DataFreshness {
@@ -509,7 +517,8 @@ final class AppModel {
         guard !startingDaemon else { return }
         if connection.isConnected { return }
         if let l = launchedForTarget, l.isRunning { return }
-        guard let exe = DaemonLocator.locate() else {
+        // With a cleanup test home the isolated service is started by hand; never one on the user's own state.
+        guard isDemo || Self.cleanupTestHome == nil, let exe = DaemonLocator.locate() else {
             launchMessage = .executableNotFound
             return
         }

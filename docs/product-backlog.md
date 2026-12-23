@@ -341,6 +341,8 @@ Final product polish; keep the existing native SwiftUI design system.
 
 ## Technical debt before any cleanup execution activation (M7-D, D-160)
 
+**All three fixed in M10 (2026-12-23), pending Codex verification.**
+
 From the final Codex verification of M7-B.2 (`docs/reviews/m7-b2-codex-verification.md`). Production cleanup execution stays disabled; TD-M7B-01 and TD-M7B-02 are **mandatory** before DerivedData-to-Trash (or any execution) can be considered again. No M7-B.3 is opened.
 
 | ID | Item | Severity | Required fix (minimum) |
@@ -441,12 +443,23 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | V-2502 | Mac restart while a simulator is optimized (expected: `reverted`, nothing to do) | P2 |
 | V-2503 | Rollback of rc2 with an open optimization hold: **done on an isolated store (M9-R1)**, the fence is refused by the real rc2 binary. Open: the same through the installed app | P2 |
 | V-2504 | Probe of session optimization. **Passed on iOS 26.5 (2026-12-23)**, `docs/simslim-integration.md` §11.1 | Done |
+| V-2508 | Physical check of the app's optimization screens (D-240) | P0, M14 |
 | V-2505 | Session optimization on iOS 27.x and on an iPad (Q-058). Part of the M14 release acceptance (PO, 2026-12-23); each passed combination becomes a row of `OptimizationCompatibility` | P0, M14 |
 | V-2506 | One start of the simulator on a real device. **Passed on iOS 26.5 (2026-12-23)**, `docs/simslim-integration.md` §11.3 | Done |
-| V-2507 | Probe of `simctl spawn -w` as a binding to one start. **Supported in one attempt on iOS 26.5 (2026-12-23)**, §11.3; implementing it is a PO decision (D-239) | Done |
+| V-2507 | (Repetition and decision in M14, D-240) Probe of `simctl spawn -w` as a binding to one start. **Supported in one attempt on iOS 26.5 (2026-12-23)**, §11.3; implementing it is a PO decision (D-239) | Done |
 | TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works | P1 |
 | TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
 | S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |
 | S-2223 | Session optimization for normal simulators (D-231): **implemented**, pending Codex verification and PO acceptance | Done |
 | S-2224 | Offer to optimize again after a simulator was restarted; the optimization ends with every restart | P1, not started |
 | S-2225 | **A simulator shown in the Claude desktop app's panel is refused** (`host_process`, its permanent `simctl spawn … notifyutil` watcher). Name the blocking tool in the message first; whether a purely listening command may be ignored is a safety decision for the PO | P1, PO decision |
+
+## M10 open items (D-241–D-247)
+
+| ID | Item | P |
+|---|---|---|
+| V-2601 | Release gate of cleanup execution: independent review, acceptance of the limits in `storage-cleanup.md` §10.2, first run on a real project folder with the PO | P0, M14 |
+| V-2602 | The app's cleanup screens (selection, confirmation, result, unfinished deletion) by hand in a test home; M10 checked their code by build and unit tests only | P0, M14 |
+| V-2603 | Repeat the lock and rebuild check (§10.7) for every new Xcode build and add it to `BuildToolchain.verified`; without it cleaning stops after an Xcode update | P1, each Xcode |
+| S-2601 | More categories, each with its own proof of regeneration and inactivity (index, module caches, preview devices, AI tool caches) | P2 |
+| S-2602 | Actionable recommendations from the plan on the Overview | M11 candidate |

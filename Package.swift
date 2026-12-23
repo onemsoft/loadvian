@@ -52,17 +52,17 @@ let package = Package(
         .target(name: "SRMDaemon", dependencies: ["SRMCore", "LeaseKit", "StateStore", "IPCKit", "PolicyKit", "StorageKit"]),
         .target(name: "SRMCLI",
                 dependencies: ["SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit", "StorageKit",
-                               "IPCKit", "LeaseKit", "PolicyKit", "StateStore"]),
+                               "IPCKit", "LeaseKit", "PolicyKit", "StateStore"],
+                // M7-B, shared with the CLI since M10 (D-241): cleanup execution exists only in debug builds, and runs
+                // only in a marked test home. Release builds never contain it.
+                swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         // Phase 07 (M4-A): MCP stdio server over the CLI and the daemon protocol (no dependencies).
         .target(name: "SRMMCP", dependencies: ["SRMCLI", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit"]),
         .executableTarget(name: "loadvian", dependencies: ["SRMCLI", "SRMMCP"]),
         // Phase 06: UI-independent app logic (IPC client, observation, insights, launcher). Testable.
         .target(name: "SRMAppCore",
                 dependencies: ["SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit", "HostIntelKit",
-                               "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"],
-                // M7-B: cleanup execution exists only in debug builds (and stays off without an explicit
-                // development environment variable). Release builds never contain it.
-                swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
+                               "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"]),
         .executableTarget(name: "SRMApp",
                           dependencies: ["SRMAppCore", "SRMMCP", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit", "ResourceKit",
                                          "HostIntelKit", "SimulatorKit", "StorageKit", "ProviderKit", "SRMCLI"],
@@ -91,7 +91,8 @@ let package = Package(
                     dependencies: ["SRMDaemon", "StateStore", "IPCKit", "LeaseKit", "SRMCore", "PolicyKit", "StorageKit", "loadviand", "loadvian"]),
         .testTarget(name: "SRMCLITests",
                     dependencies: ["SRMCLI", "SRMCore", "SimulatorKit", "ResourceKit", "HostIntelKit", "ProviderKit",
-                                   "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "SRMDaemon"]),
+                                   "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "SRMDaemon"],
+                    swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         .testTarget(name: "SRMMCPTests",
                     dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
         .testTarget(name: "SRMAppCoreTests",

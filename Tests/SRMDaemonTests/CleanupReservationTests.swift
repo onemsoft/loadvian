@@ -426,7 +426,13 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertEqual(b2.list().map(\.id), [r.id])
         XCTAssertEqual(b2.list().first?.state, .uncertain)
         XCTAssertEqual(b2.list().first?.identity, Self.ident, "schema v5 persists the identity")
-        try b2.reconcile(CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-1", resolution: .completed), caller: owner)
+        // TD-M7B-01: the owner may still run it. It says that it ended before anything is released.
+        let done = CleanupReconcileParams(reservationId: r.id, appInstanceId: "app-1", resolution: .completed)
+        XCTAssertEqual(failure { try b2.reconcile(done, caller: owner) }, .cleanupStateConflict)
+        XCTAssertEqual(b2.list().count, 1)
+        _ = try b2.finish(finishParams(r, .uncertain, reason: "owner_ended"), owner: owner)
+        XCTAssertEqual(b2.list().first?.state, .uncertain, "still held")
+        try b2.reconcile(done, caller: owner)
         XCTAssertEqual(try s2.cleanupOperations(), [])
     }
 
@@ -492,6 +498,21 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertNil(code(app.handle(release, context: &ctx).payload))
         XCTAssertEqual(code(app.handle(release, context: &ctx).payload), "cleanup_reservation_not_found")
         XCTAssertEqual(code(app.handle(start5, context: &ctx).payload), "session_required", "no longer held back")
+    }
+
+    /// M10 (D-246): `loadvian cleanup` may hold work when the service verified it, and only under its own name.
+    func testTheVerifiedCleanupCommandCanReserveAsItself() throws {
+        let book = CleanupReservationBook(clock: ManualClock(), generation: "ins_t", persistence: MemoryCleanupPersistence())
+        var ctx = ConnectionContext(id: 1, peer: peer)
+        let cli = router(trusted: TrustedSurfacePolicy(check: { _ in .refused("x") }, cleanup: { _ in .trusted(.cli) }), book: book)
+        XCTAssertEqual(code(cli.handle(reserveRequest(surface: "app"), context: &ctx).payload), "untrusted_approval_surface")
+        XCTAssertEqual(book.count, 0)
+        XCTAssertNil(code(cli.handle(reserveRequest(surface: "cli"), context: &ctx).payload))
+        XCTAssertEqual(book.count, 1)
+        let production = router(trusted: TrustedSurfacePolicy(check: { _ in .refused("x") }, cleanup: { _ in .trusted(.cli) }),
+                                book: book, namespace: .default)
+        XCTAssertEqual(code(production.handle(reserveRequest(surface: "cli"), context: &ctx).payload), "cleanup_namespace_refused")
+        XCTAssertEqual(TrustedSurfacePolicy.cliCleanupCommands, ["cleanup"], "never `mcp`")
     }
 
     /// M7-B.2 (D-158): the default (production) namespace refuses cleanup holds in every build, so a

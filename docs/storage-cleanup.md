@@ -1,11 +1,11 @@
-# Storage Intelligence & Safe Cleanup (M7-B)
+# Storage Intelligence & Safe Cleanup (M7-B, M10)
 
-Status: v1.1 / M7-B, implemented on `v1.1/m7-b-storage-cleanup` and awaiting Product Owner acceptance.
+Status: §1–§9 describe the common base (M7-B), §10 the permanent removal of build output (M10, D-241–D-247), which awaits Codex verification and Product Owner acceptance. Where they differ, §10 is current.
 Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`); targeted closure M7-B.2: D-156 to D-159 (`docs/phases/m7-b2-closure-report.md`). **Cleanup execution is disabled in every production build** (D-140, D-155).
 
 Labels: [V] verified by a test, [A] assumption, [P] proposal, [O] open.
 
-**v1.1.0 (M7-D, D-160, D-164):** analysis and planning only: Storage Intelligence and Cleanup Planning never move or delete developer files automatically, and the release build has no execution path for them. Production cleanup execution stays disabled and compiled out of release builds; irreversible simulator deletion is unavailable; the default namespace refuses cleanup holds. Execution is deferred until TD-M7B-01/02 (`docs/product-backlog.md`) are fixed and separately accepted.
+**v1.1.0 (M7-D, D-160, D-164):** analysis and planning only: Storage Intelligence and Cleanup Planning never move or delete developer files automatically, and the release build has no execution path for them. Production cleanup execution stays disabled and compiled out of release builds; irreversible simulator deletion is unavailable; the default namespace refuses cleanup holds. TD-M7B-01/02/03 are fixed in M10; the release gate stays closed until M14 (D-243).
 
 ## 1. Developer storage dashboard
 
@@ -50,7 +50,7 @@ A DerivedData project folder (`<Name>-<28 letters>`) is potentially eligible onl
 
 ## 4. Trusted approvals (resolves Q-016 for this scope; hardened in M7-B.1, D-153)
 
-- **Where an approval comes from.** An approval (`CleanupApproval`) is granted only on the app confirmation surface (`appConfirmation`), after an explicit acknowledgement in the confirmation sheet. The `agent` and `cli` surfaces are refused (`untrusted_surface`). No MCP tool or CLI command can review, approve, reserve or run a cleanup. [V `CleanupExposureTests`, `CleanupReviewTests`]
+- **Where an approval comes from.** An approval (`CleanupApproval`) is granted only on the app confirmation surface (`appConfirmation`), after an explicit acknowledgement in the confirmation sheet. M10 adds a typed code on an interactive terminal (`terminalConfirmation`, D-246). The `agent` and `cli` surfaces are refused (`untrusted_surface`). No MCP tool can approve, reserve or run a cleanup. [V `CleanupExposureTests`, `CleanupReviewTests`]
 - **Bound before display.** When the sheet opens, the app observes each selected target once and keeps that identity as the *reviewed* identity; the approve button stays disabled until this finished. `grant` refuses (`changed_since_review`) when the identity observed at grant time differs from the reviewed one, so a substitution while the sheet is open requires a new review. [V]
 - **What it binds.** The plan id, operation, target, identity (directory: canonical path, `st_dev`/`st_ino` and the pinned DerivedData root identity; simulator: UDID, name, runtime), risk, reversibility and estimated size. Validation at consumption compares **all** of them (`scope_mismatch` for risk/reversibility/size, `identity_mismatch` for identity). [V]
 - **Expiry.** The deadline is a monotonic-clock value (`CLOCK_MONOTONIC_RAW`), checked at consumption. Moving the wall clock backwards or forwards cannot extend or shorten it. Default 5 min, maximum 15 min. [V `testApprovalExpiryUsesTheMonotonicClock`]
@@ -59,15 +59,16 @@ A DerivedData project folder (`<Name>-<28 letters>`) is potentially eligible onl
 
 ## 5. Limited execution behind a development gate
 
-- **The gate.** The gate is the compile-time flag `LOADVIAN_CLEANUP_EXECUTION` (set **only** in debug builds of `StorageKit` and `SRMAppCore`, `Package.swift`) **and** the runtime variable `LOADVIAN_DEV_CLEANUP_EXECUTION=1`. It is also off in demo mode, whatever the development variable says, and the executor refuses synthetic demo targets (`DE000000-` UDIDs and the three exact fixture folder names in `DemoStorageFixture.directoryNames`; there is no generic `Demo*` rule, corrected in M7-B.1) with `demo_target` even when the gate is on (D-142).
+- **The gate.** The gate is the compile-time flag `LOADVIAN_CLEANUP_EXECUTION` (set **only** in debug builds of `StorageKit` and `SRMCLI`, `Package.swift`) **and** a marked test home (§10.5, D-243). It is also off in demo mode, whatever the development variable says, and the executor refuses synthetic demo targets (`DE000000-` UDIDs and the three exact fixture folder names in `DemoStorageFixture.directoryNames`; there is no generic `Demo*` rule, corrected in M7-B.1) with `demo_target` even when the gate is on (D-142).
 - **Release builds (D-155).** The staging engine (`DerivedDataStager`, `renameatx_np`, `trashItem`) is compiled out of Release; `LiveCleanupSystem.stageToTrash` is a stub that returns `feature_disabled`, and `CleanupFeatureGate.compiledIn`/`isEnabled` are constant `false`. No caller flag or environment variable can re-enable them. Verified by binary inspection of an isolated Release `SRMApp` (M7-B.1 report §8). [V]
 
 | Operation | How | Reversibility |
 |---|---|---|
-| DerivedData project folder | Descriptor-based staging, then `FileManager.trashItem` on the staged object (§6) | Recoverable from Trash. Space is **not** freed until the user empties the Trash. Loadvian never empties it |
+| Build output of one project | Permanent removal, §10 | None after the point of no return |
+| DerivedData project folder (**not offered**, D-242: recommendation only) | Descriptor-based staging, then `FileManager.trashItem` on the staged object (§6) | Recoverable from Trash. Space is **not** freed until the user empties the Trash. Loadvian never empties it |
 | Unavailable simulator device | **Deferred** (D-154). Planning shows the candidate; execution refuses it with `simulator_deletion_deferred`. The `simctl delete` adapter was removed | n/a |
 
-- **Permanent deletion.** Not offered for folders (Q-028) nor, since M7-B.1, for simulators. There is no recursive deletion, no `rm`, no root and no shell.
+- **Permanent deletion.** Only for build output (§10). Not offered for other folders (Q-028) nor, since M7-B.1, for simulators. There is no recursive deletion, no `rm`, no root and no shell.
 - **Out of scope.** Runtime removal, archives, AI workspaces, caches, test results, logs, arbitrary paths and anything automatic or scheduled.
 
 ## 6. Execution safety (M7-B.1, D-150–D-152; M7-B.2, D-156–D-159)
@@ -103,7 +104,7 @@ Known race limitations [A]:
 
 - **Per item.** Outcome (`moved_to_trash`, `refused`, `failed`, `cancelled`, `uncertain`, `preserved`), preflight failures and an error code. `uncertain` is never reported as `failed`.
 - **Size and free space.** The estimate and the free space before and after are kept apart. The observed difference is labelled as including unrelated disk activity.
-- **History.** `~/Library/Application Support/Loadvian/app/cleanup-history.json`, capped at 200 entries. It holds sanitized `~/…` locations and no file contents. The scan cache (`developer-storage.json`, Caches) has the same handling. M7-B.2 (D-159): both are read through one `O_NOFOLLOW` descriptor that stops after the limit (1 MiB history, 8 MiB cache; larger files are ignored) and written as a new file created with mode 0600 (`O_CREAT|O_EXCL`), verified, then renamed into place; a failure leaves no file behind and is reported. Retained metadata is unchanged. Demo results are never shown on the live page.
+- **History.** One record per operation (§10.4). The scan cache (`developer-storage.json`, Caches) is a private file as well; a failed write is shown on the Storage page (TD-M7B-03). M7-B.2 (D-159): both are read through one `O_NOFOLLOW` descriptor that stops after the limit (1 MiB history, 8 MiB cache; larger files are ignored) and written as a new file created with mode 0600 (`O_CREAT|O_EXCL`), verified, then renamed into place; a failure leaves no file behind and is reported. Retained metadata is unchanged. Demo results are never shown on the live page.
 
 ## 8. Protocol v5
 
@@ -115,3 +116,83 @@ Known race limitations [A]:
 - One scan at a time, at utility priority, bounded and cancellable.
 - At most 8 reservations and 64 stored records; SQLite writes only on `begin`, `finish`, restart recovery and reconciliation.
 - Execution runs one item at a time.
+
+## 10. Permanent removal of build output (M10)
+
+### 10.1 What it removes
+
+Exactly `DerivedData/<Name>-<28 letters>/Build` of one project. `Build` may contain only `Products` and `Intermediates.noindex` (and `.DS_Store`). Anything else in it, such as `ProfileData`, a source repository, a project file, an archive, a test result, a key file, a socket or a device, refuses the whole folder. Index, logs, package checkouts, test results and `info.plist` of the project stay.
+
+**Regenerable** means: the selected Xcode builds it again from the sources. This was verified by removing and rebuilding (§10.7). What does not come back is stated before every approval: symbols (dSYM) and products of builds that were given to others from this folder.
+
+### 10.2 Why active use can be excluded
+
+| Protection | What it covers |
+|---|---|
+| Hold of the Loadvian service | Builds and tests coordinated by Loadvian |
+| Process check, twice | Xcode, `xcodebuild` and `xctest` of this user; unknown blocks |
+| **Write lock of `XCBuildData/build.db`**, held from before the move until the end | Any build of this folder. The build system takes the same lock: a running build makes Loadvian refuse, and a build that starts while Loadvian holds it stops with "database is locked" |
+| Atomic move out of `Build` before anything is deleted | A build that starts afterwards creates its own new `Build` |
+| Scan of open files, working folders and mapped files of this user's processes after the move | Debuggers, running products, editors, terminals. Any use, or a process that cannot be read, puts the folder back |
+
+A folder without a build database in the verified format is not offered (`interlock_unavailable`).
+
+**Limits.** (1) The first moments of a build, before it opens the database, are not covered by the lock. If the move falls into them, that build can fail and has to be started again; no source or result outside `Build` is affected. (2) Processes of other users are not visible without elevated rights. (3) A process of the same user that works against Loadvian on purpose is outside the threat model (§4).
+
+### 10.3 Sequence
+
+1. Scan, plan, preview. Nothing is selected.
+2. Approval, bound to plan, folder identities (root, project, `Build`), the digest of all contents and the Xcode build; single use, 5 minutes.
+3. Hold in the service, everything observed again, approval consumed, record written, operation started.
+4. Lock, process check, move to `.loadvian-cleanup/<id>` on the same volume, scan of open files, contents compared again. **Any difference or doubt puts the folder back.** If a new `Build` exists by then, the old one is kept in staging and reported (`preserved`); nothing is overwritten.
+5. Record "deletion starts" durably, rename to `<id>.removing`, delete relative to descriptors, without following links or leaving the volume.
+6. Record the result, end the hold.
+
+### 10.4 Results, record and recovery
+
+- Every result separates deleted, failed and skipped entries, the logical size, the allocated size and the observed change of free space on the volume. The last one includes everything else that happened on the disk; a clone, a snapshot or a second hard link can make it smaller. Hard-linked files are never counted as gain.
+- `~/Library/Application Support/Loadvian/cleanup/<id>.json` (in the test home until M14): 0600, the last 200, no file names from inside the folder, but the path of the project folder. Nothing is sent anywhere.
+- `cleanup verify <id>` compares the record with the disk.
+
+| Interrupted | Afterwards |
+|---|---|
+| Before the move | Nothing changed |
+| After the move, before the point of no return | Recovery puts the folder back, if its name is free |
+| During the deletion | `partially_deleted`; counts are unknown, not 0. The rest stays in staging, out of the way of builds, until the user approves its deletion (`cleanup finish`) |
+| Service restarted | The hold stays until the outcome is established. The owner has to say that it ended before anything is released (TD-M7B-01) |
+| Service cannot write | The report is kept and sent again (TD-M7B-02) |
+
+There is no rollback after the point of no return, and none is claimed.
+
+### 10.5 Gate
+
+Removing code exists in development builds only. There it needs a **marked test home**: a folder of the same user with the file `.loadvian-cleanup-test-home`, which is no user's home and contains none, and an isolated test-namespace service. CLI: `--test-home <dir> --socket <path>`. App: `LOADVIAN_DEV_CLEANUP_EXECUTION=1` and `LOADVIAN_DEV_CLEANUP_HOME=<dir>`; it then scans that folder and uses `<dir>/run/loadviand.sock`. Opening the gate for real folders is an M14 decision.
+
+### 10.6 Categories
+
+| Category | State | Reason |
+|---|---|---|
+| Build output of one project | **Executable** (gate §10.5) | Regeneration and lock verified, Xcode 27.3 (27C47) |
+| Whole DerivedData project folder | Recommendation | Index and package checkouts have no lock |
+| Index, module, compilation and SDK caches | Read-only | Shared between projects or used by running tools; no proof of inactivity |
+| Simulator caches | Protected | Removing the shared system cache multiplies the memory of simulators (`storage-safety.md` §5) |
+| SwiftUI preview devices, XCTest clones | Read-only | They are simulators; deletion is deferred (D-154) |
+| Xcode and CoreSimulator logs, device support, package caches, test results | Read-only | Not regenerable, or a download, or evidence |
+| Claude Code, Cursor and Codex caches | Protected | No verified rule for any provider version (D-185); a new version never inherits one |
+| Archives, runtimes, simulators, repositories, SDKs, dependencies | Never | Out of scope |
+
+### 10.7 Physical evidence (2026-12-23)
+
+Synthetic Xcode project in a marked test home, isolated service, development build, Xcode 27.3 (27C47), macOS 27.3. No file of the user was involved.
+
+| Check | Result |
+|---|---|
+| Lock: running build → Loadvian refuses; Loadvian holds → `xcodebuild` ends with "database is locked"; moved away → new build succeeds | Passed |
+| Without a terminal, and with a wrong code | Refused, nothing changed |
+| Removal of a real build output | 57 entries, 168.9 MB logical, 169 MB allocated; `df` before/after: 168,939,520 bytes more free |
+| Everything else in the project folder | Identical checksums |
+| Rebuild afterwards | Succeeded, 165,012 KiB (before: 165,068 KiB), product runs |
+| 60,000 more files; CLI killed during the deletion, then the service killed | Hold survived as `uncertain`, store closed to older versions (`user_version` 7); `recover` settled it as partly deleted with 53,267 files left, store open again (6) |
+| `finish` after a new approval | 53,338 entries, 303.1 MB allocated; 320.8 MB observed on the disk |
+
+The last line shows why the observed value is reported separately: other activity on the disk is part of it.

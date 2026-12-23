@@ -2,7 +2,7 @@
 import Darwin
 import Foundation
 import IPCKit
-@testable import SRMAppCore
+@testable import SRMCLI
 @testable import StorageKit
 import XCTest
 
