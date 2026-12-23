@@ -90,7 +90,13 @@ final class BuildProductsTests: XCTestCase {
         return remover().reconcile(directory: Self.dd, approved: ids(i).build, project: project, root: ids(i).root, token: Self.token, committed: committed)
     }
 
-    func original(_ i: CleanupIdentity) -> OriginalBuild { OriginalBuild(build: ids(i).build, root: ids(i).root, startedAt: Date()) }
+    /// The list of the last removal, as it was given for storage.
+    var list = Data()
+    func keep(_ d: Data) -> Bool { list = d; return true }
+
+    func original(_ i: CleanupIdentity) throws -> OriginalBuild {
+        OriginalBuild(build: ids(i).build, root: ids(i).root, manifest: try XCTUnwrap(BuildManifest(list, digest: i.content?.digest ?? "")))
+    }
 
     func finish(_ left: CleanupIdentity, _ o: OriginalBuild, openUse: OpenUse = .none) -> BuildRemovalResult {
         remover(openUse: openUse).finishRemoving(token: Self.token, approved: left, original: o, commit: { true })
@@ -98,15 +104,16 @@ final class BuildProductsTests: XCTestCase {
 
     var removing: String { staging + "/" + Self.token + ".removing/Build" }
 
-    /// Leaves exactly the app's executable behind, as a real deletion failure does.
+    /// Leaves exactly the app's executable behind, as a real deletion failure does. The executable itself is not touched.
     func partial() throws -> CleanupIdentity {
-        XCTAssertEqual(chflags(build + "/Products/Debug/App.app/App", UInt32(UF_IMMUTABLE)), 0)
         let id = try observe().get()
-        guard case .partial(let s, "remove_failed", _) = remover().remove(directory: Self.dd, approved: id, token: Self.token, commit: { true })
+        var r = remover()
+        r.beforeEntry = { if $0 == "Products/Debug/App.app/App" { fchmod($1, 0o555) } }
+        guard case .partial(let s, "remove_failed", _) = r.remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true })
         else { throw CocoaError(.featureUnsupported) }
         XCTAssertEqual(s.failed, 1)
         XCTAssertGreaterThan(s.deleted, 3)
-        XCTAssertEqual(chflags(removing + "/Products/Debug/App.app/App", 0), 0)
+        XCTAssertEqual(chmod(removing + "/Products/Debug/App.app", 0o755), 0)
         return id
     }
 
@@ -165,7 +172,7 @@ final class BuildProductsTests: XCTestCase {
         let id = try observe().get()
         XCTAssertEqual(id.content?.hardLinkedFiles, 1)
         var committed = 0
-        guard case .removed(let s) = remover().remove(directory: Self.dd, approved: id, token: Self.token, commit: { committed += 1; return true })
+        guard case .removed(let s) = remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { committed += 1; return true })
         else { return XCTFail("not removed") }
         XCTAssertEqual(committed, 1)
         XCTAssertFalse(fm.fileExists(atPath: build))
@@ -194,9 +201,16 @@ final class BuildProductsTests: XCTestCase {
             try change()
             let now = try observe().get()
             XCTAssertNotEqual(id, now, "\(n)")
-            XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, commit: { XCTFail("committed"); return true }),
+            XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { XCTFail("committed"); return true }),
+                           .refused("content_changed"), "\(n)")
+            XCTAssertEqual(try observe().get(), now, "not even moved")
+            // The same between the stored list and the move.
+            var r = remover()
+            let added = build + "/Products/late\(n)"
+            r.beforeStage = { FileManager.default.createFile(atPath: added, contents: Data()) }
+            XCTAssertEqual(r.remove(directory: Self.dd, approved: now, token: Self.token, saveManifest: keep, commit: { XCTFail("committed"); return true }),
                            .restored("content_changed"), "\(n)")
-            XCTAssertEqual(try observe().get(), now, "back unchanged")
+            XCTAssertTrue(fm.fileExists(atPath: added))
         }
     }
 
@@ -209,7 +223,7 @@ final class BuildProductsTests: XCTestCase {
             try? FileManager.default.createDirectory(atPath: build, withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: build + "/precious", contents: Data("x".utf8))
         }
-        XCTAssertEqual(r.remove(directory: Self.dd, approved: id, token: Self.token, commit: { true }), .restored("identity_changed"))
+        XCTAssertEqual(r.remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true }), .restored("identity_changed"))
         XCTAssertTrue(fm.fileExists(atPath: project + "/Build/precious"))
         XCTAssertTrue(fm.fileExists(atPath: home + "/original/Products"))
     }
@@ -219,7 +233,7 @@ final class BuildProductsTests: XCTestCase {
         var r = remover(openUse: .inUse)
         let build = build
         r.afterStage = { try? FileManager.default.createDirectory(atPath: build + "/Products", withIntermediateDirectories: true) }
-        guard case .preserved("open_files", _) = r.remove(directory: Self.dd, approved: id, token: Self.token, commit: { true })
+        guard case .preserved("open_files", _) = r.remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true })
         else { return XCTFail("expected preserved") }
         XCTAssertTrue(fm.fileExists(atPath: staging + "/" + Self.token + "/Build/Products/Debug/App.app/App"))
         guard case .preserved = reconcile(id, committed: false) else { return XCTFail("still preserved") }
@@ -244,7 +258,7 @@ final class BuildProductsTests: XCTestCase {
         children.append(p)
         input.fileHandleForWriting.write(Data("BEGIN IMMEDIATE;\nSELECT 'ready';\n".utf8))
         XCTAssertFalse(output.fileHandleForReading.availableData.isEmpty)
-        XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, commit: { true }), .refused("build_database_busy"))
+        XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true }), .refused("build_database_busy"))
         input.fileHandleForWriting.closeFile()
         p.waitUntilExit()
 
@@ -252,7 +266,7 @@ final class BuildProductsTests: XCTestCase {
         let answer = Box("")
         var r = remover(openUse: .inUse)
         r.beforeStage = { answer.value = (try? Self.runSQLite(db, "BEGIN IMMEDIATE;")) ?? "" }
-        XCTAssertEqual(r.remove(directory: Self.dd, approved: id, token: Self.token, commit: { true }), .restored("open_files"))
+        XCTAssertEqual(r.remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true }), .restored("open_files"))
         XCTAssertTrue(answer.value.contains("locked"), answer.value)
         XCTAssertEqual(try sqlite(db, "BEGIN IMMEDIATE; SELECT x FROM t; COMMIT;"), "1\n", "released afterwards")
     }
@@ -260,9 +274,9 @@ final class BuildProductsTests: XCTestCase {
     func testBuildToolsAndUnknownUseRefuse() throws {
         let id = try observe().get()
         for code in ["active_build_or_test", "activity_unknown"] {
-            XCTAssertEqual(remover(busy: code).remove(directory: Self.dd, approved: id, token: Self.token, commit: { true }), .refused(code))
+            XCTAssertEqual(remover(busy: code).remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true }), .refused(code))
         }
-        XCTAssertEqual(remover(openUse: .unknown).remove(directory: Self.dd, approved: id, token: Self.token, commit: { true }),
+        XCTAssertEqual(remover(openUse: .unknown).remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true }),
                        .restored("open_files_unknown"))
         XCTAssertEqual(try observe().get(), id)
     }
@@ -287,37 +301,165 @@ final class BuildProductsTests: XCTestCase {
 
     func testCancelAndJournalFailureBeforeTheCommitPutBack() throws {
         let id = try observe().get()
-        XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, commit: { false }), .restored("journal_failed"))
-        XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, commit: { true }, isCancelled: { true }),
-                       .restored("cancelled"))
+        XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { false }), .restored("journal_failed"))
+        XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true }, isCancelled: { true }),
+                       .refused("cancelled"))
+        XCTAssertEqual(remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true },
+                                        isCancelled: { !self.fm.fileExists(atPath: self.build) }), .restored("cancelled"))
         XCTAssertEqual(try observe().get(), id)
         XCTAssertEqual(reconcile(id, committed: true), .notApplied)
     }
 
     func testWhatCannotBeDeletedIsReportedAndFinishedOnlyWithANewApproval() throws {
         let id = try partial()
-        let o = original(id)
+        let o = try original(id)
         XCTAssertFalse(fm.fileExists(atPath: build), "out of the way of builds")
         guard case .partial = reconcile(id, committed: true) else { return XCTFail("still partial") }
 
         let left = try remover().observeLeftover(token: Self.token, original: o).get()
         XCTAssertEqual(left.content?.files, 1)
-        XCTAssertEqual(chmod(removing + "/Products/Debug/App.app/App", 0o600), 0)
-        XCTAssertEqual(finish(left, o), .refused("content_changed"))
-        // Something that was never part of the operation.
-        fm.createFile(atPath: removing + "/added", contents: Data())
-        let before = OriginalBuild(build: o.build, root: o.root, startedAt: Date(timeIntervalSinceNow: -60))
-        try fm.setAttributes([.creationDate: Date(timeIntervalSinceNow: -600)], ofItemAtPath: removing + "/Products/Debug/App.app/App")
-        for d in ["/Products", "/Products/Debug", "/Products/Debug/App.app"] {
-            try fm.setAttributes([.creationDate: Date(timeIntervalSinceNow: -600)], ofItemAtPath: removing + d)
-        }
-        XCTAssertEqual(problem(remover().observeLeftover(token: Self.token, original: before)), .unexpectedContent)
-        try fm.removeItem(atPath: removing + "/added")
-        let again = try remover().observeLeftover(token: Self.token, original: before).get()
-        XCTAssertEqual(finish(again, before, openUse: .inUse), .refused("open_files"))
-        XCTAssertEqual(remover().finishRemoving(token: Self.token, approved: again, original: before, commit: { false }), .refused("journal_failed"))
-        guard case .removed = finish(again, before) else { return XCTFail("not finished") }
+        XCTAssertEqual(left.content?.kept, 0)
+        XCTAssertEqual(finish(left, o, openUse: .inUse), .refused("open_files"))
+        XCTAssertEqual(remover().finishRemoving(token: Self.token, approved: left, original: o, commit: { false }), .refused("journal_failed"))
+        guard case .removed = finish(left, o) else { return XCTFail("not finished") }
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: staging), [])
+    }
+
+    // MARK: M10-R2: the first approval's list decides what a continuation may delete
+
+    /// Cancelled after a few entries: most of the folder is left.
+    func cancelled() throws -> CleanupIdentity {
+        let id = try observe().get()
+        let started = Box(false)
+        let calls = Box(0)
+        guard case .partial = remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { started.value = true; return true },
+                                               isCancelled: { if started.value { calls.value += 1 }; return calls.value > 3 })
+        else { throw CocoaError(.featureUnsupported) }
+        return id
+    }
+
+    func testAContinuationDeletesOnlyWhatIsLeftOfTheFirstApproval() throws {
+        let app = removing + "/Products/Debug/App.app"
+        let old = Date(timeIntervalSince1970: 1_000_000_000)
+        func text(_ p: String) -> String? { try? String(contentsOfFile: p, encoding: .utf8) }
+        func foreign(_ p: String) throws {
+            try Data("precious".utf8).write(to: URL(fileURLWithPath: p))
+            // Older than everything here: the age of a file says nothing about the approval.
+            try fm.setAttributes([.creationDate: old, .modificationDate: old], ofItemAtPath: p)
+        }
+        // (name, what happens to the rest, what must survive)
+        let cases: [(String, () throws -> Void, [String])] = [
+            ("old file moved in", {
+                try foreign(self.home + "/old")
+                try self.fm.moveItem(atPath: self.home + "/old", toPath: app + "/old")
+            }, [app + "/old"]),
+            ("old folder moved in", {
+                try self.fm.createDirectory(atPath: self.home + "/dir/.git", withIntermediateDirectories: true)
+                try foreign(self.home + "/dir/file")
+                try self.fm.moveItem(atPath: self.home + "/dir", toPath: self.removing + "/dir")
+            }, [removing + "/dir/file", removing + "/dir/.git"]),
+            ("replaced by an old file", {
+                try foreign(self.home + "/old")
+                XCTAssertEqual(Darwin.rename(self.home + "/old", app + "/App"), 0)
+            }, [app + "/App"]),
+            ("rewritten with its old times", {
+                var st = stat()
+                XCTAssertEqual(lstat(app + "/App", &st), 0)
+                let h = try FileHandle(forUpdating: URL(fileURLWithPath: app + "/App"))
+                h.write(Data("precious".utf8))
+                try h.close()
+                XCTAssertEqual(utimensat(AT_FDCWD, app + "/App", [st.st_atimespec, st.st_mtimespec], 0), 0)
+            }, [app + "/App"]),
+            ("approved, but under another name", { XCTAssertEqual(Darwin.rename(app + "/App", app + "/Renamed"), 0) }, [app + "/Renamed"]),
+            ("something in Loadvian's own folder", {
+                let own = self.removing + "/" + BuildTreeInspector.capturePrefix + "x"
+                try self.fm.createDirectory(atPath: own, withIntermediateDirectories: true)
+                try foreign(own + "/1")
+            }, [removing + "/" + BuildTreeInspector.capturePrefix + "x/1"]),
+        ]
+        for (name, change, survivors) in cases {
+            for late in [false, true] {
+                let id = try cancelled()
+                let o = try original(id)
+                let before = try remover().observeLeftover(token: Self.token, original: o).get()
+                try change()
+                if late {
+                    // After the second approval.
+                    XCTAssertEqual(finish(before, o), .refused("content_changed"), name)
+                }
+                let left = try remover().observeLeftover(token: Self.token, original: o).get()
+                XCTAssertEqual(left.content?.kept, 1, name)
+                guard case .partial(let s, "unexpected_content", _) = finish(left, o) else { return XCTFail(name) }
+                XCTAssertGreaterThan(s.deleted, 0, name)
+                XCTAssertEqual(s.failed + s.skipped, 0, name)
+                for p in survivors {
+                    XCTAssertTrue(fm.fileExists(atPath: p), "\(name) \(p)")
+                    if let t = text(p), t.count == 8 { XCTAssertEqual(t, "precious", name) }
+                }
+                XCTAssertFalse(fm.fileExists(atPath: removing + "/Products/Debug/link"), name)
+                // Nothing approved is left: no further removal is offered.
+                XCTAssertEqual(problem(remover().observeLeftover(token: Self.token, original: o)), .unexpectedContent, name)
+                try fm.removeItem(atPath: staging)
+                try write("Build/Products/Debug/App.app/App", 20_000)
+                try write("Build/Intermediates.noindex/App.build/a.o", 9_000)
+                try fm.createDirectory(atPath: build + "/Intermediates.noindex/XCBuildData", withIntermediateDirectories: true)
+                try sqlite(build + "/Intermediates.noindex/XCBuildData/build.db", "CREATE TABLE t(x);")
+                try fm.createSymbolicLink(atPath: build + "/Products/Debug/link", withDestinationPath: "/etc/hosts")
+            }
+        }
+    }
+
+    /// The process ended between the rename that takes an entry and its deletion.
+    func testAnEntryThatWasOnItsWayOutIsFinishedOnlyWhenItIsUnchanged() throws {
+        for changed in [false, true] {
+            let id = try cancelled()
+            let o = try original(id)
+            let own = removing + "/" + BuildTreeInspector.capturePrefix + "x"
+            XCTAssertEqual(mkdir(own, 0o700), 0)
+            XCTAssertEqual(Darwin.rename(removing + "/Products/Debug/App.app/App", own + "/7"), 0)
+            if changed {
+                var st = stat()
+                XCTAssertEqual(lstat(own + "/7", &st), 0)
+                let h = try FileHandle(forUpdating: URL(fileURLWithPath: own + "/7"))
+                h.write(Data("precious".utf8))
+                try h.close()
+                XCTAssertEqual(utimensat(AT_FDCWD, own + "/7", [st.st_atimespec, st.st_mtimespec], 0), 0)
+            }
+            let left = try remover().observeLeftover(token: Self.token, original: o).get()
+            XCTAssertEqual(left.content?.kept, changed ? 1 : 0)
+            let r = finish(left, o)
+            if changed {
+                guard case .partial = r else { return XCTFail("\(r)") }
+                XCTAssertTrue(fm.fileExists(atPath: own + "/7"))
+            } else {
+                guard case .removed = r else { return XCTFail("\(r)") }
+                XCTAssertEqual(try fm.contentsOfDirectory(atPath: staging), [])
+                try setUpWithError()
+            }
+        }
+    }
+
+    func testTheListIsStoredBeforeAnythingChangesAndMustBeTheApprovedOne() throws {
+        let id = try observe().get()
+        let digest = try XCTUnwrap(id.content?.digest)
+        let r = remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: { d in
+            XCTAssertTrue(self.fm.fileExists(atPath: self.build + "/Products"), "not moved yet")
+            XCTAssertFalse(self.fm.fileExists(atPath: self.staging), "nothing was created")
+            self.list = d
+            return false
+        }, commit: { XCTFail("committed"); return true })
+        XCTAssertEqual(r, .refused("manifest_failed"))
+        XCTAssertEqual(try observe().get(), id)
+
+        XCTAssertNotNil(BuildManifest(list, digest: digest))
+        XCTAssertNil(BuildManifest(Data(), digest: digest))
+        XCTAssertNil(BuildManifest(list.dropLast(), digest: digest))
+        XCTAssertNil(BuildManifest(list + list.prefix(1), digest: digest))
+        var other = list
+        other[other.startIndex] ^= 1
+        XCTAssertNil(BuildManifest(other, digest: digest))
+        XCTAssertNil(BuildManifest(other, digest: ""), "no digest, no proof")
+        XCTAssertNil(BuildManifest(Data("x".utf8), digest: BuildManifest.digest(Data("x".utf8))), "not a list")
     }
 
     func testCancellingDuringTheDeletionCountsWhatWasSkipped() throws {
@@ -325,7 +467,7 @@ final class BuildProductsTests: XCTestCase {
         let started = Box(false)
         let calls = Box(0)
         guard case .partial(let s, "cancelled", _) = remover().remove(
-            directory: Self.dd, approved: id, token: Self.token, commit: { started.value = true; return true },
+            directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { started.value = true; return true },
             isCancelled: { if started.value { calls.value += 1 }; return calls.value > 3 })
         else { return XCTFail("expected partial") }
         XCTAssertGreaterThan(s.skipped, 0)
@@ -398,7 +540,7 @@ final class BuildProductsTests: XCTestCase {
                 var r = remover()
                 let hook: @Sendable (String, Int32) -> Void = { if $0 == app { change($1) } }
                 if late { r.beforeTake = hook } else { r.beforeEntry = hook }
-                guard case .partial(let s, "changed_during_removal", _) = r.remove(directory: Self.dd, approved: id, token: Self.token, commit: { true })
+                guard case .partial(let s, "changed_during_removal", _) = r.remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true })
                 else { return XCTFail("\(name) \(late)") }
                 XCTAssertGreaterThan(s.failed, 0)
                 var st = stat()
@@ -425,7 +567,7 @@ final class BuildProductsTests: XCTestCase {
             mkdirat(fd, "Debug", 0o755)
             close(openat(fd, "Debug/precious", O_CREAT | O_WRONLY, 0o644))
         }
-        guard case .partial(let s, "changed_during_removal", _) = r.remove(directory: Self.dd, approved: id, token: Self.token, commit: { true })
+        guard case .partial(let s, "changed_during_removal", _) = r.remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true })
         else { return XCTFail("expected partial") }
         XCTAssertTrue(fm.fileExists(atPath: removing + "/Products/Debug/precious"))
         XCTAssertTrue(fm.fileExists(atPath: removing + "/Products/moved/App.app/App"), "not found under its approved name, so not deleted")
@@ -445,7 +587,8 @@ final class BuildProductsTests: XCTestCase {
         var r = BuildProductsRemover(rootPath: root, busy: { nil }, openUse: { reach($0); return .none })
         r.afterCommit = reach
         // Recovery and observation by another process do not open it either.
-        let (other, o, root) = (remover(), original(id), ids(id).root)
+        _ = remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { false })
+        let (other, o, root) = (remover(), try original(id), ids(id).root)
         let answers = Box<[String]>([])
         r.beforeEntry = { path, _ in
             guard path == "Products" else { return }
@@ -453,7 +596,7 @@ final class BuildProductsTests: XCTestCase {
                              "\(other.observeLeftover(token: Self.token, original: o))"]
             reach(other.stager.stagingLocation + "/" + Self.token + ".removing/Build")
         }
-        guard case .removed = r.remove(directory: Self.dd, approved: id, token: Self.token, commit: { true }) else { return XCTFail("not removed") }
+        guard case .removed = r.remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true }) else { return XCTFail("not removed") }
         XCTAssertEqual(results.value, Array(repeating: EACCES, count: 6))
         XCTAssertTrue(answers.value.first?.contains("operation_running") ?? false, "\(answers.value)")
         XCTAssertTrue(answers.value.last?.contains("failure") ?? false, "\(answers.value)")
@@ -462,7 +605,7 @@ final class BuildProductsTests: XCTestCase {
     func testTwoNamesOfOneFileInsideTheFolderAreBothRemoved() throws {
         try fm.linkItem(atPath: build + "/Products/Debug/App.app/App", toPath: build + "/Products/Debug/copy")
         let id = try observe().get()
-        guard case .removed(let s) = remover().remove(directory: Self.dd, approved: id, token: Self.token, commit: { true })
+        guard case .removed(let s) = remover().remove(directory: Self.dd, approved: id, token: Self.token, saveManifest: keep, commit: { true })
         else { return XCTFail("not removed") }
         XCTAssertEqual(s.deleted, (id.content?.entries ?? 0) + 1)
     }
@@ -471,7 +614,7 @@ final class BuildProductsTests: XCTestCase {
 
     func testAnotherFolderWithTheSameNameIsNotFinished() throws {
         let id = try partial()
-        let o = original(id)
+        let o = try original(id)
         let left = try remover().observeLeftover(token: Self.token, original: o).get()
         // The same contents in another folder.
         try fm.moveItem(atPath: removing, toPath: home + "/kept")
@@ -479,8 +622,9 @@ final class BuildProductsTests: XCTestCase {
         XCTAssertEqual(problem(remover().observeLeftover(token: Self.token, original: o)), .identityChanged)
         XCTAssertEqual(finish(left, o), .refused("identity_changed"))
         // Not even with an approval that names the new folder.
-        let other = OriginalBuild(build: try identity(removing), root: o.root, startedAt: Date())
-        let forged = try remover().observeLeftover(token: Self.token, original: other).get()
+        let other = OriginalBuild(build: try identity(removing), root: o.root, manifest: o.manifest)
+        XCTAssertEqual(problem(remover().observeLeftover(token: Self.token, original: other)), .unexpectedContent, "none of its files was approved")
+        let forged = CleanupIdentity.buildLeftover(canonicalPath: removing, build: other.build, root: o.root, content: try XCTUnwrap(left.content))
         XCTAssertEqual(finish(forged, o), .refused("identity_changed"))
         XCTAssertEqual(reconcile(id, committed: true), .unknown("unexpected_staged_object"))
         XCTAssertTrue(fm.fileExists(atPath: removing + "/Products/Debug/App.app/App"))

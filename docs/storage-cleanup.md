@@ -1,6 +1,6 @@
 # Storage Intelligence & Safe Cleanup (M7-B, M10)
 
-Status: §1–§9 describe the common base (M7-B), §10 the permanent removal of build output (M10, D-241–D-247; M10-R1, D-248–D-254), which awaits Codex verification and Product Owner acceptance. Where they differ, §10 is current.
+Status: §1–§9 describe the common base (M7-B), §10 the permanent removal of build output (M10, D-241–D-247; M10-R1, D-248–D-254; M10-R2, D-255–D-256), which awaits Codex verification and Product Owner acceptance. Where they differ, §10 is current.
 Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`); targeted closure M7-B.2: D-156 to D-159 (`docs/phases/m7-b2-closure-report.md`). **Cleanup execution is disabled in every production build** (D-140, D-155).
 
 Labels: [V] verified by a test, [A] assumption, [P] proposal, [O] open.
@@ -146,7 +146,9 @@ A folder without a build database in the verified format is not offered (`interl
 - rewrites a file in place between the first comparison and the rename **and** restores its size and modification time (the rename sets the change time);
 - exchanges an emptied folder right before `rmdir`. Only an empty folder can be lost.
 
-A file with a second name outside keeps its contents there. For the rest of an interrupted removal, the list of the first approval is not stored; `finish` shows and binds the current contents, and refuses entries created after the first operation started. An older file that somebody moved into the staging folder keeps its old creation date and is only visible in the counts.
+A file with a second name outside keeps its contents there. 
+
+**The rest of an interrupted removal.** The approved list is stored before anything changes and is checked against the approved digest. `finish` deletes only what is still an unchanged entry of it, at its approved path. Added, moved, renamed, replaced or changed entries stay, whatever their dates say. This is deliberately strict: an approved file whose change time moved (unlocked, permissions changed, another hard link removed) also stays and has to be looked at by the user. Without a valid list nothing more is deleted. The list protects against mistakes and other programs, not against a process of the same user that rewrites both the record and the list on purpose. For the one entry that was in Loadvian's private folder when it was interrupted, the change time can only be compared with that folder's modification time, which such a process could set as well.
 
 **Limits of the lock.** (1) The first moments of a build, before it opens the database, are not covered by the lock. If the move falls into them, that build can fail and has to be started again; no source or result outside `Build` is affected. (2) Processes of other users are not visible without elevated rights. (3) A process of the same user that works against Loadvian on purpose is outside the threat model (§4).
 
@@ -155,21 +157,23 @@ A file with a second name outside keeps its contents there. For the rest of an i
 1. Scan, plan, preview. Nothing is selected.
 2. Approval, bound to plan, folder identities (root, project, `Build`), the digest of all contents and the Xcode build; single use, 5 minutes.
 3. Hold in the service, everything observed again, approval consumed, record written, operation started.
-4. Lock, process check, move to `.loadvian-cleanup/<id>/Build` on the same volume, seal, scan of open files, contents compared again. **Any difference or doubt puts the folder back.** If a new `Build` exists by then, the old one is kept in staging and reported (`preserved`); nothing is overwritten.
+4. Lock, process check, contents compared, approved list stored (`manifest_failed` refuses). Then the first change: move to `.loadvian-cleanup/<id>/Build` on the same volume, seal, scan of open files, contents compared again. **Any difference or doubt puts the folder back.** If a new `Build` exists by then, the old one is kept in staging and reported (`preserved`); nothing is overwritten.
 5. Record "deletion starts" durably, rename to `<id>.removing`, delete the approved entries one by one, relative to descriptors, without following links or leaving the volume.
 6. Record the result, end the hold.
 
 ### 10.4 Results, record and recovery
 
 - Every result separates deleted, failed and skipped entries, the logical size, the allocated size and the observed change of free space on the volume that holds the DerivedData root. Folder and volume identity are read with the value; if they differ, or one reading is missing, the change is unknown. The last one includes everything else that happened on the disk; a clone, a snapshot or a second hard link can make it smaller. Hard-linked files are never counted as gain.
-- `~/Library/Application Support/Loadvian/cleanup/<id>.json` (in the test home until M14): 0600, the last 200, no file names from inside the folder, but the path of the project folder. Nothing is sent anywhere.
+- `~/Library/Application Support/Loadvian/cleanup/<id>.json` (in the test home until M14): 0600, no file names from inside the folder, but the path of the project folder. The last 200 are kept, and older ones as long as the operation or one of its continuations is unresolved or held. Nothing is sent anywhere.
+- `<id>.manifest` next to it: the approved list, 0600. It does contain relative file names, and is removed as soon as the operation is resolved. A folder whose list would exceed 256 MB is refused.
 - `cleanup verify <id>` compares the record with the disk.
 
 | Interrupted | Afterwards |
 |---|---|
 | Before the move | Nothing changed |
 | After the move, before the point of no return | Recovery puts the folder back, if its name is free and the project folder is the approved one. Another project folder with the name gets nothing; the hold stays (`project_changed`) |
-| During the deletion | `partially_deleted`; counts are unknown, not 0. The rest stays in staging, out of the way of builds, until the user approves its deletion (`cleanup finish`). Only the recorded folder is accepted; another one with the name is left alone |
+| During the deletion | `partially_deleted`; counts are unknown, not 0. The rest stays in staging, out of the way of builds, until the user approves its deletion (`cleanup finish`). Only the recorded folder and only approved entries are accepted; anything else is left alone |
+| Approved list missing or damaged | `finish` refuses; `recover` and `verify` still work; the rest stays for the user |
 | During `finish`, at any point | Recovery brings both records to the same state; running it again changes nothing |
 | Another Loadvian process still works on it | `operation_running`; nothing is touched |
 | Service restarted | The hold stays until the outcome is established. The owner has to say that it ended before anything is released (TD-M7B-01) |
@@ -227,3 +231,18 @@ Source `16560eb`, same setting as §10.7.
 | Rebuild | Succeeded, product runs |
 
 Not checked physically: a DerivedData root on a separately mounted disk. The measurement was compared between two real volumes of the Mac in a test (`testFreeSpaceIsOnlyComparedOnTheSameVolume`).
+
+### 10.9 Repetition with M10-R2 (2026-12-23)
+
+Same setting as §10.7; only the changed behavior.
+
+| Check | Result |
+|---|---|
+| CLI killed during the deletion (30,035 files), then the service | Stored list (3.2 MB) matches the approved digest; `recover` settled it, 25,518 files left; a second one changed nothing |
+| List taken away | `finish` refused with `manifest_missing`, 25,518 files left |
+| File born 2020 moved into the rest, 200 newer records, CLI killed during `finish`, then the service | First record and list kept; `recover` twice: 21,378 files left, unchanged |
+| `finish` after a new approval | 21,416 approved entries removed; only the foreign file is left, unchanged; a further `finish` refused with `unexpected_content` |
+| Foreign file taken out, `finish` | Rest removed; the resolved old records and the list were dropped, 200 records left; no hold, store open (`user_version` 6) |
+| Rebuild | Succeeded (165,012 KiB), product runs |
+
+Afterwards only two messages of the CLI were changed.

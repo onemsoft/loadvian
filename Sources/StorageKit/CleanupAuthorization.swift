@@ -209,6 +209,9 @@ public enum CleanupPathProblem: String, Error, Sendable, Hashable, Codable {
     case cancelled
     /// M10-R1: another object has the name, or the record that would prove the opposite is missing.
     case identityChanged = "identity_changed"
+    /// M10-R2: the list of approved entries is not there (also: removals before M10-R2), or is not the approved one.
+    case manifestMissing = "manifest_missing"
+    case manifestInvalid = "manifest_invalid"
 }
 
 /// Resolves one DerivedData project directory to its canonical path and identity. Only a direct child of

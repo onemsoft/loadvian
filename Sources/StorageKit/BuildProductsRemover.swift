@@ -26,16 +26,16 @@ public enum BuildReconcileResult: Sendable, Hashable {
     case unknown(String)
 }
 
-/// What the first record of an interrupted removal says about its folder.
-public struct OriginalBuild: Sendable, Hashable {
+/// What the first operation of an interrupted removal recorded about its folder and the approved entries.
+public struct OriginalBuild: Sendable {
     public var build: FileIdentity
     public var root: FileIdentity
-    public var startedAt: Date
+    public var manifest: BuildManifest
 
-    public init(build: FileIdentity, root: FileIdentity, startedAt: Date) {
+    public init(build: FileIdentity, root: FileIdentity, manifest: BuildManifest) {
         self.build = build
         self.root = root
-        self.startedAt = startedAt
+        self.manifest = manifest
     }
 }
 
@@ -130,11 +130,12 @@ final class StagingEnvelope {
 ///
 /// 1. Pins the DerivedData root, the project folder and `Build` by descriptor and identity.
 /// 2. Locks the build database, then asks again whether Xcode or a build runs.
-/// 3. Renames `Build` into a new folder of its own in Loadvian's staging folder (same volume, atomic, never overwrites) and
+/// 3. Compares the complete contents with the approved ones and stores the list of entries durably, before anything changes.
+/// 4. Renames `Build` into a new folder of its own in Loadvian's staging folder (same volume, atomic, never overwrites) and
 ///    seals that folder. From here on a new build creates its own new `Build`, and nothing in the old one can be opened by path.
-/// 4. Looks for processes that still use something in it, and compares the complete contents with the approved ones. Any
+/// 5. Looks for processes that still use something in it, and compares the complete contents with the approved ones. Any
 ///    difference or doubt puts the folder back.
-/// 5. Records the point of no return durably, renames the staging entry to `<token>.removing` and deletes the entries of the
+/// 6. Records the point of no return durably, renames the staging entry to `<token>.removing` and deletes the entries of the
 ///    approved list, one by one. Folders are never listed again: what is not on the list is not touched, and the folder that
 ///    holds it stays.
 ///
@@ -171,8 +172,9 @@ public struct BuildProductsRemover: Sendable {
 
     /// - Parameters:
     ///   - token: names the staging entry (the reservation id).
+    ///   - saveManifest: stores the approved list durably, before the first change; false refuses.
     ///   - commit: records durably that the deletion starts; false puts the folder back.
-    public func remove(directory: String, approved: CleanupIdentity, token: String, commit: () -> Bool,
+    public func remove(directory: String, approved: CleanupIdentity, token: String, saveManifest: (Data) -> Bool, commit: () -> Bool,
                        isCancelled: () -> Bool = { false }) -> BuildRemovalResult {
         guard case .buildProducts(_, let project, let build, let root, let content, _) = approved else { return .refused("not_build_products") }
         guard DerivedDataLayout.projectDirectory(directory) != nil, DerivedDataStager.isComponent(directory),
@@ -199,6 +201,12 @@ public struct BuildProductsRemover: Sendable {
         // Held until the folder is gone or back.
         defer { withExtendedLifetime(lock) {} }
         if let code = busy() { return .refused(code) }
+        switch BuildTreeInspector.entries(buildFD, record: true, isCancelled: isCancelled) {
+        case .success(let now):
+            guard now.summary == content, let list = now.manifest else { return .refused("content_changed") }
+            guard saveManifest(list) else { return .refused("manifest_failed") }
+        case .failure(let p): return .refused(p.rawValue)
+        }
 
         let stagingFD: Int32
         switch stager.openStaging(rootFD, create: true) {
@@ -248,11 +256,12 @@ public struct BuildProductsRemover: Sendable {
         guard renameatx_np(stagingFD, token, stagingFD, removing, UInt32(RENAME_EXCL)) == 0 else { return putBack("commit_failed") }
         _ = fcntl(stagingFD, F_FULLFSYNC)
         afterCommit?(stager.stagingLocation + "/" + removing + "/" + name)
-        return delete(stagingFD, envelope, buildFD, removing, build, entries, isCancelled)
+        return delete(stagingFD, envelope, buildFD, removing, build, entries, keeps: false, isCancelled)
     }
 
     /// Continues a removal that ended early. `approved` describes what is left now and `original` is the identity recorded by
-    /// the first operation; another folder with the same name is not a continuation (M10-R1, D-250).
+    /// the first operation; another folder with the same name is not a continuation (M10-R1, D-250). Only what is still an
+    /// unchanged entry of the first approval is deleted; everything else stays (M10-R2, D-255).
     public func finishRemoving(token: String, approved: CleanupIdentity, original: OriginalBuild, commit: () -> Bool,
                                isCancelled: () -> Bool = { false }) -> BuildRemovalResult {
         guard case .buildLeftover(_, let build, let root, let content) = approved else { return .refused("not_build_products") }
@@ -282,18 +291,18 @@ public struct BuildProductsRemover: Sendable {
         guard envelope.seal() else { return refuse("staging_unavailable") }
         guard let path = Self.path(of: fd), openUse(path) == .none else { return refuse("open_files") }
         let entries: [BuildTreeEntry]
-        switch BuildTreeInspector.entries(fd, checkLayout: false, createdBefore: original.startedAt, isCancelled: isCancelled) {
+        switch BuildTreeInspector.entries(fd, checkLayout: false, approved: original.manifest, isCancelled: isCancelled) {
         case .success(let now):
             guard now.summary == content else { return refuse("content_changed") }
             entries = now.entries
         case .failure(let p): return refuse(p.rawValue)
         }
         guard commit() else { return refuse("journal_failed") }
-        return delete(stagingFD, envelope, fd, name, build, entries, isCancelled)
+        return delete(stagingFD, envelope, fd, name, build, entries, keeps: content.kept != 0, isCancelled)
     }
 
     /// Describes what an interrupted removal left, for a new approval. Only the folder that the first operation recorded, and
-    /// only when nothing in it is newer than that operation.
+    /// only the entries of its approval; how many others there are is `kept`.
     public func observeLeftover(token: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> {
         guard DerivedDataStager.isComponent(token) else { return .failure(.invalidName) }
         let rootFD: Int32
@@ -316,8 +325,10 @@ public struct BuildProductsRemover: Sendable {
         }
         guard envelope.names == [Self.buildName], let fd = Self.open(envelope.fd, Self.buildName, original.build) else { return .failure(.identityChanged) }
         defer { close(fd) }
-        return BuildTreeInspector.entries(fd, checkLayout: false, createdBefore: original.startedAt).map {
-            .buildLeftover(canonicalPath: stager.stagingLocation + "/" + name, build: original.build, root: original.root, content: $0.summary)
+        return BuildTreeInspector.entries(fd, checkLayout: false, approved: original.manifest).flatMap {
+            // Nothing in it may be deleted.
+            if $0.summary.entries == 0, $0.summary.kept != 0 { return .failure(.unexpectedContent) }
+            return .success(.buildLeftover(canonicalPath: stager.stagingLocation + "/" + name, build: original.build, root: original.root, content: $0.summary))
         }
     }
 
@@ -408,7 +419,7 @@ public struct BuildProductsRemover: Sendable {
     private static let changed = "changed_during_removal"
 
     private func delete(_ stagingFD: Int32, _ envelope: StagingEnvelope, _ buildFD: Int32, _ name: String, _ build: FileIdentity,
-                        _ entries: [BuildTreeEntry], _ isCancelled: () -> Bool) -> BuildRemovalResult {
+                        _ entries: [BuildTreeEntry], keeps: Bool, _ isCancelled: () -> Bool) -> BuildRemovalResult {
         let capture = BuildTreeInspector.capturePrefix + UUID().uuidString.lowercased()
         var run = EntryRemoval(beforeEntry: beforeEntry, beforeTake: beforeTake)
         if mkdirat(buildFD, capture, 0o700) == 0 {
@@ -426,7 +437,7 @@ public struct BuildProductsRemover: Sendable {
             run.stats.failed += 1
         }
         _ = envelope.unseal()
-        if run.stats.failed == 0, run.stats.skipped == 0 {
+        if run.stats.failed == 0, run.stats.skipped == 0, !keeps {
             // `rmdir` cannot remove a folder that holds anything.
             if DerivedDataStager.isApproved(DerivedDataStager.lookup(envelope.fd, Self.buildName).st, build),
                unlinkat(envelope.fd, Self.buildName, AT_REMOVEDIR) == 0 {
@@ -441,7 +452,7 @@ public struct BuildProductsRemover: Sendable {
         let left = DerivedDataStager.lookup(stagingFD, name)
         guard left.known else { return .uncertain("staging_unreadable") }
         if left.st == nil { return .removed(run.stats) }
-        return .partial(run.stats, code: run.stop ?? "remove_failed", location: stager.stagingLocation + "/" + name)
+        return .partial(run.stats, code: run.stop ?? (keeps && run.stats.failed == 0 ? "unexpected_content" : "remove_failed"), location: stager.stagingLocation + "/" + name)
     }
 
     /// Deletes the listed entries and nothing else.
@@ -491,7 +502,7 @@ public struct BuildProductsRemover: Sendable {
             let before = (stats.failed, stats.skipped)
             empty(child, e.children, path: path, isCancelled)
             // A folder that still holds something stays; only its contents are counted as failed or skipped.
-            guard before == (stats.failed, stats.skipped) else { return }
+            guard before == (stats.failed, stats.skipped), !e.staysInPlace else { return }
             guard let now = DerivedDataStager.lookup(fd, e.name).st, e.matches(now) else { return changed() }
             // The last check and `rmdir` are two steps; the worst case is that an empty folder is removed.
             if unlinkat(fd, e.name, AT_REMOVEDIR) == 0 {

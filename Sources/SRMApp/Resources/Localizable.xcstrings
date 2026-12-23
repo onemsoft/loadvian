@@ -30652,19 +30652,53 @@
         }
       }
     },
+    "cleanup.confirm.kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ entries were not in the first approval or changed since; they stay"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ öğe ilk onayda yoktu veya sonradan değişti; bunlar yerinde kalır"
+          }
+        }
+      }
+    },
+    "cleanup.code.manifest_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of approved files could not be saved, so nothing was changed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onaylanan dosyaların listesi kaydedilemedi, bu yüzden hiçbir şey değiştirilmedi"
+          }
+        }
+      }
+    },
     "cleanup.leftover.unrecognized": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ is not, or not only, what the interrupted cleanup left. Loadvian will not touch it; look at it yourself."
+            "value": "%@ is not, or not provably, what you approved for the interrupted cleanup. Loadvian will not touch it; look at it yourself."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@, yarıda kalan temizlikten kalan klasör değil veya içinde başka şeyler de var. Loadvian ona dokunmaz; kendiniz inceleyin."
+            "value": "%@, yarıda kalan temizlikte onayladığınız içerik değil veya bu kanıtlanamıyor. Loadvian ona dokunmaz; kendiniz inceleyin."
           }
         }
       }

@@ -208,8 +208,11 @@ enum CleanupCLI {
             let left: CleanupIdentity
             switch await c.system.observe(.buildLeftover(operationID: record.id, directory: record.directory), journal: c.journal) {
             case .success(let id): left = id
+            case .failure(let e) where [.manifestMissing, .manifestInvalid].contains(e):
+                return refuse(e.rawValue, "The list of files you approved for this operation is \(e == .manifestMissing ? "missing" : "damaged"), so Loadvian deletes nothing more. The rest stays here; look at it yourself: "
+                              + StorageRoot.derivedData.displayLocation + "/.loadvian-cleanup/\(record.id).removing")
             case .failure(let e) where [.identityChanged, .unexpectedContent, .protectedContent].contains(e):
-                return refuse(e.rawValue, "The staging folder is not, or not only, what this operation left. Nothing was deleted; look at it yourself: "
+                return refuse(e.rawValue, "The staging folder is not what this operation left, or holds only things that were not approved. Nothing was deleted; look at it yourself: "
                               + StorageRoot.derivedData.displayLocation + "/.loadvian-cleanup/\(record.id).removing")
             case .failure: return refuse("leftover_unreadable", "The rest of this operation could not be read.")
             }
@@ -416,6 +419,7 @@ enum CleanupCLI {
             var s = "  contains:  \(c.files) files, \(c.directories) folders, \(c.symbolicLinks) links\n"
             s += "  size:      \(size(c.logicalBytes)) logical, \(size(c.allocatedBytes)) on disk (upper bound of what is freed)\n"
             if c.hardLinkedFiles > 0 { s += "  note:      \(c.hardLinkedFiles) files have other names elsewhere; they free nothing and are not counted\n" }
+            if let kept = c.kept, kept > 0 { s += "  kept:      \(kept) entries were not in the first approval or changed since; they and their folders stay\n" }
             return s
         }
 
@@ -464,7 +468,13 @@ enum CleanupCLI {
                 s += "  free space: \(signed(r.observedFreeDelta))\(r.observedFreeDelta == nil ? " (could not be measured on the folder's volume)" : " observed on the whole disk, which includes everything else that happened meanwhile")\n"
             }
             if let id = r.operationID { s += "  operation: \(id)\n" }
-            if r.outcome == .partiallyDeleted, let id = r.operationID { s += "Delete the rest with: \(SRMIdentity.cliName) cleanup finish \(id)\n" }
+            if r.outcome == .partiallyDeleted, let id = r.operationID {
+                // The rest belongs to the first operation, also after a continuation.
+                let first = if case .buildLeftover(let f, _) = r.target { f } else { id }
+                s += r.errorCode == "unexpected_content"
+                    ? "What is left was not approved or changed since, and stays. Look at it yourself: \(StorageRoot.derivedData.displayLocation)/.loadvian-cleanup/\(first).removing\n"
+                    : "Delete the rest with: \(SRMIdentity.cliName) cleanup finish \(first)\n"
+            }
             if r.recordSaved == false { s += "Loadvian could not save the record of this result.\n" }
             if !d.endConfirmed || r.outcome == .uncertain || r.outcome == .preserved {
                 s += "Builds coordinated by Loadvian stay paused until you run: \(SRMIdentity.cliName) cleanup recover\n"
@@ -525,6 +535,7 @@ enum CleanupCLI {
             case .notOwned: "It belongs to another user."
             case .cancelled: "Cancelled."
             case .identityChanged: "It is not the folder that was recorded."
+            case .manifestMissing, .manifestInvalid: "The list of approved files is missing or damaged."
             case .invalidName, .sharedCache, .rootUnavailable, .unreadable: "It could not be read safely (\(p.rawValue))."
             }
         }

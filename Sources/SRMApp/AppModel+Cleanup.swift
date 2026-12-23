@@ -209,10 +209,10 @@ extension AppModel {
                 var left: [CleanupCandidate] = []
                 var unrecognized: [String] = []
                 for r in all.records {
-                    guard let original = r.leftoverOrigin else { continue }
-                    switch system.observeLeftover(r.id, original: original) {
+                    guard r.hasLeftover else { continue }
+                    switch journal.original(r.id).flatMap({ system.observeLeftover(r.id, original: $0) }) {
                     case .success(let id): if let c = CleanupCandidate.leftover(of: r, id, at: Date()) { left.append(c) }
-                    case .failure(.identityChanged), .failure(.unexpectedContent), .failure(.protectedContent):
+                    case .failure(.identityChanged), .failure(.unexpectedContent), .failure(.manifestMissing), .failure(.manifestInvalid):
                         unrecognized.append(StorageRoot.derivedData.displayLocation + "/.loadvian-cleanup/" + r.id + ".removing")
                     case .failure: break
                     }

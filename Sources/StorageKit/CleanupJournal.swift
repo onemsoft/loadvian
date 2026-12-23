@@ -58,10 +58,10 @@ public struct CleanupJournalRecord: Sendable, Hashable, Codable, Identifiable {
         return id
     }
 
-    /// The folder whose rest may be removed, while one is recorded (M10-R1, D-250).
-    public var leftoverOrigin: OriginalBuild? {
-        guard hasLeftover, case .buildProducts(_, _, let build, let root, _, _) = identity else { return nil }
-        return OriginalBuild(build: build, root: root, startedAt: startedAt)
+    /// Something about the operation is still open: it runs or was interrupted, a rest is in staging, the folder was kept
+    /// there, or the outcome is unknown.
+    public var isUnresolved: Bool {
+        phase != .finished || hasLeftover || [.preserved, .uncertain].contains(result?.outcome)
     }
 }
 
@@ -71,6 +71,22 @@ public protocol CleanupJournal: Sendable {
     func load(_ id: String) -> CleanupJournalRecord?
     /// Newest first, and how many files could not be read.
     func all() -> (records: [CleanupJournalRecord], unreadable: Int)
+    /// The list of approved entries of an operation (`BuildManifest`). Durable and read back when it returns.
+    func saveManifest(_ data: Data, for id: String) throws
+    func manifest(_ id: String) -> Data?
+    /// Drops old records nobody needs any more. `held` are the operations the service still holds.
+    func prune(keeping held: Set<String>)
+}
+
+extension CleanupJournal {
+    /// What a continuation of this operation is bound to: the recorded folder and the approved entries. Nothing is assumed
+    /// when the list is missing or is not the approved one.
+    public func original(_ id: String) -> Result<OriginalBuild, CleanupPathProblem> {
+        guard let r = load(id), r.hasLeftover, case .buildProducts(_, _, let build, let root, let content, _) = r.identity else { return .failure(.identityChanged) }
+        guard let data = manifest(id) else { return .failure(.manifestMissing) }
+        guard let list = BuildManifest(data, digest: content.digest) else { return .failure(.manifestInvalid) }
+        return .success(OriginalBuild(build: build, root: root, manifest: list))
+    }
 }
 
 /// One 0600 file per operation, so that the app and the CLI never overwrite each other's records.
@@ -101,7 +117,6 @@ public struct FileCleanupJournal: CleanupJournal {
         let data = try e.encode(record)
         guard data.count <= Self.maxFileBytes else { throw CocoaError(.fileWriteUnknown) }
         try PrivateFile.write(data, to: url(record.id), durable: true)
-        if record.phase == .finished { prune() }
     }
 
     public func load(_ id: String) -> CleanupJournalRecord? {
@@ -119,10 +134,37 @@ public struct FileCleanupJournal: CleanupJournal {
         return (records.sorted { ($0.startedAt, $0.id) > ($1.startedAt, $1.id) }, ids.count - records.count)
     }
 
-    /// Only finished records without a leftover are ever dropped, oldest first.
-    private func prune() {
-        let records = all().records
-        for r in records.dropFirst(Self.maxRecords) where r.phase == .finished && !r.hasLeftover { _ = PrivateFile.remove(url(r.id)) }
+    private func manifestURL(_ id: String) -> URL { directory.appendingPathComponent(id + ".manifest") }
+
+    public func saveManifest(_ data: Data, for id: String) throws {
+        guard Self.isValidID(id), data.count <= BuildManifest.maxBytes else { throw CocoaError(.fileWriteUnknown) }
+        try PrivateFile.write(data, to: manifestURL(id), durable: true)
+        guard manifest(id) == data else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    public func manifest(_ id: String) -> Data? {
+        Self.isValidID(id) ? PrivateFile.read(manifestURL(id), maxBytes: BuildManifest.maxBytes) : nil
+    }
+
+    /// Drops the oldest records beyond `maxRecords`, and every list of entries that is not needed any more.
+    ///
+    /// An operation and its continuations belong together: as long as one of them is unresolved or held, none of their
+    /// records is dropped (M10-R2, D-256). An unreadable record could be any of them, so nothing is dropped then.
+    public func prune(keeping held: Set<String>) {
+        // A list says the same twice before anything is dropped: a continuation that another process started while the first
+        // list was read is in the second one.
+        guard let a = disposable(held), !a.records.isEmpty || !a.manifests.isEmpty, let b = disposable(held) else { return }
+        for id in a.manifests.intersection(b.manifests) { _ = PrivateFile.remove(manifestURL(id)) }
+        for id in a.records.intersection(b.records) { _ = PrivateFile.remove(url(id)) }
+    }
+
+    private func disposable(_ held: Set<String>) -> (records: Set<String>, manifests: Set<String>)? {
+        let (records, unreadable) = all()
+        guard unreadable == 0 else { return nil }
+        let open = Set(records.filter { $0.isUnresolved || held.contains($0.id) }.map(\.token)).union(held)
+        let done = records.filter { !open.contains($0.token) }
+        let old = Set(records.dropFirst(Self.maxRecords).map(\.id))
+        return (old.intersection(done.map(\.id)), Set(done.map(\.id).filter { FileManager.default.fileExists(atPath: manifestURL($0).path) }))
     }
 }
 

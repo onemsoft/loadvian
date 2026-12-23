@@ -56,10 +56,10 @@ public protocol CleanupSystem: Sendable {
     func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem>
     /// M10: what an interrupted removal left in staging; only the folder its record names.
     func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem>
-    /// M10: `commit` records durably that the deletion starts; false puts everything back. `original` is required to
-    /// continue an interrupted removal.
-    func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?, commit: () -> Bool,
-                             isCancelled: () -> Bool) -> BuildRemovalResult
+    /// M10: `saveManifest` stores the approved entries before anything changes (first removal only). `commit` records durably
+    /// that the deletion starts; false puts everything back. `original` is required to continue an interrupted removal.
+    func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
+                             saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult
     /// `project` is the project folder of the approval; nil when no record names it, and then nothing is put back.
     func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                 committed: Bool) -> BuildReconcileResult
@@ -76,7 +76,7 @@ extension CleanupSystem {
     public func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
     public func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
     public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
-                                    commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult { .refused("feature_disabled") }
+                                    saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult { .refused("feature_disabled") }
     public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                        committed: Bool) -> BuildReconcileResult { .unknown("feature_disabled") }
     public func settle() async {}
@@ -88,8 +88,8 @@ extension CleanupSystem {
         case .derivedData(let d): return observeDerivedData(d)
         case .buildProducts(let d): return await observeBuildProducts(d)
         case .buildLeftover(let id, _):
-            guard let original = journal?.load(id)?.leftoverOrigin else { return .failure(.identityChanged) }
-            return observeLeftover(id, original: original)
+            guard let journal else { return .failure(.identityChanged) }
+            return journal.original(id).flatMap { observeLeftover(id, original: $0) }
         case .simulator(let udid):
             guard case .found(_, _, let name, let runtime) = await lookupSimulator(udid) else { return .failure(.missing) }
             return .success(.simulator(udid: udid, name: name, runtimeIdentifier: runtime))
@@ -249,6 +249,7 @@ public struct CleanupExecutor: Sendable {
             out.append(r)
             if let p { pending.append(p) }
         }
+        await CleanupReconciler.prune(journal, coordination)
         return CleanupRunReport(results: out, pendingFinishes: pending)
     }
 
@@ -361,7 +362,10 @@ public struct CleanupExecutor: Sendable {
         if permanent {
             let token = journalRecord?.token ?? reservation.id
             let free = system.freeSpace()
-            let removal = system.removeBuildProducts(targetName, approved: identity, token: token, original: journal?.load(token)?.leftoverOrigin, commit: {
+            let removal = system.removeBuildProducts(targetName, approved: identity, token: token, original: try? journal?.original(token).get(), saveManifest: {
+                guard let journal, let record = journalRecord, record.token == record.id else { return false }
+                return (try? journal.saveManifest($0, for: record.id)) != nil
+            }, commit: {
                 guard let journal, var record = journalRecord else { return false }
                 record.phase = .removing
                 record.updatedAt = system.now().wallClock
@@ -483,12 +487,22 @@ public enum CleanupReconciler {
         return (try? journal.save(record)) != nil
     }
 
+    /// Old records go only when the service says what it still holds.
+    static func prune(_ journal: (any CleanupJournal)?, _ coordination: any CleanupCoordination) async {
+        guard let journal, let ledger = await coordination.ledger(), ledger.ledger != .unavailable else { return }
+        journal.prune(keeping: Set(ledger.operations.map(\.id)))
+    }
+
     /// What an interrupted removal turned out to be. Counts stay unknown (nil), never 0.
     private static func close(_ id: String, _ outcome: CleanupOutcome, _ code: String?, _ journal: (any CleanupJournal)?, at: Date) -> Bool {
         guard let journal else { return true }
         // Read again: the owner may have finished it meanwhile.
         guard var record = journal.load(id) else { return true }
-        if record.phase == .finished { return true }
+        // Finished, but what became of the folder was open: now it is known.
+        let open: [CleanupOutcome] = [.preserved, .uncertain]
+        if record.phase == .finished {
+            guard let known = record.result?.outcome, open.contains(known), !open.contains(outcome) else { return true }
+        }
         let r = CleanupItemResult(approvalID: record.approvalID, operation: record.operation, target: record.target, label: record.label,
                                   location: record.location, outcome: outcome, failures: [], errorCode: code,
                                   estimatedBytes: record.identity.content?.allocatedBytes, freeBytesBefore: nil, freeBytesAfter: nil,
@@ -622,6 +636,7 @@ public enum CleanupReconciler {
                 if let a = r.attention { attention[record.id] = a } else { resolved += 1 }
             }
         }
+        await prune(journal, coordination)
         return (Summary(resolved: resolved, remaining: remaining, preservedLocations: preserved, attention: attention,
                         ledgerUnavailable: ledger.ledger == .unavailable), stillPending)
     }
@@ -737,14 +752,15 @@ public struct LiveCleanupSystem: CleanupSystem {
     }
 
     public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
-                                    commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
+                                    saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
         #if LOADVIAN_CLEANUP_EXECUTION
         guard let remover = remover() else { return .refused("production_execution_locked") }
         if case .buildLeftover = approved {
             guard let original else { return .refused("identity_changed") }
             return remover.finishRemoving(token: token, approved: approved, original: original, commit: commit, isCancelled: isCancelled)
         }
-        return remover.remove(directory: directory, approved: approved, token: token, commit: commit, isCancelled: isCancelled)
+        return remover.remove(directory: directory, approved: approved, token: token, saveManifest: saveManifest, commit: commit,
+                              isCancelled: isCancelled)
         #else
         return .refused("feature_disabled")
         #endif

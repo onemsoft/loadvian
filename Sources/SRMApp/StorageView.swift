@@ -578,6 +578,9 @@ private struct ConfirmCleanupSheet: View {
                             Text(L("cleanup.confirm.content", Fmt.count(content.files), Fmt.diskBytes(content.logicalBytes),
                                    Fmt.diskBytes(content.allocatedBytes)))
                                 .font(DS.Font.caption).foregroundStyle(.secondary)
+                            if let kept = content.kept, kept > 0 {
+                                Text(L("cleanup.confirm.kept", Fmt.count(kept))).font(DS.Font.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     Spacer()

@@ -54,6 +54,8 @@ public struct BuildTreeSummary: Sendable, Hashable, Codable {
     public var logicalBytes: UInt64 = 0
     public var allocatedBytes: UInt64 = 0
     public var digest = ""
+    /// Rest of an interrupted removal only: entries that were not approved, or changed since. They stay.
+    public var kept: Int?
 
     public init() {}
     public var entries: Int { files + directories + symbolicLinks }
@@ -72,6 +74,8 @@ struct BuildTreeEntry: Sendable {
     let changed: timespec
     let links: nlink_t
     var children: [BuildTreeEntry] = []
+    /// A folder with something in it that is not approved: it stays, only its approved entries are deleted.
+    var staysInPlace = false
 
     init(_ name: String, _ st: stat) {
         self.name = name
@@ -111,16 +115,25 @@ public enum BuildTreeInspector {
     }
 
     /// The summary together with the entries it was made of.
-    /// - Parameter createdBefore: anything but Loadvian's own capture folder that is newer refuses the whole folder.
-    static func entries(_ fd: Int32, maxEntries: Int = maxEntries, checkLayout: Bool = true, createdBefore: Date? = nil,
-                        isCancelled: () -> Bool = { false }) -> Result<(summary: BuildTreeSummary, entries: [BuildTreeEntry]), CleanupPathProblem> {
+    /// - Parameters:
+    ///   - approved: only entries of this list are returned; everything else is counted as kept and not looked into.
+    ///   - record: also return the bytes of a `BuildManifest`.
+    static func entries(_ fd: Int32, maxEntries: Int = maxEntries, checkLayout: Bool = true, approved: BuildManifest? = nil, record: Bool = false,
+                        isCancelled: () -> Bool = { false }) -> Result<Listing, CleanupPathProblem> {
         var st = stat()
         guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return .failure(.unreadable) }
-        var walk = Walk(device: st.st_dev, maxEntries: maxEntries, createdBefore: createdBefore)
+        var walk = Walk(device: st.st_dev, maxEntries: maxEntries, approved: approved, manifest: record ? Data() : nil)
+        if approved != nil { walk.summary.kept = 0 }
         var found: [BuildTreeEntry] = []
         if let problem = walk.directory(fd, path: "", depth: 0, checkLayout: checkLayout, into: &found, isCancelled: isCancelled) { return .failure(problem) }
         walk.summary.digest = walk.hash.finalize().map { String(format: "%02x", $0) }.joined()
-        return .success((walk.summary, found))
+        return .success(Listing(summary: walk.summary, entries: found, manifest: walk.manifest))
+    }
+
+    struct Listing {
+        var summary: BuildTreeSummary
+        var entries: [BuildTreeEntry]
+        var manifest: Data?
     }
 
     /// Names in a directory (without `.` and `..`), sorted; nil when it cannot be read completely.
@@ -148,9 +161,48 @@ public enum BuildTreeInspector {
     private struct Walk {
         let device: dev_t
         let maxEntries: Int
-        let createdBefore: Date?
+        let approved: BuildManifest?
+        var manifest: Data?
         var summary = BuildTreeSummary()
         var hash = SHA256()
+
+        @discardableResult
+        private mutating func add(_ line: Data) -> Bool {
+            hash.update(data: line)
+            guard manifest != nil else { return true }
+            manifest?.append(line)
+            return (manifest?.count ?? 0) <= BuildManifest.maxBytes
+        }
+
+        /// Loadvian's own folder for single entries, when it holds nothing but the one approved entry that was on its way out.
+        private mutating func captureFolder(_ fd: Int32, _ name: String, _ st: stat, _ approved: BuildManifest) -> BuildTreeEntry? {
+            guard name.hasPrefix(BuildTreeInspector.capturePrefix), st.st_mode & S_IFMT == S_IFDIR else { return nil }
+            let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard child >= 0 else { return nil }
+            defer { close(child) }
+            var folder = stat()
+            guard fstat(child, &folder) == 0, folder.st_ino == st.st_ino, folder.st_dev == st.st_dev,
+                  let names = BuildTreeInspector.names(child), names.count <= 1 else { return nil }
+            var own = BuildTreeEntry(name, st)
+            if let taken = names.first {
+                var s = stat()
+                guard fstatat(child, taken, &s, AT_SYMLINK_NOFOLLOW) == 0, s.st_dev == device, approved.containsCaptured(s, folder: folder) else { return nil }
+                own.children = [BuildTreeEntry(taken, s)]
+                if s.st_mode & S_IFMT == S_IFLNK { summary.symbolicLinks += 1 } else { count(s) }
+            }
+            summary.directories += 1
+            return own
+        }
+
+        private mutating func count(_ st: stat) {
+            summary.files += 1
+            if st.st_nlink > 1 {
+                summary.hardLinkedFiles += 1
+            } else {
+                summary.logicalBytes &+= UInt64(max(st.st_size, 0))
+                summary.allocatedBytes &+= UInt64(max(st.st_blocks, 0)) * 512
+            }
+        }
 
         mutating func directory(_ fd: Int32, path: String, depth: Int, checkLayout: Bool, into entries: inout [BuildTreeEntry],
                                 isCancelled: () -> Bool) -> CleanupPathProblem? {
@@ -160,6 +212,17 @@ public enum BuildTreeInspector {
                 if isCancelled() { return .cancelled }
                 var st = stat()
                 guard fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else { return .unreadable }
+                let relative = path.isEmpty ? name : path + "/" + name
+                if let approved, !(st.st_dev == device && approved.contains(relative, st)) {
+                    if depth == 0, st.st_dev == device, let own = captureFolder(fd, name, st, approved) {
+                        add(BuildManifest.line(relative, st))
+                        for e in own.children { add(Data("\(relative)/\(e.name)\0\(e.inode)\n".utf8)) }
+                        entries.append(own)
+                    } else {
+                        summary.kept = (summary.kept ?? 0) + 1
+                    }
+                    continue
+                }
                 guard st.st_dev == device else { return .differentVolume }
                 if BuildProductsLayout.isProtected(name) { return .protectedContent }
                 let type = st.st_mode & S_IFMT
@@ -168,13 +231,8 @@ public enum BuildTreeInspector {
                         : type == S_IFREG && BuildProductsLayout.ignorableFiles.contains(name)
                     guard known else { return .unexpectedContent }
                 }
-                if let createdBefore, !(type == S_IFDIR && depth == 0 && name.hasPrefix(BuildTreeInspector.capturePrefix)),
-                   Double(st.st_birthtimespec.tv_sec) + Double(st.st_birthtimespec.tv_nsec) / 1e9 > createdBefore.timeIntervalSince1970 {
-                    return .unexpectedContent
-                }
                 var entry = BuildTreeEntry(name, st)
-                let relative = path.isEmpty ? name : path + "/" + name
-                hash.update(data: Data("\(relative)\0\(type)\0\(st.st_ino)\0\(st.st_size)\0\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)\0\(st.st_ctimespec.tv_sec).\(st.st_ctimespec.tv_nsec)\0\(st.st_mode)\0\(st.st_nlink)\n".utf8))
+                guard add(BuildManifest.line(relative, st)) else { return .tooLarge }
                 switch type {
                 case S_IFDIR:
                     summary.directories += 1
@@ -183,15 +241,14 @@ public enum BuildTreeInspector {
                     defer { close(child) }
                     var now = stat()
                     guard fstat(child, &now) == 0, now.st_ino == st.st_ino, now.st_dev == st.st_dev else { return .unreadable }
+                    let before = summary.kept
                     if let p = directory(child, path: relative, depth: depth + 1, checkLayout: false, into: &entry.children, isCancelled: isCancelled) { return p }
-                case S_IFREG:
-                    summary.files += 1
-                    if st.st_nlink > 1 {
-                        summary.hardLinkedFiles += 1
-                    } else {
-                        summary.logicalBytes &+= UInt64(max(st.st_size, 0))
-                        summary.allocatedBytes &+= UInt64(max(st.st_blocks, 0)) * 512
+                    if summary.kept != before {
+                        entry.staysInPlace = true
+                        summary.directories -= 1
                     }
+                case S_IFREG:
+                    count(st)
                 case S_IFLNK:
                     summary.symbolicLinks += 1
                 default:
