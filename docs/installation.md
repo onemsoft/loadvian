@@ -5,8 +5,8 @@
 | Item | Requirement |
 |---|---|
 | Hardware | Mac with Apple silicon |
-| macOS | 26 or later. Tested: macOS 27.2.1 (26B131) |
-| Xcode | Required for simulator features (`xcrun simctl`). Tested: Xcode 27.2 |
+| macOS | 26 or later. Tested: macOS 27.3.1 (26C91) |
+| Xcode | Required for simulator features (`xcrun simctl`). Tested: Xcode 27.3 |
 | Disk | About 30 MB for the app; the state folder stays well under 1 MB |
 
 Intel Macs are not supported.

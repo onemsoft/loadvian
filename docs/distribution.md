@@ -2,9 +2,9 @@
 
 Status: **prepared, not published** (M5-D). Nothing below exists publicly until the Product Owner runs the publication sequence.
 
-## v1.3.0 public release (M15, plan; nothing done yet)
+## v1.3.0 public release (M15, published 2026-12-23, D-288)
 
-Prepared 2026-12-23 after the local acceptance (D-287). Every step below is outward-facing and runs only on the Product Owner's instruction for that step, in this order. The DMG is uploaded as it is and never rebuilt.
+Published 2026-12-23: <https://github.com/onemsoft/loadvian/releases/tag/v1.3.0>. Steps 1 to 5 below were done on the Product Owner's instruction for each step; step 6 (website) is not started. The DMG was uploaded as it was built and is never rebuilt; the tag and the asset are never changed. Download URL: `https://github.com/onemsoft/loadvian/releases/download/v1.3.0/Loadvian-1.3.0.dmg` (downloaded once after publication: checksum, `stapler validate` and `spctl` passed).
 
 | Item | Value |
 |---|---|
@@ -13,7 +13,7 @@ Prepared 2026-12-23 after the local acceptance (D-287). Every step below is outw
 | Asset 2 | [release/v1.3.0/Loadvian-1.3.0.dmg.sha256](../release/v1.3.0/Loadvian-1.3.0.dmg.sha256) |
 | SHA-256 | `4478e91a8aae84140a2860916df74579ba7341efa248d19f7e8d4b082eb15b6b` |
 | Body | [release/v1.3.0/RELEASE_NOTES.md](../release/v1.3.0/RELEASE_NOTES.md) |
-| Tag | `v1.3.0` on the accepted head of `main` after step 2 |
+| Tag | `v1.3.0` on `3663bdee06e5b2329a574d36d0617bfb2ca3b889` (annotated) |
 
 1. **Push the branch** `claude/project-thread-ytrfog` (the guard in `scripts/guardrails` runs).
 2. **Bring it to `main`**: fast-forward `main` to the pushed head (the branch contains `origin/main`; no merge commit, no force), or a pull request if a review on GitHub is wanted.
