@@ -95,6 +95,7 @@ CLI equivalents for scripts and agents without MCP: `loadvian status`, `loadvian
 - Production coordination is disabled until the user activates it (`loadvian production activate` or the app's Production page); before that, coordination tools work only against a `--test-namespace` daemon.
 - Not available to agents: deciding approvals, simulator erase/delete/clone/create/optimize, cleanup or deletion, provider optimizations, process termination, arbitrary commands, executables or `xcodebuild` arguments. Builds run only through `run_build` for a user-authorized project; boot/shutdown only with a user-approved single-use approval.
 - Session tokens never appear in tool output, logs or configuration.
+- A tool result is given to the client, which normally sends it to its model provider. What a result can and cannot contain: `docs/mcp.md` §5.
 - Coordination is cooperative: agents that do not call these tools, and builds started outside them, are only visible through host pressure; they are not controlled.
 - The native app's Sessions page shows sessions opened over MCP with client kind `mcp` (evidence from the daemon); no client is shown as connected otherwise.
 

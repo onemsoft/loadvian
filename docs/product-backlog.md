@@ -483,7 +483,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | V-2803 | Codex: tools used from an agent session. M12 checked only its MCP connection, because a session needs the user's account | M14 |
 | TD-M12-01 | An installed service older than IPC 8 answers growth and projects with `service_outdated`; `loadvian recommendations` then works without the saved history, as before M12 | With the next installation |
 | TD-M12-02 | Without a saved scan the two scanning views of `get_ai_workspace` can take up to 40 s; there is no progress message | P2 |
-| TD-M12-03 | `ProductionServerTests.testOptimizationAndCoordinatedWorkExcludeEachOther` is unstable: after an optimization the device sometimes does not become `available` within 5 s, and the lease is refused. The refusal is the safe direction. Seen in M12 in 3 of 7 runs and on the M11 commit `83d185e` in 4 of 26, so it is older than M12. The cause (test timing or a late idle check in the service) is not known and has to be found before release | P0, M14 |
+| TD-M12-03 | (Done, D-281) The coordination test waited 5 s for idle evidence that the service renews at most every 10 s. 15 runs unchanged: 1 failure; 16 runs with a 15 s wait: none, one took 10.3 s | Done |
 
 ## M13 — Premium Product Experience (D-274–D-277)
 
@@ -495,3 +495,15 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | S-2902 | A sidebar row can stay bold after the page was left (seen in the showcase with Settings) | P2 |
 | S-2903 | Policies, Sessions and Active Management have the new components but their earlier structure | P2 |
 | S-2904 | Growth lists technical scope names (`category:…`) | P2 |
+
+## M14 — Independent acceptance and release (D-278–D-281)
+
+| ID | Item | P |
+|---|---|---|
+| S-3001 | When an optimization hold ends, reset `lastVerifyCheck` of the device, so that a lease is possible at once and not up to 10 s later (D-281) | P2 |
+| S-3002 | While the release gate is closed (D-278), `get_optimization_eligibility`, `loadvian optimize eligibility` and the rule "A running simulator can be optimized" do not know it: they read the service without a trusted call. Only relevant if a version ships with the gate closed | P1 if the gate stays closed |
+| S-3003 | The segments of the storage bar can be selected with the mouse only (`DesignSystem.swift`, `onTapGesture`); the list below offers the same information | P2 |
+| S-3004 | MCP identifiers may start with `-` (`^[A-Za-z0-9._:-]{1,64}$`). Only read-only commands are reachable with them, and values are passed as separate arguments | P2 |
+| S-3005 | Audit records of M9–M11 are quoted in the phase reports but not stored under `docs/reviews/` | P2 |
+| V-2505 | Not part of 1.3.0 (D-279): iOS 27.x and iPad stay refused | Next version |
+| V-2601, V-2602 (execution), V-2603, TD-M10-02 | Not part of 1.3.0: cleanup execution stays out of release builds. Mandatory before the cleanup gate is opened | Own milestone |

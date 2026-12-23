@@ -251,10 +251,11 @@ public enum SRMCommandLine {
           75 timed out or refused under unsafe conditions (retry later), 130 cancelled
 
         NOTES:
-          Development harness only; not installed globally. All commands are read-only, except lease
-          acquire/renew/release, which a daemon accepts only in an isolated test namespace with synthetic devices,
-          and `optimize apply|restore`, which change one simulator after you type a confirmation code, and
-          `cleanup run|finish`, which delete in a marked test folder only.
+          Commands are read-only, except the coordination commands (sessions, leases, workloads, approvals),
+          which the service accepts only after you activate production or in an isolated test namespace,
+          `optimize apply|restore`, which change one simulator after you type a confirmation code (the service
+          refuses `apply` where optimizing is not released), and `cleanup run|finish`, which exist in development
+          builds only and delete in a marked test folder only.
           Storage commands never delete, move, trash or modify files; plans are previews only.
           No command terminates, suspends or signals other processes.
           `simctl list` may cause launchd to start CoreSimulatorService on demand; it never boots a device.

@@ -30,9 +30,20 @@ if [[ ! "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]]; then
   exit 65
 fi
 
+# One folder per packaged commit (D-280): an accepted artifact and its notarization record are never replaced.
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "error: the working tree has uncommitted changes; a release artifact names exactly one commit" >&2
+  exit 65
+fi
+LABEL="${LOADVIAN_BUILD_LABEL:-rc}-$(git rev-parse --short=7 HEAD)"
+OUT="$ROOT/build/release/v$VERSION/$LABEL"
+if [[ -e "$OUT" ]]; then
+  echo "error: $OUT exists; artifacts are never rebuilt in place (choose LOADVIAN_BUILD_LABEL or commit)" >&2
+  exit 73
+fi
+
 ./scripts/build-app.sh release
 APP="$ROOT/build/Loadvian.app"
-OUT="$ROOT/build/release"
 mkdir -p "$OUT"
 
 # Inside-out signing: the embedded helper first, then the bundle. Hardened Runtime, secure timestamp,
@@ -68,5 +79,6 @@ if [[ "${NOTARIZE:-0}" == "1" ]]; then
 else
   echo "note: not notarized (set NOTARIZE=1 and NOTARY_PROFILE); Gatekeeper will reject the DMG until it is"
 fi
-shasum -a 256 "$DMG"
+(cd "$OUT" && shasum -a 256 "Loadvian-$VERSION.dmg" | tee "Loadvian-$VERSION.dmg.sha256")
+git rev-parse HEAD > "$OUT/SOURCE_COMMIT"
 echo "Packaged: $DMG"

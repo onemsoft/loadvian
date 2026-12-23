@@ -119,11 +119,11 @@ enum ShowcaseFactory {
 
     static func coordination(_ d: inout ShowcaseData, _ scene: ShowcaseScene, _ now: Date) {
         let hello = HelloResult(protocolVersion: IPCProtocol.maximumSupportedVersion, minimumSupportedVersion: IPCProtocol.minimumSupportedVersion,
-                                maximumSupportedVersion: IPCProtocol.maximumSupportedVersion, daemonVersion: "1.2.0", namespaceKind: .default,
+                                maximumSupportedVersion: IPCProtocol.maximumSupportedVersion, daemonVersion: SRMIdentity.version, namespaceKind: .default,
                                 instanceId: "showcase", maxRequestFrameBytes: 65_536, maxResponseFrameBytes: 1_048_576)
         d.connection = .connected(NegotiatedProtocol(hello: hello, requestVersion: IPCProtocol.maximumSupportedVersion), mode: .normal)
         d.status = DaemonStatusResult(
-            daemonVersion: "1.2.0", protocolVersion: IPCProtocol.maximumSupportedVersion, instanceId: "showcase",
+            daemonVersion: SRMIdentity.version, protocolVersion: IPCProtocol.maximumSupportedVersion, instanceId: "showcase",
             startedAt: now.addingTimeInterval(-19_400), uptimeSeconds: 19_400, namespaceKind: .default, namespaceId: "showcase", epoch: 12,
             mode: .normal, recoveryReason: nil, recoveryDetail: nil, restart: nil, store: nil,
             connections: ConnectionStatistics(active: 4, maximum: 32, accepted: 118), activeSessions: 3,

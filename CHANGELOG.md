@@ -2,6 +2,31 @@
 
 All notable changes to Loadvian are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — not published (release candidate in preparation)
+
+Versions 1.1.0 and 1.2.0 were never published; 1.3.0 contains their features. Full notes: [release/v1.3.0/RELEASE_NOTES.md](release/v1.3.0/RELEASE_NOTES.md).
+
+### Added
+
+- Simulator intelligence: every simulator with runtime, state and disk usage measured on request; installed apps read without booting.
+- Storage intelligence by category and a cleanup plan with a preview (analysis only).
+- AI Workspace: read-only view of the disk space used by Claude, Cursor and Codex, with growth between saved scans and probable project attribution.
+- Recommendations: one advisor for the app, `loadvian recommendations` and the MCP tool `get_recommendations`.
+- MCP: 17 read-only tools (new: `plan_storage_recovery`, `get_recommendations`, `get_ai_workspace`, `get_optimization_eligibility`) and 7 coordination tools.
+- Session optimization of a running simulator (stops background services until its next start, writes no setting), verified for iOS 26.5 (23F73) on iPhone simulators only. **Switched off in this build by a release gate** until its physical acceptance is complete.
+- A redesigned app: one design language, a command palette, clearer approval and recovery sheets.
+
+### Changed
+
+- The service speaks IPC protocol 8 (2–7 keep working) and store schema 6. Upgrade the app as a whole.
+- The service states `not running`, `older version`, `refused` and `unavailable` are named the same way in the app, the CLI and MCP.
+
+### Not included
+
+- Cleanup execution: no release build contains code that deletes build output or any other file.
+- AI data cleanup of any kind.
+- Simulator optimization on iOS 27.x and on iPad simulators.
+
 ## [1.0.0] — 2026-12-10
 
 First public release.

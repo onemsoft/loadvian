@@ -28,7 +28,7 @@ Loadvian gives the agents you connect to it a shared, local coordinator:
 - **Admission policy.** Before a build or test starts, an agent can ask `evaluate_workload` (a dry run) or `submit_workload`. Loadvian answers `allow`, `wait`, `defer`, `deny` or `request_user_approval`, with reason codes.
 - **Simulator coordination.** Exclusive, fenced leases hand a simulator to exactly one agent at a time. Only devices you enroll are ever managed.
 - **Resource-aware builds.** A real `xcodebuild` adapter runs authorized projects with a fixed argument list and managed DerivedData, inside the admission queue.
-- **Storage insight.** A lightweight summary of developer storage (DerivedData, simulators, runtimes, caches). Cleanup is **not** available in v1.0; plans are dry-run data only.
+- **Storage insight.** A lightweight summary of developer storage (DerivedData, simulators, runtimes, caches). Cleanup is **not** available in any published version; plans are dry-run data only.
 
 **Coordination applies only to participating agents**: clients you configure to use Loadvian (through MCP or the CLI) and that ask before they act. Other AI agents, builds and processes on the Mac are not controlled; Loadvian only sees their effect on memory, CPU and disk.
 
@@ -95,6 +95,8 @@ claude mcp add --transport stdio --scope local loadvian -- /Applications/Loadvia
 
 Read-only tools are always available (`get_host_status`, `list_simulators`, `evaluate_workload`, …). Coordination tools appear only with `--enable-coordination` and work only after you activate production. Full reference: [docs/mcp.md](docs/mcp.md) · [docs/agent-integration.md](docs/agent-integration.md).
 
+**What an agent receives.** Loadvian itself sends nothing over the network. A tool result, however, is handed to the MCP client you configured, and that client normally sends it to its model provider. Results can contain simulator names and identifiers, the project names and build identities given to Loadvian, names and versions of installed developer and AI tools, sizes of storage categories, and memory, CPU and disk figures. They never contain file contents, AI conversations, credentials, process arguments or full paths. Details: [docs/mcp.md](docs/mcp.md#5-what-a-tool-result-contains).
+
 ### Client compatibility
 
 | Client | Status |
@@ -117,13 +119,16 @@ A menu bar extra shows the Mac's condition at a glance. Optional local notificat
 
 On the reference Mac (MacBook Pro, Apple M4, 16 GB, macOS 27.2.1, single 60-second windows under WARN memory pressure): the background service used **5.4 MiB** physical footprint and **0.87 %** of one core; with the app window open, app and service together used about **123 MiB**. These are single-run measurements on one machine, not a claim about other Macs and not a claim of RAM, energy or build-time savings. Method and limits: [docs/benchmarks/README.md](docs/benchmarks/README.md).
 
-## Known limitations (v1.0.0)
+## Known limitations
+
+The published version is 1.0.0. The client table above and the items marked 1.3.0 describe the source in this repository, which is not published yet.
 
 - Apple silicon and macOS 26+ only; tested on one reference configuration.
 - Coordination covers only participating agents configured to use Loadvian; other agents and processes are observed, not controlled.
 - Policy thresholds are starting values from the reference Mac, not universally calibrated.
 - No cleanup execution; storage plans are dry-run data.
-- Codex not yet verified; Cursor partially verified.
+- MCP clients: see the table above. 1.0.0 was released with Claude Code verified, Cursor partially verified and Codex not verified.
+- 1.3.0: simulator optimization is verified for iOS 26.5 (23F73) iPhone simulators only and is switched off by a release gate until its acceptance is complete. iOS 27.x and iPad simulators are refused.
 - Energy impact and wake-ups were not measured (they require root tools).
 - Real devices are observed, never managed. No Android support.
 

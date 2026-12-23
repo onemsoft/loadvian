@@ -83,7 +83,21 @@ The advisory tools (`get_recommendations`, `get_ai_workspace`, `get_optimization
 
 No tool runs an arbitrary command or script; only `run_build` (fixed `xcodebuild` argv for an authorized project) and `manage_device` (`simctl boot|shutdown` of an approved UDID) execute anything, and only `run_build` accepts a path (an absolute `.xcodeproj`/`.xcworkspace`, validated by the daemon); identifiers are constrained to `[A-Za-z0-9._:-]{1,64}`; nothing erases, deletes, clones or creates simulators; boot/shutdown needs a user approval; nothing deletes files; nothing signals processes; production-namespace mutations are refused unless the user activated the matching scope (`production_not_activated`); no tool can approve anything; policy admission cannot be bypassed (the server only forwards to `loadviand`). Unmanaged agents are not controlled: only clients that call these tools take part in coordination.
 
-## 5. Options
+## 5. What a tool result contains
+
+`loadvian mcp` has no network access: it talks to its client over stdio and to the local service over a Unix socket. What happens to a result afterwards is decided by the client. An MCP client passes tool results to its language model, which for Claude Code, Codex and Cursor normally runs at the client's provider. Treat every tool result as data that leaves the Mac through the client.
+
+| A result can contain | Tools |
+|---|---|
+| Simulator names, UDIDs, runtime names, states | `list_simulators`, `list_managed_devices`, `list_leases`, `get_optimization_eligibility` |
+| Project names and build identities that a client or the user gave to Loadvian | `list_workloads`, `get_queue_status`, `list_approvals`, `get_ai_workspace` (`projects`) |
+| Names and versions of installed developer and AI tools | `get_provider_status`, `get_ai_workspace` (`tools`), `get_recommendations` |
+| Sizes and counts of storage categories; classes and upper bounds of build folders | `get_storage_summary`, `plan_storage_recovery`, `get_ai_workspace` |
+| Memory, pressure, swap, CPU and disk figures of the Mac | `get_host_status`, `get_policy_status`, `get_recommendations` |
+
+No result contains file contents, AI conversations, provider databases, credentials, environment variables, process arguments, session tokens or full paths (`plan_storage_recovery` and `get_ai_workspace` name no path and no file). Names are sanitized and bounded. A user who does not want this information to reach a model provider should not register the server with that client; the app and the CLI work without it.
+
+## 6. Options
 
 ```
 loadvian mcp [--socket <path>] [--enable-coordination]
