@@ -265,3 +265,18 @@ Only the user starts it: `loadvian cleanup prune` (lists of file names), `cleanu
 ### 10.11 Projects in use (D-291)
 
 The latest of Xcode's `LastAccessedDate` and the newest change in the project folder counts. Within 14 days the project is `recent`; without Xcode's date, or without a complete measurement, it is `unknown`. Both can be chosen by hand and carry a warning. Only `unused` projects may ever be preselected (`CleanupCandidate.isSuggested`); today nothing is preselected. The one-hour protection stays a hard block.
+
+### 10.12 Physical evidence of M15-B (2026-12-24)
+
+Synthetic Xcode project in a marked test home, isolated service, development build, Xcode 27.3 (27C47), macOS 27.3.1. No file of the user was involved.
+
+| Check | Result |
+|---|---|
+| Real build output removed by the CLI after the typed code | 83 entries, 909 KB on disk; all other files of the project identical (checksums); rebuild succeeded, product runs |
+| Another build running on the Mac (`swift test`) | Refused (`possible active build`), nothing changed |
+| CLI of another folder against this service | Refused; retention answers `holds_unknown` |
+| App, EN and TR: selection, details, approval, cancel, result, history | Passed. The 14-day warning appears for a project used 5 days ago, not for one used 20 days ago |
+| App killed during a deletion of 40,058 files; CLI killed in the same way | Next start of the app: "Unfinished deletion" with the size of the rest; after a new approval the rest was deleted and the hold released |
+| Remove old records while a leftover was open | Four settled records removed; record and list of the open one stayed, and it could be finished |
+
+Found and fixed: the result was not shown on the page where the approval was given, and the deleted item was still offered there; a known leftover was also listed as "not deleted, kept"; result and history were hidden until a scan.

@@ -46,14 +46,6 @@ struct StorageView: View {
                 VolumeCard()
                 if !model.isDemo { aiLink }
                 LargestCard(dashboard: dashboard)
-                // Live results only: demo mode never shows (or produces) real cleanup results.
-                if !model.isDemo && !model.cleanupResults.isEmpty {
-                    ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
-                }
-                if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable > 0) {
-                    ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.prefix(10)),
-                                unreadable: model.cleanupHistoryUnreadable, retention: model.cleanupExecutionEnabled)
-                }
             } else {
                 VolumeCard()
                 if !model.isDemo && !model.developerStorageScanning {
@@ -66,6 +58,14 @@ struct StorageView: View {
                 } else if model.storageLoading {
                     Card { LoadingStateView(text: L("storage.loading")) }
                 }
+            }
+            // Live results only: demo mode never shows (or produces) real cleanup results.
+            if !model.isDemo && !model.cleanupResults.isEmpty {
+                ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
+            }
+            if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable > 0) {
+                ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.prefix(10)),
+                            unreadable: model.cleanupHistoryUnreadable, retention: model.cleanupExecutionEnabled)
             }
         }
     }
@@ -471,6 +471,10 @@ private struct CleanupReviewPage: View {
                 Button { open = false } label: { Label(L("cleanup.back"), systemImage: "chevron.left") }.keyboardShortcut(.cancelAction)
             }
         } content: {
+            // What the approval led to belongs where it was given; the Storage page shows it as well.
+            if !model.isDemo && !model.cleanupResults.isEmpty {
+                ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
+            }
             Card {
                 Picker(L("cleanup.detail.class"), selection: $filter) {
                     ForEach(CleanupClass.allCases.sorted(), id: \.self) { c in
@@ -710,11 +714,12 @@ private struct RetentionControl: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
-            Menu(L("cleanup.retention.button")) {
+            HStack(spacing: DS.Space.s) {
+                Text(L("cleanup.retention.button")).font(DS.Font.caption).foregroundStyle(.secondary)
                 Button(L("cleanup.retention.lists")) { ask(.lists) }
                 Button(L("cleanup.retention.history")) { ask(.history) }
             }
-            .fixedSize().disabled(model.cleanupExecuting).help(L("cleanup.retention.help"))
+            .controlSize(.small).disabled(model.cleanupExecuting).help(L("cleanup.retention.help"))
             if let m = model.cleanupRetentionMessage {
                 Text(m).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

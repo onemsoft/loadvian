@@ -105,7 +105,7 @@ extension AppModel {
     }
 
     var cleanupReview: CleanupReview? {
-        shownDeveloperStorage.map { CleanupReviewBuilder.review($0, context: cleanupContext) }
+        shownDeveloperStorage.map { CleanupReviewBuilder.review($0, context: cleanupContext).withoutDeleted(cleanupResults) }
     }
 
     func togglePin(_ udid: String) {
@@ -180,6 +180,7 @@ extension AppModel {
             let results = refused + report.results
             self.cleanupPendingFinishes += report.pendingFinishes
             self.cleanupResults = results
+            self.adviceFacts.storage = nil
             self.cleanupExecuting = false
             self.cleanupSelection = []
         } then: {
@@ -207,7 +208,10 @@ extension AppModel {
             self.cleanupUnresolved = summary.remaining
             self.cleanupAttention = summary.attention
             self.cleanupLedgerUnavailable = summary.ledgerUnavailable
-            self.cleanupPreserved = Array(Set(self.cleanupPreserved + summary.preservedLocations)).sorted()
+            // What is left of a known deletion has its own card, with the control to delete it.
+            let offered = Set(Self.cleanupJournal.all().records.filter(\.hasLeftover).map { $0.token + ".removing" })
+            let kept = summary.preservedLocations.filter { !offered.contains(($0 as NSString).lastPathComponent) }
+            self.cleanupPreserved = Array(Set(self.cleanupPreserved + kept)).sorted()
         }
     }
 

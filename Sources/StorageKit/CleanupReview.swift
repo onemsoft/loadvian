@@ -170,6 +170,14 @@ public struct CleanupReview: Sendable, Hashable, Codable {
     public var createdAt: Date
     public var candidates: [CleanupCandidate]
 
+    /// Without the items that were deleted after the measurement: they are gone, whatever the older numbers say.
+    public func withoutDeleted(_ results: [CleanupItemResult]) -> CleanupReview {
+        let gone = Set(results.filter { [.deleted, .partiallyDeleted].contains($0.outcome) && $0.finishedAt >= createdAt }.map(\.target))
+        var r = self
+        r.candidates.removeAll { gone.contains($0.target) }
+        return r
+    }
+
     public func count(_ c: CleanupClass) -> Int { candidates.filter { $0.cleanupClass == c }.count }
 
     /// Upper bound of what the eligible items could free. A project folder contains its build output, so only the larger

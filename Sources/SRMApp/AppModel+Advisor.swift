@@ -77,7 +77,7 @@ extension AppModel {
             let context = cleanupContext
             let key = AdviceFactsCache.StorageKey(snapshot: inv.snapshotID, context: context)
             if adviceFacts.storage?.key != key {
-                adviceFacts.storage = (key, StorageFacts.make(inv, review: CleanupReviewBuilder.review(inv, context: context)))
+                adviceFacts.storage = (key, StorageFacts.make(inv, review: CleanupReviewBuilder.review(inv, context: context).withoutDeleted(cleanupResults)))
             }
             i.storage = adviceFacts.storage?.facts
         }

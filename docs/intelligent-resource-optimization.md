@@ -99,7 +99,7 @@ Records are small; lists are large and contain file names. They are treated sepa
 - A **record** follows the same rule but is kept as history until the user deletes it.
 - Unknown at any point means keep. An unreadable record keeps everything it could refer to.
 - One exclusive lock on the journal folder covers retention and the start of an operation, so that two processes cannot pass each other. The conditions are read again under the lock.
-- Only the user starts it: Storage page and `loadvian cleanup history prune`, with number and size shown first. No automatic removal (keeps D-257).
+- Only the user starts it: Storage page and `loadvian cleanup prune`, with number and size shown first. No automatic removal (keeps D-257).
 
 Acceptance: tests with two processes, a crash between every two steps, an unreachable service, an unreadable record and a pending `finish`.
 

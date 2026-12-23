@@ -99,6 +99,13 @@ final class CleanupReviewTests: XCTestCase {
         XCTAssertTrue(build.recreationCosts.contains(.symbolicationLoss))
         XCTAssertEqual(r.eligibleUpperBytes, c.reclaimableUpperBytes, "the same bytes count once")
         XCTAssertEqual(r.overlapping(build.target).map(\.id), [c.id])
+        func result(_ outcome: CleanupOutcome, _ seconds: Double) -> CleanupItemResult {
+            CleanupItemResult(approvalID: "a", operation: .deleteBuildProducts, target: build.target, label: "", location: "", outcome: outcome, failures: [],
+                              errorCode: nil, estimatedBytes: nil, freeBytesBefore: nil, freeBytesAfter: nil, startedAt: r.createdAt,
+                              finishedAt: r.createdAt.addingTimeInterval(seconds))
+        }
+        XCTAssertEqual(r.withoutDeleted([result(.deleted, 1)]).candidates, [c], "deleted since the measurement")
+        XCTAssertEqual(r.withoutDeleted([result(.refused, 1), result(.deleted, -1)]), r)
     }
 
     func testIncompleteOrActiveOrUnknownWorkNeverBecomesEligible() throws {
