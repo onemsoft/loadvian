@@ -148,7 +148,8 @@ Not authorized in Phase 02. The approval package (disposable device, conditions,
 | Mechanism | `launchctl disable`/`enable` of an allow-list of launchd services inside the simulator, then a restart of the simulator. No root, no Full Disk Access, no network, no change to the runtime or to app data |
 | Persistence | CoreSimulator keeps the overrides in `/private/var/tmp/com.apple.CoreSimulator.SimDevice.<UDID>/disabled.plist`. They survive a simulator restart and an erase, not a clone. A Mac restart may clear them (indirect evidence, not verified) |
 | `off` | Turns on **all** managed services. This is the Apple standard, not the previous state |
-| `on --keep …` | Sets the managed set exactly: listed labels on, the rest off. Loadvian uses it to restore an exact earlier state |
+| `on --keep …` | Sets the managed set exactly: listed labels on, the rest off |
+| Way back | Turning a service on again writes an explicit "enabled" override. SimSlim cannot remove an override, so a service that had none before does not return to its original state |
 | Always enabled | Three labels are always turned on again; a simulator where they are disabled cannot be restored exactly and is refused |
 | 0.17+ | `simslim auto` can manage simulators in the background; Loadvian refuses a simulator it manages |
 
@@ -162,6 +163,8 @@ Decision: keep SimSlim as an optional external tool (D-215). Rewriting it would 
 | Restore after an update | Loadvian runs a private copy of the verified build (`~/Library/Application Support/Loadvian/tools`, 0700/0500, hashed before every use). When the installed file changes, that copy still restores but does not optimize |
 | Runtime | iOS/iPadOS 18.5 up to, not including, 28. Supported by the upstream source, **not yet verified live by Loadvian** |
 | Boot state | Booted or Shutdown |
+| Way back (D-227) | Every service to be turned off already has an override (disabled or explicitly enabled) in the original state. Otherwise `baseline_not_restorable`. **A simulator that never ran has none and is refused; most others are expected to be refused as well** (assumption until V-2501; Q-057) |
+| Foreign changes | The same services have an override as in the original state, and those SimSlim never touches have the same one. Otherwise `foreign_change`: restoring is possible, optimizing is not |
 | Memory pressure | Booted: normal or warning. Shutdown (it is booted for verification): normal |
 | State | Store and launchd must agree for a booted simulator; links, foreign owners and unreadable files are refused |
 
@@ -182,16 +185,18 @@ The user can keep further groups. A service shared with a kept group stays on. A
 
 | Result | Meaning | Record | Hold |
 |---|---|---|---|
-| `verified` | the wanted state was read back | `optimized`, or removed after a restore | released |
+| `verified` | exactly the wanted overrides were read back | `optimized`, or `resolved` after a restore | released |
 | `not_applied` | the previous state was read back | as before | released |
 | `partial` | a known state in between | `partial`; restore or optimize again | released |
 | `uncertain` | timeout, interruption or unreadable state | stays `applying`/`restoring` | kept until recovery |
 
 SimSlim's exit status never decides the result. Nothing is retried automatically. A started operation cannot be cancelled.
 
-**Record.** One private file per simulator, `~/Library/Application Support/Loadvian/optimization/<UDID>.json` (0600, atomic, flushed to disk and read back). It holds every stored override before Loadvian's first change (managed, always-enabled, foreign, explicit "enabled") and the tool identity; another profile keeps that first original state. A missing, unreadable or incompatible record refuses optimizing **and** restoring and is never deleted. There is no fallback to the Apple standard (D-221).
+**Record.** One private file per simulator, `~/Library/Application Support/Loadvian/optimization/<UDID>.json` (0600, atomic, flushed to disk and read back). It holds every stored override before Loadvian's first change (managed, always-enabled and foreign; off and explicit "enabled") and the tool identity; another profile keeps that first original state. A missing, unreadable or incompatible record refuses optimizing **and** restoring and is never deleted. There is no fallback to the Apple standard (D-221).
 
-**Verified restore.** Every service SimSlim can affect is on or off exactly as recorded, and no foreign service changed during the run. SimSlim writes an explicit "enabled" override where there was none before; the effect is the same, and the report gives the number. The record is marked `resolved`, the hold ends, and only then is the record deleted.
+**Verified restore (D-227).** The override store is exactly the recorded one: off, explicitly on and none are three different states, for managed and foreign services alike. Any difference is `partial`: the report counts it and the record stays open. When only differences remain that SimSlim cannot change, a further restore is refused (`original_not_reachable`); if they disappear, the next restore closes the record without running the tool.
+
+**Journal and hold (D-228).** The record names the hold that wrote it and counts its writes. A write replaces only the record the operation knows, in one step under a file lock shared by all processes. The final entry (`resolved` after a restore) is on disk before the hold ends; afterwards the operation neither writes nor deletes anything, so a delayed client cannot touch the record of the next one. `resolved` entries stay and are replaced by the next operation. Only the record of a deleted simulator is deleted, under the hold. A hold whose record belongs to another operation counts as a hold without a record.
 
 **Recovery** (`loadvian optimize recover <UDID>` or "Check Result"): changes no simulator. Take the hold over (the earlier process ended, no process works on the simulator) → read the real state twice → write the record durably → release. A failure at any step keeps the simulator held; run it again (D-222). A hold without a readable record stays, unless two complete inventories show that the simulator was deleted.
 
@@ -199,4 +204,4 @@ SimSlim's exit status never decides the result. Nothing is retried automatically
 
 ### 10.5 Measurement
 
-Sum of `phys_footprint` of the simulator's own processes, installed apps excluded; five readings 3 s apart, before the change and 45 s after the state was verified. The result is the difference of the medians ± the sum of both half ranges. There is **no** difference, only the reason, when a side was not measured, a reading or a process could not be read, there are fewer than three readings, the uptime is outside 30 s–10 min or differs by more than 5 min, or the number of running apps changed (D-225). Otherwise the result is `comparable`, or `indicative` when it is unstable or within its own uncertainty. In practice a simulator that has run for a long time gets no comparison. SimSlim's published savings are never shown as Loadvian results.
+Sum of `phys_footprint` of the simulator's own processes, installed apps excluded; five readings 3 s apart, before the change and 45 s after the state was verified. The result is the difference of the medians ± the sum of both half ranges. There is **no** difference, only the reason, when a side was not measured, a reading or a process could not be read (also when not even its owner could be established, D-230), there are fewer than three readings, the uptime is outside 30 s–10 min or differs by more than 5 min, or the number of running apps changed (D-225). Otherwise the result is `comparable`, or `indicative` when it is unstable or within its own uncertainty. In practice a simulator that has run for a long time gets no comparison. SimSlim's published savings are never shown as Loadvian results.

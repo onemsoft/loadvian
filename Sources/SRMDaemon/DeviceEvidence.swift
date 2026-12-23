@@ -79,25 +79,27 @@ extension DeviceEvidenceRules {
 
     /// Tools whose arguments select simulators.
     static let simulatorTools: Set<String> = ["xcodebuild", "simctl", "simslim", "idb", "idb_companion", "maestro", "appium", "detox"]
-    /// `simctl` and `simslim` commands that use no simulator.
-    private static let neutralCommands: Set<String> = [
-        "list", "help", "runtime", "logverbose", "create", "--version", "-v", "version", "--help", "-h", "profiles",
-    ]
 
     /// Work that uses a simulator without naming an exact one.
     static func isUnattributedWork(_ p: ObservedProcess, executable: String) -> Bool {
-        // `xcrun simctl …` before it becomes `simctl`, and tools started through an interpreter (`node …/appium`).
-        let names = [executable] + p.arguments.prefix(3)
+        // `xcrun … simctl …` before it becomes `simctl`, and tools started through an interpreter (`node …/appium`).
+        let isXcrun = (executable as NSString).lastPathComponent == "xcrun"
+        let names = [executable] + (isXcrun ? p.arguments[...] : p.arguments.prefix(3))
         guard let (index, tool) = names.enumerated().lazy.compactMap({ i, s -> (Int, String)? in
             let name = (s as NSString).lastPathComponent
             return simulatorTools.contains(name) ? (i, name) : nil
         }).first else { return false }
         // Index 0 is the executable, which is argument 0 as well.
         let rest = Array(p.arguments.dropFirst(max(index, 1)))
-        switch tool {
-        case "xcodebuild": return isUnattributedTestRun(rest)
-        case "simctl", "simslim": return isUnattributedSimulatorCommand(rest)
-        default: return !rest.contains(where: isSimulatorUDID)
+        return switch tool {
+        case "xcodebuild": isUnattributedTestRun(rest)
+        case "simctl": SimulatorSelector.simctl(rest) == .undetermined
+        case "simslim": SimulatorSelector.simslim(rest) == .undetermined
+        case "idb": SimulatorSelector.idb(rest) == .undetermined
+        case "idb_companion": SimulatorSelector.leadingOption(rest, ["--udid"]) == .undetermined
+        case "maestro": SimulatorSelector.leadingOption(rest, ["--device", "--udid"]) == .undetermined
+        // A server or a configuration file decides: the arguments never tell which simulator.
+        default: true
         }
     }
 
@@ -111,19 +113,6 @@ extension DeviceEvidenceRules {
         }
     }
 
-    /// `booted`, `all`, a device name or a missing selector may mean any simulator.
-    private static func isUnattributedSimulatorCommand(_ arguments: [String]) -> Bool {
-        var rest = arguments[...]
-        while let option = rest.first, option == "--set" || option == "--noxpc" {
-            rest = rest.dropFirst(option == "--set" ? 2 : 1)
-        }
-        guard let command = rest.first else { return false }
-        if neutralCommands.contains(command.lowercased()) { return false }
-        let selectors = rest.dropFirst()
-        if selectors.contains(where: { ["booted", "all", "--all"].contains($0.lowercased()) }) { return true }
-        return !selectors.contains(where: isSimulatorUDID)
-    }
-
     static func isSimulatorUDID(_ s: String) -> Bool { s.utf8.count == 36 && UUID(uuidString: s) != nil }
 
     /// A simulator UDID, or a physical device: 40 hex digits, or 8 and 16 hex digits with a dash.
@@ -132,6 +121,133 @@ extension DeviceEvidenceRules {
         func hex(_ t: Substring) -> Bool { t.utf8.allSatisfy { UInt8(ascii: "0")...UInt8(ascii: "9") ~= $0 || UInt8(ascii: "a")...UInt8(ascii: "f") ~= $0 | 0x20 } }
         let parts = s.split(separator: "-", omittingEmptySubsequences: false)
         return parts.allSatisfy(hex) && (parts.map(\.utf8.count) == [40] || parts.map(\.utf8.count) == [8, 16])
+    }
+}
+
+/// Which simulators a command line selects, read from the place where the tool itself reads them (M9-R2, D-229). A UUID
+/// anywhere else (an app argument, a file name, a new device name, a pair) selects nothing. Everything that is not
+/// understood completely is `undetermined` and counts as work on any simulator: an unknown command or option, a
+/// name, `booted`, `all`, a missing selector.
+enum SimulatorSelector: Equatable {
+    /// The command uses no existing simulator.
+    case none
+    /// Exactly these simulators, each named by its UDID.
+    case exact([String])
+    case undetermined
+
+    private static func exactly(_ s: [String]) -> SimulatorSelector {
+        !s.isEmpty && s.allSatisfy(DeviceEvidenceRules.isSimulatorUDID) ? .exact(s) : .undetermined
+    }
+
+    /// Skips options before the first positional argument; nil for an option that is not listed.
+    private static func skip(_ arguments: ArraySlice<String>, flags: Set<String>, valued: Set<String> = []) -> ArraySlice<String>? {
+        var rest = arguments
+        while let option = rest.first, option.hasPrefix("-") {
+            if flags.contains(option) {
+                rest = rest.dropFirst()
+            } else if valued.contains(option), rest.count >= 2 {
+                rest = rest.dropFirst(2)
+            } else if let eq = option.firstIndex(of: "="), valued.contains(String(option[..<eq])) {
+                rest = rest.dropFirst()
+            } else {
+                return nil
+            }
+        }
+        return rest
+    }
+
+    /// `simctl <command> <device> …` without options before the device.
+    private static let deviceFirst: Set<String> = [
+        "addmedia", "appinfo", "boot", "clone", "get_app_container", "getenv", "icloud_sync", "install", "install_app_data", "io",
+        "keychain", "listapps", "location", "logverbose", "openurl", "privacy", "push", "reboot", "rename", "shutdown", "status_bar",
+        "terminate", "ui", "uninstall", "upgrade",
+    ]
+
+    /// Per `simctl help <command>` of Xcode 27. Arguments after `simctl`.
+    static func simctl(_ arguments: [String]) -> SimulatorSelector {
+        if let first = arguments.first, ["-h", "--help", "-v", "--version"].contains(first) { return .none }
+        var rest = arguments[...]
+        while let option = rest.first, option.hasPrefix("-") {
+            guard option == "--set" || option == "--profiles", rest.count >= 2 else { return .undetermined }
+            rest = rest.dropFirst(2)
+        }
+        // Without a command it prints its usage.
+        guard let command = rest.first else { return .none }
+        let args = rest.dropFirst()
+        switch command {
+        case "help", "list", "create": return .none
+        case "runtime": return args.first == "list" ? SimulatorSelector.none : .undetermined
+        case "delete", "erase", "pair": return exactly(Array(args))
+        case "launch", "spawn":
+            let flags: Set = ["-w", "--wait-for-debugger", "-s", "--standalone", "--console", "--console-pty",
+                              "--terminate-running-process", "--checked-allocations"]
+            // `--arch`, `--stdout` and `--stderr` take their value after `=` only, `-a` as the next argument only.
+            var rest = args
+            while let option = rest.first, option.hasPrefix("-") {
+                if flags.contains(option) || ["--arch=", "--stdout=", "--stderr="].contains(where: option.hasPrefix) {
+                    rest = rest.dropFirst()
+                } else if option == "-a", rest.count >= 2 {
+                    rest = rest.dropFirst(2)
+                } else {
+                    return .undetermined
+                }
+            }
+            return exactly(Array(rest.prefix(1)))
+        case "pbcopy", "pbpaste":
+            guard let rest = skip(args, flags: ["-v"]) else { return .undetermined }
+            return exactly(Array(rest.prefix(1)))
+        case "pbsync":
+            guard let rest = skip(args, flags: ["-p", "-v", "-pv", "-vp"]), rest.count == 2 else { return .undetermined }
+            return exactly(rest.filter { $0 != "host" })
+        default:
+            // Also `pair_activate` and `unpair`, whose UUID is a pair, and `diagnose`, which reads every booted device.
+            return deviceFirst.contains(command) ? exactly(Array(args.prefix(1))) : .undetermined
+        }
+    }
+
+    /// SimSlim 0.16.0. Its options may also follow the selector, so all of them are read. Arguments after `simslim`.
+    static func simslim(_ arguments: [String]) -> SimulatorSelector {
+        let valued: Set = ["--set", "--boot-timeout", "--spawn-timeout", "--profile", "--except", "--keep", "--categories", "--save",
+                           "--requires"]
+        let flags: Set = ["--json", "--booted", "--dropped", "--no-reboot", "--preserve-boot-state", "--confirm"]
+        var positional: [String] = []
+        var rest = arguments[...]
+        while let next = rest.first {
+            if positional.isEmpty, ["-h", "--help", "-v", "--version"].contains(next) { return .none }
+            if next.hasPrefix("-") {
+                guard let after = skip(rest, flags: flags, valued: valued) else { return .undetermined }
+                rest = after
+            } else {
+                positional.append(next)
+                rest = rest.dropFirst()
+            }
+        }
+        guard let command = positional.first else { return .none }
+        let args = Array(positional.dropFirst())
+        switch command {
+        case "help", "version", "list", "profiles", "profile", "disk-categories": return .none
+        // One simulator, then other values (a name, services).
+        case "clone", "rename", "enable", "disable": return exactly(Array(args.prefix(1)))
+        case "on", "off", "status", "verify", "doctor", "measure", "top", "size", "disk-plan", "disk-clean", "boot", "shutdown", "erase",
+             "delete": return exactly(args)
+        default: return .undetermined
+        }
+    }
+
+    /// `idb <command> --udid <udid> …`: only directly after the command, because `idb launch` passes later arguments to
+    /// the app.
+    static func idb(_ arguments: [String]) -> SimulatorSelector {
+        guard let command = arguments.first, !command.hasPrefix("-") else { return .undetermined }
+        let grouped = ["ui", "file", "xctest", "crash", "debugserver"].contains(command)
+        return leadingOption(Array(arguments.dropFirst(grouped ? 2 : 1)), ["--udid"])
+    }
+
+    /// The selector option as the very first argument.
+    static func leadingOption(_ arguments: [String], _ names: [String]) -> SimulatorSelector {
+        guard let first = arguments.first else { return .undetermined }
+        if names.contains(first) { return exactly(Array(arguments.dropFirst().prefix(1))) }
+        guard let name = names.first(where: { first.hasPrefix($0 + "=") }) else { return .undetermined }
+        return exactly([String(first.dropFirst(name.count + 1))])
     }
 }
 

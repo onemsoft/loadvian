@@ -443,3 +443,4 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works | P1 |
 | TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
 | S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |
+| S-2223 | Optimization of simulators without stored overrides: needs an exact way back (Q-057, D-227). Until then new simulators, and probably most others, are refused | P0 for the product value of M9, PO decision |

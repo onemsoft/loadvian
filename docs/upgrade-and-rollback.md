@@ -207,7 +207,17 @@ The scan admission lock is **per macOS user**: `<DARWIN_USER_TEMP_DIR>/loadvian-
 No table changes. v1.2.0 rc2 and older do not know the ledger operations `optimize_simulator`/`restore_simulator`: rc2 starts normally on a store that holds one (tested) and would not protect that simulator. Therefore the store itself is closed to them (D-224):
 
 - In the transaction that writes such a row, `user_version` becomes 7 and `schema_meta.downgrade_fence` is set. In the transaction that removes the last one, it becomes 6 again. The tables stay those of schema 6; 7 is reserved, the next real schema is 8.
-- rc2 refuses version 7 as `unsupported_schema`, grants nothing and does not modify the file (tested with the installed rc2 binary on an isolated store).
+- rc2 refuses version 7 as `unsupported_schema`, grants nothing and does not modify the file.
+
+`OlderVersionTests` runs the real rc2 binary on isolated stores and sends real requests over its socket. It is skipped unless `LOADVIAN_RC2_DAEMON` names that binary, which is copied and checked by digest first.
+
+| Store | Session | Lease | Device power | Workload |
+|---|---|---|---|---|
+| Unresolved optimization, as this version leaves it | `store_unavailable` | `session_required` | `session_required` | `session_required` |
+| The same without the fence (control) | opened | **granted** | `approval_not_granted` | `cleanup_reserved` |
+| Resolved by this version | opened | granted | `approval_not_granted` | queued |
+
+In recovery mode rc2 opens no session, and all three operations need one. Without the user's approval a power operation is never accepted; the test does not create one.
 
 **Supported downgrade**
 1. `loadvian optimize downgrade-check` must report that an older version can be used (exit status 0). It lists interrupted operations, unreadable records and simulators that are still optimized.

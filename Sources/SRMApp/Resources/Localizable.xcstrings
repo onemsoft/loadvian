@@ -7249,13 +7249,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator has settings that could not be restored exactly, so nothing is changed."
+            "value": "SimSlim could not bring this simulator's service settings back exactly as they are now, so Loadvian does not optimize it. This is the case when a service to be turned off has no stored setting yet, as on a new simulator."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatörde aynen geri yüklenemeyecek ayarlar var; bu nedenle hiçbir şey değiştirilmez."
+            "value": "SimSlim bu simülatörün servis ayarlarını bugünkü hâline birebir döndüremez; bu nedenle Loadvian onu optimize etmez. Kapatılacak bir servisin henüz kayıtlı ayarı yoksa durum budur; yeni bir simülatörde de böyledir."
           }
         }
       }
@@ -7770,36 +7770,19 @@
         }
       }
     },
-    "opt.result.enabledOverrides": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ services are on as before, now through an explicit setting that SimSlim leaves behind."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ servis önceki gibi açık; ancak artık SimSlim’in bıraktığı açık bir ayarla."
-          }
-        }
-      }
-    },
     "opt.result.foreignChanges": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Something other than Loadvian changed %@ more services."
+            "value": "Something other than Loadvian changed %@ more services. Loadvian cannot bring them back."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian dışında bir şey %@ servisi daha değiştirdi."
+            "value": "Loadvian dışında bir şey %@ servisi daha değiştirdi. Loadvian bunları geri getiremez."
           }
         }
       }
@@ -8252,13 +8235,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator is back at the standard without Loadvian. A Mac restart can cause this. You can optimize it again."
+            "value": "The simulator is back at the standard without Loadvian. A Mac restart can cause this."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör Loadvian dışında standarda döndü. Mac'in yeniden başlatılması buna yol açabilir. Yeniden optimize edebilirsiniz."
+            "value": "Simülatör Loadvian dışında standarda döndü. Mac'in yeniden başlatılması buna yol açabilir."
           }
         }
       }
@@ -29968,6 +29951,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kaydedilen değerler bu uygulama tarafından ölçülür ve hizmet tarafından yapısal olarak doğrulanır (biçim, katalog ve sınırlar). Hizmet sağlayıcı depolamasını kendisi ölçmez."
+          }
+        }
+      }
+    },
+    "opt.result.unrestored": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ services do not have exactly their original setting."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ servisin ayarı özgün ayarıyla birebir aynı değil."
+          }
+        }
+      }
+    },
+    "opt.refusal.foreign_change": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something else changed service settings of this simulator since Loadvian recorded its original state. It can be restored, but not optimized further."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian özgün durumu kaydettikten sonra başka bir şey bu simülatörün servis ayarlarını değiştirdi. Geri yüklenebilir ama yeniden optimize edilemez."
+          }
+        }
+      }
+    },
+    "opt.refusal.original_not_reachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The services Loadvian turned off are on again, but other settings still differ from the original state and Loadvian cannot change those. The record is kept."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian’ın kapattığı servisler yeniden açık; ancak başka ayarlar özgün durumdan hâlâ farklı ve Loadvian bunları değiştiremez. Kayıt korunur."
           }
         }
       }

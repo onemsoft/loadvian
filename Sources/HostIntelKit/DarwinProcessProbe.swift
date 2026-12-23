@@ -56,11 +56,18 @@ public struct DarwinProcessProbe: ProcessProbe {
             cpuTimeNanoseconds: usage.cpu))
     }
 
-    public func ownerUID(pid: Int32) -> UInt32? {
-        var info = proc_bsdshortinfo()
-        let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size else { return nil }
-        return info.pbsi_uid
+    public func owner(pid: Int32) -> ProcessOwner {
+        for attempt in 0..<3 {
+            if attempt > 0 { usleep(5_000) }
+            var info = proc_bsdshortinfo()
+            let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
+            if proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size {
+                return info.pbsi_status == UInt32(SZOMB) ? .gone : .user(info.pbsi_uid)
+            }
+            // Only ESRCH proves the end; signal 0 delivers nothing. Any other failure says nothing about the process.
+            if errno == ESRCH || (kill(pid, 0) != 0 && errno == ESRCH) { return .gone }
+        }
+        return .unknown
     }
 
     private func executablePath(_ pid: Int32) -> String? {

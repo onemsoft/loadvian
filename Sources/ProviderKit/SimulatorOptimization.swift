@@ -79,7 +79,8 @@ public enum OptimizationProfile: String, Sendable, Hashable, Codable, CaseIterab
     }
 }
 
-/// Which service overrides a simulator has right now: every stored override, not only those the tool manages.
+/// Which service overrides a simulator has right now: every stored override, not only those the tool manages. An
+/// override that says "enabled" is not the same as none (M9-R2, D-227): the simulator's store differs.
 public struct OptimizationObservation: Sendable, Hashable, Codable {
     /// Disabled services the tool manages.
     public var disabled: Set<String>
@@ -89,14 +90,17 @@ public struct OptimizationObservation: Sendable, Hashable, Codable {
     public var disabledOther: Set<String>
     /// Services the tool can touch that carry an explicit "enabled" override.
     public var explicitlyEnabled: Set<String>
+    /// Services the tool never touches that carry an explicit "enabled" override.
+    public var enabledOther: Set<String>
     public var booted: Bool
 
     public init(disabled: Set<String>, disabledAlwaysEnabled: Set<String> = [], disabledOther: Set<String> = [],
-                explicitlyEnabled: Set<String> = [], booted: Bool) {
+                explicitlyEnabled: Set<String> = [], enabledOther: Set<String> = [], booted: Bool) {
         self.disabled = disabled
         self.disabledAlwaysEnabled = disabledAlwaysEnabled
         self.disabledOther = disabledOther
         self.explicitlyEnabled = explicitlyEnabled
+        self.enabledOther = enabledOther
         self.booted = booted
     }
 

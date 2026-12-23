@@ -217,20 +217,51 @@ final class ProductionServerTests: XCTestCase {
     func testAmbiguousSimulatorSelectorsCountAsWork() {
         let other = "0F4E2A1C-1111-4222-8333-94445555FFFF"
         func work(_ line: String, exe: String? = nil) -> Bool {
-            let args = line.components(separatedBy: " ").map { $0.replacingOccurrences(of: "_", with: " ") }
+            let args = line.components(separatedBy: " ").map { $0.replacingOccurrences(of: "~", with: " ") }
             return DeviceEvidenceRules.optimizationHostWork(udid: udid, processes: [process(9, exe ?? "/x/" + args[0], args)], excludingPID: 1) > 0
         }
-        for line in ["xcodebuild test", "xcodebuild test -destination name=iPhone_17", "xcodebuild test -destination id=OTHER",
+        for line in ["xcodebuild test", "xcodebuild test -destination name=iPhone~17", "xcodebuild test -destination id=OTHER",
                      "xcodebuild test -destination id=\(other) -destination name=iPhone",
                      "xcodebuild test-without-building -xctestrun a.xctestrun", "xcodebuild build -destination id=\(udid)",
-                     "simctl boot booted", "simctl spawn booted log stream", "simctl shutdown all", "simctl boot iPhone_17",
+                     "simctl boot booted", "simctl spawn booted log stream", "simctl shutdown all", "simctl boot iPhone~17",
                      "simctl --set testing boot iPhone", "xcrun simctl install booted a.app", "simctl boot \(udid.lowercased())",
-                     "simslim on", "simslim off --all", "idb launch com.x", "appium", "node /x/bin/appium", "maestro test flow.yaml"] {
+                     "simslim on", "simslim off --all", "idb launch com.x", "appium", "node /x/bin/appium", "maestro test flow.yaml",
+                     // An unrelated UUID is not a selector (M9-R2): app arguments, names, files, pairs, option values.
+                     "simctl launch booted com.x \(other)", "simctl spawn booted log \(other)", "simctl rename iPhone~17 \(other)",
+                     "simctl clone iPhone \(other)", "simctl install booted \(other)", "simctl openurl booted \(other)",
+                     "simctl --set \(other) boot iPhone", "simctl getenv iPhone \(other)",
+                     "simctl launch --stdout=\(other) booted com.x", "simctl launch -a \(other) booted com.x",
+                     "simctl privacy booted grant photos \(other)", "simctl push booted \(other) a.json",
+                     "simctl pair_activate \(other)", "simctl unpair \(other)", "simctl pair \(other) iPhone",
+                     "simctl erase \(other) booted", "simctl delete \(other) unavailable", "simctl delete unavailable",
+                     "simctl pbsync \(other) booted", "simctl pbsync host host", "simctl diagnose --udid=\(other)",
+                     "simctl logverbose enable", "simctl runtime delete \(other)",
+                     // Unknown commands and options.
+                     "simctl teleport \(other)", "simctl boot --new \(other)", "simctl launch --new \(other) com.x",
+                     "simctl --new boot \(other)", "simctl --set=x boot \(other)", "simctl boot", "simctl launch --console",
+                     "simctl boot \(other)0", "simctl boot {\(other)}",
+                     "xcrun --sdk iphonesimulator simctl boot booted", "xcrun -sdk iphonesimulator -v simctl launch booted com.x \(other)",
+                     "simslim on --keep \(other)", "simslim on iPhone --profile \(other)", "simslim rename iPhone \(other)",
+                     "simslim enable iPhone \(other)", "simslim erase \(other) iPhone", "simslim watch --json", "simslim on --new \(other)",
+                     "simslim --set \(other) on iPhone",
+                     "idb launch com.x --udid \(other)", "idb launch com.x \(other)", "idb --udid \(other) launch com.x",
+                     "idb_companion --grpc-port 1 \(other)", "idb_companion --udid all", "maestro test \(other).yaml",
+                     "maestro test --env ID=\(other) flow.yaml", "maestro test flow.yaml \(other)", "maestro --device \(other),booted test f",
+                     "appium --default-capabilities \(other)", "detox test --device-name \(other)"] {
             XCTAssertTrue(work(line), line)
         }
-        for line in ["xcodebuild build -scheme A", "xcodebuild test -destination platform=iOS_Simulator,id=\(other)",
+        for line in ["xcodebuild build -scheme A", "xcodebuild test -destination platform=iOS~Simulator,id=\(other)",
                      "xcodebuild test -destination id=00008150-000A1B2C3D4E401C", "simctl list devices", "simctl boot \(other)",
-                     "simslim profiles --json", "simslim on \(other)", "idb launch --udid \(other) com.x", "vim simctl.md"] {
+                     "simslim profiles --json", "simslim on \(other)", "idb launch --udid \(other) com.x", "vim simctl.md",
+                     "simctl --set testing boot \(other)", "simctl boot \(other) --arch=arm64", "simctl erase \(other) \(other)",
+                     "simctl launch -w --console-pty --arch=arm64 --stdout=/x \(other) com.x booted all",
+                     "simctl spawn -s -a arm64 \(other) /bin/x booted", "simctl rename \(other) booted", "simctl clone \(other) all",
+                     "simctl pbcopy -v \(other)", "simctl pbsync -v host \(other)", "simctl create X type runtime", "simctl runtime list",
+                     "simctl help boot", "simctl --version", "simctl", "xcrun --sdk iphonesimulator simctl boot \(other)",
+                     "simslim on --preserve-boot-state --keep com.a,com.b \(other)", "simslim on \(other) --boot-timeout 15m",
+                     "simslim rename \(other) booted", "simslim list --booted", "idb ui tap --udid \(other) 1 2",
+                     "idb_companion --udid \(other) --grpc-port 1", "maestro --device \(other) test flow.yaml",
+                     "maestro --udid=\(other) test flow.yaml"] {
             XCTAssertFalse(work(line), line)
         }
         XCTAssertFalse(work("Simulator", exe: "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator"))

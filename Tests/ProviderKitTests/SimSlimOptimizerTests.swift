@@ -101,12 +101,14 @@ final class SimSlimOptimizerTests: XCTestCase {
         let c = try await tool.catalog().get()
         let none = try await tool.observe(udid: udid, booted: false, catalog: c).get()
         XCTAssertEqual(none.disabled, [], "no store means nothing is disabled")
-        try writeStore(["com.apple.a": true, "com.apple.b": false, "com.apple.foreign": true, "com.apple.always": true])
+        try writeStore(["com.apple.a": true, "com.apple.b": false, "com.apple.foreign": true, "com.apple.always": true,
+                        "com.apple.foreign2": false])
         let o = try await tool.observe(udid: udid, booted: false, catalog: c).get()
         XCTAssertEqual(o.disabled, ["com.apple.a"])
         XCTAssertEqual(o.disabledAlwaysEnabled, ["com.apple.always"])
         XCTAssertEqual(o.disabledOther, ["com.apple.foreign"], "every stored override is seen, not only the managed ones")
         XCTAssertEqual(o.explicitlyEnabled, ["com.apple.b"])
+        XCTAssertEqual(o.enabledOther, ["com.apple.foreign2"], "an explicit \"enabled\" is not the same as no override")
 
         // Booted: launchd's answer and the store must agree.
         let contradiction = await tool.observe(udid: udid, booted: true, catalog: c)

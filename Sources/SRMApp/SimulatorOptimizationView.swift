@@ -209,7 +209,7 @@ struct SimulatorOptimizationSection: View {
                      r.bootStateChanged ? L("opt.result.bootStateChanged") : nil,
                      r.holdPending && r.outcome != .uncertain ? L("opt.result.holdPending") : nil,
                      r.foreignChanges > 0 ? L("opt.result.foreignChanges", String(r.foreignChanges)) : nil,
-                     r.remainingEnabledOverrides > 0 ? L("opt.result.enabledOverrides", String(r.remainingEnabledOverrides)) : nil,
+                     r.unrestoredServices > 0 ? L("opt.result.unrestored", String(r.unrestoredServices)) : nil,
                      r.outcome == .verified && r.comparison == nil ? noComparison(r.comparisonObstacles) : nil]
         NoticeView(level: r.outcome == .verified ? .normal : .warning, title: title,
                    message: notes.compactMap { $0 }.joined(separator: " "))
@@ -219,8 +219,8 @@ struct SimulatorOptimizationSection: View {
     @ViewBuilder private func actions(_ s: OptimizationStatus?) -> some View {
         let o = model.optimization
         let refusal = s?.refusal.flatMap(OptimizationRefusal.Code.init(rawValue:))
-        // Restoring has fewer conditions than optimizing: this one does not stop it.
-        let restoreAllowed = refusal == nil || refusal == .providerRestoreOnly
+        // Restoring has fewer conditions than optimizing: these do not stop it.
+        let restoreAllowed = refusal.map { [.providerRestoreOnly, .foreignChange, .baselineNotRestorable].contains($0) } ?? true
         HStack {
             Button(L("opt.optimize")) { sheet = .optimize }
                 .disabled(s == nil || refusal != nil || o.running != nil)

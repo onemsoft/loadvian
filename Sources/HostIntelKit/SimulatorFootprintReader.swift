@@ -34,9 +34,14 @@ public enum SimulatorFootprintReader {
         for pid in pids {
             if case .record(let r) = probe.read(pid: pid) {
                 records[pid] = r
-            } else if probe.ownerUID(pid: pid) == uid {
-                // It still runs and belongs to this user: it may be part of the simulator, so the sum has a hole.
-                complete = false
+                continue
+            }
+            switch probe.owner(pid: pid) {
+            case .gone: break
+            case .user(let owner) where owner != uid: break
+            // It may be part of the simulator, so the sum has a hole: a running process of this user, or one about
+            // which nothing at all could be read (M9-R2, D-230).
+            case .user, .unknown: complete = false
             }
         }
         var sims: [Int32: [String]] = [:]

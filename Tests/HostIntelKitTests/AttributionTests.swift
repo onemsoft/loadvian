@@ -44,9 +44,9 @@ final class FakeProcessProbe: ProcessProbe, @unchecked Sendable {
     }
     func listPIDs() -> Result<[Int32], ProbeFailure> { .success(table.keys.sorted()) }
     func read(pid: Int32) -> ProcessReadResult { table[pid] ?? .exited }
-    /// Processes that exist although reading them failed.
-    var owners: [Int32: UInt32] = [:]
-    func ownerUID(pid: Int32) -> UInt32? { if case .record(let r)? = table[pid] { r.uid } else { owners[pid] } }
+    /// What is known about processes that could not be read.
+    var owners: [Int32: ProcessOwner] = [:]
+    func owner(pid: Int32) -> ProcessOwner { if case .record(let r)? = table[pid] { .user(r.uid) } else { owners[pid] ?? .gone } }
     func launchdSimUDIDs(pid: Int32) -> Result<[String], ProbeFailure> {
         argsReadFor.append(pid)
         return .success(simArgs[pid] ?? [])
@@ -302,13 +302,19 @@ final class AttributionTests: XCTestCase {
         XCTAssertNil(SimulatorFootprintReader.read(udid: udidB, bootedUDIDs: [udidA], probe: probe), "not booted")
         let partial = FakeProcessProbe(records + [rec(144, 140, runtime + "/usr/libexec/x", footprint: nil)], simArgs: [140: [udidA]])
         XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: partial)?.complete, false)
-        // M-01: a process that exists but cannot be read is a gap; one that ended or belongs to root is not.
-        for (result, owner, complete) in [(ProcessReadResult.denied, me, false), (.exited, me, false), (.denied, 0, true)] as [(ProcessReadResult, UInt32, Bool)] {
+        // M-01: a process that cannot be read is a gap, also when not even its owner is known. Only one that verifiably
+        // ended or belongs to another user is not.
+        for (result, owner, complete) in [(ProcessReadResult.denied, ProcessOwner.user(me), false), (.exited, .user(me), false),
+                                          (.exited, .unknown, false), (.denied, .unknown, false),
+                                          (.denied, .user(0), true), (.exited, .gone, true)] {
             let hidden = FakeProcessProbe(records, simArgs: [140: [udidA], 150: [udidB]])
             hidden.table[145] = result
             hidden.owners = [145: owner]
             XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: hidden)?.complete, complete, "\(result) \(owner)")
         }
+        // Live: an existing process has an owner, a pid that cannot exist is gone.
+        XCTAssertEqual(DarwinProcessProbe().owner(pid: getpid()), .user(getuid()))
+        XCTAssertEqual(DarwinProcessProbe().owner(pid: 99_999_999), .gone)
         let ended = FakeProcessProbe(records, exited: [145], simArgs: [140: [udidA], 150: [udidB]])
         XCTAssertEqual(SimulatorFootprintReader.read(udid: udidA, bootedUDIDs: [udidA], probe: ended)?.complete, true)
         let orphan = FakeProcessProbe(records + [rec(146, 1, runtime + "/usr/libexec/y", footprint: MB)], simArgs: [140: [udidA], 150: [udidB]])

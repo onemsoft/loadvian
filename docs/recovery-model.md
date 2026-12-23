@@ -88,4 +88,5 @@ A started operation leaves two traces: the daemon's hold (`uncertain`) and the c
 | Crash during `recover`, before or after the record | Hold `uncertain`, owned by the ended process | `recover` again |
 | Release or finish not confirmed | Correct record, hold kept | `recover` |
 | Ledger unreadable | Every simulator blocked | Automatic retry; otherwise repair the store |
-| Record missing or unreadable | Hold and file kept, nothing guessed | Delete the simulator in Xcode, then `recover` |
+| Client held up until after its hold ended | The record of the next operation, untouched | None: the late write is refused (D-228) |
+| Record missing, unreadable or written by another operation | Hold and file kept, nothing guessed | Delete the simulator in Xcode, then `recover` |

@@ -268,10 +268,10 @@ enum OptimizationCLI {
             if let c = r.comparison { s += "Memory: \(comparison(c))\n" } else if r.outcome == .verified {
                 s += "Memory: no before/after comparison (\(obstacles(r.comparisonObstacles))).\n"
             }
-            if r.foreignChanges > 0 { s += "Note: \(r.foreignChanges) services SimSlim never touches were changed by something else.\n" }
-            if r.remainingEnabledOverrides > 0 {
-                s += "Note: \(r.remainingEnabledOverrides) services are on as before, now through an explicit 'enabled' setting SimSlim leaves behind.\n"
+            if r.foreignChanges > 0 {
+                s += "Note: \(r.foreignChanges) services SimSlim never touches were changed by something else. Loadvian cannot bring them back.\n"
             }
+            if r.unrestoredServices > 0 { s += "Note: \(r.unrestoredServices) services do not have exactly their original setting.\n" }
             if r.bootStateChanged { s += "The simulator is not in the running state it had before.\n" }
             if r.holdPending, r.outcome != .uncertain { s += "The service did not confirm the end. Run 'optimize recover \(r.udid)'.\n" }
             return s
@@ -299,7 +299,9 @@ enum OptimizationCLI {
             case .deviceChanging: "The simulator is starting or stopping. Try again when it has finished."
             case .runtimeUnsupported: "This simulator's system version is not supported (\(OptimizationRuntimeGate.range))."
             case .stateUnreadable: "The simulator's current settings could not be read reliably."
-            case .baselineNotRestorable: "The simulator has settings that could not be restored exactly, so nothing is changed."
+            case .baselineNotRestorable: "SimSlim could not bring this simulator's service settings back exactly as they are now, so Loadvian does not optimize it. This is the case when a service to be turned off has no stored setting yet, as on a new simulator."
+            case .foreignChange: "Something else changed service settings of this simulator since Loadvian recorded its original state. It can be restored, but not optimized further."
+            case .originalNotReachable: "The services Loadvian turned off are on again, but other settings still differ from the original state and Loadvian cannot change those. The record is kept."
             case .journalUnreadable: "Loadvian's record of the original state cannot be read. Nothing is changed, and the record is kept."
             case .journalFailed: "Loadvian could not save its record of the previous state."
             case .noRecordedState: "Loadvian has no record of an earlier state of this simulator, so it restores nothing."

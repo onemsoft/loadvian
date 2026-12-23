@@ -126,7 +126,8 @@ public struct SimSlimOptimizer: SimulatorOptimizationTool {
         let observation = OptimizationObservation(
             disabled: fromStore, disabledAlwaysEnabled: stored.off.intersection(always),
             disabledOther: stored.off.subtracting(catalog.labels).subtracting(always),
-            explicitlyEnabled: stored.on.intersection(catalog.labels.union(always)), booted: booted)
+            explicitlyEnabled: stored.on.intersection(catalog.labels.union(always)),
+            enabledOther: stored.on.subtracting(catalog.labels).subtracting(always), booted: booted)
         guard booted else { return .success(observation) }
         // Booted: launchd itself is asked (through the tool); the stored overrides must tell the same story.
         guard let exe = trust.verifiedCopy(catalog.tool, source: nil) else { return .failure(.incompatible) }
