@@ -306,9 +306,12 @@ public struct SessionOptimizer: SimulatorOptimizationTool {
         let result = await command.value
         if resumed { return result }
         if result == .notStarted { return .notStarted }
+        // It reported success although nobody resumed it: it ran unbound, so where it acted is unknown. Never "nothing
+        // was started"; in another start it counts as a command that may have reached that start.
+        if result == .finished { return await isCurrent(session, udid) ? .failed : .sessionChanged }
         guard await isCurrent(session, udid) else { return otherwise }
-        // The command ended, or did not appear in time, without being bound.
-        return result == .finished ? .failed : .interrupted
+        // It ended with an error or did not appear in time, without being bound.
+        return .interrupted
     }
 
     static func nowMicroseconds() -> Int64 {

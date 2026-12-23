@@ -34,6 +34,7 @@ Loadvian can stop background services of one **running** simulator that are not 
 - Verified on iOS 26.5 (23F73) iPhone simulators only. Every other system build and every iPad simulator is refused.
 - Every stop command is tied to the start of the simulator you approved. If the simulator is restarted in between, the remaining commands are ended and nothing is stopped in the new start; Loadvian then asks you to check the result.
 - A simulator whose last operation did not end is offered that check first, not another optimization.
+- Known limit: tying a command to one start relies on behaviour of Xcode's `simctl`, checked with Xcode 27.3. With another Xcode version Loadvian still never reports an unconfirmed result as success, but the protection against a restart in between is not verified there.
 - Memory gains differ per simulator and are shown only when Loadvian measured them.
 
 ### A redesigned app

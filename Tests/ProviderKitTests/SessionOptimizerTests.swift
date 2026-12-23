@@ -16,6 +16,8 @@ private final class Procs: @unchecked Sendable {
     var parent: Int32 = 7
     var stopped = true
     var readable = true
+    /// The command runs at once, as if `-w` had no effect.
+    var unbound = false
     var resumed: [SessionChild] { lock.withLock { _resumed } }
     var killed: [SessionChild] { lock.withLock { _killed } }
 
@@ -70,7 +72,7 @@ private final class Runner: CommandRunner, @unchecked Sendable {
             return answers[spec.arguments.last ?? ""] ?? answers[spec.arguments[1]] ?? .success(.exited(0))
         }
         defer { lock.withLock { running -= 1 } }
-        if spec.arguments.contains("-w") {
+        if spec.arguments.contains("-w"), !procs.unbound {
             // Suspended until someone resumes or ends it; a cancelled `simctl` leaves it behind.
             let child = procs.spawn(Array(spec.arguments.dropFirst(4)))
             while true {
@@ -332,6 +334,16 @@ final class SessionOptimizerTests: XCTestCase {
         XCTAssertEqual(r, .wrongSession)
         XCTAssertEqual(procs.resumed.count, 1)
         XCTAssertEqual(procs.killed.count, 1)
+
+        // The command ran without being resumed (as if `-w` had no effect): never a success, and never "nothing was
+        // started". In another start it may have acted there.
+        procs.unbound = true
+        r = await tool.stop(udid: udid, services: service, in: one)
+        XCTAssertEqual(r, .failed)
+        let ran = runner.argv.count
+        r = await tool(sessions: { _ in [runner.argv.count == ran ? one : other] }).stop(udid: udid, services: service, in: one)
+        XCTAssertEqual(r, .sessionChanged)
+        procs.unbound = false
 
         // The children of the approved start cannot be read: nothing is created.
         procs.readable = false

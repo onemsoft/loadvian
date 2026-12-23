@@ -275,6 +275,84 @@ final class PhysicalOptimizationTests: XCTestCase {
         XCTAssertEqual(try settings(), before)
     }
 
+    /// V-2507 (D-284), the refused case itself: the simulator is restarted between the comparison of the start and the
+    /// creation of the second stop command. The test proves that this command was created suspended under the NEW start,
+    /// that it was never resumed and is gone afterwards, and that its service is still loaded. It is ended by Loadvian or
+    /// by `simctl`, which Loadvian cancels first; whichever is faster.
+    func testGACommandCreatedUnderAnotherStartIsEndedNotResumed() async throws {
+        final class Log: @unchecked Sendable {
+            private let lock = NSLock()
+            private var _signals: [(child: SessionChild, signal: Int32, underApproved: Bool)] = []
+            var approved: Int32 = 0
+            private var _seen: [SessionChild] = []
+            func saw(_ c: [SessionChild]) { lock.withLock { for x in c where !_seen.contains(x) { _seen.append(x) } } }
+            var seen: [SessionChild] { lock.withLock { _seen } }
+            func add(_ c: SessionChild, _ s: Int32, _ under: Bool) { lock.withLock { _signals.append((c, s, under)) } }
+            var signals: [(child: SessionChild, signal: Int32, underApproved: Bool)] { lock.withLock { _signals } }
+        }
+        struct Restarting: CommandRunner {
+            let count = EndingRunner.Count(), inner = ProcessCommandRunner(), udid: String
+            func run(_ spec: CommandSpec) async throws -> CommandResult {
+                if spec.arguments.contains("bootout"), count.next() == 2 {
+                    // Not cancellable: the restart must be complete before the command is created.
+                    let inner = inner, udid = udid
+                    await Task.detached {
+                        for verb in ["shutdown", "boot"] {
+                            _ = try? await inner.run(CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", verb, udid], label: verb,
+                                                                 timeout: .seconds(120), maxStdoutBytes: 4096))
+                        }
+                    }.value
+                }
+                return try await inner.run(spec)
+            }
+        }
+        let s = service()
+        let plan = try await s.preview(udid: udid, profile: .balanced).get()
+        let services = Array(plan.target.sorted().prefix(2)), log = Log()
+        log.approved = plan.session.processID
+        let live = SessionProcesses.live
+        let watched = SessionProcesses(children: live.children, signal: { child, signal in
+            log.add(child, signal, live.children(log.approved)?.contains { $0.pid == child.pid } == true)
+            return live.signal(child, signal)
+        })
+        let runner = Restarting(udid: udid)
+        let tool = SessionOptimizer(runner: runner, provider: SimSlimProvider(runner: runner, trust: SimSlimTrust(directory: base + "/tools")), sessions: { u in
+            SimulatorFootprintReader.roots(udid: u)?.map { SimulatorBootSession(processID: $0.pid, startMicroseconds: $0.startMicroseconds) }
+        }, processes: watched, bindWait: .seconds(30))
+        // An observer of its own: what exists under any other start of this simulator with the arguments of the second command.
+        let second = SessionOptimizer.stopArguments(services[1]), id = udid, approved = plan.session.processID
+        let observer = Task.detached {
+            while !Task.isCancelled {
+                for root in SimulatorFootprintReader.roots(udid: id) ?? [] where root.pid != approved {
+                    log.saw((live.children(root.pid) ?? []).filter { $0.arguments == second })
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        let result = await tool.stop(udid: udid, services: Set(services), in: plan.session)
+        observer.cancel()
+        let now = try XCTUnwrap(try tool.session(udid: udid).get())
+        XCTAssertNotEqual(now, plan.session, "the simulator runs in another start")
+        for e in log.signals {
+            show("G signal \(e.signal == SIGCONT ? "resume" : "end") pid \(e.child.pid) \(e.child.arguments.joined(separator: " ")) under approved start: \(e.underApproved)")
+        }
+        show("G result \(result)")
+        // The first command was resumed under the approved start; the second was created under the new start and ended there.
+        XCTAssertEqual(log.signals.filter { $0.signal == SIGCONT }.map(\.child.arguments), [SessionOptimizer.stopArguments(services[0])])
+        XCTAssertTrue(log.signals.filter { $0.signal == SIGCONT }.allSatisfy(\.underApproved))
+        // The refused case happened: the second command existed, suspended, under the new start, and was never resumed.
+        show("G seen under the new start: \(log.seen.map { "pid \($0.pid) stopped \($0.stopped)" })")
+        XCTAssertFalse(log.seen.isEmpty, "the command was created under the new start")
+        XCTAssertTrue(log.seen.allSatisfy(\.stopped), "and never ran there")
+        XCTAssertTrue(log.signals.filter { $0.signal == SIGKILL }.allSatisfy { !$0.underApproved && $0.child.stopped && $0.child.arguments == second })
+        XCTAssertEqual(result, .sessionChanged)
+        try await Task.sleep(for: .seconds(25))
+        let seen = try await tool.observe(udid: udid, booted: true, services: Set(services)).get()
+        show("G new start: \(seen.loaded.sorted()) loaded")
+        XCTAssertEqual(seen.loaded, Set(services), "nothing was stopped in the new start")
+        XCTAssertEqual(try XCTUnwrap(live.children(now.processID)).filter { $0.arguments.contains("bootout") }, [])
+    }
+
     /// The simulator is restarted by something else while it is optimized: nothing is left, and nothing has to be done.
     func testDARestartFromOutsideEndsIt() async throws {
         let s = service(), before = try settings()

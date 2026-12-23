@@ -1,6 +1,6 @@
 # M14 — Bağımsız Kabul ve Yayın Hazırlığı: Ara Rapor
 
-Tarih: 2026-12-23 · Dal: `claude/project-thread-ytrfog` (yerel, push yok) · Başlangıç: `943a74e` (M13 belgeleri; uygulama kodu `e1a286b`) · Kararlar: D-278 – D-285
+Tarih: 2026-12-23 · Dal: `claude/project-thread-ytrfog` (yerel, push yok) · Başlangıç: `943a74e` (M13 belgeleri; uygulama kodu `e1a286b`) · Kararlar: D-278 – D-286
 
 Durum: **optimizasyon kapısı açık (D-285), yayın adayı henüz üretilmedi.** Hedefli denetim ve imzalı aday bekliyor.
 
@@ -44,6 +44,16 @@ Tek kullanımlık iPhone 17, iOS 26.5 (23F73), sonra silindi. Ayrıntı: `docs/s
 
 Sınırlar: tek sistem sürümü ve iPhone. İstemci, komutlar askıdayken kapanırsa o komutlar askıda kalır, hiçbir şey yapmaz ve simülatörün o başlangıcıyla birlikte biter.
 
+## Hedefli denetim (D-286)
+
+PO kararıyla v1.3.0 için Codex denetiminin yerini, değişikliği yazmayan ayrı bir oturumdaki Fable 5.2 denetimi aldı. Yalnız son değişiklik (`40325aa..cbb7baa`) denetlendi. Karar: kapı açık olarak **koşullu** yayımlanabilir; kapıyı kapatmayı gerektiren kusur yok.
+
+| Denetim bulgusu | Yapılan |
+|---|---|
+| Küçük kusur: sürdürülmeden başarıyla biten komut, başlangıç değişmişse ilk komut için "hiçbir şey başlamadı" sayılıyordu | Düzeltildi: artık "başlangıç değişti" (belirsiz) ya da aynı başlangıçta "başarısız"; birim testi eklendi |
+| Fiziksel test, komutun yeni başlangıç altında gerçekten oluştuğunu kanıtlamıyordu | Yeni fiziksel test eklendi ve geçti: ikinci komut yeni başlangıç altında **askıda görüldü**, sürdürülmedi, sonra yok oldu; iki servis de yeni başlangıçta yüklü |
+| `-w` Xcode'un `simctl` davranışı; tablo Xcode sürümünü sabitlemiyor; koşular tek seferlik | Bilinen sınır olarak sürüm notlarına ve §11.5'e yazıldı (Xcode 27.3 ile denendi) |
+
 ## S-3007
 
 Son işlemi bitmemiş (kaydı `applying`, `restoring` ya da okunamayan) simülatör artık optimize edilebilir gösterilmiyor. Öneri motoru, `loadvian optimize eligibility` ve MCP aracı bunu yalnız kayıttan biliyor (`recovery_needed`); kimsenin önce durumu sorması gerekmiyor.
@@ -52,14 +62,13 @@ Son işlemi bitmemiş (kaydı `applying`, `restoring` ya da okunamayan) simülat
 
 - Tam regresyon `8dffb21` üzerinde: **865 test, 0 hata**. PO talimatıyla tekrarlanmadı.
 - Son değişiklik için hedefli koşu (ProviderKit, SRMCLI, hizmetin production testleri, AdvisorKit, MCP, IPC, çeviri): **266 test, 0 hata**.
-- Fiziksel: `testFStopCommandsAreBoundToOneStart` geçti (153 saniye).
+- Fiziksel: `testFStopCommandsAreBoundToOneStart` (153 saniye) ve `testGACommandCreatedUnderAnotherStartIsEndedNotResumed` (57 saniye) geçti. İki tek kullanımlık simülatör de silindi.
 - Yayın derlemesi: temizlik yürütme ve inceleme modu simgeleri yok; `cleanup run/finish` → `feature_disabled` (inceleme sırasında doğrulandı). Temizlik kapısına dokunulmadı.
 
 ## Açık kalanlar
 
-1. **Hedefli denetim** (ayrı oturum): kapsam `docs/reviews/m14-codex-audit-brief.md` içinde.
-2. **İmzalı ve notarize edilmiş yayın adayı**, ardından `release/v1.3.0/RC_MANIFEST.md`.
-3. **Kurulum için ayrı PO onayı:** kaynak SHA, artifact SHA-256, yedek ve geri dönüş adımlarıyla.
-4. Elle yapılacak denetimler: V-2602, V-2701, V-2801, V-2802, V-2803, V-2901 (S-3006 dahil), V-2902. V-2505 (iOS 27.x ve iPad) sonraki sürümde.
+1. **İmzalı ve notarize edilmiş yayın adayı**, ardından `release/v1.3.0/RC_MANIFEST.md`.
+2. **Kurulum için ayrı PO onayı:** kaynak SHA, artifact SHA-256, yedek ve geri dönüş adımlarıyla.
+3. Elle yapılacak denetimler: V-2602, V-2701, V-2801, V-2802, V-2803, V-2901 (S-3006 dahil), V-2902. V-2505 (iOS 27.x ve iPad) sonraki sürümde.
 
 Push, merge, tag, GitHub Release, Homebrew ve web sitesi yapılmadı.
