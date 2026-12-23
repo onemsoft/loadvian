@@ -265,3 +265,19 @@ New disposable iPhone 17, iOS 26.5 (23F73), deleted afterwards; memory pressure 
 **V-2507, one attempt with one service.** `simctl spawn -w <UDID> launchctl bootout …` created a suspended `launchctl` whose parent was the current `launchd_sim`. The service stayed loaded until `SIGCONT`, then it was stopped and `simctl` returned the exit status. In a second run the simulator was restarted while the process was suspended: the process ended with its start and the service in the new start stayed loaded. This supports a binding by comparing the parent before resuming. It is not a proof for other system versions, for many commands at once, or for a client that ends in between.
 
 **Not covered:** other runtimes, iPad, a Mac restart, single app functions beyond opening the apps, long use, and the approval steps in the app.
+
+### 11.4 The app's screens (V-2508, 2026-12-23)
+
+Development build of `e41039b` plus the option of D-282, started with a marked test home and an isolated service (`--test-namespace --observe-simulators`); the installed app, its service and its store were not running and were not touched. Device: a disposable iPhone 17 on iOS 26.5 (23F73), created for this check and deleted after it. The iOS 27.2 devices stayed shut down.
+
+| Step | Result |
+|---|---|
+| Detail panel | "iOS 26.5 (23F73) · iPhone · verified", state Standard, current memory |
+| Optimization sheet | Profile, groups that can be kept, the note that it lasts until the next start, and the acknowledgement; the button stays off until it is ticked |
+| Approval while another tool held the simulator (a `simctl spawn` watcher of another app), twice | Refused with "a build, a test or another tool is using the simulator", nothing stopped, no record written |
+| Approval with a preview from an earlier start (simulator restarted in between) | Refused, nothing stopped. Not isolated: the watcher above was attached at that moment and its refusal came first, so the screen for a changed start was not seen. The rule itself is covered by V-2506 (§11.3) and the unit tests |
+| Optimize (Balanced) | 106 services stopped, record `optimized`, read back twice; memory 2.80 GB before, 1.45 GB after ("1.35 GB less, ±1.4 MB, 48 %") |
+| Restore | Loadvian asked for the restart and waited (record `restoring`); after `simctl shutdown` and `boot` by hand the record became `resolved` and the panel showed "Restored" |
+| App ended by force during the operation (record `applying`) | After the next start: "Check needed", Optimize off, "Check Result" offered; the check read the simulator and reported "Partly applied" with the stopped groups (record `partial`); restore and a restart by hand ended in `resolved` |
+
+Not covered: the installed app with the default namespace (the gate is closed, D-278), iOS 27.x and iPad (V-2505), VoiceOver (V-2901). Findings: S-3006 and S-3007 in `docs/product-backlog.md`.

@@ -124,6 +124,7 @@ args.removeFirst()
 var stateDir = SRMPaths.defaultStateDirectory()
 var runtimeDir = SRMPaths.defaultRuntimeDirectory()
 var testNamespace = false
+var observeSimulators = false
 var stateDirGiven = false
 var runtimeDirGiven = false
 var fixturePath: String?
@@ -153,6 +154,14 @@ while i < args.count {
     case "--policy-fixture": policyFixturePath = value("--policy-fixture")
     case "--acknowledge": acknowledge = true
     case "--no-observation": observation = false
+    case "--observe-simulators":
+        // Development builds only (D-282): the isolated service reads the real simulator list, so that the app's
+        // optimization screens can be checked on an approved disposable simulator without the user's own store.
+        #if DEBUG
+        observeSimulators = true
+        #else
+        fail("--observe-simulators exists in development builds only", 64)
+        #endif
     case "--tick-ms": tickMs = number("--tick-ms", 10...5_000)
     case "--session-idle-ms":
         timing.sessionIdleTimeoutMilliseconds = Int64(number("--session-idle-ms", 1_000...3_600_000)); timingOverridden = true
@@ -173,6 +182,7 @@ while i < args.count {
 for p in [stateDir, runtimeDir] where !p.hasPrefix("/") { fail("directories must be absolute paths", 64) }
 if timingOverridden && !testNamespace { fail("timing overrides require --test-namespace", 64) }
 if fixturePath != nil && !testNamespace { fail("--fixture requires --test-namespace", 64) }
+if observeSimulators && !testNamespace { fail("--observe-simulators requires --test-namespace", 64) }
 if policyFixturePath != nil && !testNamespace { fail("--policy-fixture requires --test-namespace", 64) }
 if let p = policyFixturePath, !p.hasPrefix("/") { fail("--policy-fixture must be an absolute path", 64) }
 let namespace: AuthorityNamespaceKind = testNamespace ? .test : .default
@@ -269,7 +279,7 @@ case "run":
             let sampler = HostSignalSampler()
             sources.hostSignals = { sampler.next() }
         }
-        if !testNamespace {
+        if !testNamespace || observeSimulators {
             // Observation only: `simctl list -j` never boots, creates or changes a device.
             let discovery = SimulatorDiscovery(runner: ProcessCommandRunner(), clock: SystemClock())
             sources.observedDevices = {
