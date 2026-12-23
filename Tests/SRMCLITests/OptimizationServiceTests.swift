@@ -76,8 +76,9 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
         XCTAssertTrue(services.isDisjoint(with: stopped), "nothing is stopped twice")
         return change(stopped.union(services))
     }
-    func restart(udid: String, from session: SimulatorBootSession) async -> OptimizationToolRun {
-        try! self.session(udid: udid).get() == session ? change([]) : .wrongSession
+    /// The user restarts the simulator, unless that happened already; `onApply` says how it goes.
+    func awaitRestart(udid: String, from session: SimulatorBootSession) async {
+        if try! self.session(udid: udid).get() == session { _ = change([]) }
     }
     private func change(_ target: Set<String>) -> OptimizationToolRun {
         log.append("apply")
@@ -492,18 +493,27 @@ final class OptimizationServiceTests: XCTestCase {
         // Shut down, but not started again.
         world.onApply = { (.finished, $0) }
         _ = try await optimize(s)
-        world.onApply = { [world] t in world.boot = "Shutdown"; return (.failed, t) }
+        world.onApply = { [world] t in world.boot = "Shutdown"; return (.finished, t) }
         let down = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
-        XCTAssertEqual(down.outcome, .partial)
-        XCTAssertTrue(down.bootStateChanged)
+        XCTAssertEqual(down.outcome, .uncertain)
+        XCTAssertEqual(down.problem, .restartNotFinished)
+        // Nothing is verified yet, so nothing is unprotected: not by a check either.
+        assertRefused(await s.recover(udid: udid), .notRunning)
+        XCTAssertEqual(world.holdsNow.map(\.state), [.uncertain])
+        XCTAssertEqual(record()?.state, .restoring)
+        let open = try await s.downgradeCheck().get()
+        XCTAssertEqual(open.unresolved, [udid])
+        world.boot = "Booted"
+        let started = try await s.recover(udid: udid).get()
+        XCTAssertEqual(started.state, .external, "its owner turned one off above")
+        XCTAssertEqual(world.holdsNow, [])
         assertClosed()
 
         // The restart did not happen at all: still optimized, and it can be tried again.
-        world.boot = "Booted"
         world.onApply = { (.finished, $0) }
         _ = try await optimize(s)
         let stopped = world.stopped
-        world.onApply = { _ in (.failed, stopped) }
+        world.onApply = { _ in (.finished, stopped) }
         let none = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
         XCTAssertEqual(none.outcome, .notApplied)
         XCTAssertEqual(record()?.state, .optimized)
@@ -551,14 +561,21 @@ final class OptimizationServiceTests: XCTestCase {
             for point in [\World.onReserve, \.onBegin] {
                 let (w, s, p) = try await prepared()
                 w[keyPath: point] = { (w.start, w.stopped) = (500, []) }
-                assertRefused(await s.execute(p), operation == .restore && point == \.onReserve ? .noRecordedState : .planChanged)
+                if operation == .restore, point == \.onBegin {
+                    // The user was quick: this is the restart the restore waits for.
+                    let r = try await s.execute(p).get()
+                    XCTAssertEqual(r.outcome, .verified)
+                } else {
+                    assertRefused(await s.execute(p), operation == .restore ? .noRecordedState : .planChanged)
+                }
                 XCTAssertEqual(w.applied, [])
                 XCTAssertEqual(w.start, 500)
                 XCTAssertEqual(w.holdsNow, [])
                 XCTAssertNotEqual(record()?.isUnresolved, true)
             }
             // While commands run: a late one may have hit the new start, whatever the tool noticed.
-            let runs: [OptimizationToolRun] = operation == .optimize ? [.sessionChanged, .finished, .failed] : [.sessionChanged, .failed]
+            // A restore runs none.
+            let runs: [OptimizationToolRun] = operation == .optimize ? [.sessionChanged, .finished, .failed] : []
             for run in runs {
                 let (w, s, p) = try await prepared()
                 w.onApply = { _ in w.start = 500; return (run, ["com.apple.w1"]) }
@@ -758,8 +775,8 @@ final class OptimizationServiceTests: XCTestCase {
             func stop(udid: String, services: Set<String>, in session: SimulatorBootSession) async -> OptimizationToolRun {
                 live() ? await w.stop(udid: udid, services: services, in: session) : .interrupted
             }
-            func restart(udid: String, from session: SimulatorBootSession) async -> OptimizationToolRun {
-                live() ? await w.restart(udid: udid, from: session) : .interrupted
+            func awaitRestart(udid: String, from session: SimulatorBootSession) async {
+                if live() { await w.awaitRestart(udid: udid, from: session) }
             }
         }
         for operation in [SimulatorOptimizationOperation.optimize, .restore] {
@@ -936,7 +953,7 @@ final class OptimizationServiceTests: XCTestCase {
         c = try await s.downgradeCheck().get()
         XCTAssertTrue(c.isSafe)
         _ = try await optimize(s)
-        world.onApply = { _ in (.interrupted, []) }
+        world.onApply = { [world] _ in world.boot = "Shutdown"; return (.finished, []) }
         _ = try await s.execute(try await s.restorePreview(udid: udid).get()).get()
         c = try await s.downgradeCheck().get()
         XCTAssertEqual(c.unresolved, [udid])
@@ -1027,9 +1044,10 @@ final class OptimizationServiceTests: XCTestCase {
             if journal.load(udid).active == nil { _ = try await optimize(a) }
             let restore = try await a.restorePreview(udid: udid).get()
             if viaRecovery {
-                // The tool did restore, but its end is unknown: the recovery finds the original state.
-                w.onApply = { (.interrupted, $0) }
+                // Shut down, and started again only after the wait: the recovery finds the original state.
+                w.onApply = { w.boot = "Shutdown"; return (.finished, $0) }
                 _ = try await a.execute(restore).get()
+                w.boot = "Booted"
                 w.onApply = { (.finished, $0) }
             }
             let ran = LockedCounter()

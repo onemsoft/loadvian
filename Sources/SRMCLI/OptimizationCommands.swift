@@ -219,17 +219,19 @@ enum OptimizationCLI {
         static func preview(_ p: OptimizationPreview) -> String {
             var s = p.operation == .optimize
                 ? "Optimize \(p.name) (\(p.udid), \(p.runtime), \(p.deviceFamily)) with profile \(p.profile?.rawValue ?? "-")\n"
-                : "Restore \(p.name) (\(p.udid), \(p.runtime)): restart it, so that all its services run again\n"
+                : "Restore \(p.name) (\(p.udid), \(p.runtime)): after you restart it, all its services run again\n"
             if p.operation == .optimize { s += "  service list: SimSlim \(p.tool.version), verified build \(p.tool.executableSHA256.prefix(12))\n" }
             s += "  background services stopped: \(p.current.count) now, \(p.target.count) afterwards\n"
             if !p.effects.isEmpty {
                 s += "  will not work or may fail afterwards:\n"
                 for e in p.effects { s += "    \(e.id): \(e.downside)\n" }
             }
-            s += p.operation == .restore ? "  The simulator restarts: apps running in it close. Save your work first.\n"
+            s += p.operation == .restore ? "  Loadvian does not restart it. After your confirmation, restart it yourself within 10 minutes; Loadvian waits and checks the result:\n"
+                + "    Simulator app: Device > Restart, or: xcrun simctl shutdown \(p.udid) && xcrun simctl boot \(p.udid)\n"
+                + "  Apps running in it close when you restart it. Save your work first.\n"
                 : "  The simulator keeps running. This lasts until it is shut down or restarted; no setting is stored.\n"
                 + "  Apps already open may lose functions that use these services. Going back later needs a restart of the simulator.\n"
-            s += "  Apps and data in the simulator are not deleted. It takes up to a few minutes and cannot be cancelled.\n"
+            s += "  Apps and data in the simulator are not deleted.\(p.operation == .optimize ? " It takes up to a few minutes and cannot be cancelled." : "")\n"
             return s
         }
 
@@ -265,9 +267,9 @@ enum OptimizationCLI {
             var s: String = switch r.outcome {
             case .verified: r.operation == .optimize ? "Optimized until the simulator is shut down or restarted. The stopped services were read back twice.\n"
                 : "Restored. The simulator was restarted and every service from before is loaded again.\n"
-            case .notApplied: "Nothing changed.\n"
+            case .notApplied: r.operation == .optimize ? "Nothing changed.\n" : "The simulator was not restarted. Nothing changed; its services are still stopped.\n"
             case .partial: r.operation == .optimize ? "Only a part was applied. Run 'optimize restore' to go back, or 'optimize apply' again.\n"
-                : "Not everything is back.\(r.bootStateChanged ? " Start the simulator: its services load with every start." : " Run 'optimize restore' again.")\n"
+                : "Not everything is back. Run 'optimize restore' again.\n"
             case .uncertain: "Not completed: \(r.problem.map(problem) ?? "the result could not be verified.")\n"
                 + "Loadvian keeps this simulator blocked until you run: \(SRMIdentity.cliName) optimize recover \(r.udid)\n"
             }
@@ -286,6 +288,7 @@ enum OptimizationCLI {
             switch p {
             case .commandInterrupted: "a command did not end as expected and may have changed something."
             case .sessionChanged: "the simulator was shut down or restarted by something else meanwhile. A command may have reached the new start."
+            case .restartNotFinished: "the simulator was shut down and not started again. Start it first."
             case .stateUnreadable: "the simulator's state could not be read back."
             case .journalFailed: "Loadvian could not save its record of the result."
             case .endNotConfirmed: "the state was read and saved, but the Loadvian service did not confirm the end."
@@ -297,6 +300,7 @@ enum OptimizationCLI {
             case .checking: "Checking the simulator..."
             case .measuringBefore: "Measuring memory..."
             case .applying: "Changing the simulator (up to a few minutes)..."
+            case .waitingForRestart: "Restart the simulator now. Waiting up to 10 minutes..."
             case .verifying: "Reading the services back..."
             case .measuringAfter: "Waiting for the simulator to settle, then measuring memory..."
             }

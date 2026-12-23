@@ -210,7 +210,9 @@ struct SimulatorOptimizationSection: View {
         let op = r.operation.rawValue
         let title = r.outcome == .verified ? L("opt.result.verified.\(op)") : L("opt.result.\(r.outcome.rawValue)")
         let notes = [r.problem.map { L("opt.problem.\($0.rawValue)") },
-                     L(r.outcome == .verified ? "opt.result.verified.\(op).detail" : "opt.result.\(r.outcome.rawValue).detail"),
+                     L(r.outcome == .verified ? "opt.result.verified.\(op).detail"
+                       : r.outcome == .notApplied && r.operation == .restore ? "opt.result.not_applied.restore.detail"
+                       : "opt.result.\(r.outcome.rawValue).detail"),
                      r.bootStateChanged ? L("opt.result.bootStateChanged") : nil,
                      r.foreignChanges > 0 ? L("opt.result.foreignChanges", String(r.foreignChanges)) : nil,
                      r.unrestoredServices > 0 ? L("opt.result.unrestored", String(r.unrestoredServices)) : nil,

@@ -60,13 +60,13 @@ final class PhysicalOptimizationTests: XCTestCase {
 
     override func tearDown() { server?.stop() }
 
-    private func service(_ runner: any CommandRunner = ProcessCommandRunner()) -> SimulatorOptimizationService {
+    private func service(_ runner: any CommandRunner = ProcessCommandRunner(), restartWait: Duration = .seconds(180)) -> SimulatorOptimizationService {
         let live = SimulatorOptimizationService.live(.live(), surface: .cli)
         let trust = SimSlimTrust(directory: base + "/tools")
         return SimulatorOptimizationService(
             tool: SessionOptimizer(runner: runner, provider: SimSlimProvider(runner: runner, trust: trust), sessions: { u in
                 SimulatorFootprintReader.roots(udid: u)?.map { SimulatorBootSession(processID: $0.pid, startMicroseconds: $0.startMicroseconds) }
-            }),
+            }, restartWait: restartWait),
             coordination: DaemonOptimizationCoordination(socketPath: base + "/run/" + SRMPaths.socketFileName, surface: .cli),
             journal: FileOptimizationJournal(directory: URL(fileURLWithPath: base + "/journal")),
             inventory: live.inventory, pressure: live.pressure, measure: live.measure)
@@ -82,10 +82,18 @@ final class PhysicalOptimizationTests: XCTestCase {
         XCTAssertTrue(r.succeeded, arguments.joined(separator: " "))
     }
 
+    /// The test takes the part of the user: it restarts the simulator while Loadvian waits.
     private func restore(_ s: SimulatorOptimizationService) async throws {
         let p = try await s.restorePreview(udid: udid).get()
         show(OptimizationCLI.Text.preview(p))
-        let r = try await s.execute(p).get()
+        async let result = s.execute(p)
+        try await Task.sleep(for: .seconds(8))
+        let waiting = try await s.status(udid: udid).get()
+        XCTAssertEqual(waiting.state, .inProgress, "protected while it waits")
+        XCTAssertEqual(try s.tool.session(udid: udid).get(), p.session, "Loadvian did not restart it")
+        try await simctl(["shutdown", udid])
+        try await simctl(["boot", udid])
+        let r = try await result.get()
         show(OptimizationCLI.Text.report(r))
         XCTAssertEqual(r.outcome, .verified)
         XCTAssertEqual(r.unrestoredServices, 0)
@@ -136,6 +144,77 @@ final class PhysicalOptimizationTests: XCTestCase {
         show(OptimizationCLI.Text.status(st))
         XCTAssertEqual(st.state, .partial)
         try await restore(s)
+        XCTAssertEqual(try settings(), before)
+    }
+
+    /// V-2506: the mechanisms of M9-R3 and D-238 only. Another command restarts the simulator at each critical point.
+    func testEOneStartOfTheSimulator() async throws {
+        let before = try settings(), s = service()
+        func restart() async throws {
+            try await simctl(["shutdown", udid])
+            try await simctl(["boot", udid])
+            try await Task.sleep(for: .seconds(20))
+        }
+        // 1. After the approval: refused, nothing stopped, nothing held.
+        let old = try await s.preview(udid: udid, profile: .balanced).get()
+        try await restart()
+        guard case .failure(let e) = await s.execute(old) else { return XCTFail("an old approval was used") }
+        XCTAssertEqual(e.code, .planChanged)
+        var st = try await s.status(udid: udid).get()
+        XCTAssertEqual(st.state, .standard)
+        show("1 restarted after the approval: \(e.code.rawValue), \(st.state.rawValue)")
+
+        // 2. In the middle of stopping: uncertain and protected until the new start was read.
+        struct Restarting: CommandRunner {
+            let count = EndingRunner.Count(), inner = ProcessCommandRunner(), udid: String
+            func run(_ spec: CommandSpec) async throws -> CommandResult {
+                if spec.arguments.contains("bootout"), count.next() == 40 {
+                    for verb in ["shutdown", "boot"] {
+                        _ = try await inner.run(CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", verb, udid], label: verb,
+                                                            timeout: .seconds(120), maxStdoutBytes: 4096))
+                    }
+                }
+                return try await inner.run(spec)
+            }
+        }
+        let cut = service(Restarting(udid: udid))
+        let r = try await cut.execute(try await cut.preview(udid: udid, profile: .balanced).get()).get()
+        show("2 " + OptimizationCLI.Text.report(r))
+        XCTAssertEqual(r.outcome, .uncertain)
+        XCTAssertTrue(r.recoveryRequired)
+        let open = try await cut.downgradeCheck().get()
+        XCTAssertEqual(open.unresolved, [udid])
+        try await Task.sleep(for: .seconds(20))
+        st = try await cut.recover(udid: udid).get()
+        show("2 recovered: " + OptimizationCLI.Text.status(st))
+        XCTAssertTrue([.partial, .standard].contains(st.state))
+        if st.state == .partial { try await restore(cut) }
+
+        // 3. The unchanged path, and a restore by the user's own restart.
+        let done = try await s.execute(try await s.preview(udid: udid, profile: .balanced).get()).get()
+        show("3 " + OptimizationCLI.Text.report(done))
+        XCTAssertEqual(done.outcome, .verified)
+        try await restore(s)
+
+        // 4. Only shut down: nothing is verified, so the protection stays until the next start was read.
+        let short = service(restartWait: .seconds(20))
+        _ = try await short.execute(try await short.preview(udid: udid, profile: .balanced).get()).get()
+        let approved = try await short.restorePreview(udid: udid).get()
+        async let waiting = short.execute(approved)
+        try await Task.sleep(for: .seconds(8))
+        try await simctl(["shutdown", udid])
+        let down = try await waiting.get()
+        show("4 " + OptimizationCLI.Text.report(down))
+        XCTAssertEqual(down.problem, .restartNotFinished)
+        guard case .failure(let off) = await short.recover(udid: udid) else { return XCTFail("released without a verification") }
+        XCTAssertEqual(off.code, .notRunning)
+        try await simctl(["boot", udid])
+        try await Task.sleep(for: .seconds(20))
+        st = try await short.recover(udid: udid).get()
+        show("4 recovered: " + OptimizationCLI.Text.status(st))
+        XCTAssertEqual(st.state, .standard)
+        let end = try await short.downgradeCheck().get()
+        XCTAssertTrue(end.isSafe)
         XCTAssertEqual(try settings(), before)
     }
 

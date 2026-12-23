@@ -5889,13 +5889,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I understand that the simulator restarts and running apps close."
+            "value": "I will restart the simulator myself, and I understand that its running apps close."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatörün yeniden başlatılacağını ve çalışan uygulamaların kapanacağını anlıyorum."
+            "value": "Simülatörü kendim yeniden başlatacağım ve çalışan uygulamalarının kapanacağını anlıyorum."
           }
         }
       }
@@ -7674,13 +7674,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator is restarted. All background services then run again, as its own settings say."
+            "value": "After you approve, restart the simulator: in the Simulator app, Device > Restart. Loadvian waits up to 10 minutes and then checks that all background services run again."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör yeniden başlatılır. Ardından tüm arka plan servisleri, simülatörün kendi ayarlarına göre yeniden çalışır."
+            "value": "Onayladıktan sonra simülatörü yeniden başlatın: Simulator uygulamasında Device > Restart. Loadvian en fazla 10 dakika bekler, ardından tüm arka plan servislerinin yeniden çalıştığını denetler."
           }
         }
       }
@@ -29842,13 +29842,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The simulator restarts"
+            "value": "You restart the simulator"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör yeniden başlatılır"
+            "value": "Simülatörü siz yeniden başlatırsınız"
           }
         }
       }
@@ -29859,13 +29859,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apps running in it close; save your work first. Apps and data are not deleted. This cannot be cancelled once it has started."
+            "value": "Loadvian does not shut it down. Apps running in it close when you restart it; save your work first. Apps and data are not deleted."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "İçinde çalışan uygulamalar kapanır; önce işinizi kaydedin. Uygulamalar ve veriler silinmez. Başladıktan sonra iptal edilemez."
+            "value": "Loadvian simülatörü kapatmaz. Yeniden başlattığınızda içinde çalışan uygulamalar kapanır; önce işinizi kaydedin. Uygulamalar ve veriler silinmez."
           }
         }
       }
@@ -30070,6 +30070,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Durum okundu ve kaydedildi, ancak servis işlemin bittiğini onaylamadı."
+          }
+        }
+      }
+    },
+    "opt.phase.waiting_for_restart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart the simulator now (Simulator app: Device > Restart). Loadvian is waiting…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörü şimdi yeniden başlatın (Simulator uygulaması: Device > Restart). Loadvian bekliyor…"
+          }
+        }
+      }
+    },
+    "opt.problem.restart_not_finished": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator was shut down and not started again. Start it, then check the result."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kapatıldı ama yeniden başlatılmadı. Simülatörü başlatın, ardından sonucu denetleyin."
+          }
+        }
+      }
+    },
+    "opt.result.not_applied.restore.detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator was not restarted. Its services are still stopped."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör yeniden başlatılmadı. Servisleri hâlâ durdurulmuş durumda."
           }
         }
       }

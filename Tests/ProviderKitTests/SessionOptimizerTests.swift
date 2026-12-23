@@ -203,29 +203,19 @@ final class SessionOptimizerTests: XCTestCase {
         XCTAssertEqual(runner.argv.count - start, 1)
     }
 
-    func testRestartIsShutdownThenBootOfExactlyThisSimulator() async {
-        func restart(_ answers: [String: Result<CommandTermination, CommandError>]) async -> (OptimizationToolRun, [String]) {
-            runner.answers = answers
-            let before = runner.argv.count
-            let r = await tool.restart(udid: udid, from: running)
-            let new = runner.argv.dropFirst(before)
-            XCTAssertTrue(new.allSatisfy { $0.count == 4 && $0[0] == "/usr/bin/xcrun" && $0[1] == "simctl" && $0[3] == udid })
-            return (r, new.map { $0[2] })
+    /// D-238: a restore runs no command; it only waits for another start of the simulator.
+    func testWaitingForARestartOnlyReads() async {
+        let one = running, checks = Counter(), clock = ContinuousClock()
+        let waited: Duration = await clock.measure {
+            // A gap and a simulator that is shut down are not a new start.
+            await tool(sessions: { _ in [[one], nil, [], [SimulatorBootSession(processID: 8, startMicroseconds: 2)]][Int(min(checks.next() - 1, 3))] })
+                .awaitRestart(udid: udid, from: one)
         }
-        let lost = Result<CommandTermination, CommandError>.failure(.timedOut(label: "x", timeoutMilliseconds: 1))
-        let none = Result<CommandTermination, CommandError>.failure(.spawnFailed(label: "x", detail: ""))
-        for (answers, run, verbs) in [
-            ([:], OptimizationToolRun.finished, ["shutdown", "boot"]), (["shutdown": .success(.exited(1))], .failed, ["shutdown"]),
-            (["shutdown": lost], .interrupted, ["shutdown"]), (["shutdown": none], .notStarted, ["shutdown"]),
-            (["boot": .success(.exited(1))], .failed, ["shutdown", "boot"]), (["boot": lost], .interrupted, ["shutdown", "boot"]),
-            (["boot": none], .failed, ["shutdown", "boot"]),
-        ] as [([String: Result<CommandTermination, CommandError>], OptimizationToolRun, [String])] {
-            let r = await restart(answers)
-            XCTAssertEqual(r.0, run)
-            XCTAssertEqual(r.1, verbs)
-        }
-        let all = await tool.restart(udid: "all", from: running)
-        XCTAssertEqual(all, .notStarted)
+        XCTAssertEqual(checks.next(), 5)
+        XCTAssertLessThan(waited, .seconds(20))
+        await SessionOptimizer(runner: runner, provider: SimSlimProvider(runner: runner), sessions: { _ in [one] }, restartWait: .zero)
+            .awaitRestart(udid: udid, from: one)
+        XCTAssertEqual(runner.argv, [])
     }
 
     /// D-235: the approved start is compared before every command.
@@ -237,8 +227,6 @@ final class SessionOptimizerTests: XCTestCase {
             let sessions: @Sendable (String) -> [SimulatorBootSession]? = { _ in reading }
             let stop = await tool(sessions: sessions).stop(udid: udid, services: services, in: one)
             XCTAssertEqual(stop, .wrongSession)
-            let restart = await tool(sessions: sessions).restart(udid: udid, from: one)
-            XCTAssertEqual(restart, .wrongSession)
         }
         XCTAssertEqual(runner.argv, [], "nothing was started")
 
@@ -251,12 +239,6 @@ final class SessionOptimizerTests: XCTestCase {
         let gaps = Counter()
         let read = await tool(sessions: { _ in gaps.next() % 2 == 0 ? [one] : nil }).stop(udid: udid, services: ["com.apple.a"], in: one)
         XCTAssertEqual(read, .finished)
-
-        // Somebody else started it between our shutdown and our boot.
-        let before = runner.argv.count, again = Counter()
-        let restart = await tool(sessions: { _ in [again.next() == 1 ? one : other] }).restart(udid: udid, from: one)
-        XCTAssertEqual(restart, .sessionChanged)
-        XCTAssertEqual(runner.argv.dropFirst(before).map { $0[2] }, ["shutdown"])
     }
 
     /// M-01: a number only under comparable conditions.

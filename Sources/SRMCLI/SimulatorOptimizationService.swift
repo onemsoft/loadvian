@@ -188,7 +188,7 @@ public struct OptimizationDowngradeCheck: Codable, Sendable, Hashable {
 }
 
 public enum OptimizationPhase: String, Codable, Sendable, Hashable, CaseIterable {
-    case checking, measuringBefore = "measuring_before", applying, verifying, measuringAfter = "measuring_after"
+    case checking, measuringBefore = "measuring_before", applying, waitingForRestart = "waiting_for_restart", verifying, measuringAfter = "measuring_after"
 }
 
 public struct OptimizationReport: Codable, Sendable, Hashable {
@@ -208,6 +208,8 @@ public struct OptimizationReport: Codable, Sendable, Hashable {
         case commandInterrupted = "command_interrupted"
         /// The simulator was shut down or restarted by something else while commands were running.
         case sessionChanged = "session_changed"
+        /// Restore only: the simulator was shut down and not started again in time, so nothing could be verified.
+        case restartNotFinished = "restart_not_finished"
         case stateUnreadable = "state_unreadable"
         /// The state was read, but Loadvian's record of it could not be saved.
         case journalFailed = "journal_failed"
@@ -565,7 +567,7 @@ public struct SimulatorOptimizationService: Sendable {
             return leftOpen() ? unresolved(.journalFailed) : refused
         }
         // The service looks for other work once more in `begin`; the first command starts right after its answer.
-        progress(.applying)
+        if plan.operation == .optimize { progress(.applying) }
         if case .failure(let e) = await whileInventoryRefreshes({ await coordination.begin(hold) }) {
             // The answer may have been lost: nothing ran, and `not_started` releases the hold in either state.
             let undone = await undo()
@@ -574,8 +576,14 @@ public struct SimulatorOptimizationService: Sendable {
             if case .record(let r) = journal.load(plan.udid), r.operationId != hold.id { return .failure(OptimizationRefusal(.journalFailed)) }
             return unresolved(.journalFailed)
         }
-        let run = plan.operation == .restore ? await tool.restart(udid: plan.udid, from: plan.session)
-            : await tool.stop(udid: plan.udid, services: Set(plan.target).subtracting(plan.current), in: plan.session)
+        var run = OptimizationToolRun.finished
+        if plan.operation == .restore {
+            // No command: the user restarts the simulator, Loadvian holds it and verifies what comes back (D-238).
+            progress(.waitingForRestart)
+            await tool.awaitRestart(udid: plan.udid, from: plan.session)
+        } else {
+            run = await tool.stop(udid: plan.udid, services: Set(plan.target).subtracting(plan.current), in: plan.session)
+        }
         if run == .notStarted || run == .wrongSession {
             let undone = await undo()
             guard undone.recorded else { return unresolved(.journalFailed) }
@@ -596,14 +604,11 @@ public struct SimulatorOptimizationService: Sendable {
         guard run != .sessionChanged else { return await uncertain(.sessionChanged) }
         guard let observed = plan.operation == .restore ? await observeReturn(plan.udid, current.services, current.original)
             : await observeStable(plan.udid, current.services) else { return await uncertain(.stateUnreadable) }
-        /// Only an unbroken start proves which one the commands reached. A restore ends the approved start itself; when it
-        /// reports a failure and another start is running, something else started that one.
-        func foreign(_ o: OptimizationObservation) -> Bool {
-            guard o.session != plan.session else { return false }
-            return plan.operation == .optimize || (run == .failed && o.session != nil)
-        }
+        /// Only an unbroken start proves which one the commands reached. A restore runs none and expects another start.
+        func foreign(_ o: OptimizationObservation) -> Bool { plan.operation == .optimize && o.session != plan.session }
         report.bootStateChanged = observed.session == nil
         guard !foreign(observed) else { return await uncertain(.sessionChanged) }
+        guard observed.session != nil else { return await uncertain(.restartNotFinished) }
         let changing = record
         func settle(_ o: OptimizationObservation) -> Bool {
             report.foreignChanges = current.observed.overrides.differences(o.overrides)
@@ -720,6 +725,8 @@ public struct SimulatorOptimizationService: Sendable {
         let current = journal.load(udid)
         guard case .record(let r) = current else { return await stop(.journalUnreadable) }
         if found != nil, r.operationId != hold.id { return await stop(.journalMissing) }
+        // Shut down for a restore: its services can be verified only in the next start. Until then it stays protected.
+        guard r.state != .restoring || observed.session != nil else { return await stop(.notRunning) }
         guard write(r.settled(by: observed), hold, over: current) else { return await stop(.journalFailed) }
         if found == nil {
             guard await coordination.finish(hold.id, outcome: .notStarted, reason: nil) else { return refuse(.serviceUnavailable) }
