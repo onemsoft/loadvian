@@ -51,7 +51,7 @@ No root, no privileged helper, no network listener, no telemetry, no account. Ag
 
 Requirements: a Mac with **Apple silicon**, **macOS 26 or later** (tested on macOS 27.2.1 with Xcode 27.2), and Xcode for simulator features.
 
-1. Download `Loadvian-1.0.0.dmg` from [GitHub Releases](https://github.com/onemsoft/loadvian/releases) and verify its checksum (see [installation](docs/installation.md#verify-the-download)).
+1. Download `Loadvian-1.3.0.dmg` from [GitHub Releases](https://github.com/onemsoft/loadvian/releases) and verify its checksum (see [installation](docs/installation.md#verify-the-download)).
 2. Open the DMG and drag **Loadvian** to Applications. The app is signed with Developer ID and notarized by Apple.
 3. Open Loadvian. The CLI ships inside the app at `/Applications/Loadvian.app/Contents/Helpers/loadvian`.
 
@@ -121,7 +121,7 @@ On the reference Mac (MacBook Pro, Apple M4, 16 GB, macOS 27.2.1, single 60-seco
 
 ## Known limitations
 
-The published version is 1.0.0. The client table above and the items marked 1.3.0 describe the source in this repository, which is not published yet.
+The published version is 1.3.0. Versions 1.1.0 and 1.2.0 were never published; 1.3.0 contains their features.
 
 - Apple silicon and macOS 26+ only; tested on one reference configuration.
 - Coordination covers only participating agents configured to use Loadvian; other agents and processes are observed, not controlled.

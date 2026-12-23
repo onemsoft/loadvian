@@ -2,6 +2,31 @@
 
 Status: **prepared, not published** (M5-D). Nothing below exists publicly until the Product Owner runs the publication sequence.
 
+## v1.3.0 public release (M15, plan; nothing done yet)
+
+Prepared 2026-12-23 after the local acceptance (D-287). Every step below is outward-facing and runs only on the Product Owner's instruction for that step, in this order. The DMG is uploaded as it is and never rebuilt.
+
+| Item | Value |
+|---|---|
+| Binary source | `0510304b143842bb4a8e91a8bc0e7a2351cf2123`; later commits change documents and packaging metadata only (`git diff 0510304..HEAD -- Sources Tests Package.swift scripts` is empty) |
+| Asset 1 | `build/release/v1.3.0/rc-0510304/Loadvian-1.3.0.dmg`, 20,048,687 bytes, Developer ID signed, notarized (`9bc89798-c259-47ad-8c53-b6ad9b452b6a`), stapled |
+| Asset 2 | [release/v1.3.0/Loadvian-1.3.0.dmg.sha256](../release/v1.3.0/Loadvian-1.3.0.dmg.sha256) |
+| SHA-256 | `4478e91a8aae84140a2860916df74579ba7341efa248d19f7e8d4b082eb15b6b` |
+| Body | [release/v1.3.0/RELEASE_NOTES.md](../release/v1.3.0/RELEASE_NOTES.md) |
+| Tag | `v1.3.0` on the accepted head of `main` after step 2 |
+
+1. **Push the branch** `claude/project-thread-ytrfog` (the guard in `scripts/guardrails` runs).
+2. **Bring it to `main`**: fast-forward `main` to the pushed head (the branch contains `origin/main`; no merge commit, no force), or a pull request if a review on GitHub is wanted.
+3. **Tag** `v1.3.0` on that commit and push the tag.
+4. **GitHub Release**: `gh release create v1.3.0 <asset 1> <asset 2> --repo onemsoft/loadvian --title "Loadvian 1.3.0" --notes-file release/v1.3.0/RELEASE_NOTES.md --verify-tag`. Then download the asset once and compare the SHA-256.
+5. **Homebrew**: copy [packaging/homebrew/Casks/loadvian.rb](../packaging/homebrew/Casks/loadvian.rb) (1.3.0, new SHA-256) to `onemsoft/homebrew-tap`; `brew style` and `brew audit --cask --strict --online` against the published asset.
+6. **Website** (`loadvian-web`, separate repository): version, download link and feature texts; not prepared in this repository.
+7. Record the result here and in `CLAUDE.md`.
+
+Stopping points: after step 3 nothing is visible to users yet; a release in step 4 can be withdrawn (deleted) but a download cannot be recalled. Upgrade path for users of 1.0.0: `docs/upgrade-and-rollback.md` (store v3 → v6 with a verified backup before migration).
+
+Not verified for the public release: an upgrade of a real 1.0.0 installation to 1.3.0 on a second Mac (isolated stores and the reference Mac only), and `brew upgrade` from the 1.0.0 cask.
+
 ## GitHub Release v1.0.0
 
 | Item | Value |

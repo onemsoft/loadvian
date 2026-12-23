@@ -13,7 +13,7 @@ Intel Macs are not supported.
 
 ## Install from the DMG (recommended)
 
-1. Download `Loadvian-1.0.0.dmg` and `Loadvian-1.0.0.dmg.sha256` from the [v1.0.0 release](https://github.com/onemsoft/loadvian/releases/tag/v1.0.0).
+1. Download `Loadvian-1.3.0.dmg` and `Loadvian-1.3.0.dmg.sha256` from the [v1.3.0 release](https://github.com/onemsoft/loadvian/releases/tag/v1.3.0).
 2. [Verify the download](#verify-the-download).
 3. Open the DMG and drag **Loadvian** into **Applications**.
 4. Open Loadvian from Applications. macOS shows the standard "downloaded from the internet" prompt; the app is signed with Developer ID and notarized by Apple.
@@ -22,8 +22,8 @@ Intel Macs are not supported.
 
 ```sh
 cd ~/Downloads
-shasum -a 256 -c Loadvian-1.0.0.dmg.sha256
-# Loadvian-1.0.0.dmg: OK
+shasum -a 256 -c Loadvian-1.3.0.dmg.sha256
+# Loadvian-1.3.0.dmg: OK
 ```
 
 Expected SHA-256: `d8fbf6fac9505e00757a8d04b56541ad34d65a770b4cce3468fb5ccdc64cda31`
@@ -31,8 +31,8 @@ Expected SHA-256: `d8fbf6fac9505e00757a8d04b56541ad34d65a770b4cce3468fb5ccdc64cd
 Optional signature checks:
 
 ```sh
-xcrun stapler validate Loadvian-1.0.0.dmg
-spctl --assess --type open --context context:primary-signature -vv Loadvian-1.0.0.dmg   # accepted, source=Notarized Developer ID
+xcrun stapler validate Loadvian-1.3.0.dmg
+spctl --assess --type open --context context:primary-signature -vv Loadvian-1.3.0.dmg   # accepted, source=Notarized Developer ID
 ```
 
 ## Homebrew
@@ -50,7 +50,7 @@ Recent Homebrew versions load casks from third-party taps only after you trust t
 The CLI ships inside the app:
 
 ```sh
-/Applications/Loadvian.app/Contents/Helpers/loadvian version   # loadvian 1.0.0
+/Applications/Loadvian.app/Contents/Helpers/loadvian version   # loadvian 1.3.0
 ```
 
 Optionally add it to your shell for convenience (Homebrew does this for you):

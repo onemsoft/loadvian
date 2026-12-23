@@ -1,8 +1,6 @@
-# Loadvian 1.3.0 — release notes (DRAFT, not published)
+# Loadvian 1.3.0 — release notes
 
-> Draft prepared in M14 (2026-12-23, D-279). **Not published:** there is no tag, GitHub Release, Homebrew change or website change. Publishing needs the Product Owner's approval of this wording and of one exact artifact.
->
-> "Verified" below means verified on the reference Mac or in isolated tests, as stated per item. Items marked **open** are not verified yet.
+> "Verified" below means verified on the reference Mac or in isolated tests, as stated per item.
 
 **Build smarter. Run lighter.** Loadvian 1.3 shows what the simulators, the build output and the AI coding tools on your Mac cost, tells you what is worth doing about it, and lets the agents you connect read the same advice. Loadvian 1.3 deletes nothing.
 
@@ -155,9 +153,9 @@ Loadvian observes AI tools but never terminates, signals or reconfigures them.
 
 ## Known limitations
 
-- Simulator optimization: see "Scope of this release". Binding a stop command to one start of a simulator is done by checking before and after each command; a simulator that restarts in between is detected and reported as uncertain, not prevented.
+- Simulator optimization: iOS 26.5 (23F73) iPhone simulators only. Tying a stop command to one start of the simulator relies on behaviour of Xcode's `simctl`, checked with Xcode 27.3 only; a result that cannot be confirmed is reported as uncertain, never as success.
 - Cleanup execution is not part of this release.
-- Checks by hand of the installed app (menu bar, accessibility, recommendations) are **open** until the release candidate is accepted.
+- Not yet checked by hand in the installed app: VoiceOver and full keyboard use, the cleanup review screens in English, and agent sessions in Cursor.
 
 - Provider layouts are validated for the versions above only, and only for their known storage locations.
 - Figures from the reference Mac are examples of what Loadvian can measure, not a benchmark: duration and sizes depend on each Mac.

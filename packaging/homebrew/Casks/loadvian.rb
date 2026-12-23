@@ -1,6 +1,6 @@
 cask "loadvian" do
-  version "1.0.0"
-  sha256 "d8fbf6fac9505e00757a8d04b56541ad34d65a770b4cce3468fb5ccdc64cda31"
+  version "1.3.0"
+  sha256 "4478e91a8aae84140a2860916df74579ba7341efa248d19f7e8d4b082eb15b6b"
 
   url "https://github.com/onemsoft/loadvian/releases/download/v#{version}/Loadvian-#{version}.dmg"
   name "Loadvian"
