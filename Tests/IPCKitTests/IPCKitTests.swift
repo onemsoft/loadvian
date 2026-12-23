@@ -69,7 +69,11 @@ final class FramingTests: XCTestCase {
         // M7-B.1 (v5, D-150): 4 lifecycle methods (begin/finish/reconcile/list), all trusted-app only.
         // M8-F.2A (v6, D-205): 6 AI history and project registry methods, Loadvian app and `storage` CLI only.
         // M9 (v7, D-216): 5 simulator optimization methods, Loadvian app and `optimize` CLI only.
-        XCTAssertEqual(IPCMethod.allCases.count, 49)
+        // M12 (v8, D-269): one read-only method with the totals of the AI history.
+        XCTAssertEqual(IPCMethod.allCases.count, 50)
+        XCTAssertEqual(IPCMethod.allCases.filter { $0.minimumVersion == 8 }, [.aiHistorySummary])
+        XCTAssertTrue(IPCMethod.aiHistorySummary.isExpensiveRead)
+        XCTAssertFalse(IPCMethod.aiHistorySummary.isWorkloadMutation || IPCMethod.aiHistorySummary.isLeaseMutation || IPCMethod.aiHistorySummary.requiresSession)
         let optimization: Set<IPCMethod> = [.optimizationReserve, .optimizationBegin, .optimizationFinish, .optimizationReconcile, .optimizationList]
         XCTAssertEqual(Set(IPCMethod.allCases.filter { $0.minimumVersion == 7 }), optimization)
         XCTAssertTrue(optimization.allSatisfy {
@@ -107,7 +111,8 @@ final class FramingTests: XCTestCase {
         XCTAssertTrue(IPCProtocol.supports(5))
         XCTAssertTrue(IPCProtocol.supports(6))
         XCTAssertTrue(IPCProtocol.supports(7))
-        XCTAssertFalse(IPCProtocol.supports(8))
+        XCTAssertTrue(IPCProtocol.supports(8))
+        XCTAssertFalse(IPCProtocol.supports(9))
         XCTAssertFalse(IPCProtocol.supports(0))
         XCTAssertFalse(IPCMethod.leaseValidate.isLeaseMutation)
         XCTAssertTrue(IPCMethod.leaseValidate.requiresSession)

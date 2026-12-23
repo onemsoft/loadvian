@@ -38,6 +38,8 @@ public enum MCPProtocol {
     shell commands; with coordination enabled it runs only the controlled xcodebuild adapter (run_build) and \
     simctl boot/shutdown of a leased, user-approved device (manage_device). Production coordination is \
     disabled until the user activates it; approvals are decided only by the user (request_approval asks). \
+    get_recommendations, get_ai_workspace and get_optimization_eligibility are advice for the user: no tool \
+    deletes anything or optimizes a simulator, and only the user does that in the app or terminal. \
     Loadvian coordinates only work that goes through it; it does not control other commands or agents.
     """
 }

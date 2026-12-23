@@ -208,12 +208,60 @@ final class AIHistoryServiceTests: XCTestCase {
         let r = router()
         XCTAssertEqual(code(call(r, .aiHistorySave, AIHistorySaveParams(scanId: "scan_1", snapshots: [payload(snap())]), v: 5)),
                        "method_requires_newer_protocol", "a v5 request never reaches the handler")
-        XCTAssertEqual(code(call(r, .aiHistorySave, AIHistorySaveParams(scanId: "scan_1", snapshots: [payload(snap())]), v: 8)),
+        XCTAssertEqual(code(call(r, .aiHistorySave, AIHistorySaveParams(scanId: "scan_1", snapshots: [payload(snap())]), v: 9)),
                        "unsupported_protocol_version")
         XCTAssertEqual(try store.aiSnapshots(limit: 1_000).count, 0)
         // Approval policy is separate: an app trusted for history is not thereby an approval surface.
         let historyOnly = TrustedSurfacePolicy(check: { _ in .refused("x") }, history: { _ in .trusted(.app) })
         XCTAssertEqual(historyOnly.verify(peer), .refused("x"))
+    }
+
+    /// M12 (D-269): the totals are readable where the history itself stays refused, and they carry no path or version.
+    func testSummaryHasItsOwnReadOnlyTrustAndNoPaths() throws {
+        let owner = router()
+        XCTAssertNil(code(save(owner, [snap("scan_1", at: now.addingTimeInterval(-3_600))])))
+        XCTAssertNil(code(save(owner, [snap("scan_2", at: now.addingTimeInterval(-1_800), allocated: 1_500)], scan: "scan_2")))
+        XCTAssertNil(code(call(owner, .aiProjectRegister, AIProjectRegisterParams(displayName: "Shop", root: root, provider: nil))))
+
+        let agent = router(TrustedSurfacePolicy(check: { _ in .refused("x") }, history: { _ in .refused("x") }, historySummary: { _ in .trusted(.cli) }))
+        for (m, p) in [(IPCMethod.aiHistoryList, AnyParams(AIHistoryListParams(family: "claude"))), (.aiProjectsList, AnyParams(EmptyParams())),
+                       (.aiHistoryReset, AnyParams(AIHistoryResetParams(confirm: true)))] {
+            XCTAssertEqual(code(call(agent, m, p)), "untrusted_approval_surface", m.rawValue)
+        }
+        let answer = result(call(agent, .aiHistorySummary, EmptyParams(), v: 8))
+        let text = try XCTUnwrap(answer["summary"] as? String)
+        XCTAssertFalse(text.contains(root), "no project folder")
+        let s = try RequestRouter.payloadDecoder().decode(AIHistorySummary.self, from: Data(text.utf8))
+        XCTAssertEqual(s.snapshotCount, 2)
+        let claude = try XCTUnwrap(s.families.first { $0.family == .claude })
+        XCTAssertEqual(claude.allocatedBytes, 1_500)
+        XCTAssertEqual(claude.growth.first?.deltaBytes, 500)
+        XCTAssertNil(s.families.first { $0.family == .codex }?.allocatedBytes, "not measured is not zero")
+        XCTAssertEqual(s.projects.map(\.name), ["Shop"])
+        XCTAssertNil(s.projects.first?.allocatedBytes)
+        XCTAssertEqual(try store.aiSnapshots(limit: 1_000).count, 2, "reading deletes nothing")
+
+        XCTAssertEqual(code(call(agent, .aiHistorySummary, EmptyParams(), v: 7)), "method_requires_newer_protocol")
+        XCTAssertEqual(code(call(router(.refuseAll), .aiHistorySummary, EmptyParams(), v: 8)), "untrusted_approval_surface")
+        // `mcp` is in this set only.
+        XCTAssertEqual(TrustedSurfacePolicy.cliHistorySummaryCommands, ["storage", "recommendations", "mcp"])
+        for set in [TrustedSurfacePolicy.cliHistoryCommands, TrustedSurfacePolicy.cliApprovalCommands, TrustedSurfacePolicy.cliOptimizationCommands,
+                    TrustedSurfacePolicy.cliCleanupCommands] { XCTAssertFalse(set.contains("mcp")) }
+    }
+
+    /// An incomplete newest measurement is shown as unknown, not as its lower bound.
+    func testSummaryOfAPartialMeasurementHasNoTotal() {
+        let s = AIHistorySummary.make(snapshots: [snap("a", at: now.addingTimeInterval(-7_200)), snap("b", complete: false)], projects: [], undecodable: 3)
+        let claude = s.families.first { $0.family == .claude }
+        XCTAssertEqual(claude?.complete, false)
+        XCTAssertNil(claude?.allocatedBytes)
+        XCTAssertEqual(s.snapshotCount, 5, "unreadable ones are deleted by a reset too")
+    }
+
+    struct AnyParams: Encodable {
+        let body: @Sendable (Encoder) throws -> Void
+        init(_ p: some Encodable & Sendable) { body = { try p.encode(to: $0) } }
+        func encode(to e: Encoder) throws { try body(e) }
     }
 
     func testRecoveryModeRefusesWrites() throws {

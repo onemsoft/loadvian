@@ -403,6 +403,9 @@ public final class RequestRouter: @unchecked Sendable {
             return ok(id, try requireCleanup().listResult())
         case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister:
             return try aiHistory(method, id: id, data: data, peer: context.peer)
+        case .aiHistorySummary:
+            guard case .trusted = trustedSurface.verifyHistorySummary(context.peer) else { throw LeaseFailure(.untrustedApprovalSurface) }
+            return ok(id, try historySummary())
         case .optimizationReserve, .optimizationBegin, .optimizationFinish, .optimizationReconcile, .optimizationList:
             return try optimization(method, id: id, data: data, peer: context.peer)
         }

@@ -97,8 +97,10 @@ extension AIHistorySession: AIHistoryAccess {
 }
 
 /// The supported production path: requests to the running service over the versioned socket.
-final class AIHistoryServiceSession: AIHistoryAccess {
+public final class AIHistoryServiceSession: AIHistoryAccess {
     static let requiredProtocol = 6
+    /// `ai_history.summary` (M12).
+    static let summaryProtocol = 8
     static let maxPagesPerFamily = 20
     private let client: IPCClient
     private(set) var provenance: AIHistoryProvenance?
@@ -112,7 +114,8 @@ final class AIHistoryServiceSession: AIHistoryAccess {
 
     /// Connects and checks with `daemon.hello` that the service speaks protocol 6; nothing else is sent to
     /// an older service, so a mismatch never executes anything.
-    static func open(socketPath: String, timeoutMilliseconds: Int = 10_000) -> Result<AIHistoryServiceSession, DiagnosticError> {
+    static func open(socketPath: String, timeoutMilliseconds: Int = 10_000, protocol required: Int = requiredProtocol)
+        -> Result<AIHistoryServiceSession, DiagnosticError> {
         let client: IPCClient
         do { client = try IPCClient(socketPath: socketPath, timeoutMilliseconds: timeoutMilliseconds) } catch {
             if case .daemonNotRunning = error {
@@ -130,19 +133,19 @@ final class AIHistoryServiceSession: AIHistoryAccess {
         } catch {
             return .failure(failure(.unavailable, "the Loadvian service did not answer", code: .measurementUnavailable))
         }
-        guard hello.maximumSupportedVersion >= requiredProtocol, IPCProtocol.supports(requiredProtocol) else {
+        guard hello.maximumSupportedVersion >= required, IPCProtocol.supports(required) else {
             client.close()
             return .failure(failure(.incompatible, "the running Loadvian service \(hello.daemonVersion) speaks protocol "
-                                    + "\(hello.maximumSupportedVersion); AI history needs protocol \(requiredProtocol). Nothing was sent."))
+                                    + "\(hello.maximumSupportedVersion); AI history needs protocol \(required). Nothing was sent."))
         }
         return .success(AIHistoryServiceSession(client: client))
     }
 
     func close() { client.close() }
 
-    private func call<P: Encodable, R: Decodable>(_ method: IPCMethod, _ params: P, _: R.Type) throws -> R {
+    private func call<P: Encodable, R: Decodable>(_ method: IPCMethod, _ params: P, _: R.Type, version: Int = requiredProtocol) throws -> R {
         let result: Result<R, IPCErrorBody>
-        do { result = try client.call(method, params, as: R.self, version: Self.requiredProtocol) } catch {
+        do { result = try client.call(method, params, as: R.self, version: version) } catch {
             throw Self.failure(.unavailable, "the connection to the Loadvian service failed", code: .measurementUnavailable)
         }
         switch result {
@@ -184,6 +187,21 @@ final class AIHistoryServiceSession: AIHistoryAccess {
             }
         }
         return (out.sorted { $0.completedAt > $1.completedAt }, bad)
+    }
+
+    /// Totals without paths (M12, D-269): also for `loadvian recommendations` and `loadvian mcp`.
+    public static func summary(socketPath: String) -> Result<AIHistorySummary, DiagnosticError> {
+        open(socketPath: socketPath, protocol: summaryProtocol).flatMap { s in
+            defer { s.close() }
+            do {
+                let r = try s.call(.aiHistorySummary, EmptyParams(), AIHistorySummaryResult.self, version: summaryProtocol)
+                return .success(try AIHistorySession.payloadDecoder().decode(AIHistorySummary.self, from: Data(r.summary.utf8)))
+            } catch let e as DiagnosticError {
+                return .failure(e)
+            } catch {
+                return .failure(failure(.unavailable, "the service answered in an unknown form", code: .invalidOutput))
+            }
+        }
     }
 
     func registeredProjects() throws -> [AIRegisteredProject] {

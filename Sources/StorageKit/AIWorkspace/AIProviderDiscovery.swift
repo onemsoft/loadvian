@@ -148,6 +148,14 @@ public struct AIProviderDiscovery: Sendable {
                 return AIInstallation(kind: .nativeLauncher, location: "~/.local/bin/claude", version: name,
                                       versionSource: "launcher link target")
             }
+            // Claude Desktop keeps its own build and points the launcher at it: <version>/<build>/claude.app/Contents/MacOS/claude.
+            let managed = homeDirectory + "/Library/Application Support/Claude/claude-code/"
+            let parts = target.hasPrefix(managed) ? target.dropFirst(managed.count).split(separator: "/", omittingEmptySubsequences: false) : []
+            if parts.count == 6, Self.isVersion(String(parts[0])), !parts.contains(".."), parts[2...].joined(separator: "/") == "claude.app/Contents/MacOS/claude",
+               Self.isRegularFile(target) {
+                return AIInstallation(kind: .nativeLauncher, location: "~/.local/bin/claude", version: String(parts[0]),
+                                      versionSource: "launcher link target (managed by Claude Desktop)")
+            }
             return AIInstallation(kind: .nativeLauncher, location: "~/.local/bin/claude",
                                   versionSource: "launcher target outside the native versions directory; version unknown")
         }

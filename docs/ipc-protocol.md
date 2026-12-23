@@ -211,3 +211,13 @@ While a hold exists, leases, power operations, enrollment changes and cleanup of
 While the ledger cannot be read, every simulator is refused (`device_busy`, `ledger_unavailable`), because an unread row may name any of them; the daemon reads it again about every 5 s. Renewing an active lease continues: a lease and a hold exclude each other.
 
 **Limitation.** Loadvian cannot coordinate tools that do not use it. The daemon checks at reserve and again at begin, directly before the tool starts. Work that starts after that check, or that uses CoreSimulator without a visible command line, is not stopped.
+
+## 13. Protocol v8 addition (M12, D-269)
+
+Additive: the daemon accepts v2 to v8.
+
+| Method | Notes |
+|---|---|
+| `ai_history.summary` | No parameters. `summary` is `AIHistorySummary` as JSON text: per family the number of saved measurements, the newest one, its totals only if it was complete, and growth (previous, 7 and 30 days); per registered project its name and share. Never a folder, file name, provider version or payload. `TrustedSurfacePolicy.verifyHistorySummary`: the app, or the `loadvian` next to the daemon running `storage`, `recommendations` or `mcp`. Changes nothing |
+
+A client sends `daemon.hello` first and nothing else to a service below 8.

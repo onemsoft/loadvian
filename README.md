@@ -99,9 +99,9 @@ Read-only tools are always available (`get_host_status`, `list_simulators`, `eva
 
 | Client | Status |
 |---|---|
-| Claude Code | **Verified** with a real client: tool discovery and representative read-only tool calls |
-| Cursor | **Partially verified**: the project `mcp.json` is read and the server is registered; tool calls not yet confirmed |
-| Codex | **Not yet verified** with a real client; configuration follows the documented format |
+| Claude Code | **Verified** (2.1.355): tools found and called from an agent session |
+| Codex | **Partially verified** (0.180.0-alpha.5): tools found and called by the client; no agent session tested |
+| Cursor | **Not verified** (3.36.4): an earlier version read the configuration; no tool call confirmed |
 
 MCP protocol support (tested by the server's own test suite against the specification) is not the same as real-client validation. Any MCP client that launches stdio servers should work; only the clients marked verified have been checked end to end.
 

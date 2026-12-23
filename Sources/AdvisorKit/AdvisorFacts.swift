@@ -417,10 +417,9 @@ public struct AIFacts: Sendable, Hashable {
         self.providers = providers
     }
 
-    /// `report`: the last scan or only a discovery; `review` belongs to the same scan. Saved snapshots stand in for a scan
-    /// that this process did not make. `growth`: the comparison with the previous comparable snapshot per family.
-    public static func make(report: AIStorageReport?, review: AICleanupReviewReport?, snapshots: [AIFamilySnapshot],
-                            projects registered: [AIRegisteredProject], growth: [AIGrowthResult]) -> AIFacts? {
+    /// `report`: the last scan or only a discovery; `review` belongs to the same scan. The saved totals stand in for a scan
+    /// that this process did not make, and give the growth.
+    public static func make(report: AIStorageReport?, review: AICleanupReviewReport?, history: AIHistorySummary?) -> AIFacts? {
         var f = AIFacts()
         if let report {
             f.providersAt = report.generatedAt
@@ -450,35 +449,16 @@ public struct AIFacts: Sendable, Hashable {
                 f.oldBytes = sizes.count == old.count ? StorageInventoryBuilder.saturatingSum(sizes) : nil
             }
         } else {
-            let newest = Dictionary(grouping: snapshots, by: \.family).compactMapValues { $0.max { $0.completedAt < $1.completedAt } }
-                .values.sorted { $0.family < $1.family }
-            f.measuredAt = newest.map(\.completedAt).min()
-            f.families = newest.map {
-                Family(name: $0.family.label, bytes: $0.isComplete ? $0.measurement.allocatedBytes : nil,
-                       protectedBytes: $0.isComplete ? $0.measurement.protectedAllocatedBytes : nil)
+            let saved = (history?.families ?? []).filter { $0.measuredAt != nil }
+            f.measuredAt = saved.compactMap(\.measuredAt).min()
+            f.families = saved.map { Family(name: $0.family.label, bytes: $0.allocatedBytes, protectedBytes: $0.protectedBytes) }
+            f.projects = (history?.projects ?? []).compactMap { p in
+                p.allocatedBytes.map { Project(id: p.id, name: p.name, bytes: $0, verified: p.attribution == .verified) }
             }
-            var amounts: [String: Project] = [:]
-            for s in newest where s.isComplete {
-                for p in s.attribution?.projects ?? [] where p.state == .verified || p.state == .probable {
-                    let name = registered.first { $0.id == p.projectID }?.displayName ?? p.projectID
-                    var x = amounts[p.projectID] ?? Project(id: p.projectID, name: name, bytes: 0, verified: true)
-                    x.bytes = StorageInventoryBuilder.saturatingSum([x.bytes, p.amount.allocatedBytes])
-                    x.verified = x.verified && p.state == .verified
-                    amounts[p.projectID] = x
-                }
-            }
-            f.projects = Array(amounts.values)
         }
-        f.growth = growth.compactMap { g in
-            switch g.status {
-            case .insufficientHistory: return nil
-            case .notComparable:
-                return Growth(family: g.family.label, baselineBytes: nil, currentBytes: nil, baselineAt: g.baselineAt, currentAt: g.currentAt)
-            case .comparable:
-                let a = g.scopes.first { $0.scope == "family" }?.allocated
-                return Growth(family: g.family.label, baselineBytes: a?.baselineBytes, currentBytes: a?.currentBytes,
-                              baselineAt: g.baselineAt, currentAt: g.currentAt)
-            }
+        f.growth = (history?.families ?? []).compactMap { h in
+            guard let g = h.growth.first(where: { $0.windowDays == nil }), g.status != .insufficientHistory else { return nil }
+            return Growth(family: h.family.label, baselineBytes: g.baselineBytes, currentBytes: g.currentBytes, baselineAt: g.baselineAt, currentAt: g.currentAt)
         }
         return f == AIFacts() ? nil : f
     }

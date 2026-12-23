@@ -4,6 +4,7 @@ import Foundation
 import IPCKit
 import LeaseKit
 import PolicyKit
+@testable import ProviderKit
 import ResourceKit
 import SimulatorKit
 @testable import SRMCLI
@@ -60,6 +61,38 @@ final class RecommendationsCLITests: XCTestCase {
         XCTAssertTrue(text.contains("Several simulators are running"))
         XCTAssertFalse(text.contains("advice."), "a text is missing")
         XCTAssertTrue(text.hasSuffix("Advice only. Nothing was changed.\n"))
+    }
+
+    /// M12 (D-270): eligibility names every known reason and claims nothing about what it did not see.
+    func testOptimizationEligibility() async throws {
+        func device(_ n: Int, state: DeviceState = .booted, verified: Bool = true, available: Bool? = true) -> SimulatorFact {
+            SimulatorFact(udid: "U\(n)", name: "S\(n)", state: state, available: available, runtimeID: "r", runtimeName: "iOS", optimizationVerified: verified)
+        }
+        let facts = SimulatorFacts(observedAt: Date(), devices: [device(1), device(2), device(3, state: .shutdown, verified: false), device(4, available: nil)])
+        func make(_ c: AdvisorCoordination?, _ a: ProviderAvailability?, _ p: MemoryPressureState = .normal) -> [String: [String]] {
+            let tool = a.map { ProviderStatus(providerID: "simslim", displayName: "SimSlim", availability: $0, executable: nil, version: "0.16.0", testedVersionRange: "0.16.0",
+                                              compatibility: .tested, readOnly: true, capabilities: [], categories: nil, features: nil, errors: [], notes: []) }
+            let e = OptimizationEligibility.make(now: Date(), simulators: facts, tool: tool, coordination: c, pressure: p)
+            XCTAssertTrue(e.simulators.allSatisfy { $0.previewPossible == $0.blockers.isEmpty })
+            return Dictionary(uniqueKeysWithValues: e.simulators.map { ($0.udid, $0.blockers) })
+        }
+        let free = AdvisorCoordination(observedAt: Date(), leasedDevices: ["U2"])
+        let ok = make(free, .available)
+        XCTAssertEqual(ok, ["U1": [], "U2": ["active_lease"], "U3": ["runtime_unsupported", "not_running"], "U4": ["device_not_available"]])
+        XCTAssertEqual(make(free, nil)["U1"], ["provider_not_installed"])
+        XCTAssertEqual(make(free, .incompatible, .critical)["U1"], ["provider_incompatible", "memory_pressure"])
+        XCTAssertEqual(make(free, .available, .unknown(rawLevel: nil))["U1"], ["memory_pressure"])
+        XCTAssertEqual(make(nil, .available)["U1"], ["service_unavailable"])
+        XCTAssertEqual(make(AdvisorCoordination(observedAt: Date(), recovery: true), .available)["U1"], ["service_unavailable"])
+        XCTAssertEqual(make(AdvisorCoordination(observedAt: Date(), leasedDevices: nil), .available)["U1"], ["activity_unknown"])
+
+        let before = try FileManager.default.subpathsOfDirectory(atPath: root)
+        let out = await SRMCommandLine.run(["optimize", "eligibility", "--json"], dependencies: deps())
+        XCTAssertEqual(out.exitCode, .success, out.stderr)
+        XCTAssertTrue(out.stdout.contains("service_unavailable"))
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: root), before, "nothing is written")
+        let refused = await SRMCommandLine.run(["optimize", "eligibility", "--profile", "maximum"], dependencies: deps())
+        XCTAssertEqual(refused.exitCode, .usage)
     }
 
     func testAnOldSavedScanGivesNoCleanupRecommendation() async throws {

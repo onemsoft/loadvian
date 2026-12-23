@@ -259,7 +259,7 @@ struct DaemonMenu: View {
     var body: some View {
         Menu {
             Section(ConnectionPresentation.title(model.connection)) {
-                if !model.connection.isConnected {
+                if model.connection.canStartService {
                     Button(L("daemon.start")) { model.startDaemon() }
                         .disabled(model.startingDaemon)
                 }

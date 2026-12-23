@@ -1,6 +1,6 @@
 # MCP Server (`loadvian mcp`, M4-A / Phase 07)
 
-Status: **M4-A completed** 2026-12-10 (D-093). Protocol behaviour verified by `SRMMCPTests`; real-client compatibility **verified with Claude Code 2.1.337**; **Codex and Cursor unverified** (see [agent-integration.md](agent-integration.md)).
+Status: **M4-A completed** 2026-12-10 (D-093). Protocol behaviour verified by `SRMMCPTests`; real-client compatibility: see the matrix in [agent-integration.md](agent-integration.md). 17 read-only tools, 7 more with `--enable-coordination`.
 
 `loadvian mcp` is a local [Model Context Protocol](https://modelcontextprotocol.io) server for AI coding agents. It is part of the `loadvian` binary: native Swift, no Node.js/Python runtime, no dependencies, no HTTP or other network listener, no telemetry, no root. It runs only while a client keeps its stdin open.
 
@@ -45,6 +45,9 @@ Read-only tools (always listed; annotations `readOnlyHint: true`, `destructiveHi
 | `get_storage_summary` | `loadvian storage summary` (lightweight; category totals and counts only) | `verbose` |
 | `plan_storage_recovery` | `loadvian cleanup plan` (bounded DerivedData scan, refused under memory pressure): class, reasons and upper bounds per folder, no paths. No tool can approve or remove anything (M10, D-246) | `limit` |
 | `get_provider_status` | `loadvian providers list` | – |
+| `get_recommendations` | `loadvian recommendations` (M12): the same report as the app; starts no scan | – |
+| `get_ai_workspace` | The AI Workspace engine (M12). `tools`: installed AI tools and storage compatibility; `storage` and `cleanup`: one bounded metadata scan (≤ 40 s, normal pressure only, reused for 10 minutes); `growth` and `projects`: totals of the saved measurements from the service (`ai_history.summary`). No paths, file names or contents; `executable` is always `false` | `view`*, `limit` (1–100, 20) |
+| `get_optimization_eligibility` | `loadvian optimize eligibility` (M12): obstacles per simulator; runs nothing in a simulator | `limit` (1–200, 50) |
 | `list_simulators` | `loadvian devices list` (+ `runtimes list`) | `state`, `runtime`, `limit` (1–200, 50), `include_runtimes` |
 | `get_daemon_status` | `loadvian daemon status` + this server's own session state | – |
 | `list_managed_devices` | `loadvian pool list` | – |
@@ -72,7 +75,11 @@ Coordination tools (listed only with `loadvian mcp --enable-coordination`; again
 
 **Sessions and credentials.** The session is opened with `bindToConnection: true` on the server's own daemon connection. The token returned by `session.open` is dropped immediately: it is never stored, logged, printed or returned (a bound session needs no resume). A heartbeat every ≤ 10 s keeps the connection inside the daemon's 30 s idle limit. If the agent exits, stdin closes and the server closes the session; if the process or the daemon dies, the daemon ends the session (`holder_lost`) and releases its reservations and leases. A broken connection is reported as `session_lost`, never silently replaced.
 
+**Error codes of the service states (M12).** `daemon_not_running`, `service_outdated` (an older Loadvian; nothing was sent to it), `service_refused_client` (not the `loadvian` next to the running service), `service_unavailable` (recovery or store problem). Each carries a `hint`.
+
 ## 4. Safety boundaries
+
+The advisory tools (`get_recommendations`, `get_ai_workspace`, `get_optimization_eligibility`) can only read. Removing something, optimizing a simulator or approving either is possible only for the user, in the app or an interactive terminal.
 
 No tool runs an arbitrary command or script; only `run_build` (fixed `xcodebuild` argv for an authorized project) and `manage_device` (`simctl boot|shutdown` of an approved UDID) execute anything, and only `run_build` accepts a path (an absolute `.xcodeproj`/`.xcworkspace`, validated by the daemon); identifiers are constrained to `[A-Za-z0-9._:-]{1,64}`; nothing erases, deletes, clones or creates simulators; boot/shutdown needs a user approval; nothing deletes files; nothing signals processes; production-namespace mutations are refused unless the user activated the matching scope (`production_not_activated`); no tool can approve anything; policy admission cannot be bypassed (the server only forwards to `loadviand`). Unmanaged agents are not controlled: only clients that call these tools take part in coordination.
 

@@ -15358,13 +15358,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background service not connected. Coordination counts appear once it is."
+            "value": "Open Dashboard to start it. Monitoring this Mac works without it."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arka plan hizmeti bağlı değil. Koordinasyon sayıları bağlandığında görünür."
+            "value": "Başlatmak için Pano'yu açın. Bu Mac'in izlenmesi hizmet olmadan da çalışır."
           }
         }
       }
@@ -16440,53 +16440,19 @@
         }
       }
     },
-    "integrations.verification.not_verified": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not yet verified"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Henüz doğrulanmadı"
-          }
-        }
-      }
-    },
-    "integrations.evidence.none": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No real-client check yet; configuration templates only"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Henüz gerçek istemci kontrolü yok; yalnızca yapılandırma şablonları"
-          }
-        }
-      }
-    },
     "integrations.clients.note": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compatibility reflects recorded checks, not your current configuration."
+            "value": "Compatibility reflects recorded checks of the MCP connection, not your current configuration. Whether Loadvian can read a tool's storage is shown in AI Workspace."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uyumluluk kayıtlı kontrolleri yansıtır, mevcut yapılandırmanızı değil."
+            "value": "Uyumluluk, MCP bağlantısının kayıtlı kontrollerini yansıtır; mevcut yapılandırmanızı değil. Loadvian'ın bir aracın depolamasını okuyup okuyamadığı AI Çalışma Alanı'nda gösterilir."
           }
         }
       }
@@ -17150,23 +17116,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ çalışıyor · %@ bekliyor"
-          }
-        }
-      }
-    },
-    "integrations.evidence.real": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verified with a real client"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gerçek istemciyle doğrulandı"
           }
         }
       }
@@ -26204,13 +26153,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset History…"
+            "value": "Delete Measurement History…"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geçmişi Sıfırla…"
+            "value": "Ölçüm Geçmişini Sil…"
           }
         }
       }
@@ -26221,13 +26170,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete Loadvian's AI storage history?"
+            "value": "Delete Loadvian's measurement history?"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian'ın AI depolama geçmişi silinsin mi?"
+            "value": "Loadvian'ın ölçüm geçmişi silinsin mi?"
           }
         }
       }
@@ -26238,13 +26187,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only Loadvian's own saved measurements are deleted. Provider data and the project registry are not touched."
+            "value": "Saved measurements to delete: %@. Only size measurements that Loadvian saved are deleted, and growth starts again from the next saved one. This cannot be undone. Your chats, projects, project registrations and the data of Claude, Codex and Cursor are not deleted."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca Loadvian'ın kendi kaydettiği ölçümler silinir. Sağlayıcı verisine ve proje kaydına dokunulmaz."
+            "value": "Silinecek kayıtlı ölçüm: %@. Yalnızca Loadvian'ın kaydettiği boyut ölçümleri silinir; büyüme, kaydedilen bir sonraki ölçümden yeniden başlar. Bu işlem geri alınamaz. Sohbetleriniz, projeleriniz, proje kayıtlarınız ve Claude, Codex ile Cursor verileri silinmez."
           }
         }
       }
@@ -34065,6 +34014,193 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tümünü göster (%@)"
+          }
+        }
+      }
+    },
+    "ai.history.reset.action": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Measurements"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçümleri Sil"
+          }
+        }
+      }
+    },
+    "menubar.coordination.unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service does not answer, so its counts are not known. Loadvian keeps trying."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hizmet yanıt vermiyor, bu yüzden sayıları bilinmiyor. Loadvian denemeyi sürdürüyor."
+          }
+        }
+      }
+    },
+    "menubar.coordination.waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coordination counts appear once the service answers."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koordinasyon sayıları hizmet yanıt verince görünür."
+          }
+        }
+      }
+    },
+    "integrations.verification.partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partly verified"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kısmen doğrulandı"
+          }
+        }
+      }
+    },
+    "integrations.verification.unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not verified"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doğrulanmadı"
+          }
+        }
+      }
+    },
+    "integrations.client.tested": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tested with %1$@ on %2$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sürümüyle %2$@ tarihinde test edildi"
+          }
+        }
+      }
+    },
+    "integrations.client.untested": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@ was seen, not tested"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sürümü görüldü, test edilmedi"
+          }
+        }
+      }
+    },
+    "integrations.capability.configuration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reads the configuration"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yapılandırmayı okuyor"
+          }
+        }
+      }
+    },
+    "integrations.capability.toolDiscovery": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "finds the tools"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "araçları buluyor"
+          }
+        }
+      }
+    },
+    "integrations.capability.readOnlyCalls": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "calls read-only tools"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "salt okunur araçları çağırıyor"
+          }
+        }
+      }
+    },
+    "integrations.capability.agentSession": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "used from an agent session"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ajan oturumundan kullanıldı"
           }
         }
       }

@@ -98,12 +98,12 @@ public struct CoordinationSummary: Sendable, Hashable {
     /// Nil when the service did not say, never shown as zero.
     public var activeWorkloads: Int?
     public var waitingWorkloads: Int?
-    public var activeLeases: Int
-    public var pendingApprovals: Int
-    public var quarantinedDevices: Int
+    public var activeLeases: Int?
+    public var pendingApprovals: Int?
+    public var quarantinedDevices: Int?
 
-    public init(activeWorkloads: Int? = 0, waitingWorkloads: Int? = 0, activeLeases: Int = 0, pendingApprovals: Int = 0,
-                quarantinedDevices: Int = 0) {
+    public init(activeWorkloads: Int? = 0, waitingWorkloads: Int? = 0, activeLeases: Int? = 0, pendingApprovals: Int? = 0,
+                quarantinedDevices: Int? = 0) {
         self.activeWorkloads = activeWorkloads
         self.waitingWorkloads = waitingWorkloads
         self.activeLeases = activeLeases

@@ -102,6 +102,17 @@ public struct AIHistoryListResult: Codable, Sendable, Hashable {
     }
 }
 
+/// Protocol v8 (M12, D-269): canonical JSON of one `AIHistorySummary` (StorageKit). Totals only; no path, no payload.
+public struct AIHistorySummaryResult: Codable, Sendable, Hashable {
+    public var summary: String
+    public var provenance: AIHistoryProvenance
+
+    public init(summary: String, provenance: AIHistoryProvenance = .clientReportedValidated) {
+        self.summary = summary
+        self.provenance = provenance
+    }
+}
+
 public struct AIHistoryResetParams: Codable, Sendable, Hashable {
     /// Must be true: the caller obtained an explicit confirmation from the user.
     public var confirm: Bool

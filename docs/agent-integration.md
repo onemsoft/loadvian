@@ -2,7 +2,15 @@
 
 How cooperating AI coding agents use the resource coordination engine through `loadvian` (CLI) and `loadvian mcp` (MCP server). Nothing in this repository installs or enables an integration or edits a client configuration; the steps below are for the user to apply.
 
-> Status: protocol behaviour verified (`SRMMCPTests`). Real-client compatibility: **Claude Code verified** (2.1.337, 2026-12-10: tool discovery and structured results from `get_host_status`, `list_simulators`, `evaluate_workload`; re-checked after the rename with server name `loadvian`, v1.0.0, isolated `--strict-mcp-config`). **Cursor partially verified** (3.33.38: the project file `.cursor/mcp.json` is read and the `loadvian` server is registered; a connection, tool listing and tool call were not confirmed). **Codex unverified** (CLI not installed on the reference Mac). Configuration formats were checked against official docs on 2026-12-10 where marked.
+Protocol behaviour is verified by `SRMMCPTests`. What was checked with real clients:
+
+| Client | Observed version | Status | Verified capabilities | Last check | Setup |
+|---|---|---|---|---|---|
+| Claude Code | 2.1.355 | **Verified** | Reads the configuration, finds the 17 read-only tools, calls them from an agent session (`get_recommendations`, `get_ai_workspace`, `get_optimization_eligibility`) | 2026-12-23 | §2, `loadvian mcp --print-config claude-code` |
+| Codex | CLI 0.180.0-alpha.5 (bundled with ChatGPT 26.1218.42203) | **Partial** | Reads `config.toml`, finds the 17 tools, calls them through its own MCP connection (`app-server`); no agent session was tested | 2026-12-23 | §2, `loadvian mcp --print-config codex` |
+| Cursor | 3.36.4 | **Unverified** | None with this version. 3.33.38 read `.cursor/mcp.json` and registered the server; no tool call was ever observed | 2026-12-10 (configuration only) | §2, `loadvian mcp --print-config cursor` |
+
+Method: an isolated `--test-namespace` service, temporary client configuration outside the user's folders, read-only tools. *Verified* needs a tool call from an agent session, *partial* a tool call by the client itself. A newer version inherits nothing. This is about MCP clients; whether Loadvian can read the *storage* of the same tools is a different question (AI Workspace → Compatibility, `get_ai_workspace` with `view=tools`).
 
 ## 1. Installation
 
@@ -20,7 +28,7 @@ The coordination daemon is optional for host, simulator and storage tools. Start
 
 Replace `/ABSOLUTE/PATH/TO/loadvian` with the CLI inside the installed app, `/Applications/Loadvian.app/Contents/Helpers/loadvian` (M5-C), or a locally built binary. Add `"--enable-coordination"` to `args` only for test-namespace trials. No environment variables, tokens or secrets are needed.
 
-### Claude Code (format verified: code.claude.com/docs/en/mcp; client verified)
+### Claude Code (client verified)
 
 ```sh
 claude mcp add --transport stdio --scope local loadvian -- /ABSOLUTE/PATH/TO/loadvian mcp
@@ -35,7 +43,7 @@ Project scope (`.mcp.json` at the project root, requires approval in Claude Code
 
 Claude Code's current runtime requests protocol 2026-07-28 from stdio servers; `loadvian mcp` also accepts the older `initialize` handshake.
 
-### OpenAI Codex (format verified: Codex MCP documentation; client unverified)
+### OpenAI Codex (client partially verified)
 
 ```sh
 codex mcp add loadvian -- /ABSOLUTE/PATH/TO/loadvian mcp
@@ -51,7 +59,7 @@ startup_timeout_sec = 10
 tool_timeout_sec = 60
 ```
 
-### Cursor (configuration file verified; tool calls unverified)
+### Cursor (client unverified)
 
 Cursor 3.33.38 read a project-level `.cursor/mcp.json` in an isolated folder and registered the `loadvian` server (2026-12-10). Project servers may need to be enabled in Cursor's MCP settings before use. The format is `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global):
 
@@ -65,7 +73,7 @@ Any client that launches a stdio server with a command and arguments works: prot
 
 ## 3. Available tools
 
-See [mcp.md](mcp.md) §3. Read-only: `get_host_status`, `get_storage_summary`, `get_provider_status`, `list_simulators`, `get_daemon_status`, `list_managed_devices`, `list_leases`, `get_policy_status`, `evaluate_workload`, `list_workloads`, `get_queue_status`. With `--enable-coordination` (test namespace only in M4-A): `manage_session`, `submit_workload`, `update_workload`, `manage_lease`.
+See [mcp.md](mcp.md) §3. Read-only: `get_recommendations`, `get_ai_workspace`, `get_optimization_eligibility`, `plan_storage_recovery`, `get_host_status`, `get_storage_summary`, `get_provider_status`, `list_simulators`, `get_daemon_status`, `list_managed_devices`, `list_leases`, `get_policy_status`, `evaluate_workload`, `list_workloads`, `get_queue_status`. With `--enable-coordination` (test namespace only in M4-A): `manage_session`, `submit_workload`, `update_workload`, `manage_lease`.
 
 CLI equivalents for scripts and agents without MCP: `loadvian status`, `loadvian resources snapshot|watch`, `loadvian storage summary`, `loadvian devices list`, `loadvian providers list`, `loadvian daemon status`, `loadvian pool list`, `loadvian sessions list`, `loadvian leases list`, `loadvian policy status|evaluate`, `loadvian workloads list|inspect`, `loadvian queue status` — all with `--json` (envelope and exit codes in [cli.md](cli.md)).
 

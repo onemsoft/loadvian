@@ -78,10 +78,21 @@ final class LocalizationCatalogTests: XCTestCase {
             for k in ["overview.condition.\(h.rawValue)", "overview.condition.\(h.rawValue).detail"] { XCTAssertNotNil(c[k], k) }
         }
         for d in MenuBarDisplay.allCases { XCTAssertNotNil(c["settings.menuBar.display.\(d.rawValue)"], d.rawValue) }
-        for v in ["verified", "not_verified"] { XCTAssertNotNil(c["integrations.verification.\(v)"], v) }
+        for v in ClientVerification.allCases { XCTAssertNotNil(c["integrations.verification.\(v.rawValue)"], v.rawValue) }
+        for v in ClientCapability.allCases { XCTAssertNotNil(c["integrations.capability.\(v.rawValue)"], v.rawValue) }
         for a in ["unsupported", "notDetermined", "denied", "authorized"] {
             XCTAssertNotNil(c["settings.notifications.permission.\(a)"], a)
         }
+    }
+
+    /// S-2220: the confirmation shows the number and says what goes, what stays and that it is final.
+    func testHistoryResetTextsNameTheScope() throws {
+        let c = try catalog(), m = try XCTUnwrap(c["ai.history.reset.message"])
+        for (lang, parts) in [("en", ["%@", "Only size measurements", "cannot be undone", "chats", "projects", "not deleted"]),
+                              ("tr", ["%@", "Yalnızca", "geri alınamaz", "Sohbetleriniz", "projeleriniz", "silinmez"])] {
+            for p in parts { XCTAssertTrue(m[lang]?.contains(p) == true, "\(lang): \(p)") }
+        }
+        for k in ["ai.history.reset", "ai.history.reset.action", "ai.history.reset.confirm"] { XCTAssertNotNil(c[k], k) }
     }
 
     /// M8-E: every dynamic AI Workspace key, and every M8-D review code the page can show.

@@ -18,7 +18,8 @@ final class ConnectionLogicTests: XCTestCase {
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 5), 5)
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 6), 6)
         XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 7), 7)
-        XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 8, daemonMaximum: 9))
+        XCTAssertEqual(ProtocolNegotiation.version(daemonMinimum: 2, daemonMaximum: 8), 8)
+        XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 9, daemonMaximum: 10))
         XCTAssertNil(ProtocolNegotiation.version(daemonMinimum: 1, daemonMaximum: 1))
     }
 
@@ -271,5 +272,28 @@ extension Result {
     var failure: Failure? {
         if case .failure(let f) = self { return f }
         return nil
+    }
+}
+
+/// M12: what a connection problem allows, and which client checks are claimed.
+final class ProductCompletionTests: XCTestCase {
+    func testStartIsOfferedOnlyWhenNoServiceRuns() {
+        XCTAssertTrue(DaemonConnectionState.notRunning(retryInSeconds: 1).canStartService)
+        for s in [DaemonConnectionState.idle, .connecting, .incompatible(daemonMinimum: 9, daemonMaximum: 9), .unreachable(reason: "timeout", retryInSeconds: 1)] {
+            XCTAssertFalse(s.canStartService, "\(s)")
+        }
+    }
+
+    func testClientMatrixClaimsOnlyWhatWasTested() {
+        XCTAssertEqual(IntegrationCatalog.clients.map(\.id), ["claude-code", "codex", "cursor"])
+        for c in IntegrationCatalog.clients {
+            XCTAssertFalse(c.observedVersion.isEmpty)
+            XCTAssertEqual(c.setupCommand, "loadvian mcp --print-config \(c.id)")
+            switch c.verification {
+            case .verified: XCTAssertEqual(Set(c.capabilities), Set(ClientCapability.allCases), c.id); XCTAssertNotNil(c.testedOn)
+            case .partial: XCTAssertTrue(c.capabilities.contains(.readOnlyCalls) && !c.capabilities.contains(.agentSession), c.id); XCTAssertNotNil(c.testedOn)
+            case .unverified: XCTAssertTrue(c.capabilities.isEmpty && c.testedOn == nil, c.id)
+            }
+        }
     }
 }

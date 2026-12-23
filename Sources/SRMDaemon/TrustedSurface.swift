@@ -22,16 +22,19 @@ public struct TrustedSurfacePolicy: Sendable {
 
     private let check: @Sendable (PeerCredentials) -> Verdict
     private let historyCheck: @Sendable (PeerCredentials) -> Verdict
+    private let historySummaryCheck: @Sendable (PeerCredentials) -> Verdict
     private let optimizationCheck: @Sendable (PeerCredentials) -> Verdict
     private let cleanupCheck: @Sendable (PeerCredentials) -> Verdict
 
     /// `history` (M8-F.2A): who may use the AI history and project registry methods. Defaults to `check`.
     public init(check: @escaping @Sendable (PeerCredentials) -> Verdict,
                 history: (@Sendable (PeerCredentials) -> Verdict)? = nil,
+                historySummary: (@Sendable (PeerCredentials) -> Verdict)? = nil,
                 optimization: (@Sendable (PeerCredentials) -> Verdict)? = nil,
                 cleanup: (@Sendable (PeerCredentials) -> Verdict)? = nil) {
         self.check = check
         historyCheck = history ?? check
+        historySummaryCheck = historySummary ?? history ?? check
         optimizationCheck = optimization ?? check
         // Without an explicit rule only the app: a CLI trusted for approvals is not trusted for cleanup.
         cleanupCheck = cleanup ?? { peer in
@@ -45,6 +48,11 @@ public struct TrustedSurfacePolicy: Sendable {
     /// M8-F.2A (D-205): AI storage history and the project registry are used only by Loadvian's own app and
     /// by `loadvian storage …` commands; never by `loadvian mcp`, an agent or another local process.
     public func verifyHistory(_ peer: PeerCredentials) -> Verdict { historyCheck(peer) }
+
+    /// M12 (D-269): the read-only totals without paths. In addition to the surfaces above, `loadvian recommendations` and
+    /// `loadvian mcp` may read them. The saved measurements, the project list with its folders, saving, registering and
+    /// deleting stay with `verifyHistory`.
+    public func verifyHistorySummary(_ peer: PeerCredentials) -> Verdict { historySummaryCheck(peer) }
 
     /// M9 (D-216): simulator optimization holds come only from Loadvian's own app and from `loadvian optimize …`
     /// (which confirms on an interactive terminal); never from `loadvian mcp`, an agent or another process.
@@ -61,6 +69,9 @@ public struct TrustedSurfacePolicy: Sendable {
     /// CLI command group allowed to use the AI history methods.
     public static let cliHistoryCommands: Set<String> = ["storage"]
 
+    /// CLI command groups allowed to read the totals. The only set with `mcp`: it can change nothing.
+    public static let cliHistorySummaryCommands: Set<String> = ["storage", "recommendations", "mcp"]
+
     /// CLI command groups that may decide approvals (each confirms interactively on a terminal).
     public static let cliApprovalCommands: Set<String> = ["approvals", "production", "managed"]
 
@@ -76,6 +87,8 @@ public struct TrustedSurfacePolicy: Sendable {
             surface(peer, cli: cli, apps: apps, commands: cliApprovalCommands)
         }, history: { peer in
             surface(peer, cli: cli, apps: apps, commands: cliHistoryCommands)
+        }, historySummary: { peer in
+            surface(peer, cli: cli, apps: apps, commands: cliHistorySummaryCommands)
         }, optimization: { peer in
             surface(peer, cli: cli, apps: apps, commands: cliOptimizationCommands)
         }, cleanup: { peer in
@@ -83,7 +96,8 @@ public struct TrustedSurfacePolicy: Sendable {
         })
     }
 
-    /// The peer is Loadvian's app, or the CLI next to the daemon running one of `commands` (never `mcp`).
+    /// The peer is Loadvian's app, or the CLI next to the daemon running one of `commands`. `mcp` counts only as the command
+    /// itself and only where `commands` names it; anywhere else in the arguments it refuses.
     static func surface(_ peer: PeerCredentials, cli: String?, apps: [String], commands: Set<String>) -> Verdict {
         guard peer.uid == getuid(), let pid = peer.pid, let start = peer.pidStartMicroseconds else {
             return .refused("peer_identity_unknown")
@@ -94,7 +108,7 @@ public struct TrustedSurfacePolicy: Sendable {
         if exe == cli {
             guard let args = DarwinProcessObserver.procArgs(pid)?.arguments,
                   let command = args.dropFirst().first(where: { !$0.hasPrefix("-") }),
-                  commands.contains(command), !args.contains("mcp") else {
+                  commands.contains(command), command == "mcp" || !args.contains("mcp") else {
                 return .refused("cli_command_not_an_approval_surface")
             }
             return .trusted(.cli)

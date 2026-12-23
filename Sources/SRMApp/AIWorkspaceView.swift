@@ -478,7 +478,7 @@ private struct AIGrowthSection: View {
                     }
                     Spacer()
                     Button(L("ai.history.reset"), role: .destructive) { confirmReset = true }
-                        .disabled(model.aiHistoryBusy || model.aiHistory == nil)
+                        .disabled(model.aiHistoryBusy || (model.aiHistory?.savedMeasurements ?? 0) == 0)
                 }
                 if let e = model.aiHistoryProblem {
                     Text(L("ai.history.problem", AIText.code(e.code.rawValue))).font(DS.Font.caption).foregroundStyle(DS.Palette.warning)
@@ -489,9 +489,9 @@ private struct AIGrowthSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .confirmationDialog(L("ai.history.reset.confirm"), isPresented: $confirmReset) {
-                Button(L("ai.history.reset"), role: .destructive) { model.resetAIHistory() }
+                Button(L("ai.history.reset.action"), role: .destructive) { model.resetAIHistory() }
             } message: {
-                Text(L("ai.history.reset.message"))
+                Text(L("ai.history.reset.message", Fmt.count(model.aiHistory?.savedMeasurements)))
             }
             if let h = model.aiHistory {
                 HistoryChartCard(history: h)

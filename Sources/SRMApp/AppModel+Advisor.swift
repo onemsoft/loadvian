@@ -95,10 +95,7 @@ extension AppModel {
         i.unfinishedCleanups = Set(cleanupLeftovers.map(\.id)).count + cleanupUnresolved.count
         let key = AdviceFactsCache.AIKey(scanned: aiResult?.completedAt, discovered: aiDiscovery?.generatedAt, history: aiHistory?.loadedAt)
         if adviceFacts.ai?.key != key {
-            let h = aiHistory
-            adviceFacts.ai = (key, AIFacts.make(
-                report: aiShownReport, review: aiResult?.review, snapshots: h?.snapshots.values.flatMap { $0 } ?? [], projects: h?.projects ?? [],
-                growth: AIProviderFamily.allCases.compactMap { h?.growth[$0]?.first }))
+            adviceFacts.ai = (key, AIFacts.make(report: aiShownReport, review: aiResult?.review, history: aiHistory?.summary))
         }
         i.ai = adviceFacts.ai?.facts
         return i

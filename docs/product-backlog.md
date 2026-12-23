@@ -393,7 +393,7 @@ From the final Codex verification of M7-B.2 (`docs/reviews/m7-b2-codex-verificat
 | TD-M8D-03 | Desktop embedded runtime builds are listed by name only; per-build size needs a bounded traversal of those directories (currently in the desktop category totals). | D-188 | Later |
 | TD-M8D-04 | Cursor (Q-053) and Codex (Q-054) have no cleanup rules: no official documentation of regenerable or disposable categories for the installed versions. | D-185 | When evidence exists |
 | V-2202 | Optional bounded real-host review (2026-12-11, normal pressure): complete scan of the three families at 90 days, 0 verified candidates, estimate `unsupported`. One observation; it does not replace V-2201 (M8-F). | D-185 | Recorded |
-| TD-M8E-01 | MCP read tools for AI Workspace (providers, review summary) are not part of M8-E (no MCP change in v1.2 so far). Needs a separate decision; any tool must reuse `AIWorkspaceService`, keep `executable: false` and respect scan admission. | D-192 | Candidate |
+| TD-M8E-01 | MCP read tools for AI Workspace (providers, review summary) are not part of M8-E (no MCP change in v1.2 so far). Needs a separate decision; any tool must reuse `AIWorkspaceService`, keep `executable: false` and respect scan admission. | D-192, D-270 | **Done (M12, D-270)** |
 | TD-M8E-02 | The AI Workspace view in the app shows at most 200 review rows (filters narrow the list). A paged list is needed if real catalogs grow beyond the 512-observation bound. | D-191 | Later |
 | V-2301 | **Passed (M8-F.2C, D-211):** same single app-initiated scan (D-203): all three families, 5 variants, 187,320 entries in 8 s, status complete, 64.41 GB allocated, 1.48 GB unknown, all protected, age distribution shown. | D-191, D-211 | passed |
 | RB-F1-01 | **Release blocker v1.2.0 — resolved in the candidate (D-209):** `defaultNamespaceUpgradeAuthorized = true`, verified on the isolated v1.0.0/v1.1.0 fixtures. The real production upgrade stays an M8-F.2C step. | D-200, D-209 | M8-F.2C (physical) |
@@ -415,7 +415,7 @@ Backlog only; nothing is implemented during the PO evaluation period. The PO may
 
 | ID | Item | Source | P |
 |---|---|---|---|
-| S-2220 | **History reset UX:** rename ambiguous reset actions; explain exactly which records are removed (Loadvian's saved AI storage measurement snapshots only); show the number of affected snapshots; state that provider files, AI conversations, project files and application data are not deleted; state that deleted measurement history cannot be restored; use explicit confirmation wording (EN/TR) | PO manual reset, D-213/D-214 | P1 (pre-release candidate, PO decides) |
+| S-2220 | **History reset UX:** rename ambiguous reset actions; explain exactly which records are removed (Loadvian's saved AI storage measurement snapshots only); show the number of affected snapshots; state that provider files, AI conversations, project files and application data are not deleted; state that deleted measurement history cannot be restored; use explicit confirmation wording (EN/TR) | PO manual reset, D-213/D-214 | **Done (M12, D-272)** |
 | S-2221 | Contextual help and feature discoverability (v1.4 evaluation; see the v1.4 section) | D-214 | P1 |
 
 ## Future AI cleanup capabilities (PO request; M8-D status in the last column, D-183–D-188)
@@ -471,5 +471,16 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | ID | Item | P |
 |---|---|---|
 | V-2701 | The Recommendations page and its buttons by hand in the running app, with and without the service; M11 checked an offscreen rendering, routing tests and the CLI | P0, M14 |
-| S-2701 | Read-only MCP access to the same report | M12 |
+| S-2701 | Read-only MCP access to the same report | **Done (M12, D-270)** |
 | S-2702 | Visual polish of the cards | M13 |
+
+## M12 — Product Completion & Agent Integration (D-269–D-272)
+
+| ID | Item | P |
+|---|---|---|
+| V-2801 | By hand in the running app, EN and TR: menu bar panel with the service running, stopped and incompatible; the confirmation for deleting the measurement history; the client list in Integrations. M12 checked these by build, logic and text tests only | P0, M14 |
+| V-2802 | Cursor: one real tool call from a current version. Its editor has to be operated by hand and its configuration belongs to the user | M14 |
+| V-2803 | Codex: tools used from an agent session. M12 checked only its MCP connection, because a session needs the user's account | M14 |
+| TD-M12-01 | An installed service older than IPC 8 answers growth and projects with `service_outdated`; `loadvian recommendations` then works without the saved history, as before M12 | With the next installation |
+| TD-M12-02 | Without a saved scan the two scanning views of `get_ai_workspace` can take up to 40 s; there is no progress message | P2 |
+| TD-M12-03 | `ProductionServerTests.testOptimizationAndCoordinatedWorkExcludeEachOther` is unstable: after an optimization the device sometimes does not become `available` within 5 s, and the lease is refused. The refusal is the safe direction. Seen in M12 in 3 of 7 runs and on the M11 commit `83d185e` in 4 of 26, so it is older than M12. The cause (test timing or a late idle check in the service) is not known and has to be found before release | P0, M14 |

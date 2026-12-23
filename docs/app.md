@@ -64,7 +64,18 @@ History is a 300-point in-memory ring buffer; nothing is written to disk.
 
 ## Integrations (S-1704, D-108)
 
-Read-only status page: CLI and MCP capabilities (the tool list comes from the MCP server's own table, `MCPCapabilities`), active daemon sessions by declared kind (self-reported, not authenticated; read-only MCP use opens no session), recorded client compatibility (Claude Code verified, D-093; Codex and Cursor not yet verified), production activation, and `loadvian mcp --print-config <client>` commands to copy. The app never reads or edits any agent configuration file.
+Read-only status page: CLI and MCP capabilities (the tool list comes from the MCP server's own table, `MCPCapabilities`), active daemon sessions by declared kind (self-reported, not authenticated; read-only MCP use opens no session), recorded client compatibility with version, date and verified capabilities (D-271), production activation, and `loadvian mcp --print-config <client>` commands to copy. The app never reads or edits any agent configuration file.
+
+## Service states and menu bar (M12, D-272)
+
+| State | Shown | Start offered |
+|---|---|---|
+| Not running | What works without the service | Yes |
+| Incompatible | Both protocol versions and what to do | No, the running one would refuse a second |
+| Unreachable | The reason and the next attempt; counts are not known | No |
+| Connected, a value missing | "—", never 0 | – |
+
+The menu bar panel shows the first recommendation and opens Recommendations, Dashboard, Workloads, Simulators, Storage, Approvals and Integrations. It still changes nothing itself.
 
 ## Localization
 

@@ -237,10 +237,6 @@ public enum AIHistoryCLI {
             if p.providers.count > 1 { return usage("projects register takes at most one --provider") }
         }
         if p.command == "projects unregister", p.id == nil { return usage("projects unregister needs --id") }
-        if p.command == "history reset", !p.confirm {
-            return usage("history reset deletes Loadvian's own measurement history; pass --confirm to authorize it "
-                         + "(AI provider data is never touched)")
-        }
         return .success(p)
     }
 
@@ -256,6 +252,9 @@ public enum AIHistoryCLI {
         if p.socket != nil, p.testNamespace || p.stateDir != nil {
             return fail(name, p, deps, DiagnosticError(code: .usage, message: "--socket cannot be combined with --test-namespace/--state-dir"))
         }
+        if p.command == "history reset", !p.confirm {
+            return fail(name, p, deps, DiagnosticError(code: .usage, message: resetNotice(savedMeasurements(p, deps, now: now))))
+        }
         let session: any AIHistoryAccess
         switch AIHistoryAccessFactory.open(testNamespace: p.testNamespace, stateDirectory: p.stateDir,
                                            socketPath: p.socket ?? deps.socketPath(), now: now) {
@@ -270,7 +269,7 @@ public enum AIHistoryCLI {
                 let n = try session.reset()
                 struct D: Encodable { let deletedSnapshots: Int; let providerDataTouched: Bool }
                 return emit(name, p, deps, D(deletedSnapshots: n, providerDataTouched: false), []) {
-                    "Deleted \(n) Loadvian measurement snapshot(s). AI provider data was not touched.\n"
+                    "Deleted \(n) saved Loadvian measurement(s). Chats, projects and the data of the AI tools were not touched.\n"
                 }
             case "growth": return try growth(name, p, deps, session)
             case "age": return try age(name, p, deps, session)
@@ -291,6 +290,21 @@ public enum AIHistoryCLI {
         } catch {
             return fail(name, p, deps, DiagnosticError(code: .internalError, message: "history store operation failed"))
         }
+    }
+
+    /// S-2220: what a reset deletes and what it does not, before anything is deleted.
+    static func resetNotice(_ saved: Int?) -> String {
+        "nothing was deleted. This would delete \(saved.map { "\($0)" } ?? "an unknown number of") saved Loadvian measurement(s) and cannot be undone. "
+            + "Chats, projects, project registrations and the data of Claude, Codex and Cursor are not deleted. Pass --confirm to delete the measurements"
+    }
+
+    /// Nil when the history cannot be read; never shown as zero.
+    private static func savedMeasurements(_ p: Parsed, _ deps: CLIDependencies, now: Date) -> Int? {
+        guard case .success(let s) = AIHistoryAccessFactory.open(testNamespace: p.testNamespace, stateDirectory: p.stateDir,
+                                                                 socketPath: p.socket ?? deps.socketPath(), now: now) else { return nil }
+        defer { s.close() }
+        guard let r = try? s.snapshots(family: nil) else { return nil }
+        return r.snapshots.count + r.undecodable
     }
 
     // MARK: Commands

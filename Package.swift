@@ -60,7 +60,7 @@ let package = Package(
                 // only in a marked test home. Release builds never contain it.
                 swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         // Phase 07 (M4-A): MCP stdio server over the CLI and the daemon protocol (no dependencies).
-        .target(name: "SRMMCP", dependencies: ["SRMCLI", "SRMCore", "IPCKit", "LeaseKit", "PolicyKit"]),
+        .target(name: "SRMMCP", dependencies: ["SRMCLI", "SRMCore", "StorageKit", "IPCKit", "LeaseKit", "PolicyKit"]),
         .executableTarget(name: "loadvian", dependencies: ["SRMCLI", "SRMMCP"]),
         // Phase 06: UI-independent app logic (IPC client, observation, insights, launcher). Testable.
         .target(name: "SRMAppCore",
@@ -98,7 +98,7 @@ let package = Package(
                                    "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "StateStore", "SRMDaemon", "AdvisorKit"],
                     swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),
         .testTarget(name: "SRMMCPTests",
-                    dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
+                    dependencies: ["SRMMCP", "SRMCLI", "SRMDaemon", "StorageKit", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore", "loadviand", "loadvian"]),
         .testTarget(name: "SRMAppCoreTests",
                     dependencies: ["SRMAppCore", "SRMCLI", "AdvisorKit", "ProviderKit", "SRMDaemon", "IPCKit", "LeaseKit", "PolicyKit", "SRMCore"],
                     swiftSettings: [.define("LOADVIAN_CLEANUP_EXECUTION", .when(configuration: .debug))]),

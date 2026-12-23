@@ -15,13 +15,14 @@ struct DaemonGate<Content: View>: View {
         if model.daemonObservedAt == nil {
             if let m = model.launchMessage { LaunchNotice(message: m) }
             Card {
-                if case .incompatible = model.connection {
-                    EmptyStateView(symbol: "exclamationmark.triangle", title: L("conn.short.incompatible"),
-                                   message: ConnectionPresentation.title(model.connection))
-                } else {
+                if model.connection.canStartService {
                     EmptyStateView(symbol: "bolt.horizontal.circle", title: L("gate.noDaemon.title"),
                                    message: L("gate.noDaemon.message"),
                                    actionTitle: model.startingDaemon ? nil : L("daemon.start")) { model.startDaemon() }
+                } else {
+                    EmptyStateView(symbol: ConnectionPresentation.level(model.connection) == .unknown ? "hourglass" : "exclamationmark.triangle",
+                                   title: ConnectionPresentation.title(model.connection),
+                                   message: ConnectionPresentation.detail(model.connection) ?? "")
                 }
             }
         } else if needsCoordination && !(model.connection.negotiated?.supportsCoordination ?? (model.policy != nil)) {

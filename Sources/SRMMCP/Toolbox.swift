@@ -39,7 +39,11 @@ enum Hints {
         "session_lost": "The daemon connection broke; the daemon ended the session and released its reservations and leases. Open a new session and re-evaluate.",
         "recovery_mode": "The daemon is in recovery mode; only observation is available until it is restarted normally.",
         "unsafe_conditions": "Retry later when memory pressure is normal.",
-        "method_requires_newer_protocol": "The running daemon is older than protocol v3; restart it from this build.",
+        "method_requires_newer_protocol": "The running daemon is older than this command; the user should start the service of the same Loadvian version.",
+        "unsupported_protocol_version": "The running service and this command are from different Loadvian versions. The user should quit Loadvian and start the service of the same version.",
+        "service_outdated": "The running service is from an older Loadvian and does not have this information. The user should start the service of the same version. Nothing was sent to it.",
+        "service_refused_client": "Only the loadvian command installed next to the running service may read this. Use the loadvian command of that installation as the MCP server.",
+        "service_unavailable": "The service is in recovery or its store cannot be used now. Nothing was changed.",
     ]
 }
 
@@ -54,6 +58,7 @@ final class Toolbox {
     let coordinationEnabled: Bool
     let dependencies: CLIDependencies
     let link: CoordinationLink
+    let aiScans = AIScanCache()
 
     init(socketPath: String, coordinationEnabled: Bool, dependencies: CLIDependencies) {
         self.socketPath = socketPath
@@ -71,7 +76,9 @@ final class Toolbox {
         ToolParam(name: "limit", kind: .integer, description: "Maximum entries to return (default \(d))", range: 1...max)
     }
 
-    static let all: [ToolSpec] = [
+    static let all: [ToolSpec] = base.filter { !$0.coordination } + advisory + base.filter(\.coordination)
+
+    private static let base: [ToolSpec] = [
         ToolSpec(name: "get_host_status", title: "Host status",
                  description: "Host, Xcode, memory pressure, swap occupancy, CPU and disk activity, volume capacity and simulator counts. Memory pressure (kernel level) is the primary signal; swap occupancy is informational.",
                  params: [ToolParam(name: "include_rates", kind: .boolean,
@@ -230,6 +237,9 @@ final class Toolbox {
     func call(_ spec: ToolSpec, _ a: ToolArgs) async -> ToolOutcome {
         switch spec.name {
         case "get_host_status": return await hostStatus(a)
+        case "get_recommendations": return await recommendations()
+        case "get_ai_workspace": return await aiWorkspace(a)
+        case "get_optimization_eligibility": return await optimizationEligibility(a)
         case "get_storage_summary": return await storageSummary(a)
         case "plan_storage_recovery": return await storagePlan(a)
         case "get_provider_status": return shape(await cli(["providers", "list"])) { Compact.apply($0) as? [String: Any] ?? [:] }

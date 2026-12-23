@@ -189,6 +189,7 @@ public enum SRMCommandLine {
 
         SIMULATOR OPTIMIZATION (M9; optional SimSlim tool and a running service, see docs/simslim-integration.md):
           optimize profiles    Profiles and what each one turns off
+          optimize eligibility Which simulators could be optimized and why others cannot (reads only)
           optimize status <UDID>
                                Current state, memory and the last before/after comparison (read-only)
           optimize preview <UDID> --profile balanced|maximum [--keep <id,...>]
@@ -240,7 +241,7 @@ public enum SRMCommandLine {
           --window <7|30>      storage ai growth: baseline at least this many days older
           --name <n> --root <dir> [--provider <p>]   storage ai projects register
           --id <prj_...>       storage ai projects unregister
-          --confirm            storage ai history reset
+          --confirm            storage ai history reset: delete all saved measurements (cannot be undone)
           -h, --help           Show this help
           --version            Show version
 

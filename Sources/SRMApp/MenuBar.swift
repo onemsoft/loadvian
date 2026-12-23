@@ -86,6 +86,8 @@ struct MenuBarPanel: View {
             Divider()
             coordination
             Divider()
+            advice
+            Divider()
             navigation
             Divider()
             footer
@@ -185,19 +187,39 @@ struct MenuBarPanel: View {
                 PanelRow(symbol: "lock.iphone", title: L("menubar.activeLeases"), value: Fmt.count(s.activeLeases),
                          level: .neutral) { open(.sessions) }
                 PanelRow(symbol: "hand.raised", title: L("menubar.pendingApprovals"), value: Fmt.count(s.pendingApprovals),
-                         level: s.pendingApprovals > 0 ? .warning : .neutral) { open(.production) }
-                if s.quarantinedDevices > 0 {
+                         level: (s.pendingApprovals ?? 0) > 0 ? .warning : .neutral) { open(.production) }
+                if let quarantined = s.quarantinedDevices, quarantined > 0 {
                     PanelRow(symbol: "exclamationmark.shield", title: L("menubar.quarantined"),
-                             value: Fmt.count(s.quarantinedDevices), level: .critical) { open(.simulators) }
+                             value: Fmt.count(quarantined), level: .critical) { open(.simulators) }
                 }
                 if let p = model.production, p.namespaceKind == .default {
                     Text(p.activation.enabled ? L("menubar.production.active") : L("menubar.production.inactive"))
                         .font(DS.Font.caption).foregroundStyle(.secondary)
                 }
             } else {
-                Text(L("menubar.coordination.unavailable")).font(DS.Font.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Not running, incompatible and unreachable are different problems with different answers (M12).
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ConnectionPresentation.title(model.connection)).font(DS.Font.body)
+                    Text(ConnectionPresentation.panelHint(model.connection)).font(DS.Font.caption).foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
             }
+        }
+    }
+
+    // MARK: Recommendations
+
+    /// The first recommendation of the same report the Recommendations page shows; opens that page.
+    @ViewBuilder
+    private var advice: some View {
+        if let report = model.advice {
+            let top = report.recommendations.first
+            PanelRow(symbol: "lightbulb", title: top.map { AdviceText.title($0.rule) } ?? L("advice.state.\(report.state.rawValue).title"),
+                     value: report.recommendations.isEmpty ? "" : Fmt.count(report.recommendations.count),
+                     level: top.map { AdviceText.level($0.priority) } ?? AdviceText.level(report.state)) { open(.recommendations) }
+        } else {
+            PanelRow(symbol: "lightbulb", title: L("nav.recommendations"), value: Fmt.dash, level: .neutral) { open(.recommendations) }
         }
     }
 
@@ -208,6 +230,10 @@ struct MenuBarPanel: View {
             GridRow {
                 NavButton(symbol: "gauge.with.dots.needle.33percent", title: L("menubar.open.dashboard")) { open(.overview) }
                 NavButton(symbol: "hammer", title: L("nav.workloads")) { open(.workloads) }
+            }
+            GridRow {
+                NavButton(symbol: Destination.simulators.symbol, title: L("nav.simulators")) { open(.simulators) }
+                NavButton(symbol: Destination.storage.symbol, title: L("nav.storage")) { open(.storage) }
             }
             GridRow {
                 NavButton(symbol: "checkmark.shield", title: L("menubar.open.approvals")) { open(.production) }

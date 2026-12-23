@@ -124,6 +124,41 @@ final class AIHistoryServicePathTests: XCTestCase {
         XCTAssertEqual(state(e), "not_running")
     }
 
+    /// M12: the totals through a real socket; an older service (protocol 7) gets no request it does not know.
+    func testSummaryThroughTheServiceAndItsFailureStates() async throws {
+        let (server, socket) = try startDaemon(history: TrustedSurfacePolicy(check: { _ in .refused("x") }, history: { _ in .trusted(.app) }))
+        defer { server.stop() }
+        let history = AIWorkspaceHistory(socketPath: socket)
+        let scan = try await AIWorkspaceService.scan(env, families: [.claude], thresholdDays: 90, projects: []).get()
+        XCTAssertTrue(try history.save(scan, scanID: "scan_a").get().saved)
+        let s = try AIHistoryServiceSession.summary(socketPath: socket).get()
+        let loaded = try history.load().get()
+        XCTAssertEqual(s.snapshotCount, loaded.savedMeasurements)
+        // Dates travel with whole milliseconds; the figures are the same.
+        XCTAssertEqual(s.families.map(\.allocatedBytes), loaded.summary.families.map(\.allocatedBytes))
+        XCTAssertEqual(s.families.map(\.snapshots), loaded.summary.families.map(\.snapshots))
+        guard case .failure(let off) = AIHistoryServiceSession.summary(socketPath: root + "/none.sock") else { return XCTFail() }
+        XCTAssertEqual(state(off), "not_running")
+    }
+
+    /// S-2220: without --confirm nothing is deleted, and the notice says how much would be, or that this is not known.
+    func testResetNoticeNamesTheScope() async throws {
+        let (server, socket) = try startDaemon(history: TrustedSurfacePolicy(check: { _ in .refused("x") }, history: { _ in .trusted(.app) }))
+        defer { server.stop() }
+        let history = AIWorkspaceHistory(socketPath: socket)
+        let scan = try await AIWorkspaceService.scan(env, families: [.claude], thresholdDays: 90, projects: []).get()
+        XCTAssertTrue(try history.save(scan, scanID: "scan_a").get().saved)
+        let out = AIHistoryCLI.run(["storage", "ai", "history", "reset", "--socket", socket], .live())
+        XCTAssertEqual(out.exitCode, .usage)
+        for part in ["nothing was deleted", "delete 1 saved", "cannot be undone", "Chats, projects", "are not deleted"] {
+            XCTAssertTrue(out.stderr.contains(part), out.stderr)
+        }
+        XCTAssertEqual(try history.load().get().savedMeasurements, 1)
+        let unknown = AIHistoryCLI.run(["storage", "ai", "history", "reset", "--socket", root + "/none.sock"], .live())
+        XCTAssertEqual(unknown.exitCode, .usage)
+        XCTAssertTrue(unknown.stderr.contains("an unknown number of"), unknown.stderr)
+    }
+
     /// A Loadvian 1.1 service (protocol 5): only `daemon.hello` is sent, then the client stops.
     func testOlderServiceIsIncompatibleAndReceivesNoHistoryRequest() throws {
         let path = root + "/v5.sock"

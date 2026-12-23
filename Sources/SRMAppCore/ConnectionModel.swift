@@ -41,6 +41,12 @@ public enum DaemonConnectionState: Sendable, Hashable {
         return false
     }
 
+    /// Starting a service helps only when none runs: next to an incompatible or unresponsive one the instance lock refuses it (M12).
+    public var canStartService: Bool {
+        if case .notRunning = self { return true }
+        return false
+    }
+
     public var negotiated: NegotiatedProtocol? {
         if case .connected(let n, _) = self { return n }
         return nil

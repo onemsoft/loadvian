@@ -119,9 +119,8 @@ enum RecommendationsCLI {
             }
             let found = AIWorkspaceService.discover(env, families: [], now: input.now)
             // Saved measurements come from the service only; without it nothing else is opened.
-            let history = coordination == nil ? nil : try? AIWorkspaceHistory(socketPath: socket).load(now: input.now).get()
-            input.ai = AIFacts.make(report: found, review: nil, snapshots: history?.snapshots.values.flatMap { $0 } ?? [],
-                                    projects: history?.projects ?? [], growth: history?.growth.values.compactMap(\.first) ?? [])
+            let history = coordination == nil ? nil : try? AIHistoryServiceSession.summary(socketPath: socket).get()
+            input.ai = AIFacts.make(report: found, review: nil, history: history)
         }
         input.now = max(input.now, deps.clock.now().wallClock)
         return input

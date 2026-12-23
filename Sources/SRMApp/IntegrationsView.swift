@@ -26,14 +26,21 @@ private struct ClientsCard: View {
         Card {
             CardHeader(L("integrations.clients"), symbol: "person.crop.rectangle.stack")
             ForEach(IntegrationCatalog.clients) { c in
-                HStack(spacing: DS.Space.m) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Space.m) {
                     Text(c.displayName).font(DS.Font.body.weight(.semibold)).frame(width: 110, alignment: .leading)
-                    StatusPill(level: c.verification == .verified ? .normal : .neutral,
+                    StatusPill(level: c.verification == .verified ? .normal : c.verification == .partial ? .info : .neutral,
                                text: L("integrations.verification.\(c.verification.rawValue)"))
-                    Text(c.evidence == nil ? L("integrations.evidence.none") : L("integrations.evidence.real"))
-                        .font(DS.Font.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.testedOn.map { L("integrations.client.tested", c.observedVersion, $0) }
+                             ?? L("integrations.client.untested", c.observedVersion))
+                        if !c.capabilities.isEmpty {
+                            Text(c.capabilities.map { L("integrations.capability.\($0.rawValue)") }.joined(separator: " · "))
+                        }
+                    }
+                    .font(DS.Font.caption).foregroundStyle(.secondary)
                     Spacer()
                 }
+                .accessibilityElement(children: .combine)
             }
             Text(L("integrations.clients.note")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

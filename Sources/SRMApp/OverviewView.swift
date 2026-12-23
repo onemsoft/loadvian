@@ -286,7 +286,7 @@ struct DaemonCard: View {
                     .padding(.top, DS.Space.xs)
                 }
                 .font(DS.Font.caption)
-            } else if !model.connection.isConnected {
+            } else if model.connection.canStartService {
                 Text(L("daemon.notRunning.explain")).font(DS.Font.body).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(L("daemon.start")) { model.startDaemon() }

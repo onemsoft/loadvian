@@ -132,6 +132,22 @@ final class AIStorageTests: XCTestCase {
         XCTAssertEqual(c.status(.projectAttribution), .unsupported)
     }
 
+    /// M12: Claude Desktop points the launcher at its own build. Only that exact layout gives a version.
+    func testLauncherManagedByClaudeDesktop() throws {
+        func version(_ target: String) throws -> String? {
+            try? FileManager.default.removeItem(atPath: tree.path("home/.local/bin/claude"))
+            try tree.symlink("home/.local/bin/claude", to: target)
+            return discovery().discover(at: now).first { $0.variant == .claudeCodeCLI }?.installations.first?.version
+        }
+        try tree.dir("home/.local/bin")
+        let base = "home/Library/Application Support/Claude/claude-code/"
+        for v in ["2.1.355", "latest"] { try tree.file(base + v + "/ade3/claude.app/Contents/MacOS/claude", bytes: 10) }
+        XCTAssertEqual(try version(tree.path(base + "2.1.355/ade3/claude.app/Contents/MacOS/claude")), "2.1.355")
+        XCTAssertNil(try version(tree.path(base + "latest/ade3/claude.app/Contents/MacOS/claude")))
+        XCTAssertNil(try version(tree.path(base + "2.1.356/ade3/claude.app/Contents/MacOS/claude")), "the build does not exist")
+        XCTAssertNil(try version(tree.path(base + "2.1.355/../claude.app/Contents/MacOS/claude")))
+    }
+
     func testDifferentVersionOrRuntimeIsUntestedNotInherited() throws {
         try app("Cursor.app", id: "com.todesktop.230313mzl4w4u92", version: "3.35.0")
         try app("Claude.app", id: "com.anthropic.claudefordesktop", version: "19.9903.1")

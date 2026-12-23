@@ -1,11 +1,19 @@
 import Foundation
 import LeaseKit
 
-/// Agent client compatibility as recorded in the decision log (M4-C, S-1704). Only an actual
-/// real-client check makes a client `verified`; nothing here is inferred from configuration files.
-public enum ClientVerification: String, Sendable, Hashable {
+/// Whether an agent client works with `loadvian mcp` (S-1704, D-271). Only a real client that called the tools counts;
+/// nothing is inferred from configuration files. This is not `AICompatibility`, which is about reading a tool's storage.
+public enum ClientVerification: String, Sendable, Hashable, CaseIterable {
+    /// An agent session of the client found and called the tools.
     case verified
-    case notVerified = "not_verified"
+    /// The client's own MCP connection found and called the tools, but no agent session was tested.
+    case partial
+    /// No tool call was observed.
+    case unverified
+}
+
+public enum ClientCapability: String, Sendable, Hashable, CaseIterable {
+    case configuration, toolDiscovery, readOnlyCalls, agentSession
 }
 
 public struct AgentClient: Sendable, Hashable, Identifiable {
@@ -13,15 +21,23 @@ public struct AgentClient: Sendable, Hashable, Identifiable {
     public let id: String
     public let displayName: String
     public let verification: ClientVerification
-    /// Decision-log entry holding the evidence, if any.
-    public let evidence: String?
+    /// The version the check ran with; for an unverified client the version seen without a check.
+    public let observedVersion: String
+    /// Day of the last check (ISO), nil without one.
+    public let testedOn: String?
+    public let capabilities: [ClientCapability]
+
+    /// Prints the setup text; the user applies it.
+    public var setupCommand: String { "loadvian mcp --print-config \(id)" }
 }
 
 public enum IntegrationCatalog {
     public static let clients: [AgentClient] = [
-        AgentClient(id: "claude-code", displayName: "Claude Code", verification: .verified, evidence: "D-093"),
-        AgentClient(id: "codex", displayName: "Codex", verification: .notVerified, evidence: nil),
-        AgentClient(id: "cursor", displayName: "Cursor", verification: .notVerified, evidence: nil),
+        AgentClient(id: "claude-code", displayName: "Claude Code", verification: .verified, observedVersion: "2.1.355",
+                    testedOn: "2026-12-23", capabilities: [.configuration, .toolDiscovery, .readOnlyCalls, .agentSession]),
+        AgentClient(id: "codex", displayName: "Codex", verification: .partial, observedVersion: "0.180.0-alpha.5",
+                    testedOn: "2026-12-23", capabilities: [.configuration, .toolDiscovery, .readOnlyCalls]),
+        AgentClient(id: "cursor", displayName: "Cursor", verification: .unverified, observedVersion: "3.36.4", testedOn: nil, capabilities: []),
     ]
 }
 

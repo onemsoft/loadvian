@@ -801,9 +801,10 @@ final class AppModel {
         guard connection.isConnected, daemonObservedAt != nil else { return nil }
         var s = CoordinationSummary.make(workloads: workloads?.workloads ?? [], leases: leases, approvals: approvals,
                                          devices: pool?.devices ?? [])
+        if pool == nil { s.quarantinedDevices = nil }
         s.activeWorkloads = coordinationFacts?.activeWorkloads
         s.waitingWorkloads = coordinationFacts?.queuedWorkloads
-        if let n = coordinationFacts?.pendingApprovals { s.pendingApprovals = n }
+        s.pendingApprovals = coordinationFacts?.pendingApprovals
         return s
     }
 

@@ -98,6 +98,14 @@ public struct AIWorkspaceHistoryState: Sendable {
     public var projects: [AIRegisteredProject]
     public var undecodableSnapshots: Int
     public var loadedAt: Date
+
+    /// Everything a reset deletes.
+    public var savedMeasurements: Int { snapshots.values.reduce(undecodableSnapshots) { $0 + $1.count } }
+
+    /// The same totals that the CLI and MCP get from the service.
+    public var summary: AIHistorySummary {
+        .make(snapshots: snapshots.values.flatMap { $0 }, projects: projects, undecodable: undecodableSnapshots)
+    }
 }
 
 /// The app's access to the authoritative history store. Each call opens one access, does one bounded
@@ -112,7 +120,7 @@ public struct AIWorkspaceHistory: Sendable {
     }
 
     public let backend: Backend
-    public static let growthWindows: [Int?] = [nil, 7, 30]
+    public static let growthWindows = AIHistorySummary.growthWindows
 
     public init(stateDirectory: String) { backend = .isolated(stateDirectory: stateDirectory) }
     public init(socketPath: String) { backend = .service(socketPath: socketPath) }

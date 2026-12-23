@@ -11,7 +11,7 @@ enum AgentConfig {
         switch client {
         case "claude-code":
             return """
-            # Claude Code (verified against code.claude.com/docs/en/mcp, 2026-12-10)
+            # Claude Code (tools called from a session with 2.1.355, 2026-12-23)
             # Local scope (this project, stored in ~/.claude.json):
             claude mcp add --transport stdio --scope local loadvian -- \(executable) \(argv)
 
@@ -30,7 +30,7 @@ enum AgentConfig {
             """
         case "codex":
             return """
-            # OpenAI Codex (verified against the Codex MCP documentation, 2026-12-10)
+            # OpenAI Codex (config.toml read and tools called with 0.180.0-alpha.5, 2026-12-23; no agent session tested)
             # codex mcp add loadvian -- \(executable) \(argv)
             # or in config.toml (usually ~/.codex/config.toml):
             [mcp_servers.loadvian]
@@ -42,7 +42,7 @@ enum AgentConfig {
             """
         case "cursor":
             return """
-            // Cursor: UNVERIFIED format (official docs could not be retrieved on 2026-12-10).
+            // Cursor: tool calls UNVERIFIED (3.33.38 read this file on 2026-12-10; 3.36.4 was not tested).
             // Commonly .cursor/mcp.json (project) or ~/.cursor/mcp.json (global):
             {
               "mcpServers": {

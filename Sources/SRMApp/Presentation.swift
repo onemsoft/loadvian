@@ -54,6 +54,16 @@ enum ConnectionPresentation {
         }
     }
 
+    /// Menu bar panel: what the state means for the coordination counts and what to do.
+    static func panelHint(_ s: DaemonConnectionState) -> String {
+        switch s {
+        case .incompatible: detail(s) ?? ""
+        case .unreachable: L("menubar.coordination.unreachable")
+        case .idle, .connecting: L("menubar.coordination.waiting")
+        case .notRunning, .connected: L("menubar.coordination.unavailable")
+        }
+    }
+
     static func launch(_ m: LaunchMessage) -> (StatusLevel, String) {
         switch m {
         case .executableNotFound: (.critical, L("launch.notFound"))

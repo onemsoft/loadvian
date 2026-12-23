@@ -71,6 +71,13 @@ enum OptimizationCLI {
                                     context: e.detail.map { ["detail": $0] } ?? [:])
             return Phase04CLI.failure(p4, name, deps, d, exitCode(e.code))
         }
+        if p.words == ["optimize", "eligibility"] {
+            guard p.profile == nil, p.keep.isEmpty else { return bad("'optimize eligibility' takes no profile options") }
+            do throws(DiagnosticError) {
+                return Phase04CLI.success(p4, name, deps, try await OptimizationEligibility.collect(deps, socket: p.socket ?? deps.socketPath()),
+                                          OptimizationEligibility.text)
+            } catch { return Phase04CLI.failure(p4, name, deps, error, ExitCode.forDiagnostic(error.code)) }
+        }
         let service = injected ?? .live(deps, surface: .cli, socketPath: p.socket)
 
         if p.words == ["optimize", "profiles"] {
@@ -91,7 +98,7 @@ enum OptimizationCLI {
             }
         }
         guard p.words.count == 3, let verb = Verb(rawValue: p.words[1]) else {
-            return bad("use: optimize profiles | downgrade-check | status|preview|apply|restore|recover <UDID>")
+            return bad("use: optimize profiles | eligibility | downgrade-check | status|preview|apply|restore|recover <UDID>")
         }
         let udid = p.words[2]
         guard SimSlimProvider.canonicalUDID(udid) == udid else { return bad("needs an exact uppercase simulator UDID") }

@@ -108,6 +108,27 @@ extension RequestRouter {
         return AIHistorySaveResult(snapshotIds: records.map(\.id), prunedSnapshots: pruned)
     }
 
+    /// Totals of everything that is saved (M12, D-269). The stored payloads are decoded one family at a time.
+    func historySummary() throws -> AIHistorySummaryResult {
+        let decoder = Self.payloadDecoder()
+        var snapshots: [AIFamilySnapshot] = []
+        var undecodable = 0
+        for f in AIProviderFamily.allCases {
+            let rows = try authority.read { try $0.aiSnapshots(family: f.rawValue, limit: AIHistoryLimits.maxListLimit) }
+            for r in rows {
+                if let s = try? decoder.decode(AIFamilySnapshot.self, from: Data(r.payload.utf8)),
+                   s.payloadVersion == AIFamilySnapshot.currentPayloadVersion, s.family == f { snapshots.append(s) } else { undecodable += 1 }
+            }
+        }
+        // The folder of a project is needed to recognize the project list a measurement was made with; it is not returned.
+        let projects = try authority.read { try $0.aiProjects() }.compactMap { r in
+            r.rootPath.map { AIRegisteredProject(id: r.id, displayName: r.displayName, provider: r.provider.flatMap(AIProviderFamily.init(rawValue:)),
+                                                 registeredAt: r.registeredAt, rootPath: $0, rootAvailability: .unavailable) }
+        }
+        let summary = AIHistorySummary.make(snapshots: snapshots, projects: projects, undecodable: undecodable)
+        return AIHistorySummaryResult(summary: String(decoding: try Self.payloadEncoder().encode(summary), as: UTF8.self))
+    }
+
     static let rowOverheadBytes = 256
 
     /// Upper bound of the bytes `payload` occupies as an encoded JSON string value.

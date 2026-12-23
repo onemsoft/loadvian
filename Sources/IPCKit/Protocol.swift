@@ -20,10 +20,12 @@ import SRMCore
 /// Version 7 (M9, D-216) is additive: simulator optimization holds (reserve, begin, finish, reconcile, list;
 /// Loadvian's own app and the interactive `loadvian optimize` CLI only) require `v: 7`. No new reason code:
 /// participating work on a held simulator gets the existing retryable `device_busy` with a `reason` argument.
+/// Version 8 (M12, D-269) is additive: `ai_history.summary` requires `v: 8`. It is read-only, returns totals without
+/// paths or saved payloads, and is the only AI history method that `loadvian mcp` may call.
 public enum IPCProtocol {
-    public static let version = 7
+    public static let version = 8
     public static let minimumSupportedVersion = 2
-    public static let maximumSupportedVersion = 7
+    public static let maximumSupportedVersion = 8
     public static let headerBytes = 4
     /// Requests are small (identifiers and numbers), except `ai_history.save`: up to three family snapshots
     /// of at most 64 KiB each, sent as JSON strings (escaping overhead). 320 KiB bounds that request.
@@ -143,6 +145,8 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     case optimizationFinish = "optimization.finish"
     case optimizationReconcile = "optimization.reconcile"
     case optimizationList = "optimization.list"
+    // Protocol v8 (M12): totals of the AI storage history. Read-only, no paths.
+    case aiHistorySummary = "ai_history.summary"
 
     /// Lowest request version that may call this method.
     public var minimumVersion: Int {
@@ -153,6 +157,7 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
         case .cleanupReserve, .cleanupRelease, .cleanupBegin, .cleanupFinish, .cleanupReconcile, .cleanupList: 5
         case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister: 6
         case .optimizationReserve, .optimizationBegin, .optimizationFinish, .optimizationReconcile, .optimizationList: 7
+        case .aiHistorySummary: 8
         default: 2
         }
     }
@@ -199,7 +204,7 @@ public enum IPCMethod: String, Codable, Sendable, CaseIterable {
     public var isExpensiveRead: Bool {
         switch self {
         case .daemonStatus, .sessionsList, .poolList, .leasesList, .leasesInspect, .workloadsList, .policyStatus,
-             .approvalList, .productionStatus, .aiHistoryList, .aiProjectsList: true
+             .approvalList, .productionStatus, .aiHistoryList, .aiProjectsList, .aiHistorySummary: true
         default: false
         }
     }

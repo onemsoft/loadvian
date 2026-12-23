@@ -11,7 +11,7 @@ Answers, from data Loadvian already has: what slows this Mac down, what uses its
 | `SRMCLI/Recommendations.swift` | Maps service answers to facts; `loadvian recommendations` |
 | `SRMApp/AppModel+Advisor.swift` | Feeds the engine from the app's own readings; Recommendations page and Overview summary |
 
-The same report type can be served by MCP later (M12); it is `Codable` and holds codes, not texts.
+MCP serves the same report as `get_recommendations` (M12, D-270). Saved AI storage measurements reach every surface as `AIHistorySummary` (D-269).
 
 ## Recommendation
 
