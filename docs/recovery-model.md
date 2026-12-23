@@ -78,7 +78,7 @@ leased ──end──▶ reconciling ──idle──▶ available
 
 ## 10. Interrupted storage cleanup (M10)
 
-Recovery reads the operation's record, the staging folder and the approved identities. It puts a complete folder back when its name is free, and otherwise reports what is there. It deletes nothing and repeats nothing. States: `storage-cleanup.md` §10.4.
+Recovery reads the operation's record, the staging folder and the approved identities. It puts a complete folder back when its name is free and the project folder is the approved one, and otherwise reports what is there. It deletes nothing but its own empty staging entry, repeats no removal, and can be run any number of times. States: `storage-cleanup.md` §10.4.
 
 ## 9. Interrupted simulator optimization (M9)
 

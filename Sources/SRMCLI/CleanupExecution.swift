@@ -54,15 +54,19 @@ public protocol CleanupSystem: Sendable {
     func lookupSimulator(_ udid: String) async -> DeviceLookup
     /// M10: the build output of a project, its complete contents and the Xcode that would rebuild it.
     func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem>
-    /// M10: what an interrupted removal left in staging.
-    func observeLeftover(_ operationID: String) -> Result<CleanupIdentity, CleanupPathProblem>
-    /// M10: `commit` records durably that the deletion starts; false puts everything back.
-    func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, commit: () -> Bool,
+    /// M10: what an interrupted removal left in staging; only the folder its record names.
+    func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem>
+    /// M10: `commit` records durably that the deletion starts; false puts everything back. `original` is required to
+    /// continue an interrupted removal.
+    func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?, commit: () -> Bool,
                              isCancelled: () -> Bool) -> BuildRemovalResult
-    func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, token: String, committed: Bool) -> BuildReconcileResult
+    /// `project` is the project folder of the approval; nil when no record names it, and then nothing is put back.
+    func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
+                                committed: Bool) -> BuildReconcileResult
     /// Gives the volume a moment to account for freed space before it is read again.
     func settle() async
-    func availableBytes() -> UInt64?
+    /// Free space of the volume that holds the DerivedData root, which is where an operation works.
+    func freeSpace() -> VolumeSpace?
     func activity(at: MeasurementTimestamp) -> ActivityObservation
     func pressure() -> MemoryPressureState
     func now() -> MeasurementTimestamp
@@ -70,19 +74,22 @@ public protocol CleanupSystem: Sendable {
 
 extension CleanupSystem {
     public func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
-    public func observeLeftover(_ operationID: String) -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
-    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, commit: () -> Bool,
-                                    isCancelled: () -> Bool) -> BuildRemovalResult { .refused("feature_disabled") }
-    public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, token: String,
+    public func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
+    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
+                                    commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult { .refused("feature_disabled") }
+    public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                        committed: Bool) -> BuildReconcileResult { .unknown("feature_disabled") }
     public func settle() async {}
 
-    /// The identity an approval for this target is bound to.
-    public func observe(_ target: CleanupTarget) async -> Result<CleanupIdentity, CleanupPathProblem> {
+    /// The identity an approval for this target is bound to. The rest of an interrupted removal is only recognized through
+    /// the record of the operation that left it.
+    public func observe(_ target: CleanupTarget, journal: (any CleanupJournal)?) async -> Result<CleanupIdentity, CleanupPathProblem> {
         switch target {
         case .derivedData(let d): return observeDerivedData(d)
         case .buildProducts(let d): return await observeBuildProducts(d)
-        case .buildLeftover(let id, _): return observeLeftover(id)
+        case .buildLeftover(let id, _):
+            guard let original = journal?.load(id)?.leftoverOrigin else { return .failure(.identityChanged) }
+            return observeLeftover(id, original: original)
         case .simulator(let udid):
             guard case .found(_, _, let name, let runtime) = await lookupSimulator(udid) else { return .failure(.missing) }
             return .success(.simulator(udid: udid, name: name, runtimeIdentifier: runtime))
@@ -262,21 +269,20 @@ public struct CleanupExecutor: Sendable {
             return (result(item, .refused, errorCode: CleanupApprovalError.operationMismatch.rawValue, started: started), nil)
         }
         if permanent, journal == nil { return (result(item, .refused, errorCode: "journal_unavailable", started: started), nil) }
-        let before = system.availableBytes()
         let reservation: CleanupReservation
         switch await coordination.reserve(a.operation, target: targetName, planID: planID) {
         case .success(let r): reservation = r
         case .failure(let r):
             return (result(item, .refused, failures: [.noReservation], errorCode: r.code?.rawValue ?? "coordination_unreachable",
-                           before: before, started: started), nil)
+                           started: started), nil)
         }
         // Not started yet: every refusal below gives the reservation back.
         func refuse(_ failures: [CleanupPreflightFailure], _ code: String?) async -> (CleanupItemResult, CleanupPendingFinish?) {
             _ = await coordination.release(reservation.id)
-            return (result(item, .refused, failures: failures, errorCode: code, before: before, started: started), nil)
+            return (result(item, .refused, failures: failures, errorCode: code, started: started), nil)
         }
         let facts = await coordination.facts(udid: nil)
-        let observed = await system.observe(a.target)
+        let observed = await system.observe(a.target, journal: journal)
         let now = system.now()
         let observation = CleanupObservation(identity: observed, leased: false, managed: false,
                                              runningWorkloads: facts.runningWorkloads, activity: system.activity(at: now),
@@ -298,7 +304,7 @@ public struct CleanupExecutor: Sendable {
         if !c.permitsExecution { return await refuse([.modeChanged], "feature_disabled") }
         if Task.isCancelled {
             _ = await coordination.release(reservation.id)
-            return (result(item, .cancelled, before: before, started: started), nil)
+            return (result(item, .cancelled, started: started), nil)
         }
         guard let ids = identity.fileIdentities else { return await refuse([.targetMissing], nil) }
         // The record exists before the service calls the operation started: a crash at any later point can be explained.
@@ -336,7 +342,7 @@ public struct CleanupExecutor: Sendable {
         }
         if !began {
             let code = refusal?.rawValue ?? "coordination_unreachable"
-            let r = close(result(item, .refused, failures: [.noReservation], errorCode: code, before: before, started: started))
+            let r = close(result(item, .refused, failures: [.noReservation], errorCode: code, started: started))
             guard ambiguous else {
                 _ = await coordination.release(reservation.id)
                 return (r, nil)
@@ -349,12 +355,13 @@ public struct CleanupExecutor: Sendable {
         if Task.isCancelled || !last.permitsExecution {
             let cancelled = Task.isCancelled
             let r = close(result(item, cancelled ? .cancelled : .refused, failures: cancelled ? [] : [.modeChanged],
-                                 errorCode: cancelled ? nil : "feature_disabled", before: before, started: started))
+                                 errorCode: cancelled ? nil : "feature_disabled", started: started))
             return (r, await report(reservation.id, .notStarted, nil))
         }
         if permanent {
-            let free = system.availableBytes()
-            let removal = system.removeBuildProducts(targetName, approved: identity, token: journalRecord?.token ?? reservation.id, commit: {
+            let token = journalRecord?.token ?? reservation.id
+            let free = system.freeSpace()
+            let removal = system.removeBuildProducts(targetName, approved: identity, token: token, original: journal?.load(token)?.leftoverOrigin, commit: {
                 guard let journal, var record = journalRecord else { return false }
                 record.phase = .removing
                 record.updatedAt = system.now().wallClock
@@ -362,19 +369,20 @@ public struct CleanupExecutor: Sendable {
                 journalRecord = record
                 return true
             }, isCancelled: { Task.isCancelled })
-            var after: UInt64?
+            var space: (before: UInt64, after: UInt64)?
             switch removal {
             case .removed, .partial:
                 await system.settle()
-                after = system.availableBytes()
+                space = VolumeSpace.comparable(free, system.freeSpace(), in: ids.root)
             default: break
             }
             let (outcome, finish, code, stats) = Self.map(removal)
-            var r = result(item, outcome, failures: Self.failures(code), errorCode: code, before: free, after: after, started: started)
+            var r = result(item, outcome, failures: Self.failures(code), errorCode: code, space: space, started: started)
             r.removal = stats
             r = close(r)
             return (r, await report(reservation.id, finish, finish == .uncertain ? (code ?? "unspecified") : nil))
         }
+        let free = system.freeSpace()
         let staged = system.stageToTrash(targetName, approved: identity, token: reservation.id)
         let outcome: CleanupOutcome
         let finish: CleanupFinishOutcome
@@ -395,8 +403,8 @@ public struct CleanupExecutor: Sendable {
         }
         let reason = finish == .uncertain ? (code ?? "unspecified") : nil
         let pending = await report(reservation.id, finish, reason)
-        let r = result(item, outcome, failures: fails, errorCode: code, before: before,
-                       after: outcome == .movedToTrash ? system.availableBytes() : nil, started: started)
+        let r = result(item, outcome, failures: fails, errorCode: code,
+                       space: outcome == .movedToTrash ? VolumeSpace.comparable(free, system.freeSpace(), in: ids.root) : nil, started: started)
         return (r, pending)
     }
 
@@ -431,12 +439,12 @@ public struct CleanupExecutor: Sendable {
     }
 
     private func result(_ item: CleanupWorkItem, _ outcome: CleanupOutcome, failures: [CleanupPreflightFailure] = [],
-                        errorCode: String? = nil, before: UInt64? = nil, after: UInt64? = nil,
+                        errorCode: String? = nil, space: (before: UInt64, after: UInt64)? = nil,
                         started: Date) -> CleanupItemResult {
         CleanupItemResult(approvalID: item.approval.id, operation: item.approval.operation, target: item.approval.target,
                           label: item.candidate.label, location: item.candidate.location, outcome: outcome,
                           failures: failures, errorCode: errorCode, estimatedBytes: item.candidate.reclaimableUpperBytes,
-                          freeBytesBefore: before, freeBytesAfter: after, startedAt: started, finishedAt: system.now().wallClock)
+                          freeBytesBefore: space?.before, freeBytesAfter: space?.after, startedAt: started, finishedAt: system.now().wallClock)
     }
 }
 
@@ -454,24 +462,25 @@ public enum CleanupReconciler {
         public var ledgerUnavailable: Bool
     }
 
-    /// Writes the result into the record; false when it could not be saved. A continued removal also updates the record of
-    /// the operation it continued.
+    /// Writes the result into the record; false when it could not be saved.
+    ///
+    /// A continued removal has two records to change. The first operation's one is written first and its own one last: until
+    /// then its phase stays `removing`, which is what makes recovery establish the outcome again. Every step can be repeated,
+    /// so an interruption between any two of them ends in the same state (M10-R1, D-252).
     static func finish(_ record: inout CleanupJournalRecord, _ result: CleanupItemResult, _ journal: any CleanupJournal) -> Bool {
+        let continues = record.token != record.id
+        if continues, result.outcome == .deleted {
+            guard var first = journal.load(record.token) else { return false }
+            if first.hasLeftover {
+                first.hasLeftover = false
+                guard (try? journal.save(first)) != nil else { return false }
+            }
+        }
         record.phase = .finished
         record.result = result
         record.updatedAt = result.finishedAt
-        let continues = record.token != record.id
         record.hasLeftover = result.outcome == .partiallyDeleted && !continues
-        var saved = (try? journal.save(record)) != nil
-        if continues, result.outcome == .deleted {
-            if var first = journal.load(record.token) {
-                first.hasLeftover = false
-                saved = (try? journal.save(first)) != nil && saved
-            } else {
-                saved = false
-            }
-        }
-        return saved
+        return (try? journal.save(record)) != nil
     }
 
     /// What an interrupted removal turned out to be. Counts stay unknown (nil), never 0.
@@ -492,12 +501,27 @@ public enum CleanupReconciler {
                                 _ journal: (any CleanupJournal)?) -> (CleanupResolution?, preserved: String?, attention: String?) {
         let record = journal?.load(id)
         let now = system.now().wallClock
-        switch system.reconcileBuildProducts(directory, recorded: recorded, token: record?.token ?? id,
+        var project: FileIdentity?
+        if let record {
+            // The hold and the record must name the same folder, and a continuation the folder of the first operation.
+            guard record.identity.fileIdentities.map(CleanupIdentityRecord.init) == recorded else { return (nil, nil, "identity_changed") }
+            if case .buildProducts(_, let p, _, _, _, _) = record.identity { project = p }
+            if record.token != id {
+                guard let first = journal?.load(record.token)?.identity.fileIdentities, CleanupIdentityRecord(first) == recorded else {
+                    return (nil, nil, "identity_changed")
+                }
+            }
+        }
+        switch system.reconcileBuildProducts(directory, recorded: recorded, project: project, token: record?.token ?? id,
                                              committed: record.map { $0.phase != .prepared } ?? false) {
+        // Nothing would remember what is left.
+        case .partial(let location) where record == nil: return (nil, location, "identity_missing")
+        // The continuation had not started to delete; what is left is the first operation's.
+        case .partial where record?.phase == .prepared && record?.token != id:
+            return close(id, .refused, "interrupted", journal, at: now) ? (.notApplied, nil, nil) : (nil, nil, "journal_failed")
         case .completed:
             return close(id, .deleted, "interrupted", journal, at: now) ? (.completed, nil, nil) : (nil, nil, "journal_failed")
         case .partial(let location):
-            // A continued removal that never started looks like the first one's leftover, which is still true.
             return close(id, .partiallyDeleted, "interrupted", journal, at: now) ? (.completed, location, nil) : (nil, location, "journal_failed")
         case .notApplied, .restored:
             return close(id, .refused, "interrupted", journal, at: now) ? (.notApplied, nil, nil) : (nil, nil, "journal_failed")
@@ -704,20 +728,21 @@ public struct LiveCleanupSystem: CleanupSystem {
         BuildProductsGuard.observe(directory, resolver: resolver, toolchain: await toolchain(), isCancelled: { Task.isCancelled })
     }
 
-    public func observeLeftover(_ operationID: String) -> Result<CleanupIdentity, CleanupPathProblem> {
+    public func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> {
         #if LOADVIAN_CLEANUP_EXECUTION
-        remover()?.observeLeftover(token: operationID) ?? .failure(.rootUnavailable)
+        remover()?.observeLeftover(token: operationID, original: original) ?? .failure(.rootUnavailable)
         #else
         .failure(.missing)
         #endif
     }
 
-    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, commit: () -> Bool,
-                                    isCancelled: () -> Bool) -> BuildRemovalResult {
+    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
+                                    commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
         #if LOADVIAN_CLEANUP_EXECUTION
         guard let remover = remover() else { return .refused("production_execution_locked") }
         if case .buildLeftover = approved {
-            return commit() ? remover.finishRemoving(token: token, approved: approved, isCancelled: isCancelled) : .refused("journal_failed")
+            guard let original else { return .refused("identity_changed") }
+            return remover.finishRemoving(token: token, approved: approved, original: original, commit: commit, isCancelled: isCancelled)
         }
         return remover.remove(directory: directory, approved: approved, token: token, commit: commit, isCancelled: isCancelled)
         #else
@@ -725,12 +750,13 @@ public struct LiveCleanupSystem: CleanupSystem {
         #endif
     }
 
-    public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, token: String,
+    public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                        committed: Bool) -> BuildReconcileResult {
         #if LOADVIAN_CLEANUP_EXECUTION
         guard let remover = remover() else { return .unknown("production_execution_locked") }
         return remover.reconcile(directory: directory, approved: FileIdentity(device: recorded.targetDevice, inode: recorded.targetInode),
-                                 root: FileIdentity(device: recorded.rootDevice, inode: recorded.rootInode), token: token, committed: committed)
+                                 project: project, root: FileIdentity(device: recorded.rootDevice, inode: recorded.rootInode), token: token,
+                                 committed: committed)
         #else
         return .unknown("feature_disabled")
         #endif
@@ -746,9 +772,9 @@ public struct LiveCleanupSystem: CleanupSystem {
                       runtimeIdentifier: d.runtimeIdentifier)
     }
 
-    public func availableBytes() -> UInt64? {
-        let v = DarwinVolumeCapacityProbe().volume(path: resolver.homeDirectory, label: "~", at: clock.now())
-        return v.availableBytes.value.flatMap { $0 >= 0 ? UInt64($0) : nil }
+    public func freeSpace() -> VolumeSpace? {
+        guard case .success(let root) = resolver.resolve(.derivedData) else { return nil }
+        return VolumeSpace.read(root)
     }
 
     public func activity(at: MeasurementTimestamp) -> ActivityObservation {

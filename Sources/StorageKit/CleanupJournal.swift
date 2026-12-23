@@ -57,6 +57,12 @@ public struct CleanupJournalRecord: Sendable, Hashable, Codable, Identifiable {
         if case .buildLeftover(let first, _) = target { return first }
         return id
     }
+
+    /// The folder whose rest may be removed, while one is recorded (M10-R1, D-250).
+    public var leftoverOrigin: OriginalBuild? {
+        guard hasLeftover, case .buildProducts(_, _, let build, let root, _, _) = identity else { return nil }
+        return OriginalBuild(build: build, root: root, startedAt: startedAt)
+    }
 }
 
 public protocol CleanupJournal: Sendable {
@@ -194,7 +200,11 @@ public struct CleanupVerification: Sendable, Hashable, Codable {
             return (nil, errno == ENOENT)
         }
         let now = identity(record.directory + "/" + BuildProductsLayout.directoryName)
-        let left = identity(".loadvian-cleanup/" + record.token + ".removing")
+        let removing = ".loadvian-cleanup/" + record.token + ".removing"
+        let left = identity(removing)
+        // Another folder in its place. Unknown while it is sealed.
+        let inner: (id: FileIdentity?, known: Bool) = left.id != nil ? identity(removing + "/" + BuildProductsLayout.directoryName) : (nil, false)
+        let foreign = inner.known && inner.id != approved
         let staged = identity(".loadvian-cleanup/" + record.token)
         let folder: Folder = !now.known ? .unknown : now.id == nil ? .absent : now.id == approved ? .original : .rebuilt
         let leftover: Bool? = left.known && staged.known ? left.id != nil || staged.id != nil : nil
@@ -209,6 +219,7 @@ public struct CleanupVerification: Sendable, Hashable, Codable {
             case .preserved: consistent = leftover
             case .uncertain, .movedToTrash: consistent = nil
             }
+            if foreign { consistent = false }
         }
         return CleanupVerification(folder: folder, leftover: leftover, consistent: consistent)
     }

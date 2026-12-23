@@ -43,7 +43,8 @@ public enum BuildProductsLayout {
 }
 
 /// Exactly what a folder contained when it was reviewed. `digest` covers every entry's relative path, type, inode, size,
-/// modification time and mode, so any change after the review is a different summary and needs a new approval.
+/// modification and change time, mode and link count, so any change after the review is a different summary and needs a new
+/// approval.
 public struct BuildTreeSummary: Sendable, Hashable, Codable {
     public var files = 0
     public var directories = 0
@@ -58,19 +59,68 @@ public struct BuildTreeSummary: Sendable, Hashable, Codable {
     public var entries: Int { files + directories + symbolicLinks }
 }
 
+/// One entry of an inspected folder. A list of entries whose summary has the approved digest is the approved input set; the
+/// remover deletes from that list only (M10-R1, D-248).
+struct BuildTreeEntry: Sendable {
+    let name: String
+    let type: mode_t
+    let mode: mode_t
+    let device: dev_t
+    let inode: UInt64
+    let size: off_t
+    let modified: timespec
+    let changed: timespec
+    let links: nlink_t
+    var children: [BuildTreeEntry] = []
+
+    init(_ name: String, _ st: stat) {
+        self.name = name
+        type = st.st_mode & S_IFMT
+        mode = st.st_mode
+        device = st.st_dev
+        inode = UInt64(st.st_ino)
+        size = st.st_size
+        modified = st.st_mtimespec
+        changed = st.st_ctimespec
+        links = st.st_nlink
+    }
+
+    /// - Parameters:
+    ///   - removedLinks: names of the same file that Loadvian already removed.
+    ///   - moved: Loadvian renamed it, which sets a new change time.
+    func matches(_ st: stat, removedLinks: Int = 0, moved: Bool = false) -> Bool {
+        guard st.st_dev == device, UInt64(st.st_ino) == inode, st.st_mode == mode else { return false }
+        // The times and the size of a folder change while it is emptied.
+        if type == S_IFDIR { return true }
+        guard st.st_size == size, st.st_mtimespec.tv_sec == modified.tv_sec, st.st_mtimespec.tv_nsec == modified.tv_nsec,
+              Int(st.st_nlink) + removedLinks == Int(links) else { return false }
+        return moved || removedLinks > 0 || (st.st_ctimespec.tv_sec == changed.tv_sec && st.st_ctimespec.tv_nsec == changed.tv_nsec)
+    }
+}
+
 public enum BuildTreeInspector {
+    /// Loadvian's own folder for single entries on their way out; an interruption can leave one.
+    static let capturePrefix = ".loadvian-captured-"
     public static let maxEntries = 1_000_000
     public static let maxDepth = 64
 
     /// Walks an open directory without following links. The descriptor stays open and is owned by the caller.
     public static func inspect(_ fd: Int32, maxEntries: Int = maxEntries, checkLayout: Bool = true,
                                isCancelled: () -> Bool = { false }) -> Result<BuildTreeSummary, CleanupPathProblem> {
+        entries(fd, maxEntries: maxEntries, checkLayout: checkLayout, isCancelled: isCancelled).map(\.summary)
+    }
+
+    /// The summary together with the entries it was made of.
+    /// - Parameter createdBefore: anything but Loadvian's own capture folder that is newer refuses the whole folder.
+    static func entries(_ fd: Int32, maxEntries: Int = maxEntries, checkLayout: Bool = true, createdBefore: Date? = nil,
+                        isCancelled: () -> Bool = { false }) -> Result<(summary: BuildTreeSummary, entries: [BuildTreeEntry]), CleanupPathProblem> {
         var st = stat()
         guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return .failure(.unreadable) }
-        var walk = Walk(device: st.st_dev, maxEntries: maxEntries)
-        if let problem = walk.directory(fd, path: "", depth: 0, checkLayout: checkLayout, isCancelled: isCancelled) { return .failure(problem) }
+        var walk = Walk(device: st.st_dev, maxEntries: maxEntries, createdBefore: createdBefore)
+        var found: [BuildTreeEntry] = []
+        if let problem = walk.directory(fd, path: "", depth: 0, checkLayout: checkLayout, into: &found, isCancelled: isCancelled) { return .failure(problem) }
         walk.summary.digest = walk.hash.finalize().map { String(format: "%02x", $0) }.joined()
-        return .success(walk.summary)
+        return .success((walk.summary, found))
     }
 
     /// Names in a directory (without `.` and `..`), sorted; nil when it cannot be read completely.
@@ -98,10 +148,11 @@ public enum BuildTreeInspector {
     private struct Walk {
         let device: dev_t
         let maxEntries: Int
+        let createdBefore: Date?
         var summary = BuildTreeSummary()
         var hash = SHA256()
 
-        mutating func directory(_ fd: Int32, path: String, depth: Int, checkLayout: Bool,
+        mutating func directory(_ fd: Int32, path: String, depth: Int, checkLayout: Bool, into entries: inout [BuildTreeEntry],
                                 isCancelled: () -> Bool) -> CleanupPathProblem? {
             guard depth <= BuildTreeInspector.maxDepth else { return .tooLarge }
             guard let names = BuildTreeInspector.names(fd) else { return .unreadable }
@@ -117,8 +168,13 @@ public enum BuildTreeInspector {
                         : type == S_IFREG && BuildProductsLayout.ignorableFiles.contains(name)
                     guard known else { return .unexpectedContent }
                 }
+                if let createdBefore, !(type == S_IFDIR && depth == 0 && name.hasPrefix(BuildTreeInspector.capturePrefix)),
+                   Double(st.st_birthtimespec.tv_sec) + Double(st.st_birthtimespec.tv_nsec) / 1e9 > createdBefore.timeIntervalSince1970 {
+                    return .unexpectedContent
+                }
+                var entry = BuildTreeEntry(name, st)
                 let relative = path.isEmpty ? name : path + "/" + name
-                hash.update(data: Data("\(relative)\0\(type)\0\(st.st_ino)\0\(st.st_size)\0\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)\0\(st.st_mode)\0\(st.st_nlink)\n".utf8))
+                hash.update(data: Data("\(relative)\0\(type)\0\(st.st_ino)\0\(st.st_size)\0\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)\0\(st.st_ctimespec.tv_sec).\(st.st_ctimespec.tv_nsec)\0\(st.st_mode)\0\(st.st_nlink)\n".utf8))
                 switch type {
                 case S_IFDIR:
                     summary.directories += 1
@@ -127,7 +183,7 @@ public enum BuildTreeInspector {
                     defer { close(child) }
                     var now = stat()
                     guard fstat(child, &now) == 0, now.st_ino == st.st_ino, now.st_dev == st.st_dev else { return .unreadable }
-                    if let p = directory(child, path: relative, depth: depth + 1, checkLayout: false, isCancelled: isCancelled) { return p }
+                    if let p = directory(child, path: relative, depth: depth + 1, checkLayout: false, into: &entry.children, isCancelled: isCancelled) { return p }
                 case S_IFREG:
                     summary.files += 1
                     if st.st_nlink > 1 {
@@ -143,6 +199,7 @@ public enum BuildTreeInspector {
                     return .unexpectedContent
                 }
                 if summary.entries > maxEntries { return .tooLarge }
+                entries.append(entry)
             }
             return nil
         }

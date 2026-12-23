@@ -207,6 +207,8 @@ public enum CleanupPathProblem: String, Error, Sendable, Hashable, Codable {
     /// Without the build database Loadvian cannot keep a build out.
     case interlockUnavailable = "interlock_unavailable"
     case cancelled
+    /// M10-R1: another object has the name, or the record that would prove the opposite is missing.
+    case identityChanged = "identity_changed"
 }
 
 /// Resolves one DerivedData project directory to its canonical path and identity. Only a direct child of

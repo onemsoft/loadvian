@@ -108,7 +108,7 @@ extension AppModel {
         let system = Self.cleanupSystem()
         var out: [String: CleanupIdentity] = [:]
         for c in selected {
-            if case .success(let id) = await system.observe(c.target) { out[c.target.key] = id }
+            if case .success(let id) = await system.observe(c.target, journal: Self.cleanupJournal) { out[c.target.key] = id }
         }
         return out
     }
@@ -133,7 +133,7 @@ extension AppModel {
     /// gets its own single-use approval bound to the plan, operation, the identity shown in the sheet
     /// (`reviewed`), its risk and estimate, and a 5-minute monotonic expiry.
     func executeCleanup(_ selected: [CleanupCandidate], reviewed: [String: CleanupIdentity], planID: String) {
-        guard cleanupExecutionEnabled, !cleanupExecuting else {
+        guard cleanupExecutionEnabled, !cleanupSequence.isCleaning else {
             cleanupProblem = L("cleanup.exec.unavailable")
             return
         }
@@ -142,14 +142,12 @@ extension AppModel {
         cleanupResults = []
         let book = cleanupApprovals
         let coordination = cleanupCoordination()
-        let earlier = cleanupReconcileTask
-        cleanupTask = Task {
-            await earlier?.value
+        cleanupSequence.clean {
             let system = Self.cleanupSystem()
             var work: [CleanupWorkItem] = []
             var refused: [CleanupItemResult] = []
             for c in selected {
-                let identity = try? await system.observe(c.target).get()
+                let identity = try? await system.observe(c.target, journal: Self.cleanupJournal).get()
                 do throws(CleanupApprovalError) {
                     guard let identity, let shown = reviewed[c.target.key] else { throw CleanupApprovalError.identityMismatch }
                     let a = try book.grant(c, planID: planID, reviewed: shown, identity: identity, surface: .appConfirmation)
@@ -172,23 +170,21 @@ extension AppModel {
             self.cleanupResults = results
             self.cleanupExecuting = false
             self.cleanupSelection = []
-            self.cleanupTask = nil
+        } then: {
             self.reconcileCleanupOperations()
         }
     }
 
-    func cancelCleanup() { cleanupTask?.cancel() }
+    func cancelCleanup() { cleanupSequence.cancelCleaning() }
 
     /// Retries unacknowledged completion reports and reconciles uncertain operations from the observed host
     /// state (M7-B.1). Standard mode only; never deletes, never retries an operation.
     func reconcileCleanupOperations() {
         // A daemon older than protocol v5 refuses `cleanup.list` locally: nothing to reconcile there. Never while
         // this instance is executing a cleanup (its own operation is reported by the executor, M7-B.2).
-        guard !isDemo, !cleanupExecuting, cleanupTask == nil else { return }
+        guard !isDemo else { return }
         let coordination = cleanupCoordination()
-        let earlier = cleanupReconcileTask
-        cleanupReconcileTask = Task {
-            await earlier?.value
+        cleanupSequence.recover {
             let pending = self.cleanupPendingFinishes
             defer { self.loadCleanupHistory() }
             guard self.daemonObserved else { return }
@@ -207,28 +203,35 @@ extension AppModel {
     func loadCleanupHistory() {
         let journal = Self.cleanupJournal
         Task {
-            let (all, left) = await Task.detached(priority: .utility) {
+            let (all, left, unrecognized) = await Task.detached(priority: .utility) {
                 let all = journal.all()
                 let system = Self.cleanupSystem()
-                let left = all.records.filter(\.hasLeftover).compactMap { r in
-                    (try? system.observeLeftover(r.id).get()).flatMap { CleanupCandidate.leftover(of: r, $0, at: Date()) }
+                var left: [CleanupCandidate] = []
+                var unrecognized: [String] = []
+                for r in all.records {
+                    guard let original = r.leftoverOrigin else { continue }
+                    switch system.observeLeftover(r.id, original: original) {
+                    case .success(let id): if let c = CleanupCandidate.leftover(of: r, id, at: Date()) { left.append(c) }
+                    case .failure(.identityChanged), .failure(.unexpectedContent), .failure(.protectedContent):
+                        unrecognized.append(StorageRoot.derivedData.displayLocation + "/.loadvian-cleanup/" + r.id + ".removing")
+                    case .failure: break
+                    }
                 }
-                return (all, left)
+                return (all, left, unrecognized)
             }.value
             self.cleanupHistory = all.records.compactMap(\.result)
             self.cleanupHistoryUnreadable = all.unreadable
             self.cleanupLeftovers = left
+            self.cleanupUnrecognized = unrecognized
         }
     }
 
     /// Explicit user release of an uncertain operation after reviewing it in the app (trusted surface only). Never while
     /// this app runs a cleanup: the hold protects that operation (TD-M7B-01).
     func acknowledgeCleanupOperation(_ id: String) {
-        guard !isDemo, !cleanupExecuting, cleanupTask == nil, let op = cleanupUnresolved.first(where: { $0.id == id }) else { return }
+        guard !isDemo, let op = cleanupUnresolved.first(where: { $0.id == id }) else { return }
         let coordination = cleanupCoordination()
-        let earlier = cleanupReconcileTask
-        cleanupReconcileTask = Task {
-            await earlier?.value
+        cleanupSequence.recover {
             switch await CleanupReconciler.acknowledge(op, coordination: coordination) {
             case .success: self.cleanupUnresolved.removeAll { $0.id == id }
             case .failure(let r) where r.code == .cleanupOwnerActive: self.cleanupAttention[id] = "owner_active"

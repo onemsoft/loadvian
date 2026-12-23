@@ -1,6 +1,6 @@
 # Storage Intelligence & Safe Cleanup (M7-B, M10)
 
-Status: §1–§9 describe the common base (M7-B), §10 the permanent removal of build output (M10, D-241–D-247), which awaits Codex verification and Product Owner acceptance. Where they differ, §10 is current.
+Status: §1–§9 describe the common base (M7-B), §10 the permanent removal of build output (M10, D-241–D-247; M10-R1, D-248–D-254), which awaits Codex verification and Product Owner acceptance. Where they differ, §10 is current.
 Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`); targeted closure M7-B.2: D-156 to D-159 (`docs/phases/m7-b2-closure-report.md`). **Cleanup execution is disabled in every production build** (D-140, D-155).
 
 Labels: [V] verified by a test, [A] assumption, [P] proposal, [O] open.
@@ -133,32 +133,45 @@ Exactly `DerivedData/<Name>-<28 letters>/Build` of one project. `Build` may cont
 | Process check, twice | Xcode, `xcodebuild` and `xctest` of this user; unknown blocks |
 | **Write lock of `XCBuildData/build.db`**, held from before the move until the end | Any build of this folder. The build system takes the same lock: a running build makes Loadvian refuse, and a build that starts while Loadvian holds it stops with "database is locked" |
 | Atomic move out of `Build` before anything is deleted | A build that starts afterwards creates its own new `Build` |
+| **Seal:** the staging folder around `Build` loses its search permission before the scan | Nothing in it can be opened by path any more; Loadvian works through descriptors it already has |
 | Scan of open files, working folders and mapped files of this user's processes after the move | Debuggers, running products, editors, terminals. Any use, or a process that cannot be read, puts the folder back |
 
 A folder without a build database in the verified format is not offered (`interlock_unavailable`).
 
-**Limits.** (1) The first moments of a build, before it opens the database, are not covered by the lock. If the move falls into them, that build can fail and has to be started again; no source or result outside `Build` is affected. (2) Processes of other users are not visible without elevated rights. (3) A process of the same user that works against Loadvian on purpose is outside the threat model (§4).
+**What is deleted.** Only entries of the approved list. After the point of no return no folder is listed again. Each file is renamed into a private folder first; the rename is atomic, so the object that is compared is the object that is unlinked. A new, replaced or changed entry stays or goes back, the removal stops, and the result is partial (`changed_during_removal`).
+
+**Limits of these steps.** macOS cannot unlink an object by descriptor, so the last comparison and the unlink are two steps. They are safe against everything that does not work inside Loadvian's sealed folder on purpose. Not covered is a process of the same user that lifts the seal, or that kept a descriptor the scan could not see, and then:
+
+- exchanges the object in the private folder, or writes into it, between the last comparison and the unlink;
+- rewrites a file in place between the first comparison and the rename **and** restores its size and modification time (the rename sets the change time);
+- exchanges an emptied folder right before `rmdir`. Only an empty folder can be lost.
+
+A file with a second name outside keeps its contents there. For the rest of an interrupted removal, the list of the first approval is not stored; `finish` shows and binds the current contents, and refuses entries created after the first operation started. An older file that somebody moved into the staging folder keeps its old creation date and is only visible in the counts.
+
+**Limits of the lock.** (1) The first moments of a build, before it opens the database, are not covered by the lock. If the move falls into them, that build can fail and has to be started again; no source or result outside `Build` is affected. (2) Processes of other users are not visible without elevated rights. (3) A process of the same user that works against Loadvian on purpose is outside the threat model (§4).
 
 ### 10.3 Sequence
 
 1. Scan, plan, preview. Nothing is selected.
 2. Approval, bound to plan, folder identities (root, project, `Build`), the digest of all contents and the Xcode build; single use, 5 minutes.
 3. Hold in the service, everything observed again, approval consumed, record written, operation started.
-4. Lock, process check, move to `.loadvian-cleanup/<id>` on the same volume, scan of open files, contents compared again. **Any difference or doubt puts the folder back.** If a new `Build` exists by then, the old one is kept in staging and reported (`preserved`); nothing is overwritten.
-5. Record "deletion starts" durably, rename to `<id>.removing`, delete relative to descriptors, without following links or leaving the volume.
+4. Lock, process check, move to `.loadvian-cleanup/<id>/Build` on the same volume, seal, scan of open files, contents compared again. **Any difference or doubt puts the folder back.** If a new `Build` exists by then, the old one is kept in staging and reported (`preserved`); nothing is overwritten.
+5. Record "deletion starts" durably, rename to `<id>.removing`, delete the approved entries one by one, relative to descriptors, without following links or leaving the volume.
 6. Record the result, end the hold.
 
 ### 10.4 Results, record and recovery
 
-- Every result separates deleted, failed and skipped entries, the logical size, the allocated size and the observed change of free space on the volume. The last one includes everything else that happened on the disk; a clone, a snapshot or a second hard link can make it smaller. Hard-linked files are never counted as gain.
+- Every result separates deleted, failed and skipped entries, the logical size, the allocated size and the observed change of free space on the volume that holds the DerivedData root. Folder and volume identity are read with the value; if they differ, or one reading is missing, the change is unknown. The last one includes everything else that happened on the disk; a clone, a snapshot or a second hard link can make it smaller. Hard-linked files are never counted as gain.
 - `~/Library/Application Support/Loadvian/cleanup/<id>.json` (in the test home until M14): 0600, the last 200, no file names from inside the folder, but the path of the project folder. Nothing is sent anywhere.
 - `cleanup verify <id>` compares the record with the disk.
 
 | Interrupted | Afterwards |
 |---|---|
 | Before the move | Nothing changed |
-| After the move, before the point of no return | Recovery puts the folder back, if its name is free |
-| During the deletion | `partially_deleted`; counts are unknown, not 0. The rest stays in staging, out of the way of builds, until the user approves its deletion (`cleanup finish`) |
+| After the move, before the point of no return | Recovery puts the folder back, if its name is free and the project folder is the approved one. Another project folder with the name gets nothing; the hold stays (`project_changed`) |
+| During the deletion | `partially_deleted`; counts are unknown, not 0. The rest stays in staging, out of the way of builds, until the user approves its deletion (`cleanup finish`). Only the recorded folder is accepted; another one with the name is left alone |
+| During `finish`, at any point | Recovery brings both records to the same state; running it again changes nothing |
+| Another Loadvian process still works on it | `operation_running`; nothing is touched |
 | Service restarted | The hold stays until the outcome is established. The owner has to say that it ended before anything is released (TD-M7B-01) |
 | Service cannot write | The report is kept and sent again (TD-M7B-02) |
 
@@ -182,6 +195,8 @@ Removing code exists in development builds only. There it needs a **marked test 
 | Archives, runtimes, simulators, repositories, SDKs, dependencies | Never | Out of scope |
 
 ### 10.7 Physical evidence (2026-12-23)
+
+M10 (`e523c77`); the repetition with the M10-R1 source is in §10.8.
 
 Synthetic Xcode project in a marked test home, isolated service, development build, Xcode 27.3 (27C47), macOS 27.3. No file of the user was involved.
 

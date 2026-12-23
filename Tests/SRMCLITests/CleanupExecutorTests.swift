@@ -48,7 +48,10 @@ final class CleanupExecutorTests: XCTestCase {
             }
         }
         func lookupSimulator(_ udid: String) async -> DeviceLookup { lock.withLock { device } }
-        func availableBytes() -> UInt64? { lock.withLock { free } }
+        func freeSpace() -> VolumeSpace? {
+            lock.withLock { VolumeSpace(folder: FileIdentity(device: 1, inode: 1), volume: volume, availableBytes: free) }
+        }
+        let volume = UUID()
         func activity(at: MeasurementTimestamp) -> ActivityObservation { lock.withLock { activityValue } }
         func pressure() -> MemoryPressureState { lock.withLock { pressureValue } }
         func now() -> MeasurementTimestamp { clock.now() }

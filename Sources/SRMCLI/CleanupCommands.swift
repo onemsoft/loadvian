@@ -139,12 +139,12 @@ enum CleanupCLI {
         }
         func execute(_ candidate: CleanupCandidate, planID: String, text: (CleanupIdentity) -> String) async -> CLIOutput {
             let reviewed: CleanupIdentity
-            switch await c.system.observe(candidate.target) {
+            switch await c.system.observe(candidate.target, journal: c.journal) {
             case .success(let id): reviewed = id
             case .failure(let e): return refuse(e.rawValue, Text.problem(e))
             }
             guard confirm(text(reviewed)) else { return ProductionCLI.notConfirmed(p4, name, deps) }
-            guard case .success(let now) = await c.system.observe(candidate.target) else {
+            guard case .success(let now) = await c.system.observe(candidate.target, journal: c.journal) else {
                 return refuse(CleanupApprovalError.changedSinceReview.rawValue, "The folder changed since the preview. Review it again.")
             }
             let book = CleanupApprovalBook(clock: deps.clock)
@@ -194,7 +194,7 @@ enum CleanupCLI {
                 return refuse("not_found", "No build output for this DerivedData folder (see 'cleanup plan').")
             }
             if verb == .preview {
-                let observed = await c.system.observe(candidate.target)
+                let observed = await c.system.observe(candidate.target, journal: c.journal)
                 return Phase04CLI.success(p4, name, deps, PreviewData(candidate, observed), Text.preview)
             }
             guard candidate.cleanupClass == .potentiallyEligible else {
@@ -205,8 +205,15 @@ enum CleanupCLI {
         case .finish:
             guard let record = c.journal.load(argument) else { return refuse("not_found", "No operation with this id.") }
             guard record.hasLeftover else { return refuse("nothing_left", "Nothing is left of this operation.") }
-            guard case .success(let left) = c.system.observeLeftover(record.id),
-                  let candidate = CleanupCandidate.leftover(of: record, left, at: deps.clock.now().wallClock) else {
+            let left: CleanupIdentity
+            switch await c.system.observe(.buildLeftover(operationID: record.id, directory: record.directory), journal: c.journal) {
+            case .success(let id): left = id
+            case .failure(let e) where [.identityChanged, .unexpectedContent, .protectedContent].contains(e):
+                return refuse(e.rawValue, "The staging folder is not, or not only, what this operation left. Nothing was deleted; look at it yourself: "
+                              + StorageRoot.derivedData.displayLocation + "/.loadvian-cleanup/\(record.id).removing")
+            case .failure: return refuse("leftover_unreadable", "The rest of this operation could not be read.")
+            }
+            guard let candidate = CleanupCandidate.leftover(of: record, left, at: deps.clock.now().wallClock) else {
                 return refuse("leftover_unreadable", "The rest of this operation could not be read.")
             }
             return await execute(candidate, planID: CleanupCandidate.leftoverPlanID(record.id)) { Text.leftover(record, $0) }
@@ -224,7 +231,10 @@ enum CleanupCLI {
             let (summary, _) = await CleanupReconciler.run(system: c.system, coordination: c.coordination, pending: [], journal: c.journal)
             guard let summary else { return refuse("service_unavailable", "The Loadvian service did not answer.", [:], .unavailable) }
             let data = RecoverData(settled: summary.resolved, kept: summary.preservedLocations.map(Text.home(c)),
-                                   open: summary.remaining.map { .init(id: $0.id, folder: $0.target, reason: summary.attention[$0.id] ?? $0.state.rawValue) },
+                                   open: summary.remaining.map { .init(id: $0.id, folder: $0.target, reason: summary.attention[$0.id] ?? $0.state.rawValue) }
+                                       // Records that nothing holds any more, but whose outcome is still open.
+                                       + summary.attention.filter { a in !summary.remaining.contains { $0.id == a.key } }.sorted { $0.key < $1.key }
+                                       .map { .init(id: $0.key, folder: c.journal.load($0.key)?.directory ?? "unknown", reason: $0.value) },
                                    ledgerUnavailable: summary.ledgerUnavailable)
             var out = Phase04CLI.success(p4, name, deps, data, Text.recover)
             if !data.open.isEmpty || data.ledgerUnavailable { out.exitCode = .partial }
@@ -451,7 +461,7 @@ enum CleanupCLI {
             var s = outcome(r.outcome, r.errorCode ?? r.failures.first?.rawValue) + ".\n"
             if r.outcome == .deleted || r.outcome == .partiallyDeleted {
                 s += removal(r.removal)
-                s += "  free space: \(signed(r.observedFreeDelta)) observed on the whole disk, which includes everything else that happened meanwhile\n"
+                s += "  free space: \(signed(r.observedFreeDelta))\(r.observedFreeDelta == nil ? " (could not be measured on the folder's volume)" : " observed on the whole disk, which includes everything else that happened meanwhile")\n"
             }
             if let id = r.operationID { s += "  operation: \(id)\n" }
             if r.outcome == .partiallyDeleted, let id = r.operationID { s += "Delete the rest with: \(SRMIdentity.cliName) cleanup finish \(id)\n" }
@@ -514,6 +524,7 @@ enum CleanupCLI {
             case .differentVolume: "It spans more than one volume."
             case .notOwned: "It belongs to another user."
             case .cancelled: "Cancelled."
+            case .identityChanged: "It is not the folder that was recorded."
             case .invalidName, .sharedCache, .rootUnavailable, .unreadable: "It could not be read safely (\(p.rawValue))."
             }
         }

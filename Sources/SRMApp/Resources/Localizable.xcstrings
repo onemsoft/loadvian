@@ -30651,6 +30651,142 @@
           }
         }
       }
+    },
+    "cleanup.leftover.unrecognized": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is not, or not only, what the interrupted cleanup left. Loadvian will not touch it; look at it yourself."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, yarıda kalan temizlikten kalan klasör değil veya içinde başka şeyler de var. Loadvian ona dokunmaz; kendiniz inceleyin."
+          }
+        }
+      }
+    },
+    "cleanup.code.changed_during_removal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something changed during the deletion. Loadvian stopped and kept what was not approved"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silme sırasında bir şey değişti. Loadvian durdu ve onaylanmamış olanı korudu"
+          }
+        }
+      }
+    },
+    "cleanup.code.identity_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not the folder that was approved"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu, onaylanan klasör değil"
+          }
+        }
+      }
+    },
+    "cleanup.code.operation_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another cleanup is still working on this folder"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir temizlik bu klasörde hâlâ çalışıyor"
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.project_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another project folder has this name now. The build output stays in the staging folder; decide yourself what to do with it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu adda artık başka bir proje klasörü var. Derleme çıktısı bekletme klasöründe duruyor; ne yapılacağına siz karar verin."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.identity_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is not the one that was recorded. Nothing was changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör, kaydedilen klasör değil. Hiçbir şey değiştirilmedi."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.operation_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cleanup is still working on this folder."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlik bu klasörde hâlâ çalışıyor."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.journal_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result could not be saved. Loadvian tries again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç kaydedilemedi. Loadvian yeniden dener."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

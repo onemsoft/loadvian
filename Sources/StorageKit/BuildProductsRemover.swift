@@ -26,6 +26,19 @@ public enum BuildReconcileResult: Sendable, Hashable {
     case unknown(String)
 }
 
+/// What the first record of an interrupted removal says about its folder.
+public struct OriginalBuild: Sendable, Hashable {
+    public var build: FileIdentity
+    public var root: FileIdentity
+    public var startedAt: Date
+
+    public init(build: FileIdentity, root: FileIdentity, startedAt: Date) {
+        self.build = build
+        self.root = root
+        self.startedAt = startedAt
+    }
+}
+
 #if LOADVIAN_CLEANUP_EXECUTION
 
 /// Holds the write lock of the build database (`XCBuildData/build.db`), as SQLite itself takes it. While it is held no
@@ -75,16 +88,59 @@ final class BuildDatabaseLock {
     }
 }
 
+/// Loadvian's folder around one staged `Build`: `<staging>/<token>/Build` (M10-R1, D-249).
+///
+/// While an operation runs it is locked (`flock`) and sealed: without search permission no process can open anything below it
+/// by path, so what the scan of open files did not find cannot come into use afterwards. Loadvian works through descriptors
+/// it opened before. The lock ends with the process; recovery and observation take the lock before they unseal, so they never
+/// open the folder of a running operation.
+final class StagingEnvelope {
+    enum Opened {
+        case success(StagingEnvelope)
+        /// A running operation has it.
+        case busy
+        case failure
+    }
+
+    let fd: Int32
+    private init(fd: Int32) { self.fd = fd }
+    deinit { close(fd) }
+
+    static func open(_ stagingFD: Int32, _ name: String) -> Opened {
+        let fd = openat(stagingFD, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard fd >= 0 else { return .failure }
+        let e = StagingEnvelope(fd: fd)
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return errno == EWOULDBLOCK ? .busy : .failure }
+        var st = stat()
+        // The name must still be this folder now that it is locked.
+        guard fstat(fd, &st) == 0, st.st_uid == getuid(),
+              DerivedDataStager.isApproved(DerivedDataStager.lookup(stagingFD, name).st, DerivedDataStager.identity(st)),
+              e.unseal() else { return .failure }
+        return .success(e)
+    }
+
+    /// Readable, but nothing below it can be reached by path.
+    func seal() -> Bool { fchmod(fd, 0o400) == 0 }
+    func unseal() -> Bool { fchmod(fd, 0o700) == 0 }
+    /// Nil when it cannot be read. Only while unsealed.
+    var names: [String]? { BuildTreeInspector.names(fd) }
+}
+
 /// Removes exactly the approved `Build` folder:
 ///
 /// 1. Pins the DerivedData root, the project folder and `Build` by descriptor and identity.
 /// 2. Locks the build database, then asks again whether Xcode or a build runs.
-/// 3. Renames `Build` into Loadvian's staging folder (same volume, atomic, never overwrites). From here on a new build
-///    creates its own new `Build`.
+/// 3. Renames `Build` into a new folder of its own in Loadvian's staging folder (same volume, atomic, never overwrites) and
+///    seals that folder. From here on a new build creates its own new `Build`, and nothing in the old one can be opened by path.
 /// 4. Looks for processes that still use something in it, and compares the complete contents with the approved ones. Any
 ///    difference or doubt puts the folder back.
-/// 5. Records the point of no return durably, renames the folder to `<token>.removing` and deletes it, relative to
-///    descriptors, without following links or leaving the volume.
+/// 5. Records the point of no return durably, renames the staging entry to `<token>.removing` and deletes the entries of the
+///    approved list, one by one. Folders are never listed again: what is not on the list is not touched, and the folder that
+///    holds it stays.
+///
+/// Each file is first renamed into a private folder. The rename is atomic, so the object that is then compared with the
+/// approved entry is the object that is deleted, not whatever has the name later. A different one goes back and the removal
+/// stops. The remaining limits are in `docs/storage-cleanup.md` §10.2.
 ///
 /// An entry named `<token>` is therefore always complete and can be put back; one named `<token>.removing` never is.
 public struct BuildProductsRemover: Sendable {
@@ -97,7 +153,12 @@ public struct BuildProductsRemover: Sendable {
     // Deterministic interleaving points for tests.
     var beforeStage: (@Sendable () -> Void)?
     var afterStage: (@Sendable () -> Void)?
+    /// The path of `Build` in the sealed staging folder.
     var afterCommit: (@Sendable (String) -> Void)?
+    /// Relative path and the descriptor of its folder, directly before an entry is taken.
+    var beforeEntry: (@Sendable (String, Int32) -> Void)?
+    /// The same between the first check of a file and the rename that takes it.
+    var beforeTake: (@Sendable (String, Int32) -> Void)?
 
     public init(rootPath: String, busy: @escaping @Sendable () -> String?,
                 openUse: @escaping @Sendable (String) -> OpenUse = OpenHandleScanner.scan) {
@@ -105,6 +166,8 @@ public struct BuildProductsRemover: Sendable {
         self.busy = busy
         self.openUse = openUse
     }
+
+    private static let buildName = BuildProductsLayout.directoryName
 
     /// - Parameters:
     ///   - token: names the staging entry (the reservation id).
@@ -122,7 +185,7 @@ public struct BuildProductsRemover: Sendable {
         defer { close(rootFD) }
         guard let projectFD = Self.open(rootFD, directory, project) else { return .refused("identity_changed") }
         defer { close(projectFD) }
-        let name = BuildProductsLayout.directoryName
+        let name = Self.buildName
         guard let buildFD = Self.open(projectFD, name, build) else { return .refused("identity_changed") }
         defer { close(buildFD) }
         guard build.device == root.device, project.device == root.device else { return .refused("different_volume") }
@@ -143,25 +206,40 @@ public struct BuildProductsRemover: Sendable {
         case .failure(let code): return .refused(code)
         }
         defer { close(stagingFD) }
+        guard mkdirat(stagingFD, token, 0o700) == 0 else { return .refused(errno == EEXIST ? "staging_conflict" : "staging_unavailable") }
+        guard case .success(let envelope) = StagingEnvelope.open(stagingFD, token) else {
+            _ = unlinkat(stagingFD, token, AT_REMOVEDIR)
+            return .refused("staging_unavailable")
+        }
         beforeStage?()
-        if renameatx_np(projectFD, name, stagingFD, token, UInt32(RENAME_EXCL)) != 0 {
-            return .refused(errno == EEXIST ? "staging_conflict" : errno == ENOENT ? "target_missing" : "stage_error_\(errno)")
+        if renameatx_np(projectFD, name, envelope.fd, name, UInt32(RENAME_EXCL)) != 0 {
+            let e = errno
+            _ = unlinkat(stagingFD, token, AT_REMOVEDIR)
+            return .refused(e == ENOENT ? "target_missing" : "stage_error_\(e)")
         }
         afterStage?()
         func putBack(_ code: String) -> BuildRemovalResult {
-            if renameatx_np(stagingFD, token, projectFD, name, UInt32(RENAME_EXCL)) == 0 { return .restored(code) }
+            if envelope.unseal(), renameatx_np(envelope.fd, name, projectFD, name, UInt32(RENAME_EXCL)) == 0 {
+                _ = unlinkat(stagingFD, token, AT_REMOVEDIR)
+                return .restored(code)
+            }
             return .preserved(code, location: stager.stagingLocation + "/" + token)
         }
-        let staged = DerivedDataStager.lookup(stagingFD, token)
+        let staged = DerivedDataStager.lookup(envelope.fd, name)
         guard staged.known, DerivedDataStager.isApproved(staged.st, build) else { return putBack("identity_changed") }
+        // Sealed before the scan: a use that starts later is not possible, one that started earlier is found.
+        guard envelope.seal() else { return putBack("staging_unavailable") }
         guard let stagedPath = Self.path(of: buildFD) else { return putBack("open_files_unknown") }
         switch openUse(stagedPath) {
         case .none: break
         case .inUse: return putBack("open_files")
         case .unknown: return putBack("open_files_unknown")
         }
-        switch BuildTreeInspector.inspect(buildFD, isCancelled: isCancelled) {
-        case .success(let now): if now != content { return putBack("content_changed") }
+        let entries: [BuildTreeEntry]
+        switch BuildTreeInspector.entries(buildFD, isCancelled: isCancelled) {
+        case .success(let now):
+            guard now.summary == content else { return putBack("content_changed") }
+            entries = now.entries
         case .failure(let p): return putBack(p.rawValue)
         }
         if isCancelled() { return putBack("cancelled") }
@@ -169,13 +247,16 @@ public struct BuildProductsRemover: Sendable {
         let removing = token + Self.removingSuffix
         guard renameatx_np(stagingFD, token, stagingFD, removing, UInt32(RENAME_EXCL)) == 0 else { return putBack("commit_failed") }
         _ = fcntl(stagingFD, F_FULLFSYNC)
-        afterCommit?(stagedPath + Self.removingSuffix)
-        return delete(stagingFD, removing, build, isCancelled)
+        afterCommit?(stager.stagingLocation + "/" + removing + "/" + name)
+        return delete(stagingFD, envelope, buildFD, removing, build, entries, isCancelled)
     }
 
-    /// Continues a removal that ended early. `approved` describes what is left now.
-    public func finishRemoving(token: String, approved: CleanupIdentity, isCancelled: () -> Bool = { false }) -> BuildRemovalResult {
+    /// Continues a removal that ended early. `approved` describes what is left now and `original` is the identity recorded by
+    /// the first operation; another folder with the same name is not a continuation (M10-R1, D-250).
+    public func finishRemoving(token: String, approved: CleanupIdentity, original: OriginalBuild, commit: () -> Bool,
+                               isCancelled: () -> Bool = { false }) -> BuildRemovalResult {
         guard case .buildLeftover(_, let build, let root, let content) = approved else { return .refused("not_build_products") }
+        guard build == original.build, root == original.root else { return .refused("identity_changed") }
         guard DerivedDataStager.isComponent(token) else { return .refused("invalid_name") }
         let rootFD: Int32
         switch stager.openRoot(pinned: root) {
@@ -186,39 +267,68 @@ public struct BuildProductsRemover: Sendable {
         guard case .success(let stagingFD) = stager.openStaging(rootFD, create: false) else { return .refused("staging_unavailable") }
         defer { close(stagingFD) }
         let name = token + Self.removingSuffix
-        guard let fd = Self.open(stagingFD, name, build) else { return .refused("identity_changed") }
-        defer { close(fd) }
-        guard let path = Self.path(of: fd), openUse(path) == .none else { return .refused("open_files") }
-        switch BuildTreeInspector.inspect(fd, checkLayout: false, isCancelled: isCancelled) {
-        case .success(let now): if now != content { return .refused("content_changed") }
-        case .failure(let p): return .refused(p.rawValue)
+        let envelope: StagingEnvelope
+        switch StagingEnvelope.open(stagingFD, name) {
+        case .success(let e): envelope = e
+        case .busy: return .refused("operation_running")
+        case .failure: return .refused("identity_changed")
         }
-        return delete(stagingFD, name, build, isCancelled)
+        guard envelope.names == [Self.buildName], let fd = Self.open(envelope.fd, Self.buildName, build) else { return .refused("identity_changed") }
+        defer { close(fd) }
+        func refuse(_ code: String) -> BuildRemovalResult {
+            _ = envelope.unseal()
+            return .refused(code)
+        }
+        guard envelope.seal() else { return refuse("staging_unavailable") }
+        guard let path = Self.path(of: fd), openUse(path) == .none else { return refuse("open_files") }
+        let entries: [BuildTreeEntry]
+        switch BuildTreeInspector.entries(fd, checkLayout: false, createdBefore: original.startedAt, isCancelled: isCancelled) {
+        case .success(let now):
+            guard now.summary == content else { return refuse("content_changed") }
+            entries = now.entries
+        case .failure(let p): return refuse(p.rawValue)
+        }
+        guard commit() else { return refuse("journal_failed") }
+        return delete(stagingFD, envelope, fd, name, build, entries, isCancelled)
     }
 
-    /// Describes what an interrupted removal left, for a new approval.
-    public func observeLeftover(token: String) -> Result<CleanupIdentity, CleanupPathProblem> {
+    /// Describes what an interrupted removal left, for a new approval. Only the folder that the first operation recorded, and
+    /// only when nothing in it is newer than that operation.
+    public func observeLeftover(token: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> {
         guard DerivedDataStager.isComponent(token) else { return .failure(.invalidName) }
-        guard case .success(let rootFD) = stager.openRoot(pinned: nil) else { return .failure(.rootUnavailable) }
+        let rootFD: Int32
+        switch stager.openRoot(pinned: original.root) {
+        case .success(let fd): rootFD = fd
+        case .failure(let code): return .failure(code == "root_changed" ? .identityChanged : .rootUnavailable)
+        }
         defer { close(rootFD) }
         guard case .success(let stagingFD) = stager.openStaging(rootFD, create: false) else { return .failure(.missing) }
         defer { close(stagingFD) }
         let name = token + Self.removingSuffix
-        var st = stat()
-        var rootStat = stat()
-        guard fstat(rootFD, &rootStat) == 0, let found = DerivedDataStager.lookup(stagingFD, name).st else { return .failure(.missing) }
-        guard let fd = Self.open(stagingFD, name, DerivedDataStager.identity(found)) else { return .failure(.notDirectory) }
+        let found = DerivedDataStager.lookup(stagingFD, name)
+        guard found.known else { return .failure(.unreadable) }
+        guard found.st != nil else { return .failure(.missing) }
+        let envelope: StagingEnvelope
+        switch StagingEnvelope.open(stagingFD, name) {
+        case .success(let e): envelope = e
+        case .busy: return .failure(.unreadable)
+        case .failure: return .failure(.identityChanged)
+        }
+        guard envelope.names == [Self.buildName], let fd = Self.open(envelope.fd, Self.buildName, original.build) else { return .failure(.identityChanged) }
         defer { close(fd) }
-        guard fstat(fd, &st) == 0 else { return .failure(.unreadable) }
-        return BuildTreeInspector.inspect(fd, checkLayout: false).map {
-            .buildLeftover(canonicalPath: stager.stagingLocation + "/" + name, build: DerivedDataStager.identity(st),
-                           root: DerivedDataStager.identity(rootStat), content: $0)
+        return BuildTreeInspector.entries(fd, checkLayout: false, createdBefore: original.startedAt).map {
+            .buildLeftover(canonicalPath: stager.stagingLocation + "/" + name, build: original.build, root: original.root, content: $0.summary)
         }
     }
 
-    /// Establishes the outcome of an interrupted operation. Puts a complete folder back; never deletes anything.
-    /// - Parameter committed: the journal says that the deletion was about to start.
-    public func reconcile(directory: String, approved: FileIdentity, root: FileIdentity, token: String, committed: Bool) -> BuildReconcileResult {
+    /// Establishes the outcome of an interrupted operation. Puts a complete folder back; deletes nothing but Loadvian's own
+    /// empty staging entry.
+    /// - Parameters:
+    ///   - project: the project folder the record names. Without it, or when another folder has the name now, nothing is put
+    ///     back (M10-R1, D-251).
+    ///   - committed: the journal says that the deletion was about to start.
+    public func reconcile(directory: String, approved: FileIdentity, project: FileIdentity?, root: FileIdentity, token: String,
+                          committed: Bool) -> BuildReconcileResult {
         guard DerivedDataStager.isComponent(directory), DerivedDataStager.isComponent(token) else { return .unknown("invalid_name") }
         let rootFD: Int32
         switch stager.openRoot(pinned: root) {
@@ -226,7 +336,7 @@ public struct BuildProductsRemover: Sendable {
         case .failure(let code): return .unknown(code == "root_changed" ? "root_replaced" : code)
         }
         defer { close(rootFD) }
-        let name = BuildProductsLayout.directoryName
+        let name = Self.buildName
         let projectFD = openat(rootFD, directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
         let projectError = errno
         defer { if projectFD >= 0 { close(projectFD) } }
@@ -238,20 +348,36 @@ public struct BuildProductsRemover: Sendable {
         case .failure(let code): return .unknown(code)
         case .success(let stagingFD):
             defer { close(stagingFD) }
-            let left = DerivedDataStager.lookup(stagingFD, token + Self.removingSuffix)
-            let staged = DerivedDataStager.lookup(stagingFD, token)
-            guard left.known, staged.known else { return .unknown("unreadable") }
-            if left.st != nil {
-                return DerivedDataStager.isApproved(left.st, approved)
-                    ? .partial(location: stager.stagingLocation + "/" + token + Self.removingSuffix) : .unknown("unexpected_staged_object")
-            }
-            if staged.st != nil {
-                guard DerivedDataStager.isApproved(staged.st, approved) else { return .unknown("unexpected_staged_object") }
-                if projectFD >= 0, original.st == nil, renameatx_np(stagingFD, token, projectFD, name, UInt32(RENAME_EXCL)) == 0 {
-                    let back = DerivedDataStager.lookup(projectFD, name)
-                    return back.known && DerivedDataStager.isApproved(back.st, approved) ? .restored : .unknown("restore_unverified")
+            for (entry, complete) in [(token + Self.removingSuffix, false), (token, true)] {
+                let found = DerivedDataStager.lookup(stagingFD, entry)
+                guard found.known else { return .unknown("unreadable") }
+                guard found.st != nil else { continue }
+                let envelope: StagingEnvelope
+                switch StagingEnvelope.open(stagingFD, entry) {
+                case .success(let e): envelope = e
+                case .busy: return .unknown("operation_running")
+                case .failure: return .unknown("unexpected_staged_object")
                 }
-                return .preserved(location: stager.stagingLocation + "/" + token)
+                guard let names = envelope.names else { return .unknown("unreadable") }
+                if names.isEmpty {
+                    // Interrupted directly before the first or after the last step.
+                    guard unlinkat(stagingFD, entry, AT_REMOVEDIR) == 0 else { return .unknown("unreadable") }
+                    continue
+                }
+                let inner = DerivedDataStager.lookup(envelope.fd, name)
+                guard names == [name], inner.known, DerivedDataStager.isApproved(inner.st, approved) else { return .unknown("unexpected_staged_object") }
+                let location = stager.stagingLocation + "/" + entry
+                guard complete else { return .partial(location: location) }
+                guard let project else { return .unknown("identity_missing") }
+                guard projectFD >= 0 else { return .preserved(location: location) }
+                var now = stat()
+                guard fstat(projectFD, &now) == 0, DerivedDataStager.isApproved(now, project) else { return .unknown("project_changed") }
+                guard original.st == nil, renameatx_np(envelope.fd, name, projectFD, name, UInt32(RENAME_EXCL)) == 0 else {
+                    return .preserved(location: location)
+                }
+                _ = unlinkat(stagingFD, entry, AT_REMOVEDIR)
+                let back = DerivedDataStager.lookup(projectFD, name)
+                return back.known && DerivedDataStager.isApproved(back.st, approved) ? .restored : .unknown("restore_unverified")
             }
         }
         if DerivedDataStager.isApproved(original.st, approved) { return .notApplied }
@@ -279,56 +405,127 @@ public struct BuildProductsRemover: Sendable {
         return String(decoding: buffer.prefix(while: { $0 != 0 }).map(UInt8.init(bitPattern:)), as: UTF8.self)
     }
 
-    private func delete(_ stagingFD: Int32, _ name: String, _ build: FileIdentity, _ isCancelled: () -> Bool) -> BuildRemovalResult {
-        var stats = CleanupRemovalStats()
-        guard let fd = Self.open(stagingFD, name, build) else { return .uncertain("identity_changed") }
-        Self.empty(fd, device: build.device, depth: 0, &stats, isCancelled)
-        close(fd)
-        if stats.failed == 0, stats.skipped == 0 {
-            if unlinkat(stagingFD, name, AT_REMOVEDIR) == 0 { stats.deleted += 1 } else { stats.failed += 1 }
+    private static let changed = "changed_during_removal"
+
+    private func delete(_ stagingFD: Int32, _ envelope: StagingEnvelope, _ buildFD: Int32, _ name: String, _ build: FileIdentity,
+                        _ entries: [BuildTreeEntry], _ isCancelled: () -> Bool) -> BuildRemovalResult {
+        let capture = BuildTreeInspector.capturePrefix + UUID().uuidString.lowercased()
+        var run = EntryRemoval(beforeEntry: beforeEntry, beforeTake: beforeTake)
+        if mkdirat(buildFD, capture, 0o700) == 0 {
+            let fd = openat(buildFD, capture, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+            if fd >= 0 {
+                run.captureFD = fd
+                run.empty(buildFD, entries, path: "", isCancelled)
+                close(fd)
+            } else {
+                run.stats.failed += 1
+            }
+            // Fails when a changed entry could not go back; it stays there.
+            _ = unlinkat(buildFD, capture, AT_REMOVEDIR)
+        } else {
+            run.stats.failed += 1
+        }
+        _ = envelope.unseal()
+        if run.stats.failed == 0, run.stats.skipped == 0 {
+            // `rmdir` cannot remove a folder that holds anything.
+            if DerivedDataStager.isApproved(DerivedDataStager.lookup(envelope.fd, Self.buildName).st, build),
+               unlinkat(envelope.fd, Self.buildName, AT_REMOVEDIR) == 0 {
+                run.stats.deleted += 1
+                _ = unlinkat(stagingFD, name, AT_REMOVEDIR)
+            } else {
+                run.stats.failed += 1
+                run.stop = run.stop ?? Self.changed
+            }
         }
         _ = fcntl(stagingFD, F_FULLFSYNC)
         let left = DerivedDataStager.lookup(stagingFD, name)
         guard left.known else { return .uncertain("staging_unreadable") }
-        if left.st == nil { return .removed(stats) }
-        return .partial(stats, code: isCancelled() ? "cancelled" : "remove_failed", location: stager.stagingLocation + "/" + name)
+        if left.st == nil { return .removed(run.stats) }
+        return .partial(run.stats, code: run.stop ?? "remove_failed", location: stager.stagingLocation + "/" + name)
     }
 
-    /// Deletes everything below an open directory. An entry that cannot be removed is counted and the rest continues.
-    private static func empty(_ fd: Int32, device: UInt64, depth: Int, _ stats: inout CleanupRemovalStats, _ isCancelled: () -> Bool) {
-        guard depth <= BuildTreeInspector.maxDepth, let names = BuildTreeInspector.names(fd) else {
-            stats.failed += 1
-            return
+    /// Deletes the listed entries and nothing else.
+    private struct EntryRemoval {
+        let beforeEntry: (@Sendable (String, Int32) -> Void)?
+        let beforeTake: (@Sendable (String, Int32) -> Void)?
+        var captureFD: Int32 = -1
+        var stats = CleanupRemovalStats()
+        /// Why nothing more is deleted.
+        var stop: String?
+        private var removedLinks: [UInt64: Int] = [:]
+        private var taken = 0
+
+        init(beforeEntry: (@Sendable (String, Int32) -> Void)?, beforeTake: (@Sendable (String, Int32) -> Void)?) {
+            self.beforeEntry = beforeEntry
+            self.beforeTake = beforeTake
         }
-        for name in names {
-            if isCancelled() {
-                stats.skipped += 1
-                continue
-            }
-            var st = stat()
-            guard fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0, DerivedDataStager.identity(st).device == device else {
-                stats.failed += 1
-                continue
-            }
-            if (st.st_mode & S_IFMT) == S_IFDIR {
-                guard let child = open(fd, name, DerivedDataStager.identity(st)) else {
-                    stats.failed += 1
+
+        /// An entry that cannot be removed is counted and the rest continues; one that is not the approved one ends the removal.
+        mutating func empty(_ fd: Int32, _ entries: [BuildTreeEntry], path: String, _ isCancelled: () -> Bool) {
+            for e in entries {
+                if stop == nil, isCancelled() { stop = "cancelled" }
+                if stop != nil {
+                    stats.skipped += 1
                     continue
                 }
-                let before = (stats.failed, stats.skipped)
-                empty(child, device: device, depth: depth + 1, &stats, isCancelled)
-                close(child)
-                // A folder that still holds something stays; only its contents are counted as failed or skipped.
-                guard before == (stats.failed, stats.skipped) else { continue }
-                if unlinkat(fd, name, AT_REMOVEDIR) == 0 { stats.deleted += 1 } else { stats.failed += 1 }
-            } else if unlinkat(fd, name, 0) == 0 {
+                let relative = path.isEmpty ? e.name : path + "/" + e.name
+                beforeEntry?(relative, fd)
+                if e.type == S_IFDIR { folder(fd, e, relative, isCancelled) } else { file(fd, e, relative) }
+            }
+        }
+
+        private mutating func changed() {
+            stats.failed += 1
+            stop = BuildProductsRemover.changed
+        }
+
+        private mutating func folder(_ fd: Int32, _ e: BuildTreeEntry, _ path: String, _ isCancelled: () -> Bool) {
+            let child = openat(fd, e.name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+            guard child >= 0 else {
+                if errno == EACCES || errno == EMFILE { stats.failed += 1 } else { changed() }
+                return
+            }
+            defer { close(child) }
+            var st = stat()
+            guard fstat(child, &st) == 0, e.matches(st) else { return changed() }
+            let before = (stats.failed, stats.skipped)
+            empty(child, e.children, path: path, isCancelled)
+            // A folder that still holds something stays; only its contents are counted as failed or skipped.
+            guard before == (stats.failed, stats.skipped) else { return }
+            guard let now = DerivedDataStager.lookup(fd, e.name).st, e.matches(now) else { return changed() }
+            // The last check and `rmdir` are two steps; the worst case is that an empty folder is removed.
+            if unlinkat(fd, e.name, AT_REMOVEDIR) == 0 {
                 stats.deleted += 1
-                if (st.st_mode & S_IFMT) == S_IFREG, st.st_nlink == 1 {
-                    stats.logicalBytes &+= UInt64(max(st.st_size, 0))
-                    stats.allocatedBytes &+= UInt64(max(st.st_blocks, 0)) * 512
-                }
+            } else if errno == ENOTEMPTY || errno == EEXIST {
+                changed()
             } else {
                 stats.failed += 1
+            }
+        }
+
+        private mutating func file(_ fd: Int32, _ e: BuildTreeEntry, _ path: String) {
+            let gone = e.links > 1 ? removedLinks[e.inode] ?? 0 : 0
+            guard let now = DerivedDataStager.lookup(fd, e.name).st, e.matches(now, removedLinks: gone) else { return changed() }
+            beforeTake?(path, fd)
+            taken += 1
+            let slot = String(taken)
+            guard renameatx_np(fd, e.name, captureFD, slot, UInt32(RENAME_EXCL)) == 0 else {
+                if errno == ENOENT { changed() } else { stats.failed += 1 }
+                return
+            }
+            // What the atomic rename took, not what had the name before.
+            let captured = DerivedDataStager.lookup(captureFD, slot)
+            let same = captured.st.map { e.matches($0, removedLinks: gone, moved: true) } ?? false
+            guard same, unlinkat(captureFD, slot, 0) == 0 else {
+                _ = renameatx_np(captureFD, slot, fd, e.name, UInt32(RENAME_EXCL))
+                if same { stats.failed += 1 } else { changed() }
+                return
+            }
+            stats.deleted += 1
+            if e.links > 1 { removedLinks[e.inode, default: 0] += 1 }
+            if e.type == S_IFREG, e.links == 1, let st = captured.st {
+                stats.logicalBytes &+= UInt64(max(st.st_size, 0))
+                stats.allocatedBytes &+= UInt64(max(st.st_blocks, 0)) * 512
             }
         }
     }

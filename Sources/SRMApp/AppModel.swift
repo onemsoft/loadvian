@@ -209,11 +209,11 @@ final class AppModel {
     var cleanupHistoryUnreadable = 0
     /// What interrupted removals left; deleting it needs a new approval.
     var cleanupLeftovers: [CleanupCandidate] = []
+    /// Staging folders that are not what the recorded operation left. Loadvian does not touch them.
+    var cleanupUnrecognized: [String] = []
     var cleanupProblem: String?
     @ObservationIgnored let cleanupApprovals = CleanupApprovalBook()
-    @ObservationIgnored var cleanupTask: Task<Void, Never>?
-    /// The last reconciliation or acknowledgement. A cleanup waits for it: both say "this app runs nothing" to the service.
-    @ObservationIgnored var cleanupReconcileTask: Task<Void, Never>?
+    @ObservationIgnored let cleanupSequence = CleanupSequence()
     /// M7-B.1 (H1): identifies this app launch to the coordination service (ownership, with the process).
     @ObservationIgnored let cleanupAppInstanceID = "app-" + UUID().uuidString.lowercased()
     /// Completion reports the service has not acknowledged yet; retried on reconciliation (the hold stays).
@@ -578,7 +578,7 @@ final class AppModel {
     func enterDemo() {
         guard target != .demo else { return }
         // M7-B.1: no new cleanup item starts after the switch (an operation in progress finishes and reports).
-        cleanupTask?.cancel()
+        cleanupSequence.cancelCleaning()
         target = .demo
         notificationEngine.resetCoordination()
         clearDaemonData()

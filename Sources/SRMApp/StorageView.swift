@@ -36,9 +36,9 @@ struct StorageView: View {
                 if !model.isDemo && !model.cleanupResults.isEmpty {
                     ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
                 }
-                if !model.isDemo && !model.cleanupLeftovers.isEmpty { LeftoverCard() }
+                if !model.isDemo && !(model.cleanupLeftovers.isEmpty && model.cleanupUnrecognized.isEmpty) { LeftoverCard() }
                 if !model.isDemo && (!model.cleanupUnresolved.isEmpty || !model.cleanupPreserved.isEmpty
-                                     || model.cleanupLedgerUnavailable) {
+                                     || !model.cleanupAttention.isEmpty || model.cleanupLedgerUnavailable) {
                     UnresolvedCleanupCard()
                 }
                 if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable > 0) {
@@ -68,6 +68,10 @@ private struct LeftoverCard: View {
             CardHeader(L("cleanup.leftover.title"), symbol: "exclamationmark.triangle")
             Text(L("cleanup.leftover.message")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            ForEach(model.cleanupUnrecognized, id: \.self) { path in
+                Text(L("cleanup.leftover.unrecognized", path)).font(DS.Font.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(model.cleanupLeftovers) { c in
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
@@ -115,6 +119,11 @@ private struct UnresolvedCleanupCard: View {
                     Spacer()
                     Button(L("cleanup.unresolved.acknowledge")) { model.acknowledgeCleanupOperation(op.id) }
                 }
+            }
+            // Records nothing holds any more, but whose outcome is still open.
+            ForEach(model.cleanupAttention.filter { a in !model.cleanupUnresolved.contains { $0.id == a.key } }.sorted { $0.key < $1.key }, id: \.key) { a in
+                Text("\(a.key): \(L("cleanup.reconcile.\(a.value)"))").font(DS.Font.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(model.cleanupPreserved, id: \.self) { path in
                 Text(L("cleanup.unresolved.preserved", path)).font(DS.Font.caption).foregroundStyle(.secondary)
