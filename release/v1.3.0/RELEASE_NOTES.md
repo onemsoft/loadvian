@@ -139,9 +139,20 @@ Loadvian observes AI tools but never terminates, signals or reconfigures them.
 - **Older versions refuse a newer store safely and never change it.** To roll back, restore the kept copy. This discards everything recorded after the upgrade.
 - Step-by-step procedure: [docs/upgrade-and-rollback.md](../../docs/upgrade-and-rollback.md).
 
+## Download and verification
+
+| Item | Value |
+|---|---|
+| File | `Loadvian-1.3.0.dmg` (20,048,687 bytes), signed with Developer ID, notarized by Apple and stapled |
+| SHA-256 | `4478e91a8aae84140a2860916df74579ba7341efa248d19f7e8d4b082eb15b6b` |
+| Built from | source commit `0510304b143842bb4a8e91a8bc0e7a2351cf2123` |
+| Tag `v1.3.0` | commit `3663bdee06e5b2329a574d36d0617bfb2ca3b889`; it differs from the build commit in documents and packaging metadata only |
+
+Check the download with `shasum -a 256 -c Loadvian-1.3.0.dmg.sha256`.
+
 ## Compatibility
 
-- Requires Apple silicon and macOS 26 or later. Tested on macOS 27.2.1 with Xcode 27.3.
+- Requires Apple silicon and macOS 26 or later. Tested on macOS 27.3.1 with Xcode 27.3.
 - The service speaks IPC protocol 8; protocols 2–7 keep working. An app connected to an older service shows the newer views as unavailable and says why. Upgrade the app as a whole.
 - MCP clients:
 
