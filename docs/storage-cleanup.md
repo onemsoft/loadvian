@@ -202,7 +202,10 @@ Tests do not use it. They need a development build and a **marked test home**: a
 | Index, module, compilation and SDK caches | Read-only | Shared between projects or used by running tools; no proof of inactivity |
 | Simulator caches | Protected | Removing the shared system cache multiplies the memory of simulators (`storage-safety.md` §5) |
 | SwiftUI preview devices, XCTest clones | Read-only | They are simulators; deletion is deferred (D-154) |
-| Xcode and CoreSimulator logs, device support, package caches, test results | Read-only | Not regenerable, or a download, or evidence |
+| Package caches of SwiftPM, npm, Yarn 1, Composer, pip, uv | **Implemented, not released**: one switch per tool, all closed (D-401, D-410) | Emptied by the tool's own command on one approved folder. Released only with evidence on a real cache, a review and the PO's approval for that tool |
+| Caches of Homebrew and pnpm | Measured, command to copy | No exact preview (D-402) |
+| Cache of Yarn 2 and later | Protected | Projects can read packages from it |
+| Xcode and CoreSimulator logs, device support, test results | Read-only | Not regenerable, or a download, or evidence |
 | Claude Code, Cursor and Codex caches | Protected | No verified rule for any provider version (D-185); a new version never inherits one |
 | Archives, runtimes, simulators, repositories, SDKs, dependencies | Never | Out of scope |
 

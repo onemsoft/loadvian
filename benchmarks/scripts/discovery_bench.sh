@@ -1,18 +1,18 @@
-#!/bin/zsh
+#!/bin/bash
 # Compares the folder discovery of two or more source states on one synthetic folder (TD-4006).
 # usage: discovery_bench.sh <git-ref|WORKTREE> ...      ENTRIES=106000 RUNS=3 by default
 # Builds StorageKit and SRMCore of each state in a private temporary folder (release), then runs them in turn, so that all
 # states see the same machine load. Reads only the synthetic folder; the open file check looks at the user's own processes.
 set -euo pipefail
-ROOT="${0:A:h:h:h}"; RUNS="${RUNS:-3}"; PROJECTS=$(( ${ENTRIES:-106000} / 1060 ))
-[[ $# -gt 0 ]] || { echo "usage: $0 <git-ref|WORKTREE> ..." >&2; exit 64 }
-[[ "$(sysctl -n kern.memorystatus_vm_pressure_level)" == 1 ]] || { echo "NOT RUN: memory pressure is not normal" >&2; exit 75 }
-T="$(mktemp -d "${TMPDIR:-/tmp}/loadvian-bench.XXXXXX")"; T="${T:A}"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"; RUNS="${RUNS:-3}"; PROJECTS=$(( ${ENTRIES:-106000} / 1060 ))
+[[ $# -gt 0 ]] || { echo "usage: $0 <git-ref|WORKTREE> ..." >&2; exit 64; }
+[[ "$(sysctl -n kern.memorystatus_vm_pressure_level)" == 1 ]] || { echo "NOT RUN: memory pressure is not normal" >&2; exit 75; }
+T="$(mktemp -d "${TMPDIR:-/tmp}/loadvian-bench.XXXXXX")"; T="$(cd "$T" && pwd -P)"
 trap '[[ "$T" == */loadvian-bench.* ]] && rm -rf -- "$T"' EXIT
 
-typeset -A BIN
+folder() { printf '%s/p-%s' "$T" "${1//[^A-Za-z0-9]/_}"; }
 for ref in "$@"; do
-  P="$T/p-${ref//[^A-Za-z0-9]/_}"; mkdir -p "$P/Sources/bench"
+  P="$(folder "$ref")"; mkdir -p "$P/Sources/bench"
   if [[ "$ref" == WORKTREE ]]; then cp -R "$ROOT/Sources/StorageKit" "$ROOT/Sources/SRMCore" "$P/Sources/"
   else git -C "$ROOT" archive "$ref" Sources/StorageKit Sources/SRMCore | tar -x -C "$P"; fi
   cat > "$P/Package.swift" <<'S'
@@ -38,8 +38,7 @@ let s = Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t) / 1e9
 let uses = Dictionary(grouping: r.projects) { "\($0.use)" }.mapValues(\.count).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
 print(String(format: "%@ entries=%d projects=%@ bytes=%llu stop=%@ seconds=%.3f cpu=%.3f", a[3], r.entries, uses, r.projects.reduce(UInt64(0)) { $0 + $1.dependencyBytes }, r.stop.map { "\($0)" } ?? "-", s, cpu() - c))
 S
-  swift build -c release -j 2 --package-path "$P" > "$P/build.log" 2>&1 || { tail -20 "$P/build.log"; exit 1 }
-  BIN[$ref]="$P/.build/release/bench"
+  swift build -c release -j 2 --package-path "$P" > "$P/build.log" 2>&1 || { tail -20 "$P/build.log"; exit 1; }
 done
 
 # Every project: 2 sources, a lock file, a .git folder and 1,000 files in 50 packages; dates 100 days back (unused).
@@ -63,7 +62,7 @@ for i in range(n):
 P
 # macOS notices the new files for a while; measure after that.
 sleep 5
-for run in {1..$RUNS}; do for ref in "$@"; do "$BIN[$ref]" "$T/home/work" "$T/home" "run=$run unused $ref"; done; done
+for run in $(seq "$RUNS"); do for ref in "$@"; do "$(folder "$ref")/.build/release/bench" "$T/home/work" "$T/home" "run=$run unused $ref"; done; done
 # The same tree with a recent change in every project: all in use, no process has to be looked at.
 find "$T/home/work" -maxdepth 2 -name index.js -exec touch {} +
-for run in {1..$RUNS}; do for ref in "$@"; do "$BIN[$ref]" "$T/home/work" "$T/home" "run=$run in-use $ref"; done; done
+for run in $(seq "$RUNS"); do for ref in "$@"; do "$(folder "$ref")/.build/release/bench" "$T/home/work" "$T/home" "run=$run in-use $ref"; done; done
