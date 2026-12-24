@@ -155,7 +155,9 @@ final class PerformanceTests: XCTestCase {
 
         // Connect + hello on a fresh connection each time (CLI-like).
         var connect: [UInt64] = []
+        // New connections of one process have their own limit (10/s, burst 20): paced as well.
         for _ in 0..<100 {
+            usleep(110_000)
             let t = Self.nowNanos()
             let fresh = try IPCClient(socketPath: dirs.socket)
             _ = try ok(fresh.call(.daemonHello, EmptyParams(), as: HelloResult.self))
