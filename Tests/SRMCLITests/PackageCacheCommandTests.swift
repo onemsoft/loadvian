@@ -183,6 +183,10 @@ final class PackageCacheCommandTests: XCTestCase {
         try fill("user/.npm/_cacache")
         try fill("user/.npm/_npx")
         try fill("user/Library/Caches/pip/http")
+        // npm keeps the ten newest logs of its log folder and deletes the older ones, whatever command runs.
+        let logs = user + "/.npm/_logs", names = (10..<25).map { "2026-01-01T00_00_\($0)_000Z-debug-0.log" }
+        try fm.createDirectory(atPath: logs, withIntermediateDirectories: true)
+        for n in names { XCTAssertTrue(fm.createFile(atPath: logs + "/" + n, contents: Data("log".utf8))) }
         try fill(".npm/_cacache")
         if !realNpm { try useFakeNpm("rm -rf \"$c/_cacache\"") }
         let resolver = StorageRootResolver(homeDirectory: user), service = home + "/service"
@@ -232,6 +236,7 @@ final class PackageCacheCommandTests: XCTestCase {
         let (code, data, _) = try await base.cli(["run", "npm"], c)
         XCTAssertEqual(code, .success, "\(data)")
         XCTAssertFalse(fm.fileExists(atPath: mine))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: logs).sorted(), names, "the logs stay as they were")
         for kept in [user + "/.npm/_npx/content/0/data", other + "/http/content/0/data", cache + "/content/0/data"] { XCTAssertTrue(fm.fileExists(atPath: kept), kept) }
         let id = try XCTUnwrap((data["result"] as? [String: Any])?["operationID"] as? String)
         XCTAssertNotNil(base.journal.load(id), "the record is in the test home")

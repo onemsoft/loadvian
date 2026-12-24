@@ -1,8 +1,8 @@
 # M19 — Hepsi bir arada geliştirici optimizasyonu
 
-Tarih: 2026-12-24 · Başlangıç: v1.4.0 kaynağı `e975e70` · Kararlar: D-401 – D-407 · Plan: `docs/m19-all-in-one-plan.md`
+Tarih: 2026-12-24 · Başlangıç: v1.4.0 kaynağı `e975e70` · Kararlar: D-401 – D-408 · Plan: `docs/m19-all-in-one-plan.md`
 
-Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizleme kapısı kapalı. Hiçbir gerçek kullanıcı dosyası silinmedi, simülatör kullanılmadı, kurulu uygulamaya dokunulmadı.
+Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizleme kapısı kapalı. Silinen tek gerçek klasör, ürün sahibinin terminalde onayladığı npm önbelleğidir; bu sırada npm bir eski günlük dosyasını da sildi (aşağıda). Simülatör kullanılmadı, kurulu uygulamaya dokunulmadı.
 
 ## Önce ve sonra
 
@@ -42,18 +42,19 @@ Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizle
 
 | Kontrol | Sonuç |
 |---|---|
-| Tam test | 941 test, 0 hata, denetim düzeltmelerinden sonra; altı gerçek paket aracı dahil, yalnızca yapay klasörler. İlk çalıştırmada `CleanupCommandTests` hata verdi: bu testler Mac'in o anki bellek baskısını okuyordu ("uyarı"). Test artık kendi değerini veriyor; ürün davranışı değişmedi |
-| Keşif hızı | Düzeltmelerden sonra, normal bellek baskısında (V-4004): 106.240 yapay öğe 2,23 / 1,51 / 1,53 sn, en çok 3,6 MB bellek. `c312ba6` ile 0,33 – 0,83 sn idi; paylaşılan alan ve süreç kontrolü süreyi uzattı |
+| Tam test | 944 test, 0 hata, V-4002'den sonraki düzeltmeyle. uv ve Yarn bu çalıştırmada yoktu, çünkü indirilen dosyaları silinmişti; ikisi `1c2ee21` üzerinde bağımsız doğrulandı ve kodları değişmedi |
+| Bağımsız test | `1c2ee21`: 92 test ve altı gerçek araçla 20 test, 0 hata |
+| Keşif hızı | Aşağıda, "Keşif hızı" |
 | Ekranlar | `m19-screenshots/`, örnek veriyle |
 
-Yapılmadı: gerçek bir klasörde keşif, gerçek bir uygulamadan çıkış, gerçek bir önbelleğin temizliği, uygulamanın kendi performans ölçümü, elle erişilebilirlik kontrolü, içerik karşılaştırmasının hız ölçümü.
+Yapılmadı: uygulamanın kendi performans ölçümü, elle erişilebilirlik kontrolü, içerik karşılaştırmasının hız ölçümü, npm dışındaki gerçek önbelleklerin temizliği.
 
 ## Sınırlar
 
 - macOS her okumayı kaydetmez. "Kullanım izi yok", kullanılmadığının kanıtı değildir.
 - Paket önbelleği boyutu üst sınırdır; projelerle paylaşılan dosyalar yer açmaz.
 - Araç ayarıyla başka yere taşınan önbellek görülmez (S-4003).
-- Bir kurulum temizlikle aynı anda başlarsa başarısız olabilir ve tekrarlanması gerekir.
+- npm'in önbellek kilidi yok. Son kontrolden sonra başlayan bir kurulum başarısız olabilir ve tekrarlanması gerekir (TOCTOU; `docs/security-model.md`, TD-4005).
 - Uygulama belleği alt sınırdır; macOS'in başlattığı yardımcılar eksiktir. Sistemdeki bellek farkına diğer programlar da etki eder.
 - Var olan bir koruma testi bilinçli genişletildi: `AICleanupReviewTests` izin listesine `clean_package_cache` eklendi. Yapay zekâ verileri için hiçbir işlem eklenmedi.
 
@@ -80,23 +81,68 @@ Yapılmadı: gerçek bir klasörde keşif, gerçek bir uygulamadan çıkış, ge
 
 Fark denetimi `cec296a`: **koşullu olumlu**, yalnızca okuma ile; testler bağımsız çalıştırılmadı. Kalan tek madde (O-2: özel klasör belirsiz durumda siliniyordu) düzeltildi ve test edildi; ilgili 30 test geçti, tam test yinelenmedi.
 
-Sonradan eklendi: tek bir gerçek önbellek için deneme yolu (`--pilot-cache`, D-407). Yalnızca geliştirme derlemesinde vardır, yapay klasörlerde test edildi, gerçek önbellekte çalıştırılmadı ve henüz denetlenmedi.
+Deneme yolu (`--pilot-cache`, D-407), `cec296a..e156570`: bulgu yok, koşullu olumlu sürüyor. V-4002'den sonraki düzeltme (D-408) henüz denetlenmedi.
 
 ## Gerçek önbelleklerin ölçümü (2026-12-24)
 
-Ürün sahibinin onayıyla, normal bellek baskısında; yalnızca ad, boyut ve tarih okundu, hiçbir şey silinmedi. Diskteki boyutlar üst sınırdır.
+Ürün sahibinin onayıyla, normal bellek baskısında; yalnızca ad, boyut ve tarih okundu. Diskteki boyutlar üst sınırdır.
 
 | Önbellek | Dosya | Diskte | Loadvian |
 |---|---|---|---|
 | Homebrew | 3.469 | 1,57 GB | Yalnızca ölçer (D-402) |
-| npm 11.21.3, `~/.npm/_cacache` | 6.398 | 1,26 GB | Temizleyebilir, kapı kapalı; V-4002 için önerilen |
+| npm 11.21.3, `~/.npm/_cacache` | 6.398 | 1,26 GB | V-4002 ile temizlendi |
 | Composer | 963 | 344 MB | Temizleyebilir, kapı kapalı |
 | SwiftPM | 493 | 59,9 MB | Temizleyebilir, kapı kapalı |
 | pip | 34 | 17,6 MB | Temizleyebilir, kapı kapalı |
 | pnpm, Yarn, uv | – | klasör yok | – |
 
-V-4003: uygulama kapatma kodu iki test uygulamasında denendi: biri kapandı, kapanmayı reddeden açık kaldı. Ekrandan elle deneme ve gerçek klasörde keşif açık. Deneme yolu gerçek npm ile yapay klasörde geçti; hedefli 86 test, 0 hata (`2a5a671`).
+## İlk gerçek önbellek temizliği (V-4002, 2026-12-24)
+
+Hedef `~/.npm/_cacache`. Önizleme önceden kontrol edildi; onay kodunu ürün sahibi kendi terminalinde yazdı. Kaynak `1c2ee21`, yalıtılmış hizmet, kapı kapalı.
+
+| Kontrol | Sonuç |
+|---|---|
+| Komut | npm 11.21.3, `npm cache clean --force --cache ~/.npm` |
+| Silinen | 13.159 öğe (6.398 dosya, 6.761 klasör), 0 hata; önizlemeyle aynı |
+| Boyut | 1.263.153.152 bayt (1,26 GB) diskte |
+| Boş alan, hemen önce ve sonra | 98.045.067.264 → 99.307.958.272 bayt: **+1.262.891.008** (1,26 GB) |
+| Süre | 5 saniye (14:31:51 – 14:31:56) |
+| Kayıt | `cleanup verify`: disk kayıtla uyumlu; `cleanup recover`: açık işlem yok |
+| `_npx` (124.129 öğe) ve `~/.npm` içindeki diğer klasörler | Aynı (ad, boyut, tarih, dosya kimliği) |
+| Projeler: `package.json`, lock dosyaları, `node_modules` klasörleri | `~/Sites` altında 217 kaydın hepsi aynı; `node_modules` için klasörün kendisi ve öğe sayısı karşılaştırıldı, içi değil |
+| **`_logs`** | **Aynı kalmadı.** npm bu klasöre kendi günlüğünü yazdı ve en eski bir günlük dosyasını sildi |
+| Yeniden oluşma | Yapay projede `express` ve `lodash`: 66 paket kuruldu, önbellek yeniden oluştu; `node_modules` silinip ağ olmadan yeniden kuruldu; `npm cache verify` 132 öğeyi doğruladı |
+
+**Günlük bulgusu:** npm her komutta en yeni 10 günlüğü tutar, eskileri siler. Loadvian npm'e ayrı günlük klasörü vermediği için bu, korunması istenen `_logs` içinde oldu. Silinen dosya geri getirilemez. Düzeltildi (D-408): npm artık günlüğünü Loadvian'ın geçici klasörüne yazar. Yeni test hatayı gerçek npm ile önce gösterdi, düzeltmeden sonra geçti. Düzeltme gerçek önbellekte yeniden çalıştırılmadı.
+
+## Ekrandan elle doğrulama (V-4003, 2026-12-24)
+
+Geliştirme derlemesi, kendi ayarları ve yalıtılmış hizmetle.
+
+| Kontrol | Sonuç |
+|---|---|
+| Kaydedilmemiş belgesi olan uygulamadan çıkış (bu deneme için açılan Grapher) | Uygulama kaydetmeyi sordu, zorlanmadı; Loadvian "hâlâ açık" dedi |
+| Belgesi olmayan uygulamadan çıkış | Kapandı; bellek önce ve sonra ayrı gösterildi, kazanç diye sunulmadı |
+| Keşif, bellek baskısı "uyarı" | Başlatılmadı, nedeni gösterildi |
+| Keşif, normal baskı, Loadvian'ın kendi deposu | `.build` 1,82 GB, `du` ile aynı; proje kullanımda olduğu için "korunan" |
+
+## Keşif hızı
+
+106.240 yapay öğe, yayın derlemesi, üçer çalıştırma:
+
+| Durum | Süre |
+|---|---|
+| `c312ba6` | 0,33 – 0,83 sn |
+| Şimdi, bütün projeler kullanımda (süreç kontrolü gerekmez) | 1,08 – 1,68 sn |
+| Şimdi, bütün projeler kullanılmıyor görünüyor | 3,08 – 3,65 sn; daha önceki bir ölçümde 1,51 – 2,23 sn |
+
+Gerilemenin nedeni denetimin istediği iki güvenlik kontrolü:
+
+- **Açık dosya ve çalışan program kontrolü (O-4):** tarama başına bir kez bütün süreçlere bakılır. Aynı oturumdaki farka göre yaklaşık 1,5 – 2 sn; klasörün büyüklüğüne değil, çalışan süreç sayısına bağlıdır. En büyük pay budur.
+- **Dosyanın kendine ait alanı (O-1):** dosya başına bir ek sistem çağrısı. Ayrı ölçümde bu kadar öğe için yaklaşık 0,3 sn.
+
+Kalan fark bu iki ölçümle açıklanmıyor; sistem yükü ve dosya önbelleği olabilir, kanıtlanmadı. Ölçümler farklı yük altında yapıldı. Kontroller kaldırılmadı, optimizasyon yapılmadı.
 
 ## Değerlendirme
 
-Yayına hazır değil. Önce düzeltmelerin fark denetimi, kapı kararı (Q-402), V-4002 ve V-4003 gerekir. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.
+**Geliştirme sürümü olarak bağımsız denetime hazır; yayına hazır değil.** Kalanlar: D-408'in denetimi, kapı kararı (Q-402, TD-4005 ile birlikte), kapı açılırsa onun fark denetimi ve kabul. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.

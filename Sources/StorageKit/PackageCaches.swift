@@ -437,7 +437,10 @@ public struct PackageCacheCleaner: Sendable {
         case .composer: (e["COMPOSER_HOME"], e["COMPOSER_CACHE_DIR"]) = (dir + "/composer", cache)
         // Another uv process holds its lock: give up instead of waiting for minutes.
         case .uv: e["UV_LOCK_TIMEOUT"] = "5"
-        case .npm: (e["npm_config_userconfig"], e["npm_config_globalconfig"], e["npm_config_update_notifier"]) = (dir + "/none", dir + "/none-global", "false")
+        // Without a log folder of its own npm would write into `_logs` next to the cache and delete the oldest logs there (V-4002).
+        case .npm:
+            (e["npm_config_userconfig"], e["npm_config_globalconfig"], e["npm_config_update_notifier"]) = (dir + "/none", dir + "/none-global", "false")
+            e["npm_config_logs_dir"] = dir + "/logs"
         default: break
         }
         return e
