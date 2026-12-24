@@ -1,6 +1,6 @@
-# Website content for 1.4.0 (prepared, not applied)
+# Website content for 1.4.0 (applied 2026-12-24, `loadvian-web` `7cc1df2`)
 
-For `loadvian-web` (separate repository, state `63f1ca2`). Nothing there was changed. Apply only after the GitHub release exists and the Product Owner approves the deployment.
+For `loadvian-web` (separate repository, state `63f1ca2`). Applied after the release with the Product Owner's approval. In Turkish the feature is called “Akıllı Optimizasyon”, as in the app.
 
 ## Release data (`src/config.ts`)
 

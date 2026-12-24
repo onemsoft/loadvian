@@ -11,7 +11,7 @@ All notable changes to Loadvian are documented here. The format follows [Keep a 
 - What grew since an earlier storage scan.
 - Open apps with their memory; an app can be asked to quit, the ordinary way.
 
-## [1.4.0] — unreleased
+## [1.4.0] — 2026-12-24
 
 Full notes: [release/v1.4.0/RELEASE_NOTES.md](release/v1.4.0/RELEASE_NOTES.md).
 

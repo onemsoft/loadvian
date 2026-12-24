@@ -1,6 +1,6 @@
 # Loadvian 1.4.0 — release candidate manifest (M18, 2026-12-24)
 
-Not published and not accepted. Installed on the reference Mac on 2026-12-24 on the Product Owner's instruction (see "Installation record").
+**Accepted at `df54aed` and published on 2026-12-24 (D-305).** Installed on the reference Mac on 2026-12-24 on the Product Owner's instruction (see "Installation record").
 
 | Item | rc-e975e70 |
 |---|---|
@@ -81,4 +81,4 @@ The app was quit afterwards; it was not running before either.
 
 ## Publication (each step only on the PO's instruction)
 
-Order as for 1.3.0 (`docs/distribution.md`): acceptance record, push of the branch, `main`, tag `v1.4.0`, GitHub release with the DMG and [the checksum](Loadvian-1.4.0.dmg.sha256) and [the notes](RELEASE_NOTES.md), cask in the tap ([prepared](../../packaging/homebrew/Casks/loadvian.rb)), website ([prepared texts](WEBSITE.md)). The date in `CHANGELOG.md` is set on that day. The DMG is never rebuilt.
+Order as for 1.3.0 (`docs/distribution.md`): acceptance record, push of the branch, `main`, tag `v1.4.0`, GitHub release with the DMG and [the checksum](Loadvian-1.4.0.dmg.sha256) and [the notes](RELEASE_NOTES.md), cask in the tap ([prepared](../../packaging/homebrew/Casks/loadvian.rb)), website ([prepared texts](WEBSITE.md)). The date in `CHANGELOG.md` is 2026-12-24; change it if the release happens on another day. The DMG is never rebuilt.

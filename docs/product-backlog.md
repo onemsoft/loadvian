@@ -542,6 +542,7 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | V-3104 | Physical optimize and restore with the built-in service list on a disposable iOS 26.5 iPhone. **Passed 2026-12-24** (`simslim-integration.md` §11.6). "Seems idle" was not shown for a really idle simulator, see TD-3110 | Done |
 | TD-3114 | Recommendations and process readings stayed frozen when the window was covered at the start and uncovered later: only the visibility of the whole app was observed, which the menu bar item keeps unchanged. Also in 1.3.0 (code of 2026-12-10); found in V-3104, fixed and checked in the app | Done, M18 |
 | TD-3115 | M18 audit D-7: an automated test of the live cleanup adapter without a test home, on a redirected home (today: a manual script with the release binaries) | P2, after v1.4.0 |
+| TD-3116 | `loadvian --help` 1.4.0 still says “optional SimSlim tool” in the optimization heading (`Sources/SRMCLI/CommandLine.swift`); SimSlim is no longer needed. Text only | P3, next version |
 | S-3113 | The advisor's cleanup recommendation opens the list of all items, not Smart Optimize | P3 |
 | S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them (D-300) | **Done**, M16 (2026-12-24) |
 | S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones. Not in v1.4.0: the reference Mac has no unavailable simulator, and proving each category needs created and deleted devices. They stay read-only | P2, after v1.4.0 |
@@ -557,11 +558,11 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | S-4002 | Clean the Claude Code folders that the vendor lists as safe to delete. Not started | P2, after M19 |
 | S-4003 | Package caches in folders that a tool's configuration names | P3 |
 | V-4001 | The package cache path through approval, service, record and the real command on synthetic folders: SwiftPM, npm, Yarn 1, Composer, pip and uv, in a sandbox that forbids the real home. **Passed 2026-12-24** (`PackageCacheCommandTests`, uv and Yarn 1 with `LOADVIAN_PACKAGE_TOOLS`) | Done |
-| V-4002 | The first cleanup of a real package cache. Needs the PO's approval for that folder and an open gate | P0 before opening the gate |
+| V-4002 | The first cleanup of a real package cache. Needs the PO's approval for that folder; runs through the trial path of D-407 with the gate closed | P0 before opening the gate |
 | V-4003 | Discovery by hand on a real folder; quitting a real app from the app, with and without unsaved work | P0 before a release |
 | Q-402 | Which M19 gates are opened? `CleanupReleaseGate.packageCaches` is closed | PO |
 | TD-4001 | Between the last check of a package tool's file and its start the file could be replaced by a program of the same user (review D-4) | P3 |
 | TD-4002 | pip is found at the fixed path of Xcode only, not at the selected Xcode (review D-3, rest) | P3 |
-| TD-4003 | The branch of M19 lacks the documents of the v1.4.0 publication (`df54aed`, `c8ea0cb`, `fe9b4ce`), so its `CLAUDE.md` still calls v1.4.0 not accepted (review D-6). Solved by the merge with main, which needs the PO's instruction | P0 before a release |
+| TD-4003 | The documents of the v1.4.0 publication (`df54aed`, `c8ea0cb`, `fe9b4ce`) are in the branch of M19 (review D-6). **Merged 2026-12-24** on the PO's instruction; `main` and the tag unchanged | Done |
 | TD-4004 | Kinds of personal files are a list of name endings and never complete (review D-5). Nothing found is selected for deletion | P3 |
 | V-4004 | Measure discovery again after D-406 at normal memory pressure (release build, synthetic folder) | P1, before a release |

@@ -75,7 +75,7 @@ Yapılmadı: düzeltmelerden sonra hız ölçümü (V-4004), gerçek bir klasör
 | O-4 Kullanılmama kararı zayıf işaretlere dayanıyordu | Düzeltildi: okuma, açık dosya ve çalışan program da sayılır; metinler "kullanım izi yok" diyor |
 | D-1 Birim kimliği, D-2 uygulama listesi, D-3 pip seçimi | Düzeltildi; D-3'ün kalanı TD-4002 |
 | D-4 Araç dosyası izinleri, D-5 uzantı listesi | Kısmen; kalanı TD-4001, TD-4004 |
-| D-6 v1.4.0 yayın belgeleri dalda yok | Açık: birleştirme ürün sahibinin talimatını ister (TD-4003) |
+| D-6 v1.4.0 yayın belgeleri dalda yok | Düzeltildi: belgeler ürün sahibinin talimatıyla birleştirildi (TD-4003) |
 | D-7 Sınıf adı | O-1 ve O-4 ile karşılandı |
 
 Fark denetimi `cec296a`: **koşullu olumlu**, yalnızca okuma ile; testler bağımsız çalıştırılmadı. Kalan tek madde (O-2: özel klasör belirsiz durumda siliniyordu) düzeltildi ve test edildi; ilgili 30 test geçti, tam test yinelenmedi.
@@ -84,4 +84,4 @@ Sonradan eklendi: tek bir gerçek önbellek için deneme yolu (`--pilot-cache`, 
 
 ## Değerlendirme
 
-Yayına hazır değil. Önce düzeltmelerin fark denetimi, kapı kararı (Q-402), V-4002, V-4003 ve TD-4003 gerekir. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.
+Yayına hazır değil. Önce düzeltmelerin fark denetimi, kapı kararı (Q-402), V-4002 ve V-4003 gerekir. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.
