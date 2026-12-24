@@ -2,6 +2,8 @@
 
 Date: 2026-12-24 · Auditor: a separate session (Claude Fable 5.2, by the Product Owner's brief) · Branch `claude/project-thread-wrh08v`, local, not pushed · Audit the candidate named in `docs/phases/m20-real-world-validation.md`; it replaces the one in `m20-report.md`.
 
+Results of the four real caches: `docs/phases/m20-real-world-validation.md` (Composer, SwiftPM and npm passed, **pip failed**, TD-4011).
+
 The implementing session wrote this package. It is not an audit, and nothing in M20 has been reviewed independently.
 
 Read-only audit. No daemon on the default state directory, no simulator, no real cache or project folder is deleted. The installed Loadvian 1.4.0 stays as it is.
@@ -28,6 +30,7 @@ No change of IPC version (8), store schema (6), approval or lease rules, simulat
 5. **Device list.** Only `pool.list` may use a list up to 15 s old. Does any decision use that path?
 6. **Broken pipe.** `EPIPE` counts as a closed connection and is tried once more. Can a request that changes something be sent twice?
 7. **Texts.** Does a screen promise something that a closed switch refuses?
+8. **Result of a tool.** `PackageCacheCleaner.judge` calls every success with at least one removed entry "cleaned" (TD-4011). How far may the wording differ from what is left?
 
 ## Special attention: the kernel call of D-411
 
@@ -74,8 +77,9 @@ Each test runs on synthetic folders in a marked test home.
 | Operation | Switch | Evidence on a real folder |
 |---|---|---|
 | Build output of one Xcode project | open (D-304) | V-2601 |
-| npm | closed | V-4002 showed the log defect, fixed in D-408; the repeat is V-4005 |
-| Composer, SwiftPM, pip | closed | none unless the report says so (V-4006) |
+| npm | closed | V-4002 showed the log defect, fixed in D-408; V-4005 passed |
+| Composer, SwiftPM | closed | V-4006 passed |
+| pip | closed | V-4006 **failed**: most of the cache stayed (TD-4011) |
 | uv, Yarn 1 | closed | not installed on the reference Mac; uv also TD-4009 |
 | Homebrew, pnpm | no operation, measured only | — |
 | Yarn 2 and later, AI tools | protected | — |
