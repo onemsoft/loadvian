@@ -539,7 +539,7 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | S-3109 | "Seems idle" for running simulators, with evidence (`resource-advisor.md`). The before/after measurement of an ended target belongs to S-3110 and S-3111; optimization already has its own | **Done** (advice), M17 (2026-12-24) |
 | S-3110 | Shut down an idle simulator. Allowed by D-289 with one disposable iOS 26.5 iPhone for the check. Not in v1.4.0: a new command that ends something needs its own physical proof and audit | P1, after v1.4.0 |
 | S-3111 | Ask a normal app to quit, never forced (allowed by D-289). Not in v1.4.0: "takes no part in development work" cannot be proven yet | P1, after v1.4.0 |
-| V-3101 | Upgrade of a real 1.0.0 installation and `brew upgrade` to the new version | P0, M18 |
+| V-3101 | Upgrade 1.0.0 → 1.4.0. **Passed 2026-12-24 with real binaries on an isolated store** (`upgrade-and-rollback.md` §12). Open: the installed app on the reference Mac (PO approval) and `brew upgrade` (after publication) | P0, M18, partly done |
 | V-3102 | Observed free space with a local Time Machine snapshot present | P2 |
 | V-2603 | Repeat for the Xcode build that is current at release | P0, M18 |
 | S-3112 | Spikes: project index, module, SDK, symbol and compilation caches, old Claude Code versions | P2 |

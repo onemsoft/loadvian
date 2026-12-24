@@ -229,3 +229,21 @@ The fence covers unresolved operations only. A simulator that is optimized and r
 **M10:** an unresolved `delete_build_products` operation closes the store in the same way until `loadvian cleanup recover` settled it (checked with a killed service, `storage-cleanup.md` §10.7). Schema and IPC version are unchanged.
 
 **v1.4.0 → 1.3.0 (D-290):** 1.3.0 opens the store with an unresolved cleanup, but its release build has no code to put the folder back or to finish it: the hold stays and coordinated builds wait. Nothing is lost. Before going back, open the Storage page (or run `loadvian cleanup recover` and `cleanup finish <id>`) until nothing is listed as open; the app says so while something is. This matters only once the cleanup gate is open.
+
+## 12. v1.4.0 (IPC 8, schema 6, unchanged)
+
+1.3.0 → 1.4.0 migrates nothing: protocol and store schema are those of 1.3.0. Replace the app as a whole (step 1 of §2 applies).
+
+**1.0.0 → 1.4.0, trial of 2026-12-24 (V-3101).** Real binaries: `loadviand` and `loadvian` 1.0.0 built from the tag `v1.0.0` (`git archive`, scratch folder) and the development build of 1.4.0 (`bc412e6`). Isolated test namespace, two synthetic devices, one lease. No installed app, store or device of the user was involved.
+
+| Step | Result |
+|---|---|
+| 1.0.0 service creates the store | Schema 3, 2 devices, 1 lease |
+| 1.4.0 service opens it | Backup `authority.pre-v6-from-v3.sqlite3` written first (schema 3, `integrity_check` ok), store migrated to schema 6, mode normal; both devices kept; the lease of the old service ended and its device is held as `workload_unknown` (D-051) |
+| 1.0.0 CLI → 1.4.0 service | `daemon status` and `pool list` work (protocol 4 of 2–8) |
+| 1.4.0 clients | `recommendations` and `optimize downgrade-check` exit 0; `cleanup recover` answers `production_execution_locked` |
+| 1.0.0 service on the upgraded store | Recovery mode `unsupported_schema`, grants nothing, schema still 6 |
+| Rollback as in §4 with the backup | 1.0.0 starts normally with both devices |
+
+**Not verified:** the upgrade of an installed app on the default state directory (needs the PO's approval for the reference Mac; `StateStore.defaultNamespaceUpgradeAuthorized` covers it in this source) and `brew upgrade`, which is only possible after publication. The 1.0.0 app with a 1.4.0 service was not tested; upgrade app and service together.
+
