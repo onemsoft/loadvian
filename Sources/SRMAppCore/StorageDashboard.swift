@@ -23,7 +23,7 @@ public enum StorageGroup: String, Sendable, Hashable, CaseIterable, Identifiable
         case .derivedDataBuildProducts, .derivedDataIntermediates, .derivedDataIndex, .derivedDataLogs,
              .derivedDataPackages, .derivedDataSharedCaches, .derivedDataOther: .derivedData
         case .xctestResults, .xctestDeviceClones: .testResults
-        case .simulatorCaches, .simulatorLogs, .simulatorTemporary, .previewDevices, .xcodeCaches, .spmCache,
+        case .simulatorCaches, .simulatorLogs, .simulatorTemporary, .previewDevices, .xcodeCaches, .spmCache, .packageCache,
              .deviceSupport: .caches
         case .xcodeArchives: .archives
         case .spmConfiguration, .unknownDeveloperStorage: .other

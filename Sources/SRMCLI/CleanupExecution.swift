@@ -57,6 +57,12 @@ public enum CleanupFeatureGate {
         testHome != nil ? developmentBuild : released
     }
 
+    /// The same for one operation: on the user's own files only what the release gate names.
+    public static func mayExecute(_ operation: CleanupOperation, testHome: CleanupTestHome?,
+                                  released: Bool = CleanupReleaseGate.defaultNamespaceExecution) -> Bool {
+        testHome != nil ? developmentBuild : CleanupReleaseGate.grants(DaemonCleanupCoordination.operation(operation), in: .default, released: released)
+    }
+
     /// The service must belong to the files: the isolated one to a test home, the production one, which says itself that it
     /// grants cleanup, to the user's own.
     public static func matches(_ service: CleanupServiceState?, testHome: CleanupTestHome?) -> Bool {
@@ -111,6 +117,13 @@ public protocol CleanupSystem: Sendable {
     /// `project` is the project folder of the approval; nil when no record names it, and then nothing is put back.
     func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                 committed: Bool) -> BuildReconcileResult
+    /// M19: the cache of a package tool, everything in it and the program that would clean it.
+    func observePackageCache(_ tool: PackageTool) async -> Result<CleanupIdentity, CleanupPathProblem>
+    /// M19: runs the tool's own command. `commit` records durably that it starts.
+    func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: () -> Bool) async -> PackageCacheCleanResult
+    func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult
+    /// Free space of the volume an operation on this target works on.
+    func freeSpace(for target: CleanupTarget) -> VolumeSpace?
     /// Gives the volume a moment to account for freed space before it is read again.
     func settle() async
     /// Free space of the volume that holds the DerivedData root, which is where an operation works.
@@ -129,6 +142,10 @@ extension CleanupSystem {
     public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                        committed: Bool) -> BuildReconcileResult { .unknown("feature_disabled") }
     public func settle() async {}
+    public func observePackageCache(_ tool: PackageTool) async -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
+    public func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: () -> Bool) async -> PackageCacheCleanResult { .refused("feature_disabled") }
+    public func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult { .unknown("feature_disabled") }
+    public func freeSpace(for target: CleanupTarget) -> VolumeSpace? { freeSpace() }
 
     /// The identity an approval for this target is bound to. The rest of an interrupted removal is only recognized through
     /// the record of the operation that left it.
@@ -142,6 +159,7 @@ extension CleanupSystem {
         case .simulator(let udid):
             guard case .found(_, _, let name, let runtime) = await lookupSimulator(udid) else { return .failure(.missing) }
             return .success(.simulator(udid: udid, name: name, runtimeIdentifier: runtime))
+        case .packageCache(let t): return await observePackageCache(t)
         case .item: return .failure(.invalidName)
         }
     }
@@ -336,13 +354,18 @@ public struct CleanupExecutor: Sendable {
         let targetName: String
         switch a.target {
         case .derivedData(let d), .buildProducts(let d), .buildLeftover(_, let d): targetName = d
+        case .packageCache(let t): targetName = t.rawValue
         case .simulator:
             // H5 (D-154): irreversible simulator deletion is deferred; recommendations stay read-only.
             return (result(item, .refused, errorCode: "simulator_deletion_deferred", started: started), nil)
         case .item: return (result(item, .refused, errorCode: "not_executable", started: started), nil)
         }
-        let permanent = a.operation == .deleteBuildProducts
-        let expected: CleanupOperation = if case .derivedData = a.target { .trashDerivedData } else { .deleteBuildProducts }
+        let permanent = a.operation != .trashDerivedData
+        let expected: CleanupOperation = switch a.target {
+        case .derivedData: .trashDerivedData
+        case .packageCache: .cleanPackageCache
+        default: .deleteBuildProducts
+        }
         guard a.operation == item.candidate.operation, a.operation == expected else {
             return (result(item, .refused, errorCode: CleanupApprovalError.operationMismatch.rawValue, started: started), nil)
         }
@@ -358,7 +381,9 @@ public struct CleanupExecutor: Sendable {
             }
         }
         // Records are never dropped to make room (D-257). Continuing an earlier removal stays possible: it needs no new list.
-        if case .buildProducts = a.target, journal?.hasRoom(for: FileCleanupJournal.maxFileBytes) == false {
+        var continues = false
+        if case .buildLeftover = a.target { continues = true }
+        if permanent, !continues, journal?.hasRoom(for: FileCleanupJournal.maxFileBytes) == false {
             return (result(item, .refused, errorCode: "journal_budget_exceeded", started: started), nil)
         }
         let reservation: CleanupReservation
@@ -452,6 +477,29 @@ public struct CleanupExecutor: Sendable {
                                  errorCode: cancelled ? nil : "feature_disabled", started: started))
             return (r, await report(reservation.id, .notStarted, nil))
         }
+        if case .packageCache(let tool) = a.target {
+            let free = system.freeSpace(for: a.target)
+            let cleaned = await system.cleanPackageCache(tool, approved: identity, commit: {
+                guard let journal, var record = journalRecord else { return false }
+                record.phase = .removing
+                record.updatedAt = system.now().wallClock
+                guard (try? journal.save(record)) != nil else { return false }
+                journalRecord = record
+                return true
+            })
+            var space: (before: UInt64, after: UInt64)?
+            switch cleaned {
+            case .cleaned, .partial:
+                await system.settle()
+                space = VolumeSpace.comparable(free, system.freeSpace(for: a.target), in: ids.root)
+            default: break
+            }
+            let (outcome, finish, code, stats) = Self.map(cleaned)
+            var r = result(item, outcome, failures: Self.failures(code), errorCode: code, space: space, started: started)
+            r.removal = stats
+            r = close(r)
+            return (r, await report(reservation.id, finish, finish == .uncertain ? (code ?? "unspecified") : nil))
+        }
         if permanent {
             let token = journalRecord?.token ?? reservation.id
             let free = system.freeSpace()
@@ -533,6 +581,17 @@ public struct CleanupExecutor: Sendable {
         }
     }
 
+    /// The hold ends whenever the tool has ended: what it left is an ordinary cache that the tool goes on using.
+    static func map(_ r: PackageCacheCleanResult) -> (CleanupOutcome, CleanupFinishOutcome, String?, CleanupRemovalStats?) {
+        switch r {
+        case .refused(let c): (.refused, .notStarted, c, nil)
+        case .unchanged(let c): (.failed, .completed, c, nil)
+        case .cleaned(let s): (.deleted, .completed, nil, s)
+        case .partial(let s, let c): (.partiallyDeleted, .completed, c, s)
+        case .uncertain(let c): (.uncertain, .uncertain, c, nil)
+        }
+    }
+
     static func failures(_ code: String?) -> [CleanupPreflightFailure] {
         switch code {
         case "identity_changed", "root_changed", "content_changed", "target_missing": [.identityChanged]
@@ -592,7 +651,8 @@ public enum CleanupReconciler {
         record.phase = .finished
         record.result = result
         record.updatedAt = result.finishedAt
-        record.hasLeftover = result.outcome == .partiallyDeleted && !continues
+        // A cache is no leftover: it stays where the tool expects it.
+        record.hasLeftover = result.outcome == .partiallyDeleted && !continues && result.operation == .deleteBuildProducts
         return (try? journal.save(record)) != nil
     }
 
@@ -627,6 +687,15 @@ public enum CleanupReconciler {
                 guard let first = journal?.load(record.token)?.identity.fileIdentities, CleanupIdentityRecord(first) == recorded else {
                     return (nil, nil, "identity_changed")
                 }
+            }
+        }
+        if let record, case .packageCache(let tool) = record.target {
+            switch system.reconcilePackageCache(tool, recorded: record.identity) {
+            case .unknown(let code): return (nil, nil, code)
+            case .ended(let changed):
+                let ran = record.phase != .prepared && changed
+                return close(id, ran ? .partiallyDeleted : .refused, "interrupted", journal, at: now) ? (ran ? .completed : .notApplied, nil, nil)
+                    : (nil, nil, "journal_failed")
             }
         }
         switch system.reconcileBuildProducts(directory, recorded: recorded, project: project, token: record?.token ?? id,
@@ -705,7 +774,12 @@ public enum CleanupReconciler {
                     attention[op.id] = "identity_missing"
                     break
                 }
-                if op.operation == .deleteBuildProducts {
+                // Without its record nobody can say which program ran; the user reviews it.
+                if op.operation == .cleanPackageCache, journal?.load(op.id) == nil {
+                    attention[op.id] = "identity_missing"
+                    break
+                }
+                if op.operation != .trashDerivedData {
                     let r = resolve(op.id, directory: op.target, recorded: recorded, system, journal)
                     resolution = r.0
                     if let p = r.preserved { preserved.append(p) }
@@ -758,7 +832,7 @@ extension CleanupIdentity {
     /// The object an operation acts on and the DerivedData root it lives in.
     var fileIdentities: (target: FileIdentity, root: FileIdentity)? {
         switch self {
-        case .directory(_, let t, let r), .buildProducts(_, _, let t, let r, _, _), .buildLeftover(_, let t, let r, _): (t, r)
+        case .directory(_, let t, let r), .buildProducts(_, _, let t, let r, _, _), .buildLeftover(_, let t, let r, _), .packageCache(_, _, let t, let r, _, _): (t, r)
         case .simulator: nil
         }
     }
@@ -788,6 +862,8 @@ public struct LiveCleanupSystem: CleanupSystem {
     var rootOverride: String?
     var deliverOverride: (@Sendable (String) throws -> String)?
     var locateOverride: (@Sendable (FileIdentity) -> TrashLookup)?
+    /// Test seam: the programs of the package tools; nil finds the installed ones of this Mac.
+    var toolOverrides: [PackageTool: PackageToolProgram] = [:]
 
     /// - Parameters:
     ///   - testHome: nil observes the user's own home; changes follow the release gate.
@@ -902,6 +978,35 @@ public struct LiveCleanupSystem: CleanupSystem {
                                  committed: committed)
     }
 
+    /// The programs are the ones of this Mac, also for a test home: only the folder is another one.
+    private var packageCaches: PackageCacheCleaner {
+        PackageCacheCleaner(home: resolver.homeDirectory, runner: runner,
+                            locator: PackageToolLocator(home: StorageRootResolver().homeDirectory, overrides: toolOverrides), toolchain: toolchain)
+    }
+
+    public func observePackageCache(_ tool: PackageTool) async -> Result<CleanupIdentity, CleanupPathProblem> {
+        await packageCaches.observe(tool, isCancelled: { Task.isCancelled })
+    }
+
+    public func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: () -> Bool) async -> PackageCacheCleanResult {
+        guard pilot == nil, CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: testHome) else { return .refused("production_execution_locked") }
+        return await packageCaches.clean(tool, approved: approved, busy: {
+            guard tool == .swiftpm else { return nil }
+            let a = activity(at: clock.now())
+            let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]
+            return builds.contains(true) ? "active_build_or_test" : builds.contains(nil) ? "activity_unknown" : nil
+        }, commit: commit)
+    }
+
+    public func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult {
+        packageCaches.reconcile(tool, recorded: recorded)
+    }
+
+    public func freeSpace(for target: CleanupTarget) -> VolumeSpace? {
+        guard case .packageCache(let t) = target else { return freeSpace() }
+        return VolumeSpace.read((resolver.homeDirectory + "/" + t.relativePath as NSString).deletingLastPathComponent)
+    }
+
     public func settle() async { try? await Task.sleep(for: .seconds(1)) }
 
     public func lookupSimulator(_ udid: String) async -> DeviceLookup {
@@ -1004,6 +1109,7 @@ public struct DaemonCleanupCoordination: CleanupCoordination {
         case .trashDerivedData: .trashDerivedData
         case .deleteUnavailableSimulator: .deleteUnavailableSimulator
         case .deleteBuildProducts: .deleteBuildProducts
+        case .cleanPackageCache: .cleanPackageCache
         }
     }
 

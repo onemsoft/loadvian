@@ -1,0 +1,114 @@
+import Foundation
+import SRMCore
+@testable import StorageKit
+import XCTest
+
+/// M19: package caches — measuring, the tool that is found and the exact command.
+final class PackageCacheTests: XCTestCase {
+    let fm = FileManager.default
+    var home = ""
+
+    override func setUpWithError() throws {
+        let r = realpath(NSTemporaryDirectory(), nil)!
+        home = String(cString: r) + "/m19-\(UUID().uuidString.prefix(8))"
+        free(r)
+        try fm.createDirectory(atPath: home, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        guard home.contains("/m19-") else { return }
+        try? fm.removeItem(atPath: home)
+    }
+
+    func write(_ path: String, _ bytes: Int = 1_000) throws {
+        let p = home + "/" + path
+        try fm.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: bytes).write(to: URL(fileURLWithPath: p))
+    }
+
+    func testMeasuresOneFolderAndFollowsNoLink() throws {
+        try write(".npm/_cacache/content/a", 5_000)
+        try write(".npm/_npx/tool/b", 9_000)
+        try write("outside/big", 50_000)
+        try fm.createSymbolicLink(atPath: home + "/.npm/_cacache/link", withDestinationPath: home + "/outside")
+        try fm.linkItem(atPath: home + "/outside/big", toPath: home + "/.npm/_cacache/hard")
+        let o = try PackageCacheInspector.observe(.npm, home: home).get()
+        XCTAssertEqual(o.content.logicalBytes, 5_000, "a hard link frees nothing and the link's target is not counted")
+        XCTAssertEqual([o.content.files, o.content.hardLinkedFiles, o.content.symbolicLinks], [2, 1, 1])
+        try write(".npm/_cacache/content/a", 5_001)
+        XCTAssertNotEqual(try PackageCacheInspector.observe(.npm, home: home).get().content.digest, o.content.digest)
+    }
+
+    func testAReplacedFolderAndACancelledScanGiveNoSize() throws {
+        try write("elsewhere/a")
+        try fm.createDirectory(atPath: home + "/Library/Caches", withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: home + "/Library/Caches/pip", withDestinationPath: home + "/elsewhere")
+        XCTAssertEqual(PackageCacheInspector.observe(.pip, home: home), .failure(.symbolicLink))
+        XCTAssertEqual(PackageCacheInspector.observe(.uv, home: home), .failure(.missing))
+        try write(".cache/uv/a")
+        XCTAssertEqual(PackageCacheInspector.observe(.uv, home: home, isCancelled: { true }), .failure(.cancelled))
+        let found = PackageCacheInspector.measureAll(home: home, locator: PackageToolLocator(home: home, prefixes: []), at: Date())
+        XCTAssertEqual(found.map(\.tool), [.pip, .uv])
+        XCTAssertNil(found[0].content)
+        XCTAssertFalse(found[1].programFound)
+    }
+
+    func testOnlyCheckedVersionsAreAccepted() {
+        for (t, good, bad) in [(PackageTool.npm, "11.21.3", "10.9.0"), (.yarn, "1.22.22", "1.21.1"), (.composer, "2.11.3", "2.2.0"),
+                               (.pip, "21.2.4", "25.0"), (.uv, "0.14.0", "0.15.1")] {
+            XCTAssertTrue(t.isVerified(good), t.rawValue)
+            XCTAssertFalse(t.isVerified(bad), t.rawValue)
+            XCTAssertFalse(t.isVerified("x"), t.rawValue)
+        }
+        XCTAssertEqual(PackageCacheCleaner.version("Composer version 2.11.3 2026-11-02 10:00:00"), "2.11.3")
+        XCTAssertEqual(PackageCacheCleaner.version("pip 21.2.4 from /x/pip (python 3.9)"), "21.2.4")
+        XCTAssertNil(PackageCacheCleaner.version("command not found"))
+    }
+
+    func testEveryCommandNamesTheFolderAndNothingIsForcedOnUv() {
+        for t in PackageTool.allCases where t.support == .native {
+            let cache = "/h/" + t.relativePath
+            let args = PackageCacheCleaner.arguments(t, script: [], cache: cache, work: "/w")
+            let env = PackageCacheCleaner.environment(t, "/w", cache: cache)
+            let named = args + env.values
+            XCTAssertTrue(named.contains(t == .npm ? "/h/.npm" : cache), t.rawValue)
+            XCTAssertEqual(env["HOME"], "/w")
+        }
+        XCTAssertFalse(PackageCacheCleaner.arguments(.uv, script: [], cache: "/c", work: "/w").contains("--force"))
+        for t in PackageTool.allCases where t.support != .native {
+            XCTAssertEqual(PackageCacheCleaner.arguments(t, script: [], cache: "/c", work: "/w"), [])
+        }
+    }
+
+    func testAProgramThatOthersCanChangeIsNotUsed() throws {
+        try write(".local/bin/uv")
+        let uv = home + "/.local/bin/uv"
+        let locator = PackageToolLocator(home: home, prefixes: [])
+        XCTAssertNotNil(locator.locate(.uv))
+        chmod(uv, 0o777)
+        XCTAssertNil(locator.locate(.uv))
+        chmod(uv, 0o755)
+        let before = PackageToolLocator.stamp([uv])
+        try write(".local/bin/uv", 2_000)
+        XCTAssertNotEqual(PackageToolLocator.stamp([uv]), before, "an update needs a new approval")
+    }
+
+    func testTheReviewSaysWhatCanBeDone() throws {
+        let now = Date(timeIntervalSince1970: 1_796_119_200)
+        var context = DemoStorageFixture.context
+        func candidate(_ t: PackageTool) throws -> CleanupCandidate {
+            try XCTUnwrap(CleanupReviewBuilder.review(DemoStorageFixture.inventory(at: now), context: context).candidates.first { $0.target == .packageCache(tool: t) })
+        }
+        XCTAssertNil(try candidate(.npm).operation, "the gate is closed")
+        XCTAssertEqual(try candidate(.npm).blockers, [.notExecutable])
+        context.packageCachesExecutable = true
+        XCTAssertEqual(try candidate(.npm).operation, .cleanPackageCache)
+        XCTAssertEqual(try candidate(.npm).cleanupClass, .potentiallyEligible)
+        XCTAssertNil(try candidate(.pnpm).operation)
+        XCTAssertEqual(try candidate(.yarnBerry).cleanupClass, .protected)
+        context.runningWorkloads = 1
+        XCTAssertEqual(try candidate(.npm).cleanupClass, .blockedByActiveWork)
+        context.runningWorkloads = nil
+        XCTAssertNil(try candidate(.npm).operation, "unknown is not idle")
+    }
+}

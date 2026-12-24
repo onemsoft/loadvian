@@ -26,11 +26,14 @@ public enum CleanupIdentity: Sendable, Hashable, Codable {
                        content: BuildTreeSummary, toolchain: BuildToolchain)
     /// M10: what an interrupted removal left in Loadvian's staging folder.
     case buildLeftover(canonicalPath: String, build: FileIdentity, root: FileIdentity, content: BuildTreeSummary)
+    /// M19: the download cache of one package tool with everything in it, and the program that cleans it.
+    case packageCache(tool: PackageTool, canonicalPath: String, cache: FileIdentity, root: FileIdentity, content: BuildTreeSummary,
+                      program: PackageToolIdentity)
 
     /// Shown before the approval (nil: not measured by the identity).
     public var content: BuildTreeSummary? {
         switch self {
-        case .buildProducts(_, _, _, _, let c, _), .buildLeftover(_, _, _, let c): c
+        case .buildProducts(_, _, _, _, let c, _), .buildLeftover(_, _, _, let c), .packageCache(_, _, _, _, let c, _): c
         case .directory, .simulator: nil
         }
     }
@@ -205,6 +208,7 @@ public final class CleanupApprovalBook: @unchecked Sendable {
         case (.buildProducts(let path, _, _, _, _, _), .buildProducts(let dir)):
             path.hasSuffix("/" + dir + "/" + BuildProductsLayout.directoryName)
         case (.buildLeftover(let path, _, _, _), .buildLeftover(let id, _)): (path as NSString).lastPathComponent == id + ".removing"
+        case (.packageCache(let tool, _, _, _, _, _), .packageCache(let t)): tool == t
         case (.simulator(let udid, _, _), .simulator(let t)): udid.uppercased() == t.uppercased()
         default: false
         }
@@ -242,6 +246,13 @@ public enum CleanupPathProblem: String, Error, Sendable, Hashable, Codable {
     /// M10-R2: the list of approved entries is not there (also: removals before M10-R2), or is not the approved one.
     case manifestMissing = "manifest_missing"
     case manifestInvalid = "manifest_invalid"
+    // M19: caches of package tools.
+    case toolMissing = "tool_missing"
+    /// The installed version is not one whose command was checked.
+    case toolUnverified = "tool_unverified"
+    case alreadyEmpty = "already_empty"
+    /// Something in the folder changed minutes ago: an install may be running.
+    case recentlyChanged = "recently_changed"
 }
 
 /// Resolves one DerivedData project directory to its canonical path and identity. Only a direct child of
@@ -369,8 +380,10 @@ public enum CleanupPreflight {
         // Without process arguments a running build cannot be tied to one project or device: any Xcode,
         // xcodebuild or XCTest activity blocks every cleanup operation.
         let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]
-        if builds.contains(where: { $0 == true }) { f.insert(.activeBuildOrTest) }
-        if !fresh || builds.contains(where: { $0 == nil }) { f.insert(.activityUnknown) }
+        if approval.target.isUsedByBuilds {
+            if builds.contains(where: { $0 == true }) { f.insert(.activeBuildOrTest) }
+            if !fresh || builds.contains(where: { $0 == nil }) { f.insert(.activityUnknown) }
+        }
         switch o.runningWorkloads {
         case nil: f.insert(.coordinationUnknown)
         case let n?: if n > 0 { f.insert(.runningWorkload) }
@@ -378,7 +391,7 @@ public enum CleanupPreflight {
         if case .buildProducts = approval.target,
            let p = ProjectActivity.problem(o.project, approved: approval.project, at: o.now.wallClock) { f.insert(.init(p)) }
         switch approval.operation {
-        case .trashDerivedData, .deleteBuildProducts:
+        case .trashDerivedData, .deleteBuildProducts, .cleanPackageCache:
             break
         case .deleteUnavailableSimulator:
             guard let state = o.deviceState else {

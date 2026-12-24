@@ -27,6 +27,8 @@ public enum StorageCategory: String, Sendable, Hashable, Codable, CaseIterable, 
     case deviceSupport = "device-support"
     case xcodeCaches = "xcode-caches"
     case unknownDeveloperStorage = "unknown-developer-storage"
+    /// M19: download cache of a package tool.
+    case packageCache = "package-cache"
 
     public static func < (lhs: StorageCategory, rhs: StorageCategory) -> Bool { lhs.rawValue < rhs.rawValue }
 
@@ -53,6 +55,7 @@ public enum StorageCategory: String, Sendable, Hashable, Codable, CaseIterable, 
         case .deviceSupport: "Device support files"
         case .xcodeCaches: "Xcode caches"
         case .unknownDeveloperStorage: "Unknown developer storage"
+        case .packageCache: "Package download cache"
         }
     }
 }

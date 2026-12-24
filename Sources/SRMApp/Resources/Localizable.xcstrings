@@ -35996,13 +35996,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There is no verified and safe way to clean this kind of item yet."
+            "value": "Loadvian does not clean this kind of item itself. The tool it belongs to may have a command of its own."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu tür öğeleri temizlemenin doğrulanmış ve güvenli bir yolu henüz yok."
+            "value": "Loadvian bu tür öğeleri kendisi temizlemez. Ait olduğu aracın kendi komutu olabilir."
           }
         }
       }
@@ -36387,13 +36387,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian does not measure or delete these. Each tool cleans its own cache; copy its command and run it in Terminal yourself."
+            "value": "Loadvian does not run these. Each tool cleans its own cache; copy its command and run it in Terminal yourself."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian bunları ölçmez ve silmez. Her araç kendi önbelleğini temizler; komutunu kopyalayıp Terminal'de kendiniz çalıştırın."
+            "value": "Loadvian bunları çalıştırmaz. Her araç kendi önbelleğini temizler; komutunu kopyalayıp Terminal'de kendiniz çalıştırın."
           }
         }
       }
@@ -36632,6 +36632,550 @@
           "stringUnit": {
             "state": "translated",
             "value": "90 gündür kullanılmayan sistemleri gösterir. Birini Xcode'da Settings > Components altından kaldırabilirsiniz. Yeniden kurulana kadar simülatörleri çalışmaz."
+          }
+        }
+      }
+    },
+    "storage.category.package-cache": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package download cache"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket indirme önbelleği"
+          }
+        }
+      }
+    },
+    "cleanup.op.clean_package_cache": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty the download cache with the tool's own command"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İndirme önbelleğini aracın kendi komutuyla boşalt"
+          }
+        }
+      }
+    },
+    "cleanup.selection.packages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package caches emptied: %@, up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boşaltılacak paket önbelleği: %@, en fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.warn.packages.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emptied permanently"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalıcı olarak boşaltılır"
+          }
+        }
+      }
+    },
+    "cleanup.warn.packages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian runs the cache command of each tool on this one folder. What a project needs later is downloaded again, so you need a network connection. Packages installed in projects, settings and sign-ins stay."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian her aracın önbellek komutunu yalnızca bu klasörde çalıştırır. Bir projenin sonradan gereksindiği paketler yeniden indirilir, bu yüzden ağ bağlantısı gerekir. Projelerde kurulu paketler, ayarlar ve oturumlar kalır."
+          }
+        }
+      }
+    },
+    "cleanup.confirm.program": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emptied by %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boşaltan araç: %@"
+          }
+        }
+      }
+    },
+    "smart.why.downloaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last download %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son indirme: %@"
+          }
+        }
+      }
+    },
+    "packages.lastDownload": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last download"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son indirme"
+          }
+        }
+      }
+    },
+    "packages.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package caches"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket önbellekleri"
+          }
+        }
+      }
+    },
+    "packages.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded packages that the tools keep to install faster. When a package was last read is not recorded, so Loadvian shows the last download."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araçların daha hızlı kurulum için sakladığı indirilmiş paketler. Bir paketin en son ne zaman okunduğu kaydedilmez; Loadvian bu yüzden son indirmeyi gösterir."
+          }
+        }
+      }
+    },
+    "packages.action.native": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian can empty it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian boşaltabilir"
+          }
+        }
+      }
+    },
+    "packages.action.native.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After your approval Loadvian runs the tool's own cache command on this folder."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onayınızdan sonra Loadvian, aracın kendi önbellek komutunu bu klasörde çalıştırır."
+          }
+        }
+      }
+    },
+    "packages.action.command": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured only"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca ölçülür"
+          }
+        }
+      }
+    },
+    "packages.action.command.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian shows the size. You can run the tool's own command yourself."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian boyutu gösterir. Aracın kendi komutunu siz çalıştırabilirsiniz."
+          }
+        }
+      }
+    },
+    "packages.action.missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tool not found"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç bulunamadı"
+          }
+        }
+      }
+    },
+    "packages.action.missing.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cache is there, but Loadvian found no installed program that owns it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önbellek duruyor, ancak Loadvian ona ait kurulu bir program bulamadı."
+          }
+        }
+      }
+    },
+    "packages.action.protected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korunan"
+          }
+        }
+      }
+    },
+    "packages.action.protected.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects can read packages straight from this folder. Emptying it can break them."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projeler paketleri doğrudan bu klasörden okuyabilir. Boşaltmak onları bozabilir."
+          }
+        }
+      }
+    },
+    "cleanup.code.tool_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tool was not found, or its program is not safe to run"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç bulunamadı veya programı güvenle çalıştırılamaz"
+          }
+        }
+      }
+    },
+    "cleanup.code.tool_unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The installed version of the tool was not checked by Loadvian"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aracın kurulu sürümü Loadvian tarafından doğrulanmadı"
+          }
+        }
+      }
+    },
+    "cleanup.code.tool_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tool changed since the approval"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç onaydan sonra değişti"
+          }
+        }
+      }
+    },
+    "cleanup.code.tool_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tool reported an error"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç bir hata bildirdi"
+          }
+        }
+      }
+    },
+    "cleanup.code.tool_timeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tool took too long and was stopped"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç çok uzun sürdüğü için durduruldu"
+          }
+        }
+      }
+    },
+    "cleanup.code.nothing_removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tool removed nothing"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç hiçbir şey silmedi"
+          }
+        }
+      }
+    },
+    "cleanup.code.already_empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cache is already empty"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önbellek zaten boş"
+          }
+        }
+      }
+    },
+    "cleanup.code.recently_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something in it changed within the last ten minutes"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçindeki bir şey son on dakika içinde değişti"
+          }
+        }
+      }
+    },
+    "cleanup.code.open_files_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not check whether another program uses it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian başka bir programın kullanıp kullanmadığını denetleyemedi"
+          }
+        }
+      }
+    },
+    "cleanup.code.private_folder_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A temporary folder for the tool could not be made"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç için geçici klasör oluşturulamadı"
+          }
+        }
+      }
+    },
+    "cleanup.code.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder could not be read"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör okunamadı"
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.open_files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another program, possibly the tool itself, still uses this folder."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir program, belki de aracın kendisi, bu klasörü hâlâ kullanıyor."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.open_files_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not check whether another program uses this folder."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian başka bir programın bu klasörü kullanıp kullanmadığını denetleyemedi."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör okunamadı."
           }
         }
       }

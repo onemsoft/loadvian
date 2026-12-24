@@ -37,6 +37,9 @@ extension AppModel {
     /// The one gate (D-290): a test home in a development build, otherwise the release gate (open since D-304).
     var cleanupExecutionEnabled: Bool { !isDemo && CleanupFeatureGate.mayExecute(testHome: Self.cleanupTestHome) }
 
+    /// M19: the same for the cache commands of package tools, which have a release gate of their own.
+    var packageCachesExecutable: Bool { !isDemo && CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: Self.cleanupTestHome) }
+
     /// M7-D (D-164): planning only while the release gate is closed (demo included) and in a
     /// development build without the development variable outside demo mode: the review shows estimates
     /// and no approval or run control at all (no disabled "Approve and Run"). Only a development build's
@@ -101,8 +104,10 @@ extension AppModel {
         }
         // A request that failed in the last poll is unknown, which blocks; an older answer is not used instead.
         let facts = daemonObserved ? coordinationFacts : nil
-        return CleanupReviewContext(pinnedDevices: pins.udids, leasedDevices: facts?.leasedDevices, managedDevices: facts?.managedDevices,
-                                    runningWorkloads: facts?.activeWorkloads)
+        var c = CleanupReviewContext(pinnedDevices: pins.udids, leasedDevices: facts?.leasedDevices, managedDevices: facts?.managedDevices,
+                                     runningWorkloads: facts?.activeWorkloads)
+        c.packageCachesExecutable = packageCachesExecutable
+        return c
     }
 
     var cleanupReview: CleanupReview? {

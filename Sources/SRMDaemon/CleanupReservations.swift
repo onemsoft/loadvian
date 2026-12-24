@@ -3,6 +3,7 @@ import IPCKit
 import LeaseKit
 import SRMCore
 import StateStore
+import StorageKit
 
 /// Storage for started cleanup operations (M7-B.1). `StateStore` in the daemon; in-memory in tests.
 public protocol CleanupPersistence: Sendable {
@@ -162,7 +163,7 @@ public final class CleanupReservationBook: @unchecked Sendable {
                 throw LeaseFailure(.invalidIdentifier, ["field": "target"])
             }
         case .derivedData:
-            guard isProjectDirectoryName(p.target) else { throw LeaseFailure(.invalidIdentifier, ["field": "target"]) }
+            guard p.operation == .cleanPackageCache ? PackageTool(rawValue: p.target)?.support == .native : isProjectDirectoryName(p.target) else { throw LeaseFailure(.invalidIdentifier, ["field": "target"]) }
         }
     }
 

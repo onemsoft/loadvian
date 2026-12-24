@@ -107,7 +107,7 @@ public enum SpaceGoalPlanner {
         case .protected: return .protected
         case .blockedByActiveWork: return .activeWork
         case .insufficientEvidence: return .insufficientEvidence
-        case .requiresReview: return .requiresReview
+        case .requiresReview: return c.blockers == [.notExecutable] ? .notSupported : .requiresReview
         case .potentiallyEligible: break
         }
         guard c.blockers.isEmpty, c.operation?.isExecutable == true else { return .notSupported }

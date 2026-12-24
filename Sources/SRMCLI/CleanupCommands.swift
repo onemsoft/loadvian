@@ -57,6 +57,12 @@ enum CleanupCLI {
         var released = CleanupReleaseGate.defaultNamespaceExecution
     }
 
+    /// What the user types for an item.
+    static func name(_ c: CleanupCandidate) -> String {
+        if case .packageCache(let t) = c.target { return t.rawValue }
+        return c.target.projectDirectory ?? c.label
+    }
+
     /// Decimal units, like the disk sizes everywhere else. A bare number is ambiguous and refused.
     static func goal(_ s: String) -> SpaceGoal? {
         if s == "recommended" { return .recommended }
@@ -151,11 +157,11 @@ enum CleanupCLI {
             Phase04CLI.failure(p4, name, deps, DiagnosticError(code: .unrecognized(code), message: m, context: context), exit)
         }
         guard p.words.count >= 2, let verb = Verb(rawValue: p.words[1]) else {
-            return bad("use: cleanup inventory | plan | goal <size>|recommended | guide | preview|run <folder> | history | verify|finish|acknowledge <id> | recover | prune [--all]")
+            return bad("use: cleanup inventory | plan | goal <size>|recommended | guide | preview|run <folder or package tool> | history | verify|finish|acknowledge <id> | recover | prune [--all]")
         }
         let takesArgument = [.goal, .preview, .run, .verify, .acknowledge, .finish].contains(verb)
         guard p.words.count == (takesArgument ? 3 : 2) else {
-            return bad(takesArgument ? "'cleanup \(verb.rawValue)' needs exactly one \(verb == .preview || verb == .run ? "DerivedData folder name" : verb == .goal ? "size like 10GB, or 'recommended'" : "operation id")"
+            return bad(takesArgument ? "'cleanup \(verb.rawValue)' needs exactly one \(verb == .preview || verb == .run ? "DerivedData folder name or package tool (\(PackageTool.allCases.map(\.rawValue).joined(separator: ", ")))" : verb == .goal ? "size like 10GB, or 'recommended'" : "operation id")"
                        : "'cleanup \(verb.rawValue)' takes no argument")
         }
         guard !p.all || verb == .prune else { return bad("--all belongs to 'cleanup prune'") }
@@ -248,13 +254,14 @@ enum CleanupCLI {
         switch verb {
         case .guide: return Phase04CLI.success(p4, name, deps, GuidedCleanup.all, Text.guide)
         case .inventory, .plan, .goal, .preview, .run:
-            let collection = await SRMCommandLine.collectStorage(c.storage, c.deps, detailed: true, categories: DerivedDataLayout.categories,
+            let collection = await SRMCommandLine.collectStorage(c.storage, c.deps, detailed: true, categories: DerivedDataLayout.categories.union(c.pilot == nil ? [.packageCache] : []),
                                                                  budget: .standard, interactive: false)
             if let refusal = collection.refusal { return Phase04CLI.failure(p4, name, deps, refusal, .tempFailure) }
             let facts = await c.coordination.facts(udid: nil)
-            let review = CleanupReviewBuilder.review(collection.inventory, context: CleanupReviewContext(
-                leasedDevices: nil, managedDevices: nil, runningWorkloads: facts.runningWorkloads))
-            let items = review.candidates.filter { DerivedDataLayout.categories.contains($0.category) }
+            var context = CleanupReviewContext(leasedDevices: nil, managedDevices: nil, runningWorkloads: facts.runningWorkloads)
+            context.packageCachesExecutable = c.pilot == nil && CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: c.testHome, released: c.released)
+            let review = CleanupReviewBuilder.review(collection.inventory, context: context)
+            let items = review.candidates.filter { DerivedDataLayout.categories.contains($0.category) || $0.category == .packageCache }
             if verb == .inventory || verb == .plan {
                 let data = PlanData(review, items, serviceObserved: facts.runningWorkloads != nil,
                                     executionAvailable: available, errors: collection.errors)
@@ -271,9 +278,11 @@ enum CleanupCLI {
                 if !collection.errors.isEmpty { out.exitCode = .partial }
                 return out
             }
-            guard let candidate = items.first(where: { $0.target == .buildProducts(directory: argument) }) else {
-                return refuse("not_found", "No build output for this DerivedData folder (see 'cleanup plan').")
+            let wanted = PackageTool(rawValue: argument).map { CleanupTarget.packageCache(tool: $0) } ?? .buildProducts(directory: argument)
+            guard let candidate = items.first(where: { $0.target == wanted }) else {
+                return refuse("not_found", "No build output or package cache with this name (see 'cleanup plan').")
             }
+            let available: Bool = if case .packageCache = wanted { context.packageCachesExecutable } else { available }
             if verb == .preview {
                 let observed = await c.system.evidence(candidate.target, journal: c.journal)
                 return Phase04CLI.success(p4, name, deps, PreviewData(candidate, observed, executionAvailable: available, standstill: c.standstill, at: deps.clock.now().wallClock), Text.preview)
@@ -364,7 +373,7 @@ enum CleanupCLI {
     struct PlanData: Codable {
         struct Item: Codable {
             var folder: String
-            /// `project`, `build_output` or `other`.
+            /// `project`, `build_output`, `package_cache` or `other`.
             var scope: String
             var location: String
             var category: String
@@ -391,12 +400,13 @@ enum CleanupCLI {
             planId = r.planID
             createdAt = r.createdAt
             self.serviceObserved = serviceObserved
-            recoverableUpperBytes = CleanupReview.upperBytes(items.filter { $0.operation == .deleteBuildProducts })
+            recoverableUpperBytes = CleanupReview.upperBytes(items.filter { $0.operation?.isExecutable == true })
             self.executionAvailable = executionAvailable
             self.items = items.map { c in
                 let (scope, folder) = switch c.target {
                 case .buildProducts(let d): ("build_output", d)
                 case .derivedData(let d): ("project", d)
+                case .packageCache(let t): ("package_cache", t.rawValue)
                 default: ("other", c.label)
                 }
                 return Item(folder: folder, scope: scope, location: c.location, category: c.category.rawValue, assessment: c.cleanupClass,
@@ -424,7 +434,7 @@ enum CleanupCLI {
             var measuredAt: Date?
 
             init(_ c: CleanupCandidate, priority: Int? = nil, reason: SpaceExclusion? = nil) {
-                folder = c.target.projectDirectory ?? c.label
+                folder = CleanupCLI.name(c)
                 location = c.location
                 self.priority = priority
                 self.reason = reason
@@ -479,12 +489,15 @@ enum CleanupCLI {
         var executionAvailable: Bool
         /// Trial folder only: `stopped` when the installed service does not run and is kept from starting, else why not.
         var installedService: String?
+        /// M19: a package tool's own command would run; `toolchain` names the tool and its version.
+        var packageCache: Bool?
 
         init(_ c: CleanupCandidate, _ observed: Result<CleanupEvidence, CleanupPathProblem>, executionAvailable: Bool,
              standstill: Result<ProductionStandstill, ProductionStandstill.Problem>? = nil, at now: Date) {
             installedService = standstill.map { switch $0 { case .success: "stopped"; case .failure(let e): e.rawValue } }
             self.executionAvailable = executionAvailable
-            folder = c.target.projectDirectory ?? c.label
+            folder = CleanupCLI.name(c)
+            packageCache = if case .packageCache = c.target { true } else { nil }
             location = c.location
             assessment = c.cleanupClass
             blockers = c.blockers
@@ -494,6 +507,7 @@ enum CleanupCLI {
             case .success(let e):
                 content = e.identity.content
                 if case .buildProducts(_, _, _, _, _, let t) = e.identity { toolchain = t.label }
+                if case .packageCache(let t, _, _, _, _, let p) = e.identity { toolchain = "\(t.name) \(p.version)" }
                 // Read now; the scan can be older.
                 if let p = e.project { (use, lastUsed) = (p.use(at: now), p.lastUsed) }
                 if case .buildProducts = c.target {
@@ -572,9 +586,9 @@ enum CleanupCLI {
         static func blocker(_ b: CleanupBlocker) -> String { b.rawValue.replacingOccurrences(of: "_", with: " ") }
 
         static func inventory(_ d: PlanData) -> String {
-            guard !d.items.isEmpty else { return "No DerivedData found.\n" }
+            guard !d.items.isEmpty else { return "No DerivedData and no package cache found.\n" }
             return Render.table(["FOLDER", "WHAT", "ON DISK"], d.items.map {
-                [$0.folder, $0.scope == "build_output" ? "build output (part of the project folder)" : $0.scope == "project" ? "project folder" : $0.category, size($0.allocatedBytes)]
+                [$0.folder, $0.scope == "package_cache" ? "download cache of a package tool" : $0.scope == "build_output" ? "build output (part of the project folder)" : $0.scope == "project" ? "project folder" : $0.category, size($0.allocatedBytes)]
             }) + "Sizes on disk of complete measurements only. Nothing was changed.\n"
         }
 
@@ -592,8 +606,8 @@ enum CleanupCLI {
                 let rows = d.items.filter { $0.assessment == cls }
                 guard !rows.isEmpty else { continue }
                 s += "\(cls.rawValue.replacingOccurrences(of: "_", with: " ").uppercased())\n" + Render.table(["FOLDER", "WHAT", "ON DISK", "NOTE"], rows.map {
-                    [$0.folder, $0.scope == "build_output" ? "build output" : $0.scope == "project" ? "project folder" : $0.category, size($0.allocatedBytes),
-                     ($0.blockers.isEmpty ? note($0, d.executionAvailable) : $0.blockers.map(blocker).joined(separator: ", ")) + use($0.use)]
+                    [$0.folder, $0.scope == "package_cache" ? "download cache" : $0.scope == "build_output" ? "build output" : $0.scope == "project" ? "project folder" : $0.category, size($0.allocatedBytes),
+                     ($0.blockers.isEmpty ? note($0, d.executionAvailable) : $0.blockers.map(blocker).joined(separator: ", ")) + ($0.scope == "package_cache" ? "" : use($0.use))]
                 }) + "\n"
             }
             if d.items.isEmpty { s += "No DerivedData found.\n" }
@@ -614,7 +628,7 @@ enum CleanupCLI {
             if !d.picks.isEmpty {
                 s += Render.table(["#", "FOLDER", "UP TO", "LAST USED", "TO GET IT BACK"], d.picks.map {
                     ["\($0.priority ?? 0)", $0.folder, size($0.upperBytes), $0.lastUsed.map { Phase04CLI.Text.date($0) } ?? "unknown",
-                     $0.recreationCosts.contains(.coldBuild) ? "full rebuild" : $0.recreationCosts.map(\.rawValue).joined(separator: ", ")]
+                     $0.recreationCosts.contains(.coldBuild) ? "full rebuild" : $0.recreationCosts == [.redownload] ? "download again" : $0.recreationCosts.map(\.rawValue).joined(separator: ", ")]
                 })
             }
             if !d.others.isEmpty {
@@ -663,7 +677,21 @@ enum CleanupCLI {
             return s
         }
 
+        static func cachePreview(_ d: PreviewData) -> String {
+            var s = (d.executionAvailable ? "Empty the download cache of \(d.folder) with the tool's own command"
+                     : "What emptying the download cache of \(d.folder) would cover") + "\n  folder:    \(d.location)\n"
+            if let c = d.content { s += content(c) }
+            if let t = d.toolchain { s += "  run by:    \(t), on this folder only\n" }
+            if let l = d.lastUsed { s += "  last download: \(Phase04CLI.Text.date(l)). When it was last read is not known\n" }
+            s += "  This cannot be undone. What a project needs is downloaded again, so you need a network connection.\n"
+            s += "  Kept: packages that are installed in projects, settings and sign-ins.\n"
+            if let p = d.problem { s += "  Cannot be cleaned: \(CleanupPathProblem(rawValue: p).map(problem) ?? p)\n" }
+            if d.assessment != .potentiallyEligible { s += "  Loadvian does not run it now: \(d.blockers.map(blocker).joined(separator: ", "))\n" }
+            return s
+        }
+
         static func preview(_ d: PreviewData) -> String {
+            if d.packageCache == true { return cachePreview(d) }
             var s = (d.executionAvailable ? "Permanently delete the build output of \(d.folder)"
                      : "What a permanent deletion of the build output of \(d.folder) would cover") + "\n  folder:    \(d.location)\n"
             if let c = d.content { s += content(c) }
@@ -729,7 +757,9 @@ enum CleanupCLI {
                 s += "  free space: \(signed(r.observedFreeDelta))\(r.observedFreeDelta == nil ? " (could not be measured on the folder's volume)" : " observed on the whole disk, which includes everything else that happened meanwhile")\n"
             }
             if let id = r.operationID { s += "  operation: \(id)\n" }
-            if r.outcome == .partiallyDeleted, let id = r.operationID {
+            if r.outcome == .failed || r.outcome == .partiallyDeleted, r.operation == .cleanPackageCache {
+                s += "The tool did not empty its cache. What is left is an ordinary cache that the tool goes on using.\n"
+            } else if r.outcome == .partiallyDeleted, let id = r.operationID {
                 // The rest belongs to the first operation, also after a continuation.
                 let first = if case .buildLeftover(let f, _) = r.target { f } else { id }
                 s += r.errorCode == "unexpected_content"
@@ -758,7 +788,7 @@ enum CleanupCLI {
             }
             let folder = switch d.disk.folder {
             case .absent: "the folder is gone"
-            case .rebuilt: "the folder is gone; a later build made a new one"
+            case .rebuilt: "the folder is gone; there is a new one with its name"
             case .original: "the original folder is there"
             case .unknown: "the folder could not be read"
             }
@@ -829,6 +859,10 @@ enum CleanupCLI {
             case .cancelled: "Cancelled."
             case .identityChanged: "It is not the folder that was recorded."
             case .manifestMissing, .manifestInvalid: "The list of approved files is missing or damaged."
+            case .toolMissing: "The tool that owns this cache was not found, or its program is not safe to run."
+            case .toolUnverified: "The command of the installed version was not checked by Loadvian."
+            case .alreadyEmpty: "The cache is already empty."
+            case .recentlyChanged: "Something in the cache changed within the last ten minutes. An install may be running."
             case .invalidName, .sharedCache, .rootUnavailable, .unreadable: "It could not be read safely (\(p.rawValue))."
             }
         }

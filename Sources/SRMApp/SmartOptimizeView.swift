@@ -126,7 +126,7 @@ struct SmartOptimizePage: View {
     }
 
     private func why(_ c: CleanupCandidate) -> String {
-        [c.lastUsed.map { L("smart.why.unused", Fmt.relative($0)) }, cost(c)].compactMap { $0 }.joined(separator: " · ")
+        [c.lastUsed.map { L(c.operation == .cleanPackageCache ? "smart.why.downloaded" : "smart.why.unused", Fmt.relative($0)) }, cost(c)].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func cost(_ c: CleanupCandidate) -> String {

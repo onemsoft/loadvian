@@ -67,6 +67,8 @@ public struct StorageInventory: Sendable, Hashable, Codable {
     /// Inventory JSON schema. 2 = reason codes instead of English notes (R-016), no reclaimable lower bound (R-015).
     public var schemaVersion: Int = StorageInventory.currentSchemaVersion
     public static let currentSchemaVersion = 2
+    /// M19: download caches of package tools. Nil when they were not measured (also: inventories before M19).
+    public var packageCaches: [PackageCacheFinding]?
 
     /// True when any requested source or measurement is missing or incomplete.
     public var isPartial: Bool {

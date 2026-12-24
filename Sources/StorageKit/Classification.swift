@@ -105,7 +105,7 @@ public enum ProtectionRules {
         case .derivedDataSharedCaches:
             p = activity([a.xcodeRunning, a.xcodebuildRunning], fresh: fresh, activeReason: .possibleActiveBuild)
                 .merged(with: Protection(status: .unprotected, reasons: [.sharedDependency]))
-        case .spmCache:
+        case .spmCache, .packageCache:
             p = activity([a.xcodeRunning, a.xcodebuildRunning], fresh: fresh, activeReason: .possibleActiveBuild)
         case .deviceSupport:
             p = .none
@@ -189,7 +189,7 @@ public enum StorageRiskClassifier {
         case .derivedDataBuildProducts: (.medium, [.coldBuild])
         case .derivedDataOther: (.medium, [.coldBuild])
         case .derivedDataPackages: (.medium, [.redownload, .coldBuild])
-        case .spmCache: (.medium, [.redownload])
+        case .spmCache, .packageCache: (.medium, [.redownload])
         case .xctestResults: (.medium, [.diagnosticsLoss])
         case .deviceSupport: (.medium, [.redownload, .symbolicationLoss])
         case .simulatorDeviceData: (.high, [.userDataLoss, .recreateDevice])

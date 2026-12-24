@@ -7,10 +7,17 @@ import SRMCore
 /// is open; isolated test namespaces are never gated. Open since D-304 (Product Owner, 2026-12-24).
 public enum CleanupReleaseGate {
     public static let defaultNamespaceExecution = true
+    /// M19: running a package tool's own cache command on the user's own files. **Closed** until the Product Owner opens it.
+    public static let packageCaches = false
 
     public static func grants(_ operation: CleanupReservationOperation, in namespace: AuthorityNamespaceKind,
                               released: Bool = defaultNamespaceExecution) -> Bool {
-        namespace == .test || (released && operation == .deleteBuildProducts)
+        if namespace == .test { return true }
+        return switch operation {
+        case .deleteBuildProducts: released
+        case .cleanPackageCache: released && packageCaches
+        default: false
+        }
     }
 }
 
@@ -23,7 +30,8 @@ public enum CleanupReleaseGate {
 // completed / not started (released) or `uncertain` (persisted, keeps blocking until reconciled).
 
 public enum CleanupReservationKind: String, Codable, Sendable, Hashable {
-    /// One top-level DerivedData project directory (`<Name>-<hash>`), by name.
+    /// Files that builds use: one top-level DerivedData project directory (`<Name>-<hash>`), by name, or since M19 the cache of
+    /// one package tool. The store knows only this name for both.
     case derivedData = "derived_data"
     /// One simulator device, by canonical UDID.
     case simulator
@@ -36,6 +44,9 @@ public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
     /// M10: permanent removal of one project's `Build` folder; the target is the project folder. An older daemon cannot
     /// decode it and refuses, and a store that holds it is fenced against older daemons.
     case deleteBuildProducts = "delete_build_products"
+    /// M19: a package tool's own command empties its cache; the target is the tool. Same kind as DerivedData: work on files that
+    /// a build may read, so builds and this exclude each other.
+    case cleanPackageCache = "clean_package_cache"
     // M9 (D-216): optimization holds share the ledger. They are reachable only through the v7
     // `optimization.*` methods; the `cleanup.*` methods refuse them and never list them.
     case optimizeSimulator = "optimize_simulator"
@@ -43,7 +54,7 @@ public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
 
     public var kind: CleanupReservationKind {
         switch self {
-        case .trashDerivedData, .deleteBuildProducts: .derivedData
+        case .trashDerivedData, .deleteBuildProducts, .cleanPackageCache: .derivedData
         case .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator: .simulator
         }
     }

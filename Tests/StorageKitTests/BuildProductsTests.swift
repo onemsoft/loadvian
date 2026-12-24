@@ -80,7 +80,7 @@ final class BuildProductsTests: XCTestCase {
     func ids(_ i: CleanupIdentity) -> (build: FileIdentity, root: FileIdentity) {
         switch i {
         case .buildProducts(_, _, let b, let r, _, _), .buildLeftover(_, let b, let r, _), .directory(_, let b, let r): (b, r)
-        case .simulator: fatalError()
+        case .simulator, .packageCache: fatalError()
         }
     }
 

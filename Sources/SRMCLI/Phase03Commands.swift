@@ -123,7 +123,18 @@ extension SRMCommandLine {
                                      volume: volume, roots: roots, deviceDirectories: deviceDirs,
                                      derivedDataDirectories: ddDirs, derivedDataAttribution: attribution,
                                      scans: scans, activity: activity, issues: errors)
-        let inventory = StorageInventoryBuilder.build(inputs, privateMeasured: budget.measurePrivateSize)
+        var inventory = StorageInventoryBuilder.build(inputs, privateMeasured: budget.measurePrivateSize)
+        if detailed, refusal == nil, !Task.isCancelled, categories.isEmpty || categories.contains(.packageCache) {
+            var entries = 0
+            var stop = false
+            inventory.packageCaches = PackageCacheInspector.measureAll(
+                home: env.resolver.homeDirectory, locator: PackageToolLocator(home: StorageRootResolver().homeDirectory), at: now.wallClock) {
+                entries += 1
+                // Asking for the pressure is a system call; every thousandth entry is often enough.
+                if entries % 1_024 == 0 { stop = stop || ScanPolicy.detailedScanRefusal(env.pressure()) != nil }
+                return stop || Task.isCancelled
+            }
+        }
         return StorageCollection(inventory: inventory, errors: errors, refusal: refusal)
     }
 

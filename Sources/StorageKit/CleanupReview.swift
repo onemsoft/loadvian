@@ -34,15 +34,17 @@ public enum CleanupOperation: String, Sendable, Hashable, Codable, CaseIterable 
     case deleteUnavailableSimulator = "delete_unavailable_simulator"
     /// M10: permanently remove the `Build` folder of one DerivedData project. Xcode builds it again.
     case deleteBuildProducts = "delete_build_products"
+    /// M19: the tool's own command empties its download cache.
+    case cleanPackageCache = "clean_package_cache"
 
     /// Loadvian may run it (in development builds). The others are recommendations: active use cannot be excluded (D-242)
     /// or the loss is final (D-154).
-    public var isExecutable: Bool { self == .deleteBuildProducts }
+    public var isExecutable: Bool { self == .deleteBuildProducts || self == .cleanPackageCache }
 
     public var reversibility: CleanupReversibility {
         switch self {
         case .trashDerivedData: .recoverableFromTrash
-        case .deleteUnavailableSimulator, .deleteBuildProducts: .irreversible
+        case .deleteUnavailableSimulator, .deleteBuildProducts, .cleanPackageCache: .irreversible
         }
     }
 }
@@ -67,6 +69,8 @@ public enum CleanupTarget: Sendable, Hashable, Codable {
     case buildProducts(directory: String)
     /// M10: what an interrupted removal left; named by its operation.
     case buildLeftover(operationID: String, directory: String)
+    /// M19: the download cache of one package tool.
+    case packageCache(tool: PackageTool)
 
     public var key: String {
         switch self {
@@ -75,14 +79,19 @@ public enum CleanupTarget: Sendable, Hashable, Codable {
         case .item(let id): "item:" + id
         case .buildProducts(let d): "build-products:" + d
         case .buildLeftover(let id, _): "build-leftover:" + id
+        case .packageCache(let t): "package-cache:" + t.rawValue
         }
     }
+
+    /// Xcode builds read it. The cache of another package tool is none of their business; builds that Loadvian coordinates still
+    /// exclude it, because it cannot know what their scripts call.
+    public var isUsedByBuilds: Bool { if case .packageCache(let t) = self { t == .swiftpm } else { true } }
 
     /// The DerivedData project directory this target lives in. Two targets of one project overlap.
     public var projectDirectory: String? {
         switch self {
         case .derivedData(let d), .buildProducts(let d): d
-        case .simulator, .item, .buildLeftover: nil
+        case .simulator, .item, .buildLeftover, .packageCache: nil
         }
     }
 }
@@ -213,6 +222,8 @@ public struct CleanupReviewContext: Sendable, Hashable {
     public var runningWorkloads: Int?
     /// Current cleanup reservations (target keys).
     public var reservedTargets: Set<String>
+    /// M19: this client may run the cache command of a package tool (`CleanupFeatureGate`).
+    public var packageCachesExecutable = false
 
     public init(pinnedDevices: Set<String> = [], leasedDevices: Set<String>?, managedDevices: Set<String>?,
                 runningWorkloads: Int?, reservedTargets: Set<String> = []) {
@@ -250,6 +261,8 @@ public enum CleanupReviewBuilder {
                     continue
                 }
             }
+            // Listed once, with the tool that owns it.
+            if item.category == .spmCache, inventory.packageCaches?.contains(where: { $0.tool == .swiftpm }) == true { continue }
             out.append(genericCandidate(item, entry: entry, at: measuredAt))
         }
         let accessed = Dictionary(inventory.derivedData.map { ($0.directoryName, $0.lastAccessed) }, uniquingKeysWith: { _, _ in nil })
@@ -278,6 +291,7 @@ public enum CleanupReviewBuilder {
                 out.append(c)
             }
         }
+        out += (inventory.packageCaches ?? []).map { packageCandidate($0, activity: inventory.activity, context: context) }
         out = out.map { c in
             var c = c
             if context.reservedTargets.contains(c.target.key) {
@@ -288,6 +302,43 @@ public enum CleanupReviewBuilder {
         }
         out.sort { ($0.cleanupClass, -Int64(clamping: $0.allocatedBytes ?? 0), $0.id) < ($1.cleanupClass, -Int64(clamping: $1.allocatedBytes ?? 0), $1.id) }
         return CleanupReview(planID: plan.planID, createdAt: measuredAt, candidates: out)
+    }
+
+    /// The download cache of a package tool. What goes is downloaded again, so the last download decides, not the last use, which
+    /// nobody records.
+    static func packageCandidate(_ f: PackageCacheFinding, activity: ActivityObservation, context: CleanupReviewContext) -> CleanupCandidate {
+        let tool = f.tool
+        var b: [CleanupBlocker] = []
+        if f.content == nil { b.append(.measurementIncomplete) }
+        if let n = f.newest, f.measuredAt.timeIntervalSince(n) < PackageCacheInspector.quietPeriod { b.append(.recentActivity) }
+        if tool.support == .native {
+            switch context.runningWorkloads {
+            case nil: b.append(.activityUnknown)
+            case let n?: if n > 0 { b.append(.runningWorkload) }
+            }
+            if tool == .swiftpm {
+                let builds = [activity.xcodeRunning, activity.xcodebuildRunning]
+                if builds.contains(true) { b.append(.possibleActiveBuild) } else if builds.contains(nil) { b.append(.activityUnknown) }
+            }
+        }
+        let runs = tool.support == .native && f.programFound && context.packageCachesExecutable
+        if tool.support == .protected { b.append(.protectedCategory) } else if !runs { b.append(.notExecutable) }
+        b = Array(Set(b)).sorted()
+        let cls: CleanupClass = if tool.support == .protected { .protected }
+            else if b.contains(where: activeWork.contains) { .blockedByActiveWork }
+            else if b.contains(.measurementIncomplete) || b.contains(.activityUnknown) { .insufficientEvidence }
+            else if b.isEmpty { .potentiallyEligible } else { .requiresReview }
+        let bytes = f.content?.allocatedBytes
+        var c = CleanupCandidate(
+            target: .packageCache(tool: tool), category: .packageCache, label: tool.name, location: tool.displayLocation, cleanupClass: cls,
+            operation: cls == .potentiallyEligible ? .cleanPackageCache : nil, blockers: b,
+            reasons: [StorageReason(.categoryBaseline, ["category": StorageCategory.packageCache.rawValue])],
+            risk: tool.support == .protected ? .protected : .medium, allocatedBytes: bytes, reclaimableUpperBytes: bytes,
+            recreationCosts: [.redownload], dataLoss: false, reversibility: cls == .potentiallyEligible ? .irreversible : .notExecutable,
+            measuredAt: bytes == nil ? nil : f.measuredAt)
+        c.lastUsed = f.newest
+        c.use = f.newest.map { f.measuredAt.timeIntervalSince($0) < ProjectUse.window ? .recent : .unused } ?? .unknown
+        return c
     }
 
     /// The one-hour protection counts for the whole project: Xcode's date and changes outside the measured part included.

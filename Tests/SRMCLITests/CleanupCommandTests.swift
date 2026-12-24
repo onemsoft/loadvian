@@ -60,6 +60,12 @@ final class CleanupCommandTests: XCTestCase {
         func reconcileBuildProducts(_ d: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String, committed: Bool) -> BuildReconcileResult {
             live.reconcileBuildProducts(d, recorded: recorded, project: project, token: token, committed: committed)
         }
+        func observePackageCache(_ t: PackageTool) async -> Result<CleanupIdentity, CleanupPathProblem> { await live.observePackageCache(t) }
+        func cleanPackageCache(_ t: PackageTool, approved: CleanupIdentity, commit: () -> Bool) async -> PackageCacheCleanResult {
+            beforeRemoval?()
+            return await live.cleanPackageCache(t, approved: approved, commit: commit)
+        }
+        func reconcilePackageCache(_ t: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult { live.reconcilePackageCache(t, recorded: recorded) }
         func freeSpace() -> VolumeSpace? { space.isEmpty ? live.freeSpace() : space.removeFirst() }
         func activity(at t: MeasurementTimestamp) -> ActivityObservation {
             ActivityObservation(observedAt: t, xcodeRunning: busy != nil, xcodebuildRunning: false, xctestRunning: false, simulatorAppRunning: false,

@@ -19,6 +19,10 @@ public struct CommandSpec: Sendable, Hashable {
     public let eofGrace: Duration
     /// A short label used in diagnostics (never the full argv).
     public let label: String
+    /// Nil: the directory of this process.
+    public let workingDirectory: String?
+    /// Added to the runner's minimal environment, replacing keys of the same name.
+    public let extraEnvironment: [String: String]
 
     package init(
         executablePath: String,
@@ -28,8 +32,12 @@ public struct CommandSpec: Sendable, Hashable {
         maxStdoutBytes: Int = 8 * 1024 * 1024,
         maxStderrBytes: Int = 64 * 1024,
         terminationGrace: Duration = .seconds(2),
-        eofGrace: Duration = .seconds(1)
+        eofGrace: Duration = .seconds(1),
+        workingDirectory: String? = nil,
+        extraEnvironment: [String: String] = [:]
     ) {
+        self.workingDirectory = workingDirectory
+        self.extraEnvironment = extraEnvironment
         self.executablePath = executablePath
         self.arguments = arguments
         self.label = label
@@ -212,7 +220,8 @@ private final class ProcessExecution: @unchecked Sendable {
 
         process.executableURL = URL(fileURLWithPath: spec.executablePath)
         process.arguments = spec.arguments
-        process.environment = environment
+        process.environment = environment.merging(spec.extraEnvironment) { $1 }
+        if let d = spec.workingDirectory { process.currentDirectoryURL = URL(fileURLWithPath: d, isDirectory: true) }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe

@@ -238,6 +238,18 @@ public struct CleanupVerification: Sendable, Hashable, Codable {
         case .buildProducts(_, _, let b, _, _, _), .buildLeftover(_, let b, _, _): approved = b
         case .directory(_, let d, _): approved = d
         case .simulator: return CleanupVerification(folder: .unknown, leftover: nil, consistent: nil)
+        case .packageCache(let tool, _, let cache, _, let before, _):
+            // The tool may keep the folder and fills it again at any time. Only the old contents contradict a deletion.
+            var st = stat()
+            let gone = lstat(resolver.homeDirectory + "/" + tool.relativePath, &st) != 0
+            let folder: Folder = gone ? (errno == ENOENT ? .absent : .unknown) : StagingArea.identity(st) == cache ? .original : .rebuilt
+            let consistent: Bool? = switch record.result?.outcome {
+            case .deleted, .partiallyDeleted:
+                folder == .absent ? true : (try? PackageCacheInspector.observe(tool, home: resolver.homeDirectory).get()).map { $0.content.digest != before.digest }
+            case .refused, .failed, .cancelled: true
+            default: nil
+            }
+            return CleanupVerification(folder: folder, leftover: false, consistent: consistent)
         }
         guard case .success(let root) = resolver.resolve(.derivedData) else {
             return CleanupVerification(folder: .unknown, leftover: nil, consistent: nil)

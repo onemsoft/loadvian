@@ -21,7 +21,7 @@ public enum DemoStorageFixture {
         switch target {
         case .simulator(let udid): udid.uppercased().hasPrefix(udidPrefix)
         case .derivedData(let name), .buildProducts(let name), .buildLeftover(_, let name): directoryNames.contains(name)
-        case .item: false
+        case .item, .packageCache: false
         }
     }
 
@@ -102,7 +102,7 @@ public enum DemoStorageFixture {
                                  incompleteReasons: $0 == "derived-data" ? ["duration_budget"] : [], rootError: nil,
                                  peakOpenDirectories: 1, hardLinkIdentitiesRetained: 0)
         }
-        return .assemble(
+        var inventory = StorageInventory.assemble(
             snapshotID: "inv-demo", collectedAt: t, pressure: "normal", level: .detailed, volume: nil, roots: [], items: items,
             devices: devices, runtimes: .assemble(runtimes: [], unknownRuntimeReferences: [], unmatchedImages: []),
             derivedData: used.map {
@@ -112,5 +112,15 @@ public enum DemoStorageFixture {
             activity: ActivityObservation(observedAt: t, xcodeRunning: false, xcodebuildRunning: false, xctestRunning: false,
                                           simulatorAppRunning: false, bootedDeviceCount: 0, source: "demo"),
             issues: [], notes: [])
+        func cache(_ tool: PackageTool, _ files: Int, _ bytes: UInt64, days: Double) -> PackageCacheFinding {
+            var s = BuildTreeSummary()
+            (s.files, s.logicalBytes, s.allocatedBytes) = (files, bytes - bytes / 20, bytes)
+            return PackageCacheFinding(tool: tool, content: s, newest: now.addingTimeInterval(-days * 86_400), problem: nil, measuredAt: now,
+                                       programFound: tool.support == .native)
+        }
+        inventory.packageCaches = [cache(.npm, 38_400, 2_900_000_000, days: 27), cache(.composer, 6_100, 740_000_000, days: 5),
+                                   cache(.homebrew, 48, 1_600_000_000, days: 12), cache(.pnpm, 91_000, 3_300_000_000, days: 2),
+                                   cache(.yarnBerry, 2_200, 610_000_000, days: 60)]
+        return inventory
     }
 }

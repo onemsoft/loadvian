@@ -88,7 +88,7 @@ enum StorageReasonText {
         case .derivedDataBuildProducts: return "built products must be rebuilt"
         case .derivedDataOther: return "project build state is lost"
         case .derivedDataPackages: return "package checkouts must be re-fetched (network) and rebuilt"
-        case .spmCache: return "packages must be downloaded again (network)"
+        case .spmCache, .packageCache: return "packages must be downloaded again (network)"
         case .xctestResults: return "test result bundles (evidence, attachments) are lost"
         case .deviceSupport: return "re-copied from a device on next connection; needed to symbolicate device crash logs"
         case .simulatorDeviceData: return "contains user/test application data"

@@ -58,6 +58,7 @@ struct StorageView: View {
                 ReviewEntry(review: review, smart: { mode = .smart }) { mode = .review }
                 VolumeCard()
                 if !model.isDemo { aiLink }
+                PackageCachesCard(inventory: inv)
                 LargestCard(dashboard: dashboard)
             } else {
                 VolumeCard()
@@ -562,6 +563,7 @@ private struct CleanupReviewPage: View {
         let trash = selected.filter { $0.operation == .trashDerivedData }
         let delete = selected.filter { $0.operation == .deleteUnavailableSimulator }
         let build = selected.filter { $0.operation == .deleteBuildProducts }
+        let packages = selected.filter { $0.operation == .cleanPackageCache }
         func sum(_ c: [CleanupCandidate]) -> String { Fmt.diskBytes(StorageInventoryBuilder.saturatingSum(c.compactMap(\.reclaimableUpperBytes))) }
         return VStack(alignment: .leading, spacing: DS.Space.xs) {
             HStack(alignment: .center, spacing: DS.Space.m) {
@@ -573,6 +575,9 @@ private struct CleanupReviewPage: View {
                         let plan = model.cleanupPlanningOnly
                         if !build.isEmpty {
                             Text(L(plan ? "cleanup.plan.selection.build" : "cleanup.selection.build", Fmt.count(build.count), sum(build)))
+                        }
+                        if !packages.isEmpty {
+                            Text(L("cleanup.selection.packages", Fmt.count(packages.count), sum(packages)))
                         }
                         if !trash.isEmpty {
                             Text(L(plan ? "cleanup.plan.selection.trash" : "cleanup.selection.trash", Fmt.count(trash.count), sum(trash)))
@@ -620,7 +625,7 @@ struct CandidateDetail: View {
                         value: c.blockers.isEmpty ? L("cleanup.blocking.none")
                             : c.blockers.map { L("cleanup.blocker.\($0.rawValue)") }.joined(separator: ", "))
             if let use = c.use {
-                KeyValueRow(key: L("cleanup.detail.lastUsed"),
+                KeyValueRow(key: L(c.category == .packageCache ? "packages.lastDownload" : "cleanup.detail.lastUsed"),
                             value: use == .unknown ? L("cleanup.use.unknown") : c.lastUsed.map { Fmt.dateTime($0) } ?? L("cleanup.use.unknown"))
             }
             KeyValueRow(key: L("sim.storage.measuredAt"), value: c.measuredAt.map { Fmt.dateTime($0) } ?? L("storage.notMeasured"))
@@ -646,6 +651,7 @@ struct ConfirmCleanupSheet: View {
         let trash = selected.contains { $0.reversibility == .recoverableFromTrash }
         let simulator = selected.contains { if case .simulator = $0.target { true } else { false } }
         let build = selected.contains { $0.operation == .deleteBuildProducts }
+        let packages = selected.contains { $0.operation == .cleanPackageCache }
         let unreadable = reviewed.map { r in selected.contains { r[$0.target.key] == nil } } ?? false
         // The use read for this sheet decides, not the one of the storage scan (TD-3103).
         let now = Date()
@@ -654,6 +660,7 @@ struct ConfirmCleanupSheet: View {
             return ProjectActivity.problem(e.project, approved: e.project, at: now) != nil
         }
         let mayBeWorkedOn = selected.contains { c in
+            guard c.operation != .cleanPackageCache else { return false }
             let use = reviewed?[c.target.key]?.project?.use(at: now) ?? c.use
             return use == .recent || use == .unknown
         }
@@ -674,6 +681,9 @@ struct ConfirmCleanupSheet: View {
                                 Text(L("cleanup.confirm.kept", Fmt.count(kept))).font(DS.Font.caption).foregroundStyle(.secondary)
                             }
                         }
+                        if case .packageCache(let tool, _, _, _, _, let program) = reviewed?[c.target.key]?.identity {
+                            Text(L("cleanup.confirm.program", "\(tool.name) \(program.version)")).font(DS.Font.caption).foregroundStyle(.secondary)
+                        }
                         if let used = reviewed?[c.target.key]?.project?.lastUsed {
                             Text(L("cleanup.confirm.lastUsed", Fmt.dateTime(used))).font(DS.Font.caption).foregroundStyle(.secondary)
                         }
@@ -686,6 +696,9 @@ struct ConfirmCleanupSheet: View {
             .surface(DS.Radius.control + 2)
             if build {
                 NoticeView(level: .critical, title: L("cleanup.warn.build.title"), message: L("cleanup.warn.build"))
+            }
+            if packages {
+                NoticeView(level: .critical, title: L("cleanup.warn.packages.title"), message: L("cleanup.warn.packages"))
             }
             if simulator {
                 NoticeView(level: .critical, title: L("cleanup.warn.irreversible.title"), message: L("cleanup.warn.irreversible"))
@@ -825,6 +838,56 @@ struct ResultsCard: View {
 
 // MARK: - Lightweight categories (before the first scan)
 
+/// M19: how much the download caches of package tools take, and what can be done about each.
+private struct PackageCachesCard: View {
+    @Environment(AppModel.self) private var model
+    let inventory: StorageInventory
+
+    var body: some View {
+        if let found = inventory.packageCaches, !found.isEmpty {
+            let sorted = found.sorted { ($0.content?.allocatedBytes ?? 0, $1.id) > ($1.content?.allocatedBytes ?? 0, $0.id) }
+            Card {
+                CardHeader(L("packages.title"), symbol: "shippingbox")
+                Text(L("packages.note")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 0) {
+                    ForEach(sorted) { f in
+                        row(f)
+                        if f.id != sorted.last?.id { Divider() }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ f: PackageCacheFinding) -> some View {
+        HStack(spacing: DS.Space.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: DS.Space.s) {
+                    Text(f.tool.name).font(DS.Font.bodyStrong)
+                    let a = action(f)
+                    StatusPill(level: a == "protected" ? .warning : a == "native" ? .normal : .neutral, text: L("packages.action.\(a)"), showsSymbol: false)
+                        .help(L("packages.action.\(a).help"))
+                }
+                Text([f.tool.displayLocation, f.newest.map { L("smart.why.downloaded", Fmt.relative($0)) }].compactMap { $0 }.joined(separator: " · "))
+                    .font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: DS.Space.s)
+            Text(f.content.map { Fmt.diskBytes($0.allocatedBytes) } ?? L("storage.notMeasured"))
+                .font(DS.Font.body).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .padding(.vertical, DS.Space.s)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func action(_ f: PackageCacheFinding) -> String {
+        switch f.tool.support {
+        case .protected: "protected"
+        case .command: "command"
+        case .native: !f.programFound ? "missing" : model.packageCachesExecutable ? "native" : "command"
+        }
+    }
+}
+
 /// Caches of other tools: their own command to copy, never run by Loadvian (D-300).
 private struct GuidedCleanupCard: View {
     /// Open in design reviews only.
@@ -897,7 +960,7 @@ private struct CategoriesCard: View {
     guard let b = c.reclaimableUpperBytes else { return L("state.unknown") }
     switch c.operation {
     case .trashDerivedData: return L("cleanup.impact.trash", Fmt.diskBytes(b))
-    case .deleteUnavailableSimulator, .deleteBuildProducts: return L("cleanup.impact.delete", Fmt.diskBytes(b))
+    case .deleteUnavailableSimulator, .deleteBuildProducts, .cleanPackageCache: return L("cleanup.impact.delete", Fmt.diskBytes(b))
     case nil: return L("sim.storage.reclaimable.value", Fmt.diskBytes(b))
     }
 }
