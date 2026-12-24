@@ -541,6 +541,7 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | TD-3113 | The empty folder `DerivedData/.loadvian-cleanup` stays after a cleanup. Not a release blocker (PO, 2026-12-24) | P3 |
 | V-3104 | Physical optimize and restore with the built-in service list on a disposable iOS 26.5 iPhone. **Passed 2026-12-24** (`simslim-integration.md` §11.6). "Seems idle" was not shown for a really idle simulator, see TD-3110 | Done |
 | TD-3114 | Recommendations and process readings stayed frozen when the window was covered at the start and uncovered later: only the visibility of the whole app was observed, which the menu bar item keeps unchanged. Also in 1.3.0 (code of 2026-12-10); found in V-3104, fixed and checked in the app | Done, M18 |
+| TD-3115 | M18 audit D-7: an automated test of the live cleanup adapter without a test home, on a redirected home (today: a manual script with the release binaries) | P2, after v1.4.0 |
 | S-3113 | The advisor's cleanup recommendation opens the list of all items, not Smart Optimize | P3 |
 | S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them (D-300) | **Done**, M16 (2026-12-24) |
 | S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones. Not in v1.4.0: the reference Mac has no unavailable simulator, and proving each category needs created and deleted devices. They stay read-only | P2, after v1.4.0 |
