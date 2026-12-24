@@ -42,12 +42,11 @@ Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizle
 
 | Kontrol | Sonuç |
 |---|---|
-| Tam test | 932 test, 0 hata (kodun son hali; 2 dk 2 sn) |
-| Paket önbelleği, gerçek araçlarla | 13 test, 0 hata; yalnızca yapay klasörler |
-| Keşif hızı | 106.200 öğe: ilk çalıştırma 0,83 sn, sonraki ikisi 0,33 ve 0,34 sn; bellek tepe değeri yaklaşık 3,3 MB. Release derlemesi, yapay klasör, küçük dosyalar; gerçek projede farklı olabilir |
+| Tam test | 941 test, 0 hata, denetim düzeltmelerinden sonra; altı gerçek paket aracı dahil, yalnızca yapay klasörler. İlk çalıştırmada `CleanupCommandTests` hata verdi: bu testler Mac'in o anki bellek baskısını okuyordu ("uyarı"). Test artık kendi değerini veriyor; ürün davranışı değişmedi |
+| Keşif hızı | **Düzeltmelerden sonra ölçülmedi.** Mac'te bellek baskısı "uyarı" düzeyindeydi ve Loadvian taramayı doğru biçimde reddetti. `c312ba6` ile ölçülen: 106.200 öğe 0,33 – 0,83 sn, yaklaşık 3,3 MB. Yeni kod dosya başına bir sorgu ve tarama başına bir süreç kontrolü ekler (hata ayıklama derlemesinde yaklaşık 1 sn) |
 | Ekranlar | `m19-screenshots/`, örnek veriyle |
 
-Yapılmadı: gerçek bir klasörde keşif, gerçek bir uygulamadan çıkış, gerçek bir önbelleğin temizliği, uygulamanın kendi performans ölçümü, elle erişilebilirlik kontrolü, içerik karşılaştırmasının hız ölçümü.
+Yapılmadı: düzeltmelerden sonra hız ölçümü (V-4004), gerçek bir klasörde keşif, gerçek bir uygulamadan çıkış, gerçek bir önbelleğin temizliği, uygulamanın kendi performans ölçümü, elle erişilebilirlik kontrolü, içerik karşılaştırmasının hız ölçümü.
 
 ## Sınırlar
 

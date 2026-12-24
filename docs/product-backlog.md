@@ -564,3 +564,4 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | TD-4002 | pip is found at the fixed path of Xcode only, not at the selected Xcode (review D-3, rest) | P3 |
 | TD-4003 | The branch of M19 lacks the documents of the v1.4.0 publication (`df54aed`, `c8ea0cb`, `fe9b4ce`), so its `CLAUDE.md` still calls v1.4.0 not accepted (review D-6). Solved by the merge with main, which needs the PO's instruction | P0 before a release |
 | TD-4004 | Kinds of personal files are a list of name endings and never complete (review D-5). Nothing found is selected for deletion | P3 |
+| V-4004 | Measure discovery again after D-406 at normal memory pressure (release build, synthetic folder) | P1, before a release |
