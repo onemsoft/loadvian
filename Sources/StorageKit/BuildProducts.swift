@@ -40,6 +40,17 @@ public enum BuildProductsLayout {
         return [".xcodeproj", ".xcworkspace", ".xcarchive", ".xcresult", ".p12", ".p8", ".jks", ".keystore", ".keychain-db"]
             .contains(where: n.hasSuffix)
     }
+
+    /// Debug symbols that may belong to a version somebody uses (D-298). A new build gets a new identifier, so nothing makes
+    /// them again. Only symbols in the folder of a simulator build are replaceable: such a build cannot be distributed.
+    /// Everything else counts as distributed: device and Mac builds, what an archive left behind, and unknown places.
+    public static func isDistributionSymbols(_ relativePath: String) -> Bool {
+        let parts = relativePath.lowercased().split(separator: "/")
+        guard let name = parts.last, [".dsym", ".dsym.zip", ".bcsymbolmap", ".symbols"].contains(where: name.hasSuffix) else { return false }
+        let folders = parts.dropLast()
+        let simulator = ["-iphonesimulator", "-appletvsimulator", "-watchsimulator", "-xrsimulator"]
+        return folders.contains("archiveintermediates") || !folders.contains { f in simulator.contains(where: f.hasSuffix) }
+    }
 }
 
 /// Exactly what a folder contained when it was reviewed. `digest` covers every entry's relative path, type, inode, size,
@@ -225,6 +236,7 @@ public enum BuildTreeInspector {
                 }
                 guard st.st_dev == device else { return .differentVolume }
                 if BuildProductsLayout.isProtected(name) { return .protectedContent }
+                if BuildProductsLayout.isDistributionSymbols(relative) { return .distributionSymbols }
                 let type = st.st_mode & S_IFMT
                 if checkLayout, depth == 0 {
                     let known = type == S_IFDIR ? BuildProductsLayout.allowed.contains(name)

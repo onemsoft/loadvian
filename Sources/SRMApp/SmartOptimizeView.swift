@@ -314,9 +314,15 @@ struct RunSummaryCard: View {
                 tile(L("smart.result.observed"), s.observedFreeDelta.map { Fmt.bytes($0) } ?? L("smart.result.unmeasured"))
                 if let g = s.goalBytes { tile(L("smart.goal"), Fmt.diskBytes(g)) }
             }
+            if let o = s.goalOutcome {
+                HStack(spacing: DS.Space.s) {
+                    StatusPill(level: o == .reached ? .normal : o == .missed ? .warning : .neutral, text: L("smart.goal.\(o.rawValue).pill"), showsSymbol: false)
+                    Text(L("smart.goal.\(o.rawValue)")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
             VStack(alignment: .leading, spacing: DS.Space.xs) {
                 Text(L("smart.gain.\(s.gain.rawValue)"))
-                if let reached = s.goalReached { Text(L(reached ? "smart.goal.reached" : "smart.goal.missed")) }
                 Text(L("smart.result.counts", Fmt.count(s.deleted), Fmt.count(s.partial), Fmt.count(s.untouched), Fmt.count(s.unsettled)))
                 if s.needsRecovery { Text(L("smart.result.recovery")).foregroundStyle(DS.Palette.warning) }
             }

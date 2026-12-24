@@ -229,6 +229,8 @@ public enum CleanupPathProblem: String, Error, Sendable, Hashable, Codable {
     case unexpectedContent = "unexpected_content"
     /// Sources, archives, test results or credentials were found in the folder.
     case protectedContent = "protected_content"
+    /// Symbols of a build that could have been given to others; no rebuild makes the same ones again (D-298).
+    case distributionSymbols = "distribution_symbols"
     case tooLarge = "too_large"
     /// The selected Xcode is unknown or was not verified.
     case toolchainUnverified = "toolchain_unverified"

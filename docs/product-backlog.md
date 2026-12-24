@@ -529,8 +529,8 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | TD-3103 | Audit finding F1 (Medium): use of a project after the saved scan was not seen at approval or execution. Read again at confirmation, approval, preflight and under the build database lock (D-294), with regression tests | **Done**, M15-C (2026-12-24) |
 | TD-3104 | Audit finding F2 (Low): CLI texts offered a removal while the gate is closed | **Done**, M15-C (2026-12-24) |
 | S-3105 | Smart Optimize: `SpaceGoalPlanner` in `AdvisorKit`, Storage page, `loadvian cleanup goal` (D-295) | **Done**, M15-C (2026-12-24) |
-| V-3102 | Run a cleanup by hand from the Smart Optimize page in a test home: progress, cancel, goal reached, summary | P1, before M18 |
-| S-3110 | The advisor's cleanup recommendation opens the list of all items, not Smart Optimize | P3 |
+| V-3103 | Run a cleanup by hand from the Smart Optimize page in a test home: progress, cancel, goal reached, summary | P1, before M18 |
+| S-3113 | The advisor's cleanup recommendation opens the list of all items, not Smart Optimize | P3 |
 | S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them | P1, M16 |
 | S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones | P1, M16 |
 | S-3108 | Cursor is now Grok Build: check bundle identifier, process name and roots on macOS, then the names in the app. Everything stays protected | P1, M16 |

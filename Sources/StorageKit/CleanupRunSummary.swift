@@ -43,6 +43,20 @@ public struct CleanupRunSummary: Sendable, Hashable, Codable {
         return d >= 0 && UInt64(d) >= goal
     }
 
+    /// Whether the goal was reached is a separate question from whether the cleanup completed.
+    public enum GoalOutcome: String, Sendable, Hashable, CaseIterable {
+        case reached
+        case missed
+        case unknown
+    }
+
+    /// Nil without a goal. A run that removed nothing missed it, also without a measurement.
+    public var goalOutcome: GoalOutcome? {
+        guard goalBytes != nil else { return nil }
+        if gain == .nothingRemoved { return .missed }
+        return goalReached.map { $0 ? .reached : .missed } ?? .unknown
+    }
+
     public init(_ results: [CleanupItemResult], goalBytes: UInt64? = nil) {
         items = results.count
         self.goalBytes = goalBytes

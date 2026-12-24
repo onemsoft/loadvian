@@ -28924,13 +28924,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Build output does not go to the Trash and cannot be put back. Xcode creates it again; the next build takes longer. Symbols (dSYM) and products of builds you shared from this folder are lost. Sources, packages, archives and test results are not touched."
+            "value": "Build output does not go to the Trash and cannot be put back. Xcode creates it again; the next build takes longer. The symbols (dSYM) of simulator builds are lost; a new build makes new ones. A folder with symbols of a device, Mac or archive build is refused. Sources, packages, archives and test results are not touched."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Derleme çıktısı Çöp Sepeti’ne gitmez ve geri alınamaz. Xcode yeniden oluşturur; sonraki derleme daha uzun sürer. Bu klasörden paylaştığınız derlemelerin sembolleri (dSYM) ve ürünleri kaybolur. Kaynak kodu, paketler, arşivler ve test sonuçları etkilenmez."
+            "value": "Derleme çıktısı Çöp Sepeti’ne gitmez ve geri alınamaz. Xcode yeniden oluşturur; sonraki derleme daha uzun sürer. Simülatör derlemelerinin sembolleri (dSYM) kaybolur; yeni derleme yenilerini oluşturur. Cihaz, Mac veya arşiv derlemesinin sembollerini içeren klasör silinmez. Kaynak kodu, paketler, arşivler ve test sonuçları etkilenmez."
           }
         }
       }
@@ -35214,13 +35214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The disk shows the goal: it was reached."
+            "value": "The free space grew by at least the goal."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hedefe ulaşıldı; diskteki boş alan bunu gösteriyor."
+            "value": "Boş alan en az hedef kadar arttı."
           }
         }
       }
@@ -35418,13 +35418,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your choice"
+            "value": "Optional, not proposed"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sizin seçiminiz"
+            "value": "İsteğe bağlı, önerilmeyen"
           }
         }
       }
@@ -35707,13 +35707,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Completed"
+            "value": "Cleanup completed"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tamamlandı"
+            "value": "Temizlik tamamlandı"
           }
         }
       }
@@ -35724,13 +35724,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not everything was completed"
+            "value": "Cleanup not fully completed"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tamamı bitmedi"
+            "value": "Temizliğin tamamı bitmedi"
           }
         }
       }
@@ -36309,6 +36309,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "En fazla %@"
+          }
+        }
+      }
+    },
+    "cleanup.code.distribution_symbols": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It contains symbols (dSYM) of a device, Mac or archive build. They may be the only ones of a version you shipped"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir cihaz, Mac veya arşiv derlemesinin sembollerini (dSYM) içeriyor. Bunlar yayımladığınız bir sürümün tek sembolleri olabilir"
+          }
+        }
+      }
+    },
+    "smart.goal.reached.pill": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal reached"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedefe ulaşıldı"
+          }
+        }
+      }
+    },
+    "smart.goal.missed.pill": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal not reached"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedefe ulaşılmadı"
+          }
+        }
+      }
+    },
+    "smart.goal.unknown.pill": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal not measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedef ölçülemedi"
+          }
+        }
+      }
+    },
+    "smart.goal.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The free space could not be measured, so it is not known whether the goal was reached."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan ölçülemediği için hedefe ulaşılıp ulaşılmadığı bilinmiyor."
           }
         }
       }

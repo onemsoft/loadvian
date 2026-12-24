@@ -123,7 +123,7 @@ Known race limitations [A]:
 
 Exactly `DerivedData/<Name>-<28 letters>/Build` of one project. `Build` may contain only `Products` and `Intermediates.noindex` (and `.DS_Store`). Anything else in it, such as `ProfileData`, a source repository, a project file, an archive, a test result, a key file, a socket or a device, refuses the whole folder. Index, logs, package checkouts, test results and `info.plist` of the project stay.
 
-**Regenerable** means: the selected Xcode builds it again from the sources. This was verified by removing and rebuilding (§10.7). What does not come back is stated before every approval: symbols (dSYM) and products of builds that were given to others from this folder.
+**Regenerable** means: the selected Xcode builds it again from the sources. This was verified by removing and rebuilding (§10.7). What does not come back is stated before every approval: the products in this folder and the symbols (dSYM) of its simulator builds. Symbols of a device, Mac or archive build, or in an unknown place, refuse the whole folder: they may be the only ones of a shipped version (D-298).
 
 ### 10.2 Why active use can be excluded
 
@@ -191,7 +191,7 @@ One constant, `CleanupReleaseGate.defaultNamespaceExecution` in `IPCKit`, is the
 
 While it is closed, execution needs a development build and a **marked test home**: a folder of the same user with the file `.loadvian-cleanup-test-home`, which is no user's home and contains none, and an isolated test-namespace service. CLI: `--test-home <dir> --socket <path>`. App: `LOADVIAN_DEV_CLEANUP_EXECUTION=1` and `LOADVIAN_DEV_CLEANUP_HOME=<dir>`; it then scans that folder and uses `<dir>/run/loadviand.sock`.
 
-**One real folder (D-296).** `--pilot-folder <DerivedData folder>` together with `--test-home <dir>`, in a development build only, runs `preview`, `run`, `history`, `verify`, `recover` and `finish` on exactly this folder of the user's own DerivedData. Service, socket (`<dir>/run/loadviand.sock`) and records belong to the test home. Every other folder and every other command is refused, by the command and again by the adapter that deletes. The gate stays closed. Each real folder needs the PO's approval of that folder (V-2601) and the typed code on an interactive terminal. The isolated service does not know what the production service holds; the process check and the lock on the build database still refuse while a build runs.
+**One real folder (D-296).** `--pilot-folder <DerivedData folder>` together with `--test-home <dir>`, in a development build only, runs `preview`, `run`, `history`, `verify`, `recover` and `finish` on exactly this folder of the user's own DerivedData. Service, socket (`<dir>/run/loadviand.sock`) and records belong to the test home. Every other folder and every other command is refused, by the command and again by the adapter that deletes. The gate stays closed. Each real folder needs the PO's approval of that folder (V-2601) and the typed code on an interactive terminal. The isolated service does not know what the installed service holds, so `run`, `recover` and `finish` work only while the installed service does not run, and keep it from starting until they end, by holding its instance lock (D-297). `preview` takes that lock for a moment as well and shows the state.
 
 ### 10.6 Categories
 
@@ -322,4 +322,4 @@ Development build, isolated service, macOS 27.3.1, Xcode 27.3 (27C47). The "user
 | Trial `preview` of two real folders | Contents could be read completely; nothing changed |
 | V-2601, removal on a real folder | **Open**, needs the PO's approval of the folder |
 
-The screens were checked with synthetic data in EN and TR, light and dark, also in a small window. A run started from the Smart Optimize page of the app was not executed by hand (V-3102); its approval and execution code is the one of V-2602 and of the tests.
+The screens were checked with synthetic data in EN and TR, light and dark, also in a small window. A run started from the Smart Optimize page of the app was not executed by hand (V-3103); its approval and execution code is the one of V-2602 and of the tests.

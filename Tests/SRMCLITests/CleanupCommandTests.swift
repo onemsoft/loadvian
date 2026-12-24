@@ -472,11 +472,32 @@ final class CleanupCommandTests: XCTestCase {
         let resolver = StorageRootResolver(homeDirectory: user)
         let pilot = try XCTUnwrap(CleanupPilot(folder: Self.dd, resolver: resolver))
         let toolchain: @Sendable () async -> BuildToolchain? = { BuildToolchain(version: "27.3", build: "27C47") }
-        let live = LiveCleanupSystem(testHome: try CleanupTestHome(home), pilot: pilot, toolchain: toolchain)
+        // The user's own service: its lock file exists, nobody holds it.
+        let service = home + "/service", noSocket = home + "/none.sock"
+        try fm.createDirectory(atPath: service, withIntermediateDirectories: true)
+        XCTAssertTrue(fm.createFile(atPath: service + "/loadviand.lock", contents: nil, attributes: [.posixPermissions: 0o600]))
+        func standstill() -> Result<ProductionStandstill, ProductionStandstill.Problem> {
+            ProductionStandstill.acquire(stateDirectory: service, socketPath: noSocket, legacyRunning: { false })
+        }
+        let still = standstill()
+        let live = LiveCleanupSystem(testHome: try CleanupTestHome(home), pilot: pilot, standstill: try still.get(), toolchain: toolchain)
         system = System(live, root: derived)
         var c = try context()
         c.storage.resolver = resolver
         c.pilot = pilot
+
+        // D-297: a trial changes nothing while the user's own service runs, or when that cannot be told.
+        for problem in [nil, .running, .unknown] as [ProductionStandstill.Problem?] {
+            c.standstill = problem.map { .failure($0) }
+            for w in [["run", Self.dd], ["recover"], ["finish", "x"]] {
+                let r = try await cli(w, c, confirm: { _ in XCTFail("asked"); return true })
+                XCTAssertEqual(r.2, (problem ?? .unknown).rawValue, "\(w)")
+            }
+        }
+        XCTAssertNil(LiveCleanupSystem(testHome: try CleanupTestHome(home), pilot: pilot, toolchain: toolchain).remover(Self.dd))
+        c.standstill = still
+        // While the trial holds it no service can start.
+        XCTAssertThrowsError(try InstanceLock.acquire(path: service + "/loadviand.lock"))
 
         // The command and, on its own, the adapter refuse every other folder; only the trial folder has a remover.
         for w in [["run", other], ["preview", other]] {
@@ -513,6 +534,34 @@ final class CleanupCommandTests: XCTestCase {
         XCTAssertTrue(FileCleanupJournal(homeDirectory: user).all().records.isEmpty)
         let verified = try await cli(["verify", id], c)
         XCTAssertEqual((verified.1["disk"] as? [String: Any])?["folder"] as? String, "absent")
+    }
+
+    func testTheUsersServiceIsNeverGuessedToBeStopped() throws {
+        let dir = home + "/service", lock = dir + "/loadviand.lock"
+        func acquire(legacy: Bool = false) -> ProductionStandstill.Problem? {
+            if case .failure(let p) = ProductionStandstill.acquire(stateDirectory: dir, socketPath: home + "/none.sock", legacyRunning: { legacy }) { p } else { nil }
+        }
+        XCTAssertEqual(acquire(), .unknown)
+        XCTAssertFalse(fm.fileExists(atPath: dir), "nothing is created")
+        try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        XCTAssertEqual(acquire(), .unknown)
+        XCTAssertFalse(fm.fileExists(atPath: lock))
+        // A running service holds this lock for its whole life.
+        let running = try InstanceLock.acquire(path: lock)
+        let before = try Data(contentsOf: URL(fileURLWithPath: lock))
+        XCTAssertEqual(acquire(), .running)
+        running.release()
+        XCTAssertNil(acquire())
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: lock)), before, "never written")
+        XCTAssertEqual(acquire(legacy: true), .running)
+        XCTAssertNoThrow(try InstanceLock.acquire(path: lock).release(), "given back after a refusal")
+        // A replaced lock file no longer proves anything.
+        let held = try ProductionStandstill.acquire(stateDirectory: dir, socketPath: home + "/none.sock", legacyRunning: { false }).get()
+        XCTAssertTrue(held.isCurrent)
+        try fm.moveItem(atPath: lock, toPath: lock + ".old")
+        XCTAssertFalse(held.isCurrent)
+        try fm.createSymbolicLink(atPath: lock, withDestinationPath: lock + ".old")
+        XCTAssertEqual(acquire(), .unknown)
     }
 
     func testATrialFolderIsOnePlainNameAndNeedsATestHome() {

@@ -149,6 +149,24 @@ final class BuildProductsTests: XCTestCase {
         XCTAssertNil(problem(observe()))
     }
 
+    /// D-298: symbols of a build that could have been given to others refuse the whole folder; those of a simulator build do not.
+    func testSymbolsOfADistributableBuildAreNeverRemoved() throws {
+        let archive = "Intermediates.noindex/ArchiveIntermediates/App/BuildProductsPath/Release-iphoneos/App.app.dSYM"
+        for (path, refused) in [("Products/Release-iphoneos/App.app.dSYM", true), ("Products/Release/App.app.dSYM", true),
+                                ("Products/Release-maccatalyst/App.app.dSYM", true), (archive, true),
+                                ("Intermediates.noindex/ArchiveIntermediates/App/X-iphonesimulator/App.app.dSYM", true),
+                                ("Products/App.dSYM", true), ("Products/Release-iphoneos/App.DSYM", true),
+                                ("Products/Release-iphonesimulator/App.app.dSYM", false),
+                                ("Products/Release-iphonesimulator/Kit/Kit.framework.dSYM", false)] {
+            try fm.createDirectory(atPath: build + "/" + path, withIntermediateDirectories: true)
+            XCTAssertEqual(problem(observe()), refused ? .distributionSymbols : nil, path)
+            try fm.removeItem(atPath: build + "/" + path)
+        }
+        XCTAssertTrue(BuildProductsLayout.isDistributionSymbols("Products/Release-iphoneos/A.bcsymbolmap"))
+        XCTAssertTrue(BuildProductsLayout.isDistributionSymbols("Products/Release-iphoneos/App.app.dSYM.zip"))
+        XCTAssertFalse(BuildProductsLayout.isDistributionSymbols("Products/Release-iphoneos/App.app/App"))
+    }
+
     func testWithoutTheVerifiedDatabaseLockNothingIsOffered() throws {
         let db = build + "/Intermediates.noindex/XCBuildData/build.db"
         try sqlite(db, "PRAGMA journal_mode=WAL;")

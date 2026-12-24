@@ -51,6 +51,8 @@ enum CleanupCLI {
         var deps: CLIDependencies
         var testHome: CleanupTestHome?
         var pilot: CleanupPilot?
+        /// With `pilot` only: held until the command ends.
+        var standstill: Result<ProductionStandstill, ProductionStandstill.Problem>?
         /// The release gate. The live adapter follows the constant whatever stands here.
         var released = CleanupReleaseGate.defaultNamespaceExecution
     }
@@ -120,17 +122,18 @@ enum CleanupCLI {
             // The files are the user's own; the service and the records stay in the test home.
             if let pilot { storage.resolver = pilot.resolver }
         }
+        let standstill = pilot == nil ? nil : ProductionStandstill.acquire()
         let xcode = deps.xcode
         let coordination = DaemonCleanupCoordination(socketPath: p.socket ?? (pilot == nil ? deps.socketPath() : home!.socketPath), surface: .cli,
                                                      appInstanceID: "cli-" + UUID().uuidString.lowercased())
         return .success(Context(
-            system: LiveCleanupSystem(runner: deps.commandRunner, testHome: home, pilot: pilot, toolchain: {
+            system: LiveCleanupSystem(runner: deps.commandRunner, testHome: home, pilot: pilot, standstill: try? standstill?.get(), toolchain: {
                 let x = await xcode()
                 guard let v = x.xcodeVersion, let b = x.buildVersion else { return nil }
                 return BuildToolchain(version: v, build: b)
             }),
             coordination: coordination, service: { await coordination.service() },
-            journal: FileCleanupJournal(homeDirectory: records ?? storage.resolver.homeDirectory), storage: storage, deps: deps, testHome: home, pilot: pilot))
+            journal: FileCleanupJournal(homeDirectory: records ?? storage.resolver.homeDirectory), storage: storage, deps: deps, testHome: home, pilot: pilot, standstill: standstill))
     }
 
     static func run(_ arguments: [String], _ deps: CLIDependencies, context injected: Context? = nil,
@@ -180,6 +183,13 @@ enum CleanupCLI {
             }
             if let folder, folder != pilot.folder {
                 return refuse("pilot_folder_only", "This trial covers only \(pilot.folder). Nothing else is touched.")
+            }
+            if [.run, .recover, .finish].contains(verb) {
+                switch c.standstill ?? .failure(.unknown) {
+                case .success(let s) where s.isCurrent: break
+                case .success: return refuse(ProductionStandstill.Problem.unknown.rawValue, Text.standstill(.unknown))
+                case .failure(let e): return refuse(e.rawValue, Text.standstill(e))
+                }
             }
         }
         let available = CleanupFeatureGate.mayExecute(testHome: c.testHome, released: c.released)
@@ -265,13 +275,13 @@ enum CleanupCLI {
             }
             if verb == .preview {
                 let observed = await c.system.evidence(candidate.target, journal: c.journal)
-                return Phase04CLI.success(p4, name, deps, PreviewData(candidate, observed, executionAvailable: available, at: deps.clock.now().wallClock), Text.preview)
+                return Phase04CLI.success(p4, name, deps, PreviewData(candidate, observed, executionAvailable: available, standstill: c.standstill, at: deps.clock.now().wallClock), Text.preview)
             }
             guard candidate.cleanupClass == .potentiallyEligible else {
                 return refuse("not_eligible", "This folder cannot be cleaned now: " + candidate.blockers.map(Text.blocker).joined(separator: ", "),
                               ["blockers": candidate.blockers.map(\.rawValue).joined(separator: ",")])
             }
-            return await execute(candidate, planID: review.planID) { Text.preview(PreviewData(candidate, .success($0), executionAvailable: available, at: deps.clock.now().wallClock)) }
+            return await execute(candidate, planID: review.planID) { Text.preview(PreviewData(candidate, .success($0), executionAvailable: available, standstill: c.standstill, at: deps.clock.now().wallClock)) }
         case .finish:
             guard let record = c.journal.load(argument) else { return refuse("not_found", "No operation with this id.") }
             guard record.hasLeftover else { return refuse("nothing_left", "Nothing is left of this operation.") }
@@ -466,8 +476,12 @@ enum CleanupCLI {
         var reversible = false
         /// False: this version only plans; the preview is not an offer.
         var executionAvailable: Bool
+        /// Trial folder only: `stopped` when the installed service does not run and is kept from starting, else why not.
+        var installedService: String?
 
-        init(_ c: CleanupCandidate, _ observed: Result<CleanupEvidence, CleanupPathProblem>, executionAvailable: Bool, at now: Date) {
+        init(_ c: CleanupCandidate, _ observed: Result<CleanupEvidence, CleanupPathProblem>, executionAvailable: Bool,
+             standstill: Result<ProductionStandstill, ProductionStandstill.Problem>? = nil, at now: Date) {
+            installedService = standstill.map { switch $0 { case .success: "stopped"; case .failure(let e): e.rawValue } }
             self.executionAvailable = executionAvailable
             folder = c.target.projectDirectory ?? c.label
             location = c.location
@@ -656,12 +670,23 @@ enum CleanupCLI {
             if d.use == .recent { s += "  in use:    this project was used in the last 14 days\n" }
             if d.use == .unknown { s += "  in use:    unknown when this project was last used\n" }
             s += "  This cannot be undone and does not use the Trash.\n"
-            s += "  Lost for good: symbols (dSYM) and products of builds you gave to others from this folder. Archives are not touched.\n"
+            if d.installedService == "stopped" {
+                s += "  service:   the installed Loadvian service does not run, so it runs, queues and reserves no build; it cannot start during the trial\n"
+            } else if let p = d.installedService { s += "  service:   \(standstill(ProductionStandstill.Problem(rawValue: p) ?? .unknown))\n" }
+            s += "  Lost for good: the products in this folder and the symbols (dSYM) of its simulator builds. Archives are not touched, and a folder\n"
+            s += "                 with symbols of a device, Mac or archive build is refused.\n"
             s += "  Kept: sources, package checkouts, index, logs and test results of the project.\n"
             if let p = d.problem { s += "  Cannot be cleaned: \(CleanupPathProblem(rawValue: p).map(problem) ?? ProjectActivityProblem(rawValue: p).map(project) ?? p)\n" }
             if !d.executionAvailable { s += planningOnly }
             if d.assessment != .potentiallyEligible { s += "  Not possible now: \(d.blockers.map(blocker).joined(separator: ", "))\n" }
             return s
+        }
+
+        static func standstill(_ p: ProductionStandstill.Problem) -> String {
+            switch p {
+            case .running: "The installed Loadvian service is running. This trial cannot see its builds, queue and reservations. Quit Loadvian first."
+            case .unknown: "It cannot be proven that the installed Loadvian service is stopped, so nothing is changed."
+            }
         }
 
         static func leftover(_ r: CleanupJournalRecord, _ id: CleanupIdentity) -> String {
@@ -786,6 +811,7 @@ enum CleanupCLI {
             switch p {
             case .missing: "The folder is not there."
             case .unexpectedContent: "It contains something that is not build output."
+            case .distributionSymbols: "It contains symbols (dSYM) of a device, Mac or archive build. They may be the only ones of a version you shipped."
             case .protectedContent: "It contains sources, archives, test results or credentials."
             case .tooLarge: "It is too large to be checked completely."
             case .toolchainUnverified: "Removing build output was not verified with the selected Xcode (verified: \(BuildToolchain.verified.map(\.label).sorted().joined(separator: ", ")))."

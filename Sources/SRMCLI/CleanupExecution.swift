@@ -779,6 +779,7 @@ public struct LiveCleanupSystem: CleanupSystem {
     let resolver: StorageRootResolver
     let testHome: CleanupTestHome?
     let pilot: CleanupPilot?
+    let standstill: ProductionStandstill?
     let toolchain: @Sendable () async -> BuildToolchain?
     let runner: any CommandRunner
     let clock: any SRMClock = SystemClock()
@@ -791,11 +792,13 @@ public struct LiveCleanupSystem: CleanupSystem {
     /// - Parameters:
     ///   - testHome: nil observes the user's own home; changes follow the release gate.
     ///   - pilot: observes the user's own home and may change only this folder, and only together with `testHome`.
+    ///   - standstill: proof that the user's own service does not run (D-297). Without it a pilot changes nothing.
     public init(runner: any CommandRunner = ProcessCommandRunner(), testHome: CleanupTestHome? = nil, pilot: CleanupPilot? = nil,
-                toolchain: (@Sendable () async -> BuildToolchain?)? = nil) {
+                standstill: ProductionStandstill? = nil, toolchain: (@Sendable () async -> BuildToolchain?)? = nil) {
         self.runner = runner
         self.testHome = testHome
         self.pilot = pilot
+        self.standstill = standstill
         resolver = pilot?.resolver ?? testHome.map { StorageRootResolver(homeDirectory: $0.path) } ?? StorageRootResolver()
         self.toolchain = toolchain ?? {
             let x = await XcodeLocator(runner: runner, clock: SystemClock()).environment()
@@ -824,7 +827,7 @@ public struct LiveCleanupSystem: CleanupSystem {
 
     /// - Parameter busy: only asked by a first removal, while it holds the build database.
     func remover(_ directory: String?, busy: @escaping @Sendable () -> String? = { "activity_unknown" }) -> BuildProductsRemover? {
-        if let pilot { guard testHome != nil, directory == pilot.folder else { return nil } }
+        if let pilot { guard testHome != nil, directory == pilot.folder, standstill?.isCurrent == true else { return nil } }
         guard CleanupFeatureGate.mayExecute(testHome: testHome), case .success(let root) = resolver.resolve(.derivedData) else { return nil }
         return BuildProductsRemover(rootPath: root, busy: busy)
     }
@@ -835,6 +838,7 @@ public struct LiveCleanupSystem: CleanupSystem {
         let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]
         if builds.contains(true) { return "active_build_or_test" }
         if builds.contains(nil) { return "activity_unknown" }
+        if pilot != nil, standstill?.isCurrent != true { return ProductionStandstill.Problem.unknown.rawValue }
         return ProjectActivity.problem(readActivity(directory), approved: approved, at: clock.now().wallClock)?.rawValue
     }
 
