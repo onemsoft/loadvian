@@ -134,7 +134,7 @@ Exactly `DerivedData/<Name>-<28 letters>/Build` of one project. `Build` may cont
 | **Write lock of `XCBuildData/build.db`**, held from before the move until the end | Any build of this folder. The build system takes the same lock: a running build makes Loadvian refuse, and a build that starts while Loadvian holds it stops with "database is locked" |
 | Atomic move out of `Build` before anything is deleted | A build that starts afterwards creates its own new `Build` |
 | **Seal:** the staging folder around `Build` loses its search permission before the scan | Nothing in it can be opened by path any more; Loadvian works through descriptors it already has |
-| Scan of open files, working folders and mapped files of this user's processes after the move | Debuggers, running products, editors, terminals. Any use, or a process that cannot be read, puts the folder back |
+| Scan of open files, working folders and mapped files of this user's processes after the move | Debuggers, running products, editors, terminals. Any use, or a process that cannot be read to the end, puts the folder back. Calls of the macOS SDK only; what counts as complete: D-413 |
 
 A folder without a build database in the verified format is not offered (`interlock_unavailable`).
 

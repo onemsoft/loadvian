@@ -47,6 +47,17 @@ What was changed: D-412, the window's smallest size, the texts and the open app 
 | No project in use | 0.28 to 0.37 s (one 1.05) | 1.40 to 1.68 s (one 2.53) | **0.68 to 0.70 s** (first two 1.44 and 1.65) |
 | Every project in use | 0.28 to 0.29 s | 0.57 to 0.59 s | 0.57 to 0.59 s |
 
+**M20-R1 (D-413), same script, 2026-12-24, three runs each in turn, Mac16,1, macOS 27.3.1, memory pressure 1, load about 2:**
+
+| | `4cab058` | M20-R1 |
+|---|---|---|
+| Discovery, 105,600 entries, nothing in use | 0.72 to 0.76 s | **1.28 to 1.34 s** |
+| Same, everything recently used (no process is read) | 0.57 to 0.59 s | 0.57 to 0.58 s |
+| Process check of the discovery alone | 0.10 to 0.11 s | **0.69 to 0.70 s** |
+| Process check before a deletion alone | 0.10 to 0.11 s | **0.87 to 0.93 s** |
+
+CPU time equals the wall time (one thread). The gain of D-411 is given back where a decision depends on it; the target of 2 s is still met. All other numbers of this section describe `4cab058`.
+
 Target of 2 s: **met**. Cause of the slowdown in M19 (TD-4006): the kernel was asked for every memory region of every process, about 1.28 million calls for 422 processes. It is now asked only for regions with a file, about 13,000 calls, 0.87 s to 0.09 s (D-411). The remaining 0.3 s is the private size of every file, a check that stays. `c312ba6` lacked both checks and is not a goal.
 
 ## Not measured

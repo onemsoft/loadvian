@@ -2,6 +2,14 @@
 
 Tarih: 2026-12-24 · Dal: `claude/project-thread-wrh08v` (yerel, gönderilmedi) · Ek: `m20-report.md`
 
+> **Düzeltme (M20-R1, 2026-12-24, denetim bulgusu F-3).** Gerçek silmenin önce/sonra kanıtı **dört aracın hepsinde kayboldu**. Deneme betiği sabit dosya adları kullanıyordu; yarım dakika sonraki ikinci çalıştırma her araç için `before.json`, `after.json`, `diff`, `log` ve `watch.log` dosyalarının üzerine yazdı. Bu rapor bunu ilk hâlinde yalnızca npm gözlem kaydı için söylüyordu. `build/pilot-m20/second-run/` silmenin değil, **reddedilen ikinci çalıştırmanın** kaydıdır.
+>
+> - **§4'teki "Önbellek dışı kayıt" ve "Değişen, silinen, eklenen" satırları ile §7'deki `_logs` ve `_npx` karşılaştırması silme anını kanıtlamaz.** Dosyada kalan sayılar ikinci çalıştırmanındır.
+> - Silme anından kalan doğrudan kayıt yalnızca `history.json` ve yalıtılmış günlükteki dört işlem kaydıdır (silinen öğe, boyut, boş alan, süre).
+> - Denetçi, silmeden yaklaşık 45 dakika önceki deneme görüntüsünü (`dryrun-1720`) silme sonrasıyla karşılaştırdı. Composer 2.168/2.168, pip 332/332, SwiftPM 19/20 ve npm 124.195/124.201 kayıt aynıydı; farkların Loadvian'dan kaynaklandığına dair bulgu yok. `~/Sites` altındaki 413 kayıt ile `~/Library/Caches` altındaki 170 klasör adı o görüntüde yoktur ve **kanıtsızdır**.
+> - Kayıp dosyalar yeniden üretilmedi. Aşağıdaki PASS sonuçları bu sınırla okunmalıdır; üretim uygunluğu için kanıtı korunan yeni bir deneme gerekir (V-4007).
+> - SwiftPM'de kalan 27 dosya, aracın bilerek tuttuğu dosyalardır (D-414). Loadvian bunu o sırada söylemedi.
+
 Geliştiren oturum yazdı. **Bağımsız denetim değildir.** Teknik kabul ve üretim kabulü ürün sahibinindir.
 
 ## 1. Sonuç
