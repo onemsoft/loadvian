@@ -29,7 +29,12 @@ final class CleanupCommandTests: XCTestCase {
         var beforeRemoval: (() -> Void)?
         /// Free space readings to give instead of the real ones, in order.
         var space: [VolumeSpace?] = []
-        init(_ live: LiveCleanupSystem, root: String) { self.live = live; self.root = root }
+        init(_ live: LiveCleanupSystem, root: String) {
+            var live = live
+            live.pressureOverride = .normal
+            self.live = live
+            self.root = root
+        }
 
         var remover: BuildProductsRemover {
             var r = BuildProductsRemover(rootPath: root, busy: { [self] in live.busyCode(activity(at: now()), directory, approved: approvedUse) },
@@ -61,11 +66,11 @@ final class CleanupCommandTests: XCTestCase {
             live.reconcileBuildProducts(d, recorded: recorded, project: project, token: token, committed: committed)
         }
         func observePackageCache(_ t: PackageTool) async -> Result<CleanupIdentity, CleanupPathProblem> { await live.observePackageCache(t) }
-        func cleanPackageCache(_ t: PackageTool, approved: CleanupIdentity, commit: () -> Bool) async -> PackageCacheCleanResult {
+        func cleanPackageCache(_ t: PackageTool, approved: CleanupIdentity, commit: (String) -> Bool) async -> PackageCacheCleanResult {
             beforeRemoval?()
             return await live.cleanPackageCache(t, approved: approved, commit: commit)
         }
-        func reconcilePackageCache(_ t: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult { live.reconcilePackageCache(t, recorded: recorded) }
+        func reconcilePackageCache(_ t: PackageTool, recorded: CleanupIdentity, folder: String?) -> PackageCacheReconcileResult { live.reconcilePackageCache(t, recorded: recorded, folder: folder) }
         func freeSpace() -> VolumeSpace? { space.isEmpty ? live.freeSpace() : space.removeFirst() }
         func activity(at t: MeasurementTimestamp) -> ActivityObservation {
             ActivityObservation(observedAt: t, xcodeRunning: busy != nil, xcodebuildRunning: false, xctestRunning: false, simulatorAppRunning: false,
@@ -151,10 +156,11 @@ final class CleanupCommandTests: XCTestCase {
     func context(_ journal: (any CleanupJournal)? = nil, instance: String = "cli-1") throws -> CleanupCLI.Context {
         let test = try CleanupTestHome(home)
         let probe = home
-        let storage = StorageEnvironment(
+        var storage = StorageEnvironment(
             resolver: StorageRootResolver(homeDirectory: home), volume: { DarwinVolumeCapacityProbe().volume(path: probe, label: "~", at: $0) },
             runtimeImages: { .success([]) }, pressure: { .normal },
             activity: { [system] in system!.activity(at: $0) })
+        storage.packageTools = system.live.toolOverrides
         let (s, d) = test.scope(storage, CLIDependencies.live())
         let c = DaemonCleanupCoordination(socketPath: test.socketPath, surface: .cli, appInstanceID: instance)
         return CleanupCLI.Context(system: system, coordination: c, service: { await c.service() }, journal: journal ?? self.journal,

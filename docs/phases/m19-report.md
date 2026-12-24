@@ -1,6 +1,6 @@
 # M19 — Hepsi bir arada geliştirici optimizasyonu
 
-Tarih: 2026-12-24 · Başlangıç: v1.4.0 kaynağı `e975e70` · Kararlar: D-401 – D-405 · Plan: `docs/m19-all-in-one-plan.md`
+Tarih: 2026-12-24 · Başlangıç: v1.4.0 kaynağı `e975e70` · Kararlar: D-401 – D-406 · Plan: `docs/m19-all-in-one-plan.md`
 
 Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizleme kapısı kapalı. Hiçbir gerçek kullanıcı dosyası silinmedi, simülatör kullanılmadı, kurulu uygulamaya dokunulmadı.
 
@@ -21,8 +21,7 @@ Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizle
 | Araç | Düzey | Kanıt |
 |---|---|---|
 | Xcode derleme çıktısı | Doğrulanmış temizlik | v1.4.0 |
-| npm 11.21.3, Composer 2.11.3, pip 21.2.4 | Onaylı, aracın kendi komutuyla; kapı kapalı | Gerçek araç, yapay klasör, onay ve kayıt dahil bütün akış |
-| SwiftPM (Xcode 27.3), uv 0.14.0, Yarn 1.22.22 | Aynı; kapı kapalı | Gerçek araç, yapay klasör, yalnızca temizleyici; onay ve hizmet adımıyla birlikte denenmedi |
+| SwiftPM (Xcode 27.3), npm 11.21.3, Yarn 1.22.22, Composer 2.11.3, pip 21.2.4, uv 0.14.0 | Onaylı, aracın kendi komutuyla; kapı kapalı | Gerçek araç, yapay klasör; onay, hizmet ve kayıt dahil bütün akış. Gerçek ev klasörüne erişen aracı durduran bir korumalı alanda |
 | Homebrew, pnpm | Ölçüm ve kopyalanan komut | Homebrew eski sürümleri de siler; pnpm önizleme vermez |
 | Yarn 2+ | Korunan | Temizlik test projesini bozdu |
 | Claude Code, Codex, Cursor / Grok Build | Salt okunur, korunan | Değişmedi |
@@ -32,7 +31,7 @@ Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizle
 | Kategori | Durum |
 |---|---|
 | Bağımlılık klasörleri (`node_modules`, `vendor`, `.venv` …) | Bulunur ve sınıflanır; silinmez |
-| Kullanılmayan projeler | En az iki tarih aynı şeyi söylüyorsa gösterilir |
+| Kullanılmayan projeler | "Kullanım izi yok" olarak gösterilir: kaynak ve Git tarihleri eski, bağımlılıklar 30 gündür okunmamış, içinde çalışan program yok |
 | Büyük ve uzun süredir kullanılmayan dosyalar | 250 MB'tan itibaren; "kendiniz inceleyin" veya "korunan" |
 | Eski kurulum paketleri ve arşivler | Gösterilir; Xcode arşivi sembol içerdiği için uyarılır |
 | Aynı içerikli dosyalar | İsteğe bağlı; boyut, baş ve son bölüm, ardından SHA-256. Paylaşılan depolama kazanç sayılmaz |
@@ -52,6 +51,8 @@ Yapılmadı: gerçek bir klasörde keşif, gerçek bir uygulamadan çıkış, ge
 
 ## Sınırlar
 
+- macOS her okumayı kaydetmez. "Kullanım izi yok", kullanılmadığının kanıtı değildir.
+- Paket önbelleği boyutu üst sınırdır; projelerle paylaşılan dosyalar yer açmaz.
 - Araç ayarıyla başka yere taşınan önbellek görülmez (S-4003).
 - Bir kurulum temizlikle aynı anda başlarsa başarısız olabilir ve tekrarlanması gerekir.
 - Uygulama belleği alt sınırdır; macOS'in başlattığı yardımcılar eksiktir. Sistemdeki bellek farkına diğer programlar da etki eder.
@@ -63,6 +64,21 @@ Yapılmadı: gerçek bir klasörde keşif, gerçek bir uygulamadan çıkış, ge
 - Boştaki simülatörü kapatma (S-3110): `simctl shutdown` bir cihazı hedefler, onaylanan çalışmasını değil.
 - Claude Code klasörlerini temizleme (S-4002): başlanmadı.
 
+## Bağımsız denetim
+
+`c312ba6`: **koşullu olumlu** (Fable 5.2, ayrı oturum; [rapor](https://claude.ai/artifact/CYGQMMZaDS5qNEEa5yhcH8)). Yüksek önemde bulgu yok; kapı kapalı kaldığı sürece geliştirme kaynağı olarak kabul edilebilir.
+
+| Bulgu | Durum |
+|---|---|
+| O-1 Paylaşılan dosyalar kazanç sayılıyordu | Düzeltildi: yalnızca klasörün kendine ait alanı sayılır |
+| O-2 Çökmeden sonra araç hâlâ çalışıyor olabilir | Düzeltildi: aracın çalıştığı özel klasör başlamadan kaydedilir; orada süreç varken işlem kapanmaz |
+| O-3 SwiftPM gerçek ev klasörünü okuyabiliyordu | Doğrulandı ve düzeltildi; korumalı alan testi eklendi |
+| O-4 Kullanılmama kararı zayıf işaretlere dayanıyordu | Düzeltildi: okuma, açık dosya ve çalışan program da sayılır; metinler "kullanım izi yok" diyor |
+| D-1 Birim kimliği, D-2 uygulama listesi, D-3 pip seçimi | Düzeltildi; D-3'ün kalanı TD-4002 |
+| D-4 Araç dosyası izinleri, D-5 uzantı listesi | Kısmen; kalanı TD-4001, TD-4004 |
+| D-6 v1.4.0 yayın belgeleri dalda yok | Açık: birleştirme ürün sahibinin talimatını ister (TD-4003) |
+| D-7 Sınıf adı | O-1 ve O-4 ile karşılandı |
+
 ## Değerlendirme
 
-Yayına hazır değil. Önce bağımsız denetim, kapı kararı (Q-402) ve V-4002, V-4003 gerekir. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.
+Yayına hazır değil. Önce düzeltmelerin fark denetimi, kapı kararı (Q-402), V-4002, V-4003 ve TD-4003 gerekir. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.

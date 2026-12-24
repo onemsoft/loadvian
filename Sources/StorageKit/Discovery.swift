@@ -28,7 +28,7 @@ public enum DiscoveryReason: String, Sendable, Hashable, Codable, CaseIterable {
     case activityUnknown = "activity_unknown"
     case oldPackage = "old_package"
     case archiveSymbols = "archive_symbols"
-    /// Every date that is known agrees, and there are at least two of them.
+    /// Not changed for long, and the last opening that macOS recorded is as old.
     case dormant
     case recentlyUsed = "recently_used"
     case personalContent = "personal_content"
@@ -48,18 +48,22 @@ public struct DependencyFolder: Sendable, Hashable, Codable, Identifiable {
     public var path: String
     /// `node_modules`, `vendor`, `.build`, `.venv`, `Pods`.
     public var name: String
+    /// What the folder occupies, without hard links. Copies that share their blocks count fully.
     public var allocatedBytes: UInt64
-    /// Files shared through hard links, as pnpm and uv do: removing this folder frees nothing of them.
+    /// The part that no other file shares: what removing the folder frees at least, apart from snapshots.
+    public var ownBytes: UInt64
+    /// Files that share storage with another file, by hard link or as an APFS clone, as pnpm and uv make them.
     public var sharedFiles: Int
     public var files: Int
     public var complete: Bool
     public var assessment: DiscoveryClass
     public var reasons: [DiscoveryReason]
 
-    public init(path: String, name: String, allocatedBytes: UInt64, sharedFiles: Int, files: Int, complete: Bool, assessment: DiscoveryClass, reasons: [DiscoveryReason]) {
+    public init(path: String, name: String, allocatedBytes: UInt64, ownBytes: UInt64, sharedFiles: Int, files: Int, complete: Bool, assessment: DiscoveryClass, reasons: [DiscoveryReason]) {
         self.path = path
         self.name = name
         self.allocatedBytes = allocatedBytes
+        self.ownBytes = ownBytes
         self.sharedFiles = sharedFiles
         self.files = files
         self.complete = complete
@@ -78,16 +82,20 @@ public struct ProjectFinding: Sendable, Hashable, Codable, Identifiable {
     public var lastSourceChange: Date?
     /// Last commit, checkout or staging.
     public var lastGitActivity: Date?
+    /// Newest installation or read of a file in the dependency folders: the project was run or built. macOS does not
+    /// record every read, so an old date proves nothing.
+    public var lastDependencyUse: Date?
     public var dependencies: [DependencyFolder]
 
-    public var dependencyBytes: UInt64 { StorageInventoryBuilder.saturatingSum(dependencies.map(\.allocatedBytes)) }
+    public var dependencyBytes: UInt64 { StorageInventoryBuilder.saturatingSum(dependencies.map(\.ownBytes)) }
 
-    public init(path: String, markers: [String], use: ProjectUseState, lastSourceChange: Date? = nil, lastGitActivity: Date? = nil, dependencies: [DependencyFolder]) {
+    public init(path: String, markers: [String], use: ProjectUseState, lastSourceChange: Date? = nil, lastGitActivity: Date? = nil, lastDependencyUse: Date? = nil, dependencies: [DependencyFolder]) {
         self.path = path
         self.markers = markers
         self.use = use
         self.lastSourceChange = lastSourceChange
         self.lastGitActivity = lastGitActivity
+        self.lastDependencyUse = lastDependencyUse
         self.dependencies = dependencies
     }
 }
@@ -161,7 +169,7 @@ public struct DiscoveryReport: Sendable, Hashable, Codable {
 
     public var isComplete: Bool { stop == nil && unreadable == 0 }
     public var regenerableBytes: UInt64 {
-        StorageInventoryBuilder.saturatingSum(projects.flatMap(\.dependencies).filter { $0.assessment == .regenerable }.map(\.allocatedBytes))
+        StorageInventoryBuilder.saturatingSum(projects.flatMap(\.dependencies).filter { $0.assessment == .regenerable }.map(\.ownBytes))
     }
 }
 
@@ -240,9 +248,11 @@ public struct Discovery: Sendable {
 
     static let packages: Set<String> = ["ipa", "dmg", "pkg", "xip", "aab", "apk"]
     static let personal: Set<String> = ["mov", "mp4", "m4v", "avi", "mkv", "mp3", "m4a", "wav", "aif", "aiff", "flac", "jpg", "jpeg", "png", "heic", "raw", "dng", "psd",
+                                        "webm", "wmv", "flv", "mpg", "mpeg", "mts", "3gp", "ogg", "opus", "wma", "aac", "caf", "gif", "webp", "avif", "svg", "bmp", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf",
+                                        "mbox", "eml", "emlx", "pst", "olm", "rtf", "odt", "ods", "odp", "txt", "md", "csv", "epub", "indd", "xd", "afphoto", "afdesign", "prproj", "aep", "band", "als",
                                         "tif", "tiff", "pdf", "doc", "docx", "pages", "key", "numbers", "xls", "xlsx", "ppt", "pptx", "sketch", "fig", "ai", "blend"]
     static let backups: Set<String> = ["bak", "backup", "sql", "dump", "sparsebundle", "sparseimage", "tar", "tgz", "gz", "bz2", "xz", "zst", "zip", "7z", "rar", "iso", "sqlite", "db"]
-    static let secrets: Set<String> = ["pem", "p12", "pfx", "keychain", "keychain-db", "keystore", "jks", "mobileprovision", "p8"]
+    static let secrets: Set<String> = ["pem", "p12", "pfx", "keychain", "keychain-db", "keystore", "jks", "mobileprovision", "p8", "kdbx", "kdb", "1pux", "opvault", "agilekeychain", "gpg", "pgp", "asc", "key", "ovpn", "crt", "cer", "der", "env"]
     /// Folders the Finder shows as one item. They are not entered.
     static let bundles: Set<String> = ["app", "framework", "xcframework", "bundle", "photoslibrary", "musiclibrary", "tvlibrary", "imovielibrary", "fcpbundle", "logicx",
                                        "sparsebundle", "backupbundle", "xcarchive", "dsym", "xcresult", "utm", "pvm", "vmwarevm", "xcodeproj", "xcworkspace", "playground"]
@@ -251,12 +261,15 @@ public struct Discovery: Sendable {
     let now: Date
     let lastOpened: @Sendable (String) -> Date?
     let mayContinue: @Sendable () -> Bool
+    let openUse: @Sendable ([String]) -> Set<String>?
 
     /// - Parameters:
     ///   - lastOpened: when the user last opened a file (Spotlight's date); nil when unknown.
+    ///   - openUse: the folders of a list in which a program works or has a file open; nil when that is not known.
     ///   - mayContinue: false stops the run, such as for memory pressure. Asked now and then.
     public init(options: DiscoveryOptions = .init(), now: Date = Date(), lastOpened: @escaping @Sendable (String) -> Date? = Discovery.spotlightDate,
-                mayContinue: @escaping @Sendable () -> Bool = { true }) {
+                mayContinue: @escaping @Sendable () -> Bool = { true }, openUse: @escaping @Sendable ([String]) -> Set<String>? = OpenHandleScanner.used) {
+        self.openUse = openUse
         self.options = options
         self.now = now
         self.lastOpened = lastOpened
@@ -300,10 +313,27 @@ public struct Discovery: Sendable {
             var newest = Date.distantPast
             directory(fd, root, device: st.st_dev, depth: 0, repository: repository(above: root), newest: &newest, &s, isCancelled)
         }
+        checkOpenUse(&s.report.projects)
         s.report.projects.sort { ($0.dependencyBytes, $1.path) > ($1.dependencyBytes, $0.path) }
         s.report.largeFiles = s.large.map(assess).sorted { ($0.allocatedBytes, $1.path) > ($1.allocatedBytes, $0.path) }
         if options.findDuplicates, !s.stopped { duplicates(&s, isCancelled) }
         return s.report
+    }
+
+    /// Projects that would count as unused, looked up together because one pass over all processes takes about a second.
+    private func checkOpenUse(_ projects: inout [ProjectFinding]) {
+        let quiet = projects.indices.filter { projects[$0].use == .inactive && !projects[$0].dependencies.isEmpty }
+        guard !quiet.isEmpty else { return }
+        let used = openUse(quiet.map { projects[$0].path })
+        for i in quiet where used?.contains(projects[i].path) != false {
+            projects[i].use = used == nil ? .unknown : .active
+            for d in projects[i].dependencies.indices {
+                let f = projects[i].dependencies[d]
+                let tracked: Bool? = f.reasons.contains(.trackedByGit) ? true : f.reasons.contains(.notTracked) ? false : nil
+                (projects[i].dependencies[d].assessment, projects[i].dependencies[d].reasons) = Self.assess(
+                    hasLock: f.reasons.contains(.lockFile), tracked: tracked, use: projects[i].use, complete: f.complete)
+            }
+        }
     }
 
     private func checkpoint(_ s: inout State, _ isCancelled: () -> Bool) -> Bool {
@@ -371,8 +401,17 @@ public struct Discovery: Sendable {
         let use = Self.use([mine == .distantPast ? nil : mine, git], at: now)
         var p = ProjectFinding(path: path, markers: found, use: s.stopped ? .unknown : use, lastSourceChange: mine == .distantPast ? nil : mine,
                                lastGitActivity: git, dependencies: [])
+        var measured: [(DependencyFolder, Bool?)] = []
         for d in dependencies {
-            p.dependencies.append(measure(d.fd, d.name, path: path + "/" + d.name, siblings: set, use: p.use, repository: repository, device: device, &s, isCancelled))
+            var used = Date.distantPast
+            measured.append(measure(d.fd, d.name, path: path + "/" + d.name, repository: repository, device: device, used: &used, &s, isCancelled))
+            if used > p.lastDependencyUse ?? .distantPast { p.lastDependencyUse = used }
+        }
+        // Edits are not the only use. A recent read or a running program shows the others; neither can prove that there is none.
+        if p.use != .active, let u = p.lastDependencyUse, now.timeIntervalSince(u) < Self.inactiveDays * 86_400 { p.use = .active }
+        for (var f, tracked) in measured {
+            (f.assessment, f.reasons) = Self.assess(hasLock: Self.kinds[f.name]!.locks.contains(where: set.contains), tracked: tracked, use: p.use, complete: f.complete)
+            p.dependencies.append(f)
         }
         s.report.projects.append(p)
     }
@@ -384,14 +423,13 @@ public struct Discovery: Sendable {
         return known.count >= 2 ? .inactive : .unknown
     }
 
-    private func measure(_ fd: Int32, _ name: String, path: String, siblings: Set<String>, use: ProjectUseState, repository: String?, device: dev_t,
-                         _ s: inout State, _ isCancelled: () -> Bool) -> DependencyFolder {
-        var f = DependencyFolder(path: path, name: name, allocatedBytes: 0, sharedFiles: 0, files: 0, complete: true, assessment: .unknown, reasons: [])
-        size(fd, device: device, depth: 0, &f, &s, isCancelled)
+    private func measure(_ fd: Int32, _ name: String, path: String, repository: String?, device: dev_t, used: inout Date,
+                         _ s: inout State, _ isCancelled: () -> Bool) -> (DependencyFolder, tracked: Bool?) {
+        var f = DependencyFolder(path: path, name: name, allocatedBytes: 0, ownBytes: 0, sharedFiles: 0, files: 0, complete: true, assessment: .unknown, reasons: [])
+        size(fd, device: device, depth: 0, &f, used: &used, &s, isCancelled)
         // A repository of its own is not what a package tool leaves.
         let tracked = faccessat(fd, ".git", F_OK, AT_SYMLINK_NOFOLLOW) == 0 ? nil : repository.map { Self.isTracked(path, in: $0) } ?? .some(false)
-        (f.assessment, f.reasons) = Self.assess(hasLock: Self.kinds[name]!.locks.contains(where: siblings.contains), tracked: tracked, use: use, complete: f.complete)
-        return f
+        return (f, tracked)
     }
 
     static func assess(hasLock: Bool, tracked: Bool?, use: ProjectUseState, complete: Bool) -> (DiscoveryClass, [DiscoveryReason]) {
@@ -404,7 +442,7 @@ public struct Discovery: Sendable {
         return (hasLock ? .regenerable : .review, r)
     }
 
-    private func size(_ fd: Int32, device: dev_t, depth: Int, _ f: inout DependencyFolder, _ s: inout State, _ isCancelled: () -> Bool) {
+    private func size(_ fd: Int32, device: dev_t, depth: Int, _ f: inout DependencyFolder, used: inout Date, _ s: inout State, _ isCancelled: () -> Bool) {
         guard depth <= 64, let names = BuildTreeInspector.names(fd) else {
             f.complete = false
             return
@@ -421,14 +459,20 @@ public struct Discovery: Sendable {
             }
             if st.st_mode & S_IFMT == S_IFREG {
                 f.files += 1
-                if st.st_nlink > 1 { f.sharedFiles += 1 } else { f.allocatedBytes &+= UInt64(max(st.st_blocks, 0)) * 512 }
+                used = max(used, Self.date(st.st_mtimespec), Self.date(st.st_atimespec))
+                let blocks = UInt64(max(st.st_blocks, 0)) * 512
+                // Unknown counts as shared.
+                let own = st.st_nlink > 1 ? 0 : blocks == 0 ? 0 : min(PrivateSize.read(directoryFD: fd, name: name) ?? 0, blocks)
+                if st.st_nlink == 1 { f.allocatedBytes &+= blocks }
+                f.ownBytes &+= own
+                if st.st_nlink > 1 || own < blocks { f.sharedFiles += 1 }
             } else if st.st_mode & S_IFMT == S_IFDIR {
                 let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard child >= 0 else {
                     f.complete = false
                     continue
                 }
-                size(child, device: device, depth: depth + 1, &f, &s, isCancelled)
+                size(child, device: device, depth: depth + 1, &f, used: &used, &s, isCancelled)
                 close(child)
             }
         }
@@ -473,23 +517,24 @@ public struct Discovery: Sendable {
         let modified = Self.date(f.st.st_mtimespec)
         let read = Self.date(f.st.st_atimespec)
         let opened = lastOpened(f.path)
-        // A read date that equals the change date was never updated: it says nothing.
-        let signs = [modified, opened, read > modified ? read : nil].compactMap { $0 }
+        // A read date that equals the change date was never updated: it says nothing. macOS leaves out many of them, so a recent
+        // one shows use and an old one does not show its absence.
+        let used = [opened, read > modified ? read : nil].compactMap { $0 }.max()
         let ext = (f.path as NSString).pathExtension.lowercased()
-        let (c, r) = Self.assess(extension: ext, modified: modified, signs: signs, at: now)
+        let (c, r) = Self.assess(extension: ext, modified: modified, opened: opened, used: used, at: now)
         return FileFinding(path: f.path, logicalBytes: UInt64(max(f.st.st_size, 0)), allocatedBytes: UInt64(max(f.st.st_blocks, 0)) * 512, modified: modified,
-                           lastUsed: signs.dropFirst().max(), assessment: c, reasons: r)
+                           lastUsed: used, assessment: c, reasons: r)
     }
 
-    static func assess(extension ext: String, modified: Date, signs: [Date], at now: Date) -> (DiscoveryClass, [DiscoveryReason]) {
+    static func assess(extension ext: String, modified: Date, opened: Date?, used: Date?, at now: Date) -> (DiscoveryClass, [DiscoveryReason]) {
         if secrets.contains(ext) { return (.protected, [.credentials]) }
         if personal.contains(ext) { return (.protected, [.personalContent]) }
         if backups.contains(ext) { return (.protected, [.backup]) }
         func age(_ d: Date) -> Double { now.timeIntervalSince(d) / 86_400 }
-        guard let last = signs.max() else { return (.unknown, [.activityUnknown]) }
+        let last = max(modified, used ?? .distantPast)
         if age(last) < inactiveDays { return (.unknown, [.recentlyUsed]) }
         if packages.contains(ext), age(modified) >= oldPackageDays { return (.review, [.oldPackage]) }
-        if signs.count >= 2, age(last) >= dormantDays { return (.review, [.dormant]) }
+        if opened != nil, age(last) >= dormantDays { return (.review, [.dormant]) }
         return (.unknown, [.activityUnknown])
     }
 
@@ -498,9 +543,9 @@ public struct Discovery: Sendable {
     private func duplicates(_ s: inout State, _ isCancelled: () -> Bool) {
         var budget = options.maxReadBytes
         var compared = 0
-        var seen = Set<UInt64>()
+        var seen = Set<FileIdentity>()
         // A second name of the same file (hard link) is no copy.
-        let files = s.files.filter { seen.insert($0.st.st_ino).inserted }
+        let files = s.files.filter { seen.insert(StagingArea.identity($0.st)).inserted }
         let bySize = Dictionary(grouping: files) { $0.st.st_size }.filter { $0.value.count > 1 }.sorted { $0.key > $1.key }
         for (size, same) in bySize {
             var ends: [String: [File]] = [:]
@@ -526,7 +571,7 @@ public struct Discovery: Sendable {
                 }
                 for g in full.values where g.count > 1 {
                     // Clones share their blocks: only separate copies take space of their own. An unknown clone counts as shared.
-                    let storages = Set(g.map { Self.cloneID($0.path) ?? 0 }).count
+                    let storages = Set(g.map { [UInt64(UInt32(bitPattern: $0.st.st_dev)), Self.cloneID($0.path) ?? 0] }).count
                     let one = UInt64(max(g.map(\.st.st_blocks).min() ?? 0, 0)) * 512
                     s.report.duplicates.append(DuplicateGroup(fileBytes: UInt64(size), paths: g.map(\.path).sorted(), reclaimableUpperBytes: one * UInt64(storages - 1)))
                 }

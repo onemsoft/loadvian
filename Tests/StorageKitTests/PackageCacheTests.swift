@@ -72,7 +72,7 @@ final class PackageCacheTests: XCTestCase {
             let env = PackageCacheCleaner.environment(t, "/w", cache: cache)
             let named = args + env.values
             XCTAssertTrue(named.contains(t == .npm ? "/h/.npm" : cache), t.rawValue)
-            XCTAssertEqual(env["HOME"], "/w")
+            XCTAssertEqual([env["HOME"], env["CFFIXED_USER_HOME"]], ["/w", "/w"], "Foundation ignores HOME")
         }
         XCTAssertFalse(PackageCacheCleaner.arguments(.uv, script: [], cache: "/c", work: "/w").contains("--force"))
         for t in PackageTool.allCases where t.support != .native {
@@ -85,12 +85,35 @@ final class PackageCacheTests: XCTestCase {
         let uv = home + "/.local/bin/uv"
         let locator = PackageToolLocator(home: home, prefixes: [])
         XCTAssertNotNil(locator.locate(.uv))
-        chmod(uv, 0o777)
-        XCTAssertNil(locator.locate(.uv))
+        for mode in [0o777, 0o775] as [mode_t] {
+            chmod(uv, mode)
+            XCTAssertNil(locator.locate(.uv))
+        }
         chmod(uv, 0o755)
+        chmod(home + "/.local/bin", 0o777)
+        XCTAssertNil(locator.locate(.uv))
+        chmod(home + "/.local/bin", 0o755)
         let before = PackageToolLocator.stamp([uv])
         try write(".local/bin/uv", 2_000)
         XCTAssertNotEqual(PackageToolLocator.stamp([uv]), before, "an update needs a new approval")
+    }
+
+    func testOnlyAPrivateFolderOfLoadvianIsAccepted() {
+        let tmp = (home as NSString).deletingLastPathComponent
+        XCTAssertTrue(PackageCacheCleaner.isPrivateFolder(tmp + "/loadvian-tool.abc123"))
+        for p in [home, "/loadvian-tool.abc123", tmp + "/loadvian-tool.abc123/x", tmp + "/loadvian-tool.", tmp + "/../loadvian-tool.abc123"] {
+            XCTAssertFalse(PackageCacheCleaner.isPrivateFolder(p), p)
+        }
+    }
+
+    /// An installation that was not checked, such as a newer Python in front, does not hide a checked one.
+    func testEveryInstallationIsTried() throws {
+        for p in ["a", "b"] {
+            try write(p + "/bin/python3")
+            chmod(home + "/" + p + "/bin/python3", 0o755)
+        }
+        let found = PackageToolLocator(home: home, prefixes: [home + "/a", home + "/b"]).installations(.pip)
+        XCTAssertEqual(found.prefix(2).map { $0.files[0] }, [home + "/a/bin/python3", home + "/b/bin/python3"])
     }
 
     func testTheReviewSaysWhatCanBeDone() throws {

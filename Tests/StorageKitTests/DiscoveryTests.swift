@@ -38,19 +38,19 @@ final class DiscoveryTests: XCTestCase {
 
     func index(_ paths: [String], version: UInt8 = 2) -> Data { Data("DIRC".utf8) + [0, 0, 0, version, 0, 0, 0, 1] + Data(paths.joined(separator: "\0").utf8) }
 
-    func project(_ name: String, tracked: [String] = ["package.json"], version: UInt8 = 2, lock: Bool = true, git: Bool = true, days: Double = 100) throws {
+    func project(_ name: String, tracked: [String] = ["package.json"], version: UInt8 = 2, lock: Bool = true, git: Bool = true, days: Double = 100, depDays: Double = 90) throws {
         try write(name + "/package.json", days: days)
         try write(name + "/index.js", days: days)
         if lock { try write(name + "/package-lock.json", days: days) }
-        try write(name + "/node_modules/a/index.js", Data(repeating: 1, count: 100_000), days: 1)
+        try write(name + "/node_modules/a/index.js", Data(repeating: 1, count: 100_000), days: depDays)
         if git {
             try write(name + "/.git/HEAD", days: days)
             try write(name + "/.git/index", index(tracked, version: version), days: days)
         }
     }
 
-    func look(_ o: DiscoveryOptions = .init(), opened: Date? = nil) -> DiscoveryReport {
-        Discovery(options: o, now: now, lastOpened: { _ in opened }).run([root], home: home)
+    func look(_ o: DiscoveryOptions = .init(), opened: Date? = nil, openUse: @escaping @Sendable ([String]) -> Set<String>? = { _ in [] }) -> DiscoveryReport {
+        Discovery(options: o, now: now, lastOpened: { _ in opened }, openUse: openUse).run([root], home: home)
     }
 
     func testDependencyFoldersNeedEveryProof() throws {
@@ -60,6 +60,7 @@ final class DiscoveryTests: XCTestCase {
         try project("newindex", version: 4)
         try project("nogit", git: false)
         try project("active", days: 2)
+        try project("ran", depDays: 3)
         try project("split")
         try write("split/.git/sharedindex.abc")
         try project("nested")
@@ -71,6 +72,7 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(cls("nolock"), .review)
         XCTAssertEqual(cls("tracked"), .protected)
         XCTAssertEqual(cls("newindex"), .unknown, "an index that cannot be read proves nothing")
+        XCTAssertEqual(cls("ran"), .protected, "run every day without an edit")
         XCTAssertEqual(cls("split"), .unknown)
         XCTAssertEqual(cls("nested"), .unknown)
         XCTAssertEqual(cls("nogit"), .unknown, "one date alone is no proof")
@@ -78,6 +80,44 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(by["good"]?.dependencies.first?.files, 1)
         XCTAssertEqual(r.regenerableBytes, by["good"]?.dependencyBytes)
         XCTAssertTrue(r.isComplete)
+    }
+
+    func testARunningProgramMakesAProjectActive() throws {
+        try project("p")
+        let path = root + "/p"
+        XCTAssertEqual(look { $0 == [path] ? [path] : [] }.projects.first?.use, .active)
+        XCTAssertEqual(look { _ in nil }.projects.first?.dependencies.first?.assessment, .unknown)
+        XCTAssertEqual(look().projects.first?.use, .inactive)
+        // The real lookup, with a program that works in the folder.
+        try project("q")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        p.arguments = ["60"]
+        p.currentDirectoryURL = URL(fileURLWithPath: path)
+        try p.run()
+        defer { p.terminate() }
+        XCTAssertEqual(OpenHandleScanner.used([path, root + "/q"]), [path])
+    }
+
+    func testSharedStorageIsNoGain() throws {
+        try project("p")
+        let store = try write("store/a", Data(repeating: 3, count: 400_000))
+        XCTAssertEqual(clonefile(store, root + "/p/node_modules/a/clone.js", 0), 0)
+        try fm.linkItem(atPath: store, toPath: root + "/p/node_modules/a/hard.js")
+        let d = try XCTUnwrap(look().projects.first?.dependencies.first)
+        XCTAssertEqual([d.files, d.sharedFiles], [3, 2])
+        XCTAssertLessThan(d.ownBytes, 200_000, "only the file of its own")
+        XCTAssertGreaterThanOrEqual(d.ownBytes, 100_000)
+        XCTAssertGreaterThan(d.allocatedBytes, 400_000)
+    }
+
+    func testAReadDateAloneNeverMeansUnused() throws {
+        var o = DiscoveryOptions()
+        o.largeFileBytes = 1_000
+        let p = try write("old.bin", Data(repeating: 7, count: 2_000), days: 400)
+        let read = timeval(tv_sec: Int(now.timeIntervalSince1970) - 300 * 86_400, tv_usec: 0), changed = timeval(tv_sec: Int(now.timeIntervalSince1970) - 400 * 86_400, tv_usec: 0)
+        XCTAssertEqual(utimes(p, [read, changed]), 0)
+        XCTAssertEqual(look(o).largeFiles.first?.assessment, .unknown)
     }
 
     func testNamesAloneAreNotEnough() throws {

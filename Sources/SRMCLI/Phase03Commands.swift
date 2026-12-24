@@ -128,7 +128,7 @@ extension SRMCommandLine {
             var entries = 0
             var stop = false
             inventory.packageCaches = PackageCacheInspector.measureAll(
-                home: env.resolver.homeDirectory, locator: PackageToolLocator(home: StorageRootResolver().homeDirectory), at: now.wallClock) {
+                home: env.resolver.homeDirectory, locator: PackageToolLocator(home: StorageRootResolver().homeDirectory, overrides: env.packageTools), at: now.wallClock) {
                 entries += 1
                 // Asking for the pressure is a system call; every thousandth entry is often enough.
                 if entries % 1_024 == 0 { stop = stop || ScanPolicy.detailedScanRefusal(env.pressure()) != nil }

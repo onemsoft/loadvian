@@ -10,7 +10,7 @@ final class QuitPolicyTests: XCTestCase {
                              footprintBytes: bytes.map { .valid($0, unit: "bytes", source: "t") } ?? none, residentBytes: none, virtualBytes: none, cpuTimeNanoseconds: none)
     }
 
-    func assess(_ id: String?, category: String? = nil, name: String = "Notes.app", _ extra: [ProcessRecord] = [], uid: UInt32 = 501) -> QuitAssessment {
+    func assess(_ id: String?, category: String? = "public.app-category.productivity", name: String = "Notes.app", _ extra: [ProcessRecord] = [], uid: UInt32 = 501) -> QuitAssessment {
         let bundle = "/Applications/" + name
         let all = [record(10, 1, bundle + "/Contents/MacOS/A", uid: uid)] + extra
         return QuitPolicy.assess(OpenApp(pid: 10, bundleIdentifier: id, bundlePath: bundle, category: category),
@@ -34,6 +34,18 @@ final class QuitPolicyTests: XCTestCase {
         XCTAssertEqual(assess("com.apple.finder").refusal, .system)
         XCTAssertEqual(assess("com.example.x", [record(11, 10, "/Applications/Notes.app/h"), record(12, 11, "/bin/zsh")]).refusal, .workBelow)
         XCTAssertEqual(assess("com.example.x", [record(11, 10, nil)]).refusal, .workBelow, "unknown is not harmless")
+    }
+
+    func testAnUnknownKindOfAppIsNotOffered() {
+        for c in [nil, "public.app-category.utilities", "x"] { XCTAssertEqual(assess("com.example.newterminal", category: c).refusal, .unknownKind) }
+        XCTAssertNil(assess("com.example.game", category: "public.app-category.puzzle-games").refusal)
+        XCTAssertNil(assess("com.apple.Safari", category: nil, name: "Safari.app").refusal)
+    }
+
+    func testAHelperStartedByMacOSBelongsToTheApp() {
+        let helper = record(30, 1, "/Applications/Notes.app/Contents/XPCServices/H.xpc/H")
+        XCTAssertEqual(assess("com.example.x", [helper]).memoryBytes, 200)
+        XCTAssertEqual(assess("com.example.x", [helper, record(31, 30, "/bin/zsh")]).refusal, .workBelow)
     }
 
     func testAnythingUnclearIsRefused() {

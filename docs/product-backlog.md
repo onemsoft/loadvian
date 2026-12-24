@@ -556,7 +556,11 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | S-4001 | Delete a dependency folder that can be installed again (own operation, sealed staging like build output). M19 shows it only | P1, after M19 |
 | S-4002 | Clean the Claude Code folders that the vendor lists as safe to delete. Not started | P2, after M19 |
 | S-4003 | Package caches in folders that a tool's configuration names | P3 |
-| V-4001 | The package cache path through the engine with real tools on synthetic folders: npm, Composer and pip in a marked test home; SwiftPM, Yarn 1 and uv only through the cleaner, not through approval and service. **Passed 2026-12-24** with that limit | Done, partly |
+| V-4001 | The package cache path through approval, service, record and the real command on synthetic folders: SwiftPM, npm, Yarn 1, Composer, pip and uv, in a sandbox that forbids the real home. **Passed 2026-12-24** (`PackageCacheCommandTests`, uv and Yarn 1 with `LOADVIAN_PACKAGE_TOOLS`) | Done |
 | V-4002 | The first cleanup of a real package cache. Needs the PO's approval for that folder and an open gate | P0 before opening the gate |
 | V-4003 | Discovery by hand on a real folder; quitting a real app from the app, with and without unsaved work | P0 before a release |
 | Q-402 | Which M19 gates are opened? `CleanupReleaseGate.packageCaches` is closed | PO |
+| TD-4001 | Between the last check of a package tool's file and its start the file could be replaced by a program of the same user (review D-4) | P3 |
+| TD-4002 | pip is found at the fixed path of Xcode only, not at the selected Xcode (review D-3, rest) | P3 |
+| TD-4003 | The branch of M19 lacks the documents of the v1.4.0 publication (`df54aed`, `c8ea0cb`, `fe9b4ce`), so its `CLAUDE.md` still calls v1.4.0 not accepted (review D-6). Solved by the merge with main, which needs the PO's instruction | P0 before a release |
+| TD-4004 | Kinds of personal files are a list of name endings and never complete (review D-5). Nothing found is selected for deletion | P3 |

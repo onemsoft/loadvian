@@ -150,6 +150,7 @@ final class PackageCacheCommandTests: XCTestCase {
                                               label: "npm", location: "~/.npm/_cacache", planID: "p", approvalID: "a", surface: .terminalConfirmation,
                                               identity: identity, startedAt: Date())
             record.phase = .removing
+            record.toolFolder = String(cString: realpath(NSTemporaryDirectory(), nil)!) + "/loadvian-tool.aaaaaa"
             try base.journal.save(record)
             if gone { try fm.removeItem(atPath: cache) }
             base.server?.stop()
@@ -169,38 +170,94 @@ final class PackageCacheCommandTests: XCTestCase {
         XCTAssertFalse(CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: nil, released: true))
     }
 
+    /// Runs every command in a sandbox that ends it as soon as it touches the real home folder outside its own installation.
+    struct GuardedRunner: CommandRunner {
+        let inner = ProcessCommandRunner()
+        let home = StorageRootResolver().homeDirectory
+
+        func run(_ s: CommandSpec) async throws -> CommandResult {
+            var rules = "(version 1)(allow default)(deny file-read* file-write* (subpath \"\(home)\") (with send-signal SIGKILL))"
+            for f in [s.executablePath] + s.arguments where f.hasPrefix(home + "/") && f.contains("/bin/") {
+                // `…/node/v24/bin/node` and `…/lib/node_modules/npm/bin/npm-cli.js` belong to one installation, as do `…/Herd/bin/*`.
+                let parts = f.dropFirst(home.count + 1).split(separator: "/").map(String.init)
+                let end = parts.firstIndex(of: "bin") ?? parts.count - 1
+                let stop = parts.firstIndex(of: "lib").map { min($0, end) } ?? end
+                rules += "(allow file-read* (subpath \"\(home)/\(parts[..<stop].joined(separator: "/"))\"))"
+                for i in 0..<stop { rules += "(allow file-read-metadata (literal \"\(([home] + parts[..<i]).joined(separator: "/"))\"))" }
+            }
+            return try await inner.run(CommandSpec(executablePath: "/usr/bin/sandbox-exec", arguments: ["-p", rules, s.executablePath] + s.arguments, label: s.label,
+                                                   timeout: s.timeout, maxStdoutBytes: s.maxStdoutBytes, workingDirectory: s.workingDirectory, extraEnvironment: s.extraEnvironment))
+        }
+    }
+
+    func testTheGuardEndsAToolThatReadsTheRealHome() async throws {
+        let g = GuardedRunner()
+        let r = try await g.run(CommandSpec(executablePath: "/bin/ls", arguments: ["-d", g.home + "/Library"], label: "ls", workingDirectory: "/"))
+        XCTAssertEqual(r.termination, .signaled(SIGKILL))
+        let ok = try await g.run(CommandSpec(executablePath: "/bin/ls", arguments: ["/usr"], label: "ls", workingDirectory: "/"))
+        XCTAssertTrue(ok.succeeded)
+    }
+
+    /// Approval, service, record and the real command, each on a synthetic cache, without a look at the real home folder.
     func testRealToolsEmptyOnlyTheirOwnSyntheticCache() async throws {
-        var live = LiveCleanupSystem(testHome: try CleanupTestHome(home))
+        // Asking Xcode for its version is not part of the cleaning and reads its settings.
+        let toolchain = LiveCleanupSystem().toolchain
+        var live = LiveCleanupSystem(runner: GuardedRunner(), testHome: try CleanupTestHome(home), toolchain: toolchain)
+        live.activityOverride = ActivityObservation(observedAt: live.now(), xcodeRunning: false, xcodebuildRunning: false, xctestRunning: false,
+                                                    simulatorAppRunning: false, bootedDeviceCount: 0, source: "fixture")
         if let p = Self.packages {
-            let node = PackageToolLocator(home: StorageRootResolver().homeDirectory).locate(.npm)?.files.first
+            let node = try XCTUnwrap(PackageToolLocator(home: StorageRootResolver().homeDirectory).locate(.npm)?.files.first)
             live.toolOverrides[.uv] = PackageToolProgram(files: [p + "/x/uv/uv-aarch64-apple-darwin/uv"])
-            if let node { live.toolOverrides[.yarn] = PackageToolProgram(files: [node, p + "/x/yarn/package/bin/yarn.js"], version: "1.22.22") }
+            live.toolOverrides[.yarn] = PackageToolProgram(files: [node, p + "/x/yarn/package/bin/yarn.js"], version: "1.22.22")
         }
         base.system = CleanupCommandTests.System(live, root: base.system.root)
         var tested: [String] = []
         for tool in PackageTool.allCases where tool.support == .native {
             try fillRealistic(tool)
-            guard case .success(let approved) = await base.system.observePackageCache(tool) else { continue }
-            if tool == .swiftpm || live.toolOverrides[tool] != nil {
-                // This test run is a Swift build itself, and the scan knows installed tools only: the cleaner alone.
-                let cleaner = PackageCacheCleaner(home: home, runner: ProcessCommandRunner(),
-                                                  locator: PackageToolLocator(home: StorageRootResolver().homeDirectory, overrides: live.toolOverrides),
-                                                  toolchain: live.toolchain)
-                let r = await cleaner.clean(tool, approved: approved, busy: { nil }, commit: { true })
-                if case .cleaned(let s) = r { XCTAssertGreaterThanOrEqual(s.logicalBytes, 1_000_000, tool.rawValue) } else { XCTFail("\(tool.rawValue) \(r)") }
-                XCTAssertTrue(fm.fileExists(atPath: base.build), "other data stays")
-                tested.append(tool.rawValue)
-                continue
-            }
+            guard case .success = await base.system.observePackageCache(tool) else { continue }
             let (code, data, error) = try await run(tool.rawValue)
             let result = data["result"] as? [String: Any]
             XCTAssertEqual(code, .success, "\(tool.rawValue) \(data) \(error ?? "")")
             XCTAssertEqual(result?["outcome"] as? String, "deleted", tool.rawValue)
+            let record = base.journal.load(result?["operationID"] as? String ?? "")
+            XCTAssertEqual(record?.phase, .finished, tool.rawValue)
+            let folder = try XCTUnwrap(record?.toolFolder)
+            XCTAssertFalse(fm.fileExists(atPath: folder))
             XCTAssertTrue(fm.fileExists(atPath: base.build), "other data stays")
             tested.append(tool.rawValue)
         }
+        let open = try await base.holds()
+        XCTAssertEqual(open.count, 0)
         print("real package tools tested:", tested.joined(separator: ", "))
+        if Self.packages != nil { XCTAssertEqual(Set(tested), ["swiftpm", "npm", "yarn", "composer", "pip", "uv"]) }
         if tested.isEmpty { throw XCTSkip("no checked package tool on this Mac") }
+    }
+
+    /// What the tool started outlives it: the hold stays until that has ended.
+    func testAToolThatStillRunsIsNotSettled() async throws {
+        try fill(".npm/_cacache")
+        try useFakeNpm("(while [ ! -e '\(home)/go' ]; do sleep 0.2; done; rm -rf \"$c/_cacache\") </dev/null >/dev/null 2>&1 &")
+        let r = try await run()
+        let result = try XCTUnwrap(r.1["result"] as? [String: Any], "\(r)")
+        XCTAssertEqual(result["errorCode"] as? String, "tool_running", "\(result)")
+        XCTAssertNotEqual(r.0, .success)
+        let id = try XCTUnwrap(result["operationID"] as? String)
+        let folder = try XCTUnwrap(base.journal.load(id)?.toolFolder)
+        XCTAssertTrue(fm.fileExists(atPath: folder))
+        _ = try await base.cli(["recover"])
+        var open = try await base.holds()
+        XCTAssertEqual(open.count, 1, "still running")
+        XCTAssertTrue(fm.createFile(atPath: home + "/go", contents: nil))
+        for _ in 0..<50 {
+            if OpenHandleScanner.scan(under: folder) != .inUse { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        _ = try await base.cli(["recover"])
+        open = try await base.holds()
+        XCTAssertEqual(open.count, 0)
+        XCTAssertEqual(base.journal.load(id)?.result?.outcome, .partiallyDeleted)
+        XCTAssertFalse(fm.fileExists(atPath: folder))
+        XCTAssertFalse(fm.fileExists(atPath: cache))
     }
 
     private func fillRealistic(_ tool: PackageTool) throws {

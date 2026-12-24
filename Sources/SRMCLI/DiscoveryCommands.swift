@@ -83,7 +83,7 @@ enum DiscoveryCLI {
             s += "\nDependency folders\n"
             for p in withDependencies.prefix(shown) {
                 for f in p.dependencies {
-                    s += "  \(size(f.allocatedBytes))\(f.complete ? "" : "+")  \(f.path)  [\(f.assessment.rawValue): \(f.reasons.map(\.rawValue).joined(separator: ", "))]\n"
+                    s += "  \(size(f.ownBytes))\(f.complete ? "" : "+")\(f.sharedFiles > 0 ? " and \(f.sharedFiles) shared files" : "")  \(f.path)  [\(f.assessment.rawValue): \(f.reasons.map(\.rawValue).joined(separator: ", "))]\n"
                 }
             }
         }

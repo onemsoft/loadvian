@@ -239,12 +239,15 @@ public struct PackageToolLocator: Sendable {
         self.overrides = overrides
     }
 
-    /// The first installation whose version was checked, else the first one there is.
-    public func locate(_ tool: PackageTool) -> PackageToolProgram? {
-        if let o = overrides[tool] { return o }
+    /// Every installation at the fixed places, the ones with a checked version first.
+    public func installations(_ tool: PackageTool) -> [PackageToolProgram] {
+        if let o = overrides[tool] { return [o] }
         let found = candidates(tool).filter { $0.files.allSatisfy(Self.isRunnable) }
-        return found.first { p in p.version.map(tool.isVerified) ?? true } ?? found.first
+        func fits(_ p: PackageToolProgram) -> Bool { p.version.map(tool.isVerified) ?? true }
+        return found.filter(fits) + found.filter { !fits($0) }
     }
+
+    public func locate(_ tool: PackageTool) -> PackageToolProgram? { installations(tool).first }
 
     private func candidates(_ tool: PackageTool) -> [PackageToolProgram] {
         switch tool {
@@ -284,11 +287,17 @@ public struct PackageToolLocator: Sendable {
         return (try? JSONDecoder().decode(Package.self, from: data))?.version
     }
 
-    /// A regular file of this user or the system that not everybody can change.
+    /// A regular file of this user or the system that nobody else can change, in a folder that not everybody can change.
+    /// Homebrew's folders belong to the group of administrators; that is accepted.
     static func isRunnable(_ path: String) -> Bool {
-        var st = stat()
-        guard stat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG else { return false }
-        return (st.st_uid == getuid() || st.st_uid == 0) && st.st_mode & S_IWOTH == 0
+        guard let real = realpath(path, nil) else { return false }
+        defer { free(real) }
+        let file = String(cString: real)
+        func check(_ p: String, _ kind: mode_t, _ others: mode_t) -> Bool {
+            var st = stat()
+            return lstat(p, &st) == 0 && st.st_mode & S_IFMT == kind && (st.st_uid == getuid() || st.st_uid == 0) && st.st_mode & others == 0
+        }
+        return check(file, S_IFREG, S_IWOTH | S_IWGRP) && check((file as NSString).deletingLastPathComponent, S_IFDIR, S_IWOTH)
     }
 
     static func stamp(_ files: [String]) -> String? {
@@ -345,7 +354,19 @@ public struct PackageCacheCleaner: Sendable {
 
     /// The program and its version, asked now.
     func identify(_ tool: PackageTool) async -> Result<(PackageToolProgram, PackageToolIdentity), CleanupPathProblem> {
-        guard tool.support == .native, let program = locator.locate(tool), let stamp = PackageToolLocator.stamp(program.files) else { return .failure(.toolMissing) }
+        guard tool.support == .native else { return .failure(.toolMissing) }
+        var problem = CleanupPathProblem.toolMissing
+        for program in locator.installations(tool) {
+            switch await identify(tool, program) {
+            case .success(let v): return .success(v)
+            case .failure(let p): problem = p
+            }
+        }
+        return .failure(problem)
+    }
+
+    private func identify(_ tool: PackageTool, _ program: PackageToolProgram) async -> Result<(PackageToolProgram, PackageToolIdentity), CleanupPathProblem> {
+        guard let stamp = PackageToolLocator.stamp(program.files) else { return .failure(.toolMissing) }
         var version = program.version
         if tool == .swiftpm {
             guard let x = await toolchain(), x.isVerified else { return .failure(.toolchainUnverified) }
@@ -410,7 +431,8 @@ public struct PackageCacheCleaner: Sendable {
     }
 
     static func environment(_ tool: PackageTool, _ dir: String, cache: String) -> [String: String] {
-        var e = ["HOME": dir, "TMPDIR": dir, "XDG_CACHE_HOME": dir, "XDG_CONFIG_HOME": dir, "XDG_DATA_HOME": dir, "XDG_STATE_HOME": dir]
+        // Foundation, and with it SwiftPM, does not take the home folder from `HOME`.
+        var e = ["HOME": dir, "CFFIXED_USER_HOME": dir, "TMPDIR": dir, "XDG_CACHE_HOME": dir, "XDG_CONFIG_HOME": dir, "XDG_DATA_HOME": dir, "XDG_STATE_HOME": dir]
         switch tool {
         case .composer: (e["COMPOSER_HOME"], e["COMPOSER_CACHE_DIR"]) = (dir + "/composer", cache)
         // Another uv process holds its lock: give up instead of waiting for minutes.
@@ -423,8 +445,8 @@ public struct PackageCacheCleaner: Sendable {
 
     /// - Parameters:
     ///   - busy: a stable code when something stands in the way right before the start.
-    ///   - commit: records durably that the command starts.
-    public func clean(_ tool: PackageTool, approved: CleanupIdentity, busy: @Sendable () -> String?, commit: () -> Bool) async -> PackageCacheCleanResult {
+    ///   - commit: records durably that the command starts, with the private folder it runs in.
+    public func clean(_ tool: PackageTool, approved: CleanupIdentity, busy: @Sendable () -> String?, commit: (String) -> Bool) async -> PackageCacheCleanResult {
         guard case .packageCache(tool, let path, let cache, _, let before, let program) = approved else { return .refused("identity_changed") }
         // Starting the tool to ask for its version is over before the last look at the folder.
         guard case .success(let (found, now)) = await identify(tool), now == program else { return .refused("tool_changed") }
@@ -443,7 +465,7 @@ public struct PackageCacheCleaner: Sendable {
             guard case .success(let o) = PackageCacheInspector.observe(tool, home: home), o.path == path, o.cache == cache, o.content == before else {
                 return .refused("content_changed")
             }
-            guard commit() else { return .refused("journal_failed") }
+            guard commit(dir) else { return .refused("journal_failed") }
             let spec = CommandSpec(executablePath: found.files[0], arguments: Self.arguments(tool, script: Array(found.files.dropFirst()), cache: path, work: dir),
                                    label: tool.rawValue + " cache", timeout: Self.timeout, maxStdoutBytes: 64 * 1024,
                                    workingDirectory: dir, extraEnvironment: Self.environment(tool, dir, cache: path))
@@ -455,6 +477,8 @@ public struct PackageCacheCleaner: Sendable {
                     return r.succeeded ? nil : "tool_failed"
                 } catch CommandError.timedOut { return "tool_timeout" } catch { return "tool_failed" }
             }.value
+            // Something the tool started can outlive it. As long as it runs nobody can say what is gone.
+            if isRunning(in: dir, sure: code == nil) { return .uncertain("tool_running") }
             return judge(tool, before: before, code: code)
         }
         return result ?? .refused("private_folder_failed")
@@ -476,8 +500,36 @@ public struct PackageCacheCleaner: Sendable {
         return code.map { .partial(s, $0) } ?? .cleaned(s)
     }
 
+    /// Whether a process works in the private folder: the tool starts there, and what it starts inherits it.
+    /// - Parameter sure: the tool ended by itself, so that one unreadable process of another program does not matter.
+    private func isRunning(in dir: String, sure: Bool) -> Bool {
+        switch openUse(dir) {
+        case .none: false
+        case .inUse: true
+        case .unknown: !sure
+        }
+    }
+
     /// After an interruption: the tool may still run, because it is a process of its own.
-    public func reconcile(_ tool: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult {
+    /// - Parameter folder: the private folder recorded before the tool started; nil when it was not started.
+    public func reconcile(_ tool: PackageTool, recorded: CleanupIdentity, folder: String?) -> PackageCacheReconcileResult {
+        if let folder {
+            guard Self.isPrivateFolder(folder) else { return .unknown("identity_changed") }
+            // Only Loadvian removes this folder, and only after the tool ended.
+            if access(folder, F_OK) == 0 {
+                switch openUse(folder) {
+                case .none: break
+                case .inUse: return .unknown("tool_running")
+                case .unknown: return .unknown("open_files_unknown")
+                }
+            } else if errno != ENOENT { return .unknown("unreadable") }
+        }
+        let r = settle(tool, recorded: recorded)
+        if let folder, case .ended = r { try? FileManager.default.removeItem(atPath: folder) }
+        return r
+    }
+
+    private func settle(_ tool: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult {
         guard case .packageCache(tool, let path, let cache, _, let before, _) = recorded else { return .unknown("identity_changed") }
         switch openUse(path) {
         case .none: break
@@ -492,11 +544,25 @@ public struct PackageCacheCleaner: Sendable {
     }
 
     private func withPrivateFolder<T: Sendable>(_ body: (String) async -> T) async -> T? {
-        var template = Array((NSTemporaryDirectory() + "loadvian-tool.XXXXXX").utf8CString)
+        var template = Array((NSTemporaryDirectory() + Self.folderPrefix + "XXXXXX").utf8CString)
         guard let made = mkdtemp(&template), let real = realpath(made, nil) else { return nil }
         let dir = String(cString: real)
         free(real)
-        defer { try? FileManager.default.removeItem(atPath: dir) }
-        return await body(dir)
+        let r = await body(dir)
+        // The folder is what tells later whether the tool still runs.
+        if openUse(dir) != .inUse { try? FileManager.default.removeItem(atPath: dir) }
+        return r
+    }
+
+    static let folderPrefix = "loadvian-tool."
+
+    /// A path that `withPrivateFolder` can have made: right below this user's temporary folder, a real folder if it exists.
+    static func isPrivateFolder(_ path: String) -> Bool {
+        guard let real = realpath(NSTemporaryDirectory(), nil) else { return false }
+        defer { free(real) }
+        let name = (path as NSString).lastPathComponent
+        guard path == String(cString: real) + "/" + name, name.hasPrefix(folderPrefix), name.count == folderPrefix.count + 6 else { return false }
+        var st = stat()
+        return lstat(path, &st) != 0 || (st.st_mode & S_IFMT == S_IFDIR && st.st_uid == getuid())
     }
 }

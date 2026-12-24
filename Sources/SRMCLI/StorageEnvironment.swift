@@ -24,6 +24,8 @@ public struct StorageEnvironment: Sendable {
     public var applicationDirectories: [String]?
     /// M8-B: fixed standalone Codex CLI locations (nil: defaults; existence only, never executed).
     public var standaloneCodexLocations: [String]?
+    /// Test seam: programs of package tools to use instead of the installed ones.
+    var packageTools: [PackageTool: PackageToolProgram] = [:]
 
     public init(resolver: StorageRootResolver,
                 volume: @escaping @Sendable (MeasurementTimestamp) -> StorageVolume?,

@@ -37577,13 +37577,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Packages that a tool installed for one project. With a lock file the same versions can be installed again."
+            "value": "Packages that a tool installed for one project. With a lock file the same versions can be installed again. The size leaves out storage shared with other files."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bir aracın tek bir proje için kurduğu paketler. Kilit dosyası varsa aynı sürümler yeniden kurulabilir."
+            "value": "Bir aracın tek bir proje için kurduğu paketler. Kilit dosyası varsa aynı sürümler yeniden kurulabilir. Boyuta başka dosyalarla paylaşılan alan dahil değildir."
           }
         }
       }
@@ -37594,13 +37594,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ in %2$@ folders can be installed again and seem unused."
+            "value": "At least %1$@ in %2$@ folders can be installed again; no sign of use for 30 days."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$@ klasördeki %1$@ yeniden kurulabilir ve kullanılmıyor görünüyor."
+            "value": "%2$@ klasörde en az %1$@ yeniden kurulabilir; 30 gündür kullanım izi yok."
           }
         }
       }
@@ -37849,13 +37849,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Projects without recent work"
+            "value": "Projects without a sign of use"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yakın zamanda çalışılmayan projeler"
+            "value": "Kullanım izi olmayan projeler"
           }
         }
       }
@@ -37866,13 +37866,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No change and no Git activity for 30 days. For your information: Loadvian never suggests deleting source code."
+            "value": "No change, Git activity or recorded read for 30 days. macOS does not record every use. Loadvian never suggests deleting source code."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "30 gündür değişiklik ve Git etkinliği yok. Bilgi içindir: Loadvian kaynak kodu silmeyi asla önermez."
+            "value": "30 gündür değişiklik, Git etkinliği veya kayıtlı okuma yok. macOS her kullanımı kaydetmez. Loadvian kaynak kodu silmeyi asla önermez."
           }
         }
       }
@@ -38070,13 +38070,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Project unused for 30 days"
+            "value": "No sign of use for 30 days"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Proje 30 gündür kullanılmıyor"
+            "value": "30 gündür kullanım izi yok"
           }
         }
       }
@@ -38155,13 +38155,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unused for 180 days by every known date"
+            "value": "Not changed or opened for 180 days, as far as macOS recorded"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bilinen tüm tarihlere göre 180 gündür kullanılmıyor"
+            "value": "macOS kayıtlarına göre 180 gündür değiştirilmedi ve açılmadı"
           }
         }
       }
@@ -38740,6 +38740,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Şu anda başka bir program çalıştırıyor"
+          }
+        }
+      }
+    },
+    "quit.refusal.unknown_kind": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kind of app not known well enough"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamanın türü yeterince bilinmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.code.tool_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tool is still running. Look again when it has ended"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç hâlâ çalışıyor. Bittiğinde yeniden bakın"
           }
         }
       }

@@ -9,6 +9,8 @@ public enum QuitRefusal: String, Sendable, Hashable, CaseIterable {
     case system
     case developerTool = "developer_tool"
     case aiTool = "ai_tool"
+    /// The app does not say what kind it is, or a kind that developer tools use too.
+    case unknownKind = "unknown_kind"
     /// A program that is not part of the app runs below it, such as a shell, a build or a script.
     case workBelow = "work_below"
 }
@@ -52,6 +54,13 @@ public enum QuitPolicy {
                             "com.google.android.studio", "com.sublimetext.", "com.sublimemerge", "dev.zed.", "com.panic.", "com.barebones.bbedit", "com.macromates.", "org.vim.", "org.gnu.Emacs",
                             "com.docker.", "dev.kdrag0n.MacVirt", "dev.orbstack.", "com.utmapp.", "com.parallels.", "com.vmware.", "org.virtualbox.", "com.github.GitHubClient", "com.beyondcode.",
                             "de.beyondco.", "com.tinyapp.", "com.sequel-ace.", "com.postmanlabs."]
+    /// Kinds of apps that are offered. Everything else, such as utilities, may be a tool that a list of names misses.
+    static let ordinary: Set<String> = Set(["books", "business", "education", "entertainment", "finance", "food-and-drink", "games", "graphics-design", "healthcare-fitness", "lifestyle",
+                                            "medical", "music", "news", "photography", "productivity", "reference", "social-networking", "sports", "travel", "video", "weather"]
+        .map { "public.app-category." + $0 })
+    /// Browsers and mail that name another kind or none.
+    static let known: Set<String> = ["com.apple.Safari", "com.apple.mail", "com.google.Chrome", "com.brave.Browser", "org.mozilla.firefox", "com.microsoft.edgemac", "com.operasoftware.Opera",
+                                     "com.vivaldi.Vivaldi", "company.thebrowser.Browser"]
     static let system: Set<String> = ["com.apple.finder", "com.apple.dock", "com.apple.systempreferences", "com.apple.ActivityMonitor", "com.apple.loginwindow", "com.onemsoft.labs.loadvian"]
 
     /// - Parameter processes: the process table read just now.
@@ -61,7 +70,10 @@ public enum QuitPolicy {
         }
         var below: [ProcessRecord] = []
         var seen: Set<Int32> = [app.pid]
-        var level = [app.pid]
+        // Helpers inside the app that macOS started for it hang below launchd; what they run counts as well.
+        let helpers = processes.values.filter { $0.identity.pid != app.pid && $0.executablePath?.hasPrefix(bundle + "/") == true && seen.insert($0.identity.pid).inserted }
+        below += helpers
+        var level = [app.pid] + helpers.map(\.identity.pid)
         let children = Dictionary(grouping: processes.values, by: \.parentPID)
         while !level.isEmpty {
             let next = level.flatMap { children[$0] ?? [] }.filter { seen.insert($0.identity.pid).inserted }
@@ -92,6 +104,7 @@ public enum QuitPolicy {
             guard let path = p.executablePath else { return false }
             return path.hasPrefix(bundle + "/") || rules.systemPathPrefixes.contains { path.hasPrefix($0) }
         }
-        return own ? nil : .workBelow
+        if !own { return .workBelow }
+        return category.map(ordinary.contains) == true || known.contains(id) || category?.hasSuffix("-games") == true ? nil : .unknownKind
     }
 }

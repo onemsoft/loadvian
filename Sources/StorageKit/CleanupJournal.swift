@@ -33,6 +33,8 @@ public struct CleanupJournalRecord: Sendable, Hashable, Codable, Identifiable {
     public var result: CleanupItemResult?
     /// Something is left in staging. Cleared when a later operation removed it.
     public var hasLeftover: Bool
+    /// Package cache: the private folder the tool runs in, recorded before it starts. It tells whether the tool still runs.
+    public var toolFolder: String?
 
     public init(id: String, operation: CleanupOperation, target: CleanupTarget, directory: String, label: String, location: String,
                 planID: String, approvalID: String, surface: CleanupApprovalSurface, identity: CleanupIdentity, startedAt: Date) {

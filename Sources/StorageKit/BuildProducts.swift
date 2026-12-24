@@ -338,12 +338,28 @@ public enum OpenUse: Sendable, Hashable {
 public enum OpenHandleScanner {
     public static func scan(under prefix: String) -> OpenUse {
         let needle = Array(prefix.utf8)
+        return scan { below($0, needle) }
+    }
+
+    /// Which of the folders are in use, in one pass over the processes; nil when a process could not be read.
+    public static func used(_ folders: [String]) -> Set<String>? {
+        let needles = folders.map { ($0, Array($0.utf8)) }
+        var out: Set<String> = []
+        let r = scan { path in
+            for (f, n) in needles where below(path, n) { out.insert(f) }
+            return false
+        }
+        return r == .unknown ? nil : out
+    }
+
+    /// - Parameter match: gets each path as a C string; true ends the pass.
+    private static func scan(_ match: (UnsafeRawBufferPointer) -> Bool) -> OpenUse {
         var pids = [pid_t](repeating: 0, count: 16_384)
         let bytes = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), &pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
         guard bytes > 0, Int(bytes) < pids.count * MemoryLayout<pid_t>.stride else { return .unknown }
         var unknown = false
         for pid in pids.prefix(Int(bytes) / MemoryLayout<pid_t>.stride) where pid > 0 && pid != getpid() {
-            switch use(pid, needle) {
+            switch use(pid, match) {
             case .inUse: return .inUse
             case .unknown: unknown = true
             case .none: break
@@ -352,20 +368,19 @@ public enum OpenHandleScanner {
         return unknown ? .unknown : .none
     }
 
-    private static func below<T>(_ path: inout T, _ needle: [UInt8]) -> Bool {
-        withUnsafeBytes(of: &path) { raw in
-            guard raw.count > needle.count, raw.prefix(needle.count).elementsEqual(needle) else { return false }
-            return raw[needle.count] == 0 || raw[needle.count] == UInt8(ascii: "/")
-        }
+    private static func below(_ raw: UnsafeRawBufferPointer, _ needle: [UInt8]) -> Bool {
+        guard raw.count > needle.count, raw.prefix(needle.count).elementsEqual(needle) else { return false }
+        return raw[needle.count] == 0 || raw[needle.count] == UInt8(ascii: "/")
     }
 
-    private static func use(_ pid: pid_t, _ needle: [UInt8]) -> OpenUse {
+    private static func use(_ pid: pid_t, _ match: (UnsafeRawBufferPointer) -> Bool) -> OpenUse {
+        func below<T>(_ path: inout T) -> Bool { withUnsafeBytes(of: &path, match) }
         /// A process that ended meanwhile (or a zombie) uses nothing.
         func failed() -> OpenUse { errno == ESRCH ? .none : .unknown }
         var cwd = proc_vnodepathinfo()
         errno = 0
         guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &cwd, Int32(MemoryLayout<proc_vnodepathinfo>.size)) > 0 else { return failed() }
-        if below(&cwd.pvi_cdir.vip_path, needle) || below(&cwd.pvi_rdir.vip_path, needle) { return .inUse }
+        if below(&cwd.pvi_cdir.vip_path) || below(&cwd.pvi_rdir.vip_path) { return .inUse }
 
         let stride = MemoryLayout<proc_fdinfo>.stride
         var fds: [proc_fdinfo] = []
@@ -383,14 +398,14 @@ public enum OpenHandleScanner {
             var info = vnode_fdinfowithpath()
             // A descriptor closed since the listing is not in use any more.
             guard proc_pidfdinfo(pid, f.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, Int32(MemoryLayout<vnode_fdinfowithpath>.size)) > 0 else { continue }
-            if below(&info.pvip.vip_path, needle) { return .inUse }
+            if below(&info.pvip.vip_path) { return .inUse }
         }
         // Mapped files, which include the executable and every loaded library that is not in the shared cache.
         var address: UInt64 = 0
         while true {
             var region = proc_regionwithpathinfo()
             guard proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, address, &region, Int32(MemoryLayout<proc_regionwithpathinfo>.size)) > 0 else { break }
-            if region.prp_vip.vip_vi.vi_stat.vst_ino != 0, below(&region.prp_vip.vip_path, needle) { return .inUse }
+            if region.prp_vip.vip_vi.vi_stat.vst_ino != 0, below(&region.prp_vip.vip_path) { return .inUse }
             let next = region.prp_prinfo.pri_address &+ region.prp_prinfo.pri_size
             guard next > address else { break }
             address = next

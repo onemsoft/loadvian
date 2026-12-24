@@ -99,7 +99,7 @@ struct DiscoveryPage: View {
     }
 
     @ViewBuilder private func dependencies(_ r: DiscoveryReport) -> some View {
-        let all = r.projects.flatMap(\.dependencies).sorted { ($0.allocatedBytes, $1.path) > ($1.allocatedBytes, $0.path) }
+        let all = r.projects.flatMap(\.dependencies).sorted { ($0.ownBytes, $1.path) > ($1.ownBytes, $0.path) }
         if all.isEmpty {
             Card { EmptyStateView(symbol: "shippingbox", title: L("discover.dependencies.none"), message: L("discover.dependencies.none.message", Fmt.count(r.projects.count))) }
         } else {
@@ -108,7 +108,7 @@ struct DiscoveryPage: View {
                 Text(L("discover.dependencies.sum", Fmt.diskBytes(r.regenerableBytes), Fmt.count(all.filter { $0.assessment == .regenerable }.count)))
                     .font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Rows(items: all) {
-                    FindingRow(path: $0.path, bytes: $0.allocatedBytes, assessment: $0.assessment, reasons: $0.reasons,
+                    FindingRow(path: $0.path, bytes: $0.ownBytes, assessment: $0.assessment, reasons: $0.reasons,
                                detail: $0.sharedFiles > 0 ? L("discover.shared", Fmt.count($0.sharedFiles)) : nil)
                 }
             }

@@ -120,8 +120,8 @@ public protocol CleanupSystem: Sendable {
     /// M19: the cache of a package tool, everything in it and the program that would clean it.
     func observePackageCache(_ tool: PackageTool) async -> Result<CleanupIdentity, CleanupPathProblem>
     /// M19: runs the tool's own command. `commit` records durably that it starts.
-    func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: () -> Bool) async -> PackageCacheCleanResult
-    func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult
+    func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: (String) -> Bool) async -> PackageCacheCleanResult
+    func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity, folder: String?) -> PackageCacheReconcileResult
     /// Free space of the volume an operation on this target works on.
     func freeSpace(for target: CleanupTarget) -> VolumeSpace?
     /// Gives the volume a moment to account for freed space before it is read again.
@@ -143,8 +143,8 @@ extension CleanupSystem {
                                        committed: Bool) -> BuildReconcileResult { .unknown("feature_disabled") }
     public func settle() async {}
     public func observePackageCache(_ tool: PackageTool) async -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
-    public func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: () -> Bool) async -> PackageCacheCleanResult { .refused("feature_disabled") }
-    public func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult { .unknown("feature_disabled") }
+    public func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: (String) -> Bool) async -> PackageCacheCleanResult { .refused("feature_disabled") }
+    public func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity, folder: String?) -> PackageCacheReconcileResult { .unknown("feature_disabled") }
     public func freeSpace(for target: CleanupTarget) -> VolumeSpace? { freeSpace() }
 
     /// The identity an approval for this target is bound to. The rest of an interrupted removal is only recognized through
@@ -479,9 +479,10 @@ public struct CleanupExecutor: Sendable {
         }
         if case .packageCache(let tool) = a.target {
             let free = system.freeSpace(for: a.target)
-            let cleaned = await system.cleanPackageCache(tool, approved: identity, commit: {
+            let cleaned = await system.cleanPackageCache(tool, approved: identity, commit: { folder in
                 guard let journal, var record = journalRecord else { return false }
                 record.phase = .removing
+                record.toolFolder = folder
                 record.updatedAt = system.now().wallClock
                 guard (try? journal.save(record)) != nil else { return false }
                 journalRecord = record
@@ -690,7 +691,9 @@ public enum CleanupReconciler {
             }
         }
         if let record, case .packageCache(let tool) = record.target {
-            switch system.reconcilePackageCache(tool, recorded: record.identity) {
+            // Started without a note of where: nobody can say whether the tool still runs.
+            if record.phase == .removing, record.toolFolder == nil { return (nil, nil, "identity_missing") }
+            switch system.reconcilePackageCache(tool, recorded: record.identity, folder: record.toolFolder) {
             case .unknown(let code): return (nil, nil, code)
             case .ended(let changed):
                 let ran = record.phase != .prepared && changed
@@ -864,6 +867,10 @@ public struct LiveCleanupSystem: CleanupSystem {
     var locateOverride: (@Sendable (FileIdentity) -> TrashLookup)?
     /// Test seam: the programs of the package tools; nil finds the installed ones of this Mac.
     var toolOverrides: [PackageTool: PackageToolProgram] = [:]
+    /// Test seam: running builds as the test says, because a test run is a build itself; nil reads the processes of this Mac.
+    var activityOverride: ActivityObservation?
+    /// Test seam: the memory pressure as the test says; nil reads the one of this Mac.
+    var pressureOverride: MemoryPressureState?
 
     /// - Parameters:
     ///   - testHome: nil observes the user's own home; changes follow the release gate.
@@ -988,18 +995,18 @@ public struct LiveCleanupSystem: CleanupSystem {
         await packageCaches.observe(tool, isCancelled: { Task.isCancelled })
     }
 
-    public func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: () -> Bool) async -> PackageCacheCleanResult {
+    public func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: (String) -> Bool) async -> PackageCacheCleanResult {
         guard pilot == nil, CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: testHome) else { return .refused("production_execution_locked") }
         return await packageCaches.clean(tool, approved: approved, busy: {
             guard tool == .swiftpm else { return nil }
-            let a = activity(at: clock.now())
+            let a = activityOverride ?? activity(at: clock.now())
             let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]
             return builds.contains(true) ? "active_build_or_test" : builds.contains(nil) ? "activity_unknown" : nil
         }, commit: commit)
     }
 
-    public func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity) -> PackageCacheReconcileResult {
-        packageCaches.reconcile(tool, recorded: recorded)
+    public func reconcilePackageCache(_ tool: PackageTool, recorded: CleanupIdentity, folder: String?) -> PackageCacheReconcileResult {
+        packageCaches.reconcile(tool, recorded: recorded, folder: folder)
     }
 
     public func freeSpace(for target: CleanupTarget) -> VolumeSpace? {
@@ -1027,6 +1034,7 @@ public struct LiveCleanupSystem: CleanupSystem {
     }
 
     public func pressure() -> MemoryPressureState {
+        if let pressureOverride { return pressureOverride }
         var level: Int32 = 0
         var size = MemoryLayout<Int32>.size
         guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else {

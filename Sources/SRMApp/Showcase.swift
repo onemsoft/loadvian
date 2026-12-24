@@ -70,7 +70,7 @@ enum ShowcaseFactory {
         let w = NSHomeDirectory() + "/Work"
         var r = DiscoveryReport(folders: [w], collectedAt: now)
         func dep(_ p: String, _ n: String, _ b: UInt64, _ c: DiscoveryClass, _ why: [DiscoveryReason], shared: Int = 0) -> DependencyFolder {
-            DependencyFolder(path: w + "/" + p + "/" + n, name: n, allocatedBytes: b, sharedFiles: shared, files: 20_000, complete: true, assessment: c, reasons: why)
+            DependencyFolder(path: w + "/" + p + "/" + n, name: n, allocatedBytes: b, ownBytes: b, sharedFiles: shared, files: 20_000, complete: true, assessment: c, reasons: why)
         }
         r.projects = [
             ProjectFinding(path: w + "/demo-shop", markers: ["package.json"], use: .inactive, lastSourceChange: ago(140), lastGitActivity: ago(138),
