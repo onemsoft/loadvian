@@ -330,8 +330,9 @@ final class AICleanupReviewTests: XCTestCase {
     }
 
     func testExistingExecutorAllowListIsUnchangedAndAIRootsNeverAuthorizeCleanup() {
-        XCTAssertEqual(Set(CleanupOperation.allCases), [.trashDerivedData, .deleteUnavailableSimulator, .deleteBuildProducts])
-        XCTAssertEqual(CleanupOperation.allCases.filter(\.isExecutable), [.deleteBuildProducts])
+        XCTAssertEqual(Set(CleanupOperation.allCases), [.trashDerivedData, .deleteUnavailableSimulator, .deleteBuildProducts, .cleanPackageCache])
+        // M19 added the cache command of a package tool; it names a tool, never a path, so no AI folder can be its target.
+        XCTAssertEqual(CleanupOperation.allCases.filter(\.isExecutable), [.deleteBuildProducts, .cleanPackageCache])
         for spec in AIRootCatalog.all + [syntheticRoot] {
             XCTAssertEqual(AIRootOperation.allCases.filter { spec.authorizes($0) }, [.metadataInventory], spec.id)
         }

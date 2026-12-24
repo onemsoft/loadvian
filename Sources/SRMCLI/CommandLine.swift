@@ -106,6 +106,7 @@ public enum SRMCommandLine {
 
         COMMANDS:
           status               Host, Xcode, simulator and memory-pressure summary
+          discover <folder>... Projects with their dependency folders, large and old files (read-only; --duplicates compares contents)
           recommendations      What slows this Mac down, uses its space and can be done now, with the evidence
                                ([--socket <path>]; uses saved scans, never starts one; changes nothing)
           devices list         Simulator devices (from `xcrun simctl list -j`)
@@ -452,6 +453,9 @@ public enum SRMCommandLine {
         if arguments.first(where: { !$0.hasPrefix("-") }) == RecommendationsCLI.group, !arguments.contains("-h"),
            !arguments.contains("--help") {
             return await RecommendationsCLI.run(arguments, dependencies)
+        }
+        if arguments.first(where: { !$0.hasPrefix("-") }) == DiscoveryCLI.group, !arguments.contains("-h"), !arguments.contains("--help") {
+            return await DiscoveryCLI.run(arguments, dependencies)
         }
         if AIHistoryCLI.handles(arguments), !arguments.contains("-h"), !arguments.contains("--help") {
             return AIHistoryCLI.run(arguments, dependencies)
