@@ -6,7 +6,7 @@ Status: **prepared, not published** (M5-D). Nothing below exists publicly until 
 
 <https://github.com/onemsoft/loadvian/releases/tag/v1.4.0>. Tag `v1.4.0` (annotated) and `main` on `df54aedf6393379bdc8a550c79f1a31dc4d4e783`; the DMG is `rc-e975e70`, never rebuilt ([manifest](../release/v1.4.0/RC_MANIFEST.md)). The published asset was downloaded once: SHA-256 and staple are correct.
 
-Homebrew tap updated to 1.4.0; `brew style` passed. **Not run:** `brew audit --cask --strict --online`, `brew install` and `brew upgrade`, because Homebrew asks to trust the tap first (`brew trust onemsoft/tap`), a setting of the user. The website is open; texts are in [WEBSITE.md](../release/v1.4.0/WEBSITE.md).
+Homebrew tap updated to 1.4.0; `brew style` passed. **Not run:** `brew audit --cask --strict --online`, `brew install` and `brew upgrade`, because Homebrew asks to trust the tap first (`brew trust onemsoft/tap`), a setting of the user. The website is live with 1.4.0 (`loadvian-web` `7cc1df2`, 2026-12-24): all 44 pages of the sitemap answer 200 and the download link and checksum are those of the release. Nothing was submitted to IndexNow.
 
 ## v1.3.0 public release (M15, published 2026-12-23, D-288)
 
