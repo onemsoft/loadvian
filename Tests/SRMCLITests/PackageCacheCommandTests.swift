@@ -171,22 +171,30 @@ final class PackageCacheCommandTests: XCTestCase {
     }
 
     /// D-407: one named cache of another home, here a synthetic one; everything else of it is refused.
-    func testATrialCacheIsTheOnlyOneThatCanBeCleaned() async throws {
+    func testATrialCacheIsTheOnlyOneThatCanBeCleaned() async throws { try await trialCache(realNpm: false) }
+
+    func testATrialCacheIsCleanedByTheRealNpm() async throws {
+        guard PackageToolLocator(home: StorageRootResolver().homeDirectory).locate(.npm) != nil else { throw XCTSkip("npm 11 is not installed") }
+        try await trialCache(realNpm: true)
+    }
+
+    private func trialCache(realNpm: Bool) async throws {
         let user = home + "/user", mine = user + "/.npm/_cacache", other = user + "/Library/Caches/pip"
         try fill("user/.npm/_cacache")
         try fill("user/.npm/_npx")
         try fill("user/Library/Caches/pip/http")
         try fill(".npm/_cacache")
-        try useFakeNpm("rm -rf \"$c/_cacache\"")
+        if !realNpm { try useFakeNpm("rm -rf \"$c/_cacache\"") }
         let resolver = StorageRootResolver(homeDirectory: user), service = home + "/service"
         let pilot = try XCTUnwrap(CleanupPilot(cache: "npm", resolver: resolver))
         for n in ["pnpm", "yarn-berry", "homebrew", "x", CleanupCommandTests.dd] { XCTAssertNil(CleanupPilot(cache: n), n) }
         try fm.createDirectory(atPath: service, withIntermediateDirectories: true)
         XCTAssertTrue(fm.createFile(atPath: service + "/loadviand.lock", contents: nil, attributes: [.posixPermissions: 0o600]))
         let still = ProductionStandstill.acquire(stateDirectory: service, socketPath: home + "/none.sock", legacyRunning: { false })
-        let tools = base.system.live.toolOverrides
+        let tools = realNpm ? [:] : base.system.live.toolOverrides
+        let runner: any CommandRunner = realNpm ? GuardedRunner() : ProcessCommandRunner()
         func live(_ test: CleanupTestHome?, _ s: ProductionStandstill?) -> LiveCleanupSystem {
-            var l = LiveCleanupSystem(testHome: test, pilot: pilot, standstill: s, toolchain: { BuildToolchain(version: "27.3", build: "27C47") })
+            var l = LiveCleanupSystem(runner: runner, testHome: test, pilot: pilot, standstill: s, toolchain: { BuildToolchain(version: "27.3", build: "27C47") })
             l.toolOverrides = tools
             return l
         }
