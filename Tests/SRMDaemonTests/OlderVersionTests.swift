@@ -53,7 +53,7 @@ final class OlderVersionTests: XCTestCase {
             snapshots: SnapshotSources(observedDevices: { .success([ObservedDevice(udid: udid, name: "iPhone", bootState: "Shutdown",
                                                                                   runtime: "iOS 26.5")]) }),
             processes: FixtureProcessObserver([ObservedProcess(pid: 500, startMicroseconds: 1, arguments: ["launchd_sim", "/x/Devices/\(udid)/data"],
-                                                               executablePath: "/x/sbin/launchd_sim")]),
+                                                               executablePath: "/x/RuntimeRoot/sbin/launchd_sim")]),
             trustedSurface: TrustedSurfacePolicy { _ in .trusted(.cli) })
         try s.start()
         let c = try IPCClient(socketPath: dirs.socket, timeoutMilliseconds: 5_000)

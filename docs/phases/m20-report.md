@@ -119,7 +119,7 @@ Tam sette atlanan 13 test ayrıca ele alındı:
 | `PhysicalOptimizationTests` (7) | Onaylı, silinebilir bir simülatör ister | **NOT RUN** |
 | `PerformanceTests`, hizmet (4) | İsteğe bağlı ölçüm | Geçti. Biri önce hata verdi: test yeni bağlantı sınırını aşıyordu. Test düzeltildi, sınır değişmedi |
 | `StoragePerformanceTests` (1) | İsteğe bağlı ölçüm | Geçti |
-| `OlderVersionTests` (1) | Eski 1.2.0-rc2 hizmetini ister | **Başarısız**: Mac'te simülatörü belirlenemeyen bir süreç çalışırken hizmet işlemi reddetti (`host_process`). Ret tasarıma uygundur (D-223), ancak eski sürüm karşısındaki koruma bu sürümde yeniden kanıtlanmadı. TD-4010 |
+| `OlderVersionTests` (1) | Eski 1.2.0-rc2 hizmetini ister | Bu adayda **başarısız**. **Düzeltme:** İlk raporda neden olarak Mac'teki bir süreç yazılmıştı; bu yanlıştı. Hata testin kendi yapay verisindeydi. Düzeltildi ve geçti: `m20-real-world-validation.md` |
 
 uv ve Yarn bu Mac'te kurulu olmadığı için gerçek araçlarıyla çalışan testler onları kapsamadı; son kanıt M19'dandır.
 
@@ -144,7 +144,7 @@ uv ve Yarn bu Mac'te kurulu olmadığı için gerçek araçlarıyla çalışan t
 | V-2505 | iOS 27.x ve iPad | Kapalı kalır |
 | V-2902 | İmzalı yayın derlemesinin ölçümü | Yayından önce |
 | D-411 | Kullanılan çekirdek çağrısı ileride kaldırılabilir | Düşük, eski yola dönüş var |
-| TD-4010 (yeni) | Eski sürüm testi Mac'teki süreçlere bağlı | Düşük |
+| TD-4010 | Eski sürüm testindeki hatalı yapay veri | Kapandı, `m20-real-world-validation.md` |
 | TD-4001, TD-4002, TD-4004 | M19'dan kalanlar | Düşük |
 
 Bilinen açık Critical veya High bulgu yok. Bu, geliştiren oturumun değerlendirmesidir.
