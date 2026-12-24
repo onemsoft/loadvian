@@ -86,7 +86,7 @@ extension AppModel {
         i.processes = attribution.map(ProcessFacts.make)
         i.simulators = simulators.map {
             SimulatorFacts.make($0, pinned: pins.udids, optimization: optimization.statuses.mapValues(OptimizationFact.make),
-                                unfinished: optimization.unfinished)
+                                unfinished: optimization.unfinished, loads: simulatorLoads.loads)
         }
         i.runtimes = (developerStorage ?? storage).map { RuntimeFacts.make($0.runtimes, at: $0.collectedAt.wallClock) }
         if let s = storage, let d = developerStorage, s.collectedAt.wallClock > d.collectedAt.wallClock {

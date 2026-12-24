@@ -36295,6 +36295,74 @@
           }
         }
       }
+    },
+    "advice.evidence.highest_simulator_cpu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highest load (of one core)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En yüksek yük (tek çekirdeğe göre)"
+          }
+        }
+      }
+    },
+    "advice.evidence.simulator_memory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its memory now"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anki belleği"
+          }
+        }
+      }
+    },
+    "advice.rule.simulators.seems_idle.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A running simulator seems idle"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışan bir simülatör boşta görünüyor"
+          }
+        }
+      }
+    },
+    "advice.rule.simulators.seems_idle.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not reserved and hardly used the processor in the last minutes. If you do not need it, shut it down in Xcode or Simulator."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayrılmamış ve son dakikalarda işlemciyi neredeyse hiç kullanmadı. Gerekmiyorsa Xcode veya Simulator'da kapatın."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

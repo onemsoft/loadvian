@@ -102,6 +102,7 @@ final class AppModel {
     private(set) var history = RingBuffer<HostHistoryPoint>(capacity: 300)
     private(set) var volume: VolumeReading?
     private(set) var attribution: AttributionScan?
+    private(set) var simulatorLoads = SimulatorLoadHistory()
     private(set) var attributionUnavailable = false
 
     // MARK: Simulators and storage (on demand)
@@ -691,6 +692,7 @@ final class AppModel {
                 switch result {
                 case .success(let s):
                     self.attribution = s
+                    self.simulatorLoads.add(s)
                     self.attributionUnavailable = false
                 case .failure:
                     self.attributionUnavailable = true

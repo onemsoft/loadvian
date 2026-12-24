@@ -342,6 +342,54 @@ final class AdvisorEngineTests: XCTestCase {
         XCTAssertEqual(ai.recommendations.first?.subjects.map(\.name), ["Codex CLI", "Cursor 2"])
     }
 
+    func testAQuietSimulatorSeemsIdleOnlyWithEnoughEvidence() throws {
+        func load(_ cpu: [Double] = [0.4, 1, 0.2], seconds: Double = 180, ago: Double = 1) -> SimulatorLoad {
+            SimulatorLoad(observedAt: now - ago, windowSeconds: seconds, cpuPercent: cpu, footprintBytes: 2 * gb)
+        }
+        func input(_ l: SimulatorLoad?, pinned: Bool = false, _ edit: (inout AdvisorInput) -> Void = { _ in }) -> AdvisorReport {
+            run { i in
+                var s = self.sim(self.a, pinned: pinned)
+                s.load = l
+                i.simulators?.devices = [s]
+                i.optimizer = nil
+                edit(&i)
+            }
+        }
+        let r = try XCTUnwrap(input(load()).recommendations.first)
+        XCTAssertEqual(r.rule, .simulatorIdle)
+        XCTAssertEqual(r.action.availability, .reviewOnly)
+        XCTAssertEqual(r.action.reasons, [.notDoneByLoadvian])
+        XCTAssertTrue(r.limitations.contains(.simulatorMayBeInUse))
+        XCTAssertEqual(evidence(r, .highestSimulatorCPU)?.value, .percent(1))
+        XCTAssertEqual(evidence(r, .simulatorMemory)?.value, .bytes(2 * gb))
+        for quiet in [input(nil), input(load([0.1, 0.1])), input(load(seconds: 60)), input(load([0.1, 30, 0.1])), input(load(ago: 3_600)), input(load(), pinned: true),
+                      input(load()) { $0.coordination?.leasedDevices = [self.a] }, input(load()) { $0.coordination?.managedDevices = [self.a] },
+                      input(load()) { $0.coordination?.activeWorkloads = 1 }, input(load()) { $0.coordination?.leasedDevices = nil }, input(load()) { $0.coordination = nil }] {
+            XCTAssertFalse(rules(quiet).contains(.simulatorIdle))
+        }
+    }
+
+    func testSimulatorReadingsStartOverAfterAGapOrARestart() {
+        func scan(_ s: Double, pid: Int32 = 10, cpu: Double? = 1) -> AttributionScan {
+            let at = MeasurementTimestamp(wallClock: now + s, monotonicNanoseconds: 0, uptimeNanoseconds: 0)
+            let value: Measured<Double> = cpu.map { .valid($0, unit: "%", source: "t") } ?? .missing(unit: "%", source: "t", validity: .insufficientData)
+            return AttributionScan(collectedAt: at, scanDurationSeconds: 0, processesListed: 1, processesRead: 1, exitedDuringScan: 0, deniedBasicInfo: 0, groups: [],
+                                   simulatorDevices: [SimulatorDeviceAttribution(udid: a.lowercased(), status: .matchedPartial, launchdSimPID: pid, processCount: 1,
+                                                                                 footprintBytes: .valid(7, unit: "bytes", source: "t"), cpuPercent: value, notes: [])],
+                                   cpuIntervalSeconds: 5, notes: [])
+        }
+        var h = SimulatorLoadHistory()
+        for s in [0.0, 30, 60, 90] { h.add(scan(s)) }
+        XCTAssertEqual(h.loads[a]?.cpuPercent.count, 4)
+        XCTAssertEqual(h.loads[a]?.windowSeconds, 90)
+        h.add(scan(120, pid: 11))
+        XCTAssertEqual(h.loads[a]?.cpuPercent.count, 1, "another start")
+        h.add(scan(400, pid: 11))
+        XCTAssertEqual(h.loads[a]?.cpuPercent.count, 1, "a pause")
+        h.add(scan(410, pid: 11, cpu: nil))
+        XCTAssertNil(h.loads[a], "a reading without a value ends the series")
+    }
+
     func testSeveralBootedSimulators() throws {
         let r = try only(.severalBooted) { $0.simulators?.devices = [self.sim(self.a), self.sim(self.b)]; $0.optimizer = nil }
         XCTAssertEqual(r.action.reasons, [.notDoneByLoadvian])

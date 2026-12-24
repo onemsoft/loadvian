@@ -24,6 +24,9 @@ public struct AdvisorLimits: Sendable, Hashable {
     /// Fewer readings, or a shorter time, do not show a lasting load.
     public var lastingReadings = 3
     public var lastingSeconds: TimeInterval = 10
+    /// A simulator "seems idle" when no reading over this time reaches this share of one core. Starting values, not calibrated.
+    public var idleSeconds: TimeInterval = 120
+    public var idleCPUPercent = 5.0
     public var oldDays = 90
     public var largeBytes: UInt64 = 10_000_000_000
     public var notableBytes: UInt64 = 1_000_000_000
@@ -295,6 +298,21 @@ public enum AdvisorEngine {
                     ExpectedBenefit(.deviceUsableAgain), [],
                     RecommendedAction(.reviewOptimization, .simulators, service == nil ? .blocked : .available, service == nil ? [.serviceNotConnected] : [],
                                       command: "loadvian optimize status <UDID>"), subjects: subjects(interrupted))
+            }
+            // "Seems idle", never "unused": an open app that waits for the user looks the same.
+            let idle = free.filter { x in
+                guard service?.useIsKnown == true, service?.activeWorkloads == 0, !x.pinned, service?.managedDevices?.contains(x.udid) == false,
+                      let load = x.load, current(load.observedAt, l.hostSeconds) else { return false }
+                return load.cpuPercent.count >= l.lastingReadings && load.windowSeconds >= l.idleSeconds
+                    && load.cpuPercent.allSatisfy { $0 < l.idleCPUPercent }
+            }
+            if !idle.isEmpty {
+                let loads = idle.compactMap(\.load), sizes = loads.compactMap(\.footprintBytes)
+                add(.simulatorIdle, .low, .medium, at: loads.map(\.observedAt).min() ?? d.observedAt,
+                    [.init(.highestSimulatorCPU, .measured, .percent(loads.flatMap(\.cpuPercent).max() ?? 0)),
+                     .bytes(.simulatorMemory, .measured, sizes.count == idle.count ? StorageInventoryBuilder.saturatingSum(sizes) : nil)],
+                    ExpectedBenefit(.lessMemoryLoad), [.simulatorMayBeInUse, .gainNotPredictable],
+                    RecommendedAction(.reviewSimulator, .simulators, .reviewOnly, [.notDoneByLoadvian]), subjects: subjects(idle))
             }
             if booted.count >= 2, !free.isEmpty {
                 var e: [RecommendationEvidence] = [.init(.bootedSimulators, .measured, .count(booted.count))]

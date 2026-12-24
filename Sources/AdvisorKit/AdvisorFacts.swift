@@ -121,6 +121,60 @@ public struct OptimizationFact: Sendable, Hashable {
     }
 }
 
+/// What the processes of one running simulator did over the last minutes.
+public struct SimulatorLoad: Sendable, Hashable {
+    public var observedAt: Date
+    public var windowSeconds: TimeInterval
+    /// Percent of one core, one value for each reading; only gap-free readings of the same start.
+    public var cpuPercent: [Double]
+    public var footprintBytes: UInt64?
+
+    public init(observedAt: Date, windowSeconds: TimeInterval, cpuPercent: [Double], footprintBytes: UInt64?) {
+        self.observedAt = observedAt
+        self.windowSeconds = windowSeconds
+        self.cpuPercent = cpuPercent
+        self.footprintBytes = footprintBytes
+    }
+}
+
+/// Collects `SimulatorLoad` from process attributions that ran anyway; starts nothing itself.
+public struct SimulatorLoadHistory: Sendable, Hashable {
+    private struct Reading: Sendable, Hashable {
+        var at: Date
+        var pid: Int32
+        var cpu: Double
+        var footprint: UInt64?
+    }
+
+    static let keptSeconds: TimeInterval = 300
+    /// A longer pause between two readings (page closed, Mac asleep) starts over: what happened in between is unknown.
+    static let largestGapSeconds: TimeInterval = 90
+    private var readings: [String: [Reading]] = [:]
+
+    public init() {}
+
+    public mutating func add(_ scan: AttributionScan) {
+        let at = scan.collectedAt.wallClock
+        var next: [String: [Reading]] = [:]
+        for d in scan.simulatorDevices {
+            // A reading with a hole ends the series; so does another start of the simulator.
+            guard let pid = d.launchdSimPID, d.cpuPercent.isValid, let cpu = d.cpuPercent.value, cpu.isFinite, cpu >= 0 else { continue }
+            let id = d.udid.uppercased()
+            let old = (readings[id] ?? []).filter { $0.pid == pid && at.timeIntervalSince($0.at) <= Self.keptSeconds }
+            let follows = old.last.map { (0...Self.largestGapSeconds).contains(at.timeIntervalSince($0.at)) } ?? false
+            next[id] = (follows ? old : []) + [Reading(at: at, pid: pid, cpu: cpu, footprint: d.footprintBytes.isValid ? d.footprintBytes.value : nil)]
+        }
+        readings = next
+    }
+
+    public var loads: [String: SimulatorLoad] {
+        readings.compactMapValues { r in
+            guard let first = r.first, let last = r.last else { return nil }
+            return SimulatorLoad(observedAt: last.at, windowSeconds: last.at.timeIntervalSince(first.at), cpuPercent: r.map(\.cpu), footprintBytes: last.footprint)
+        }
+    }
+}
+
 public struct SimulatorFact: Sendable, Hashable {
     public var udid: String
     public var name: String
@@ -135,9 +189,11 @@ public struct SimulatorFact: Sendable, Hashable {
     public var reportedBytes: UInt64?
     public var pinned: Bool
     public var optimization: OptimizationFact?
+    /// Nil when it was not measured.
+    public var load: SimulatorLoad?
 
     public init(udid: String, name: String, state: DeviceState, available: Bool?, runtimeID: String? = nil, runtimeName: String = "", optimizationVerified: Bool = false,
-                lastUsedAt: Date? = nil, reportedBytes: UInt64? = nil, pinned: Bool = false, optimization: OptimizationFact? = nil) {
+                lastUsedAt: Date? = nil, reportedBytes: UInt64? = nil, pinned: Bool = false, optimization: OptimizationFact? = nil, load: SimulatorLoad? = nil) {
         self.udid = udid.uppercased()
         self.name = name
         self.state = state
@@ -149,6 +205,7 @@ public struct SimulatorFact: Sendable, Hashable {
         self.reportedBytes = reportedBytes
         self.pinned = pinned
         self.optimization = optimization
+        self.load = load
     }
 }
 
@@ -169,7 +226,7 @@ public struct SimulatorFacts: Sendable, Hashable {
     /// - Parameter unfinished: simulators whose last optimization did not end. They count as needing a check even when
     ///   nobody asked for their status yet, so nothing recommends optimizing them (S-3007).
     public static func make(_ inv: SimulatorInventory, pinned: Set<String> = [], optimization: [String: OptimizationFact] = [:],
-                            unfinished: Set<String> = []) -> SimulatorFacts {
+                            unfinished: Set<String> = [], loads: [String: SimulatorLoad] = [:]) -> SimulatorFacts {
         let open = Set(unfinished.map { $0.uppercased() })
         func fact(_ udid: String) -> OptimizationFact? {
             let asked = optimization[udid] ?? optimization[udid.uppercased()]
@@ -192,7 +249,8 @@ public struct SimulatorFacts: Sendable, Hashable {
                 optimizationVerified: OptimizationCompatibility.isVerified(platform: r?.platform, version: r?.version, build: r?.buildVersion,
                                                                            deviceFamily: d.deviceTypeIdentifier.flatMap { families[$0] ?? nil }),
                 lastUsedAt: d.lastUsedAt.flatMap(date), reportedBytes: d.reportedDataSizeBytes.flatMap { $0 >= 0 ? UInt64($0) : nil },
-                pinned: pins.contains(d.udid.uppercased()), optimization: fact(d.udid))
+                pinned: pins.contains(d.udid.uppercased()), optimization: fact(d.udid),
+                load: loads[d.udid.uppercased()])
         }, runtimeIDs: Set(runtimes.keys))
     }
 
