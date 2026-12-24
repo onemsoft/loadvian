@@ -470,7 +470,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 
 | ID | Item | P |
 |---|---|---|
-| V-2701 | The Recommendations page and its buttons by hand in the running app, with and without the service; M11 checked an offscreen rendering, routing tests and the CLI | P0, M14 |
+| V-2701 | The Recommendations page and its buttons by hand in the running app, with and without the service. **Passed 2026-12-24, TR** (development build of `bc412e6`, isolated service): two suggestions, both buttons open the right page, details open, the page stays usable after the service stops and the badge says so. EN by hand not repeated; EN texts are checked by the localization tests | Done |
 | S-2701 | Read-only MCP access to the same report | **Done (M12, D-270)** |
 | S-2702 | Visual polish of the cards | **Done (M13, D-274)** |
 
@@ -532,6 +532,14 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | V-3103 | Run a cleanup by hand from the Smart Optimize page in a test home. **Passed 2026-12-24** (`storage-cleanup.md` §10.15). Cancelling during the deletion was not repeated here (V-2602) | Done |
 | TD-3105 | Smart Optimize result: when the goal was reached and the rest was left on purpose, the badge still says "not everything was finished" | P3 |
 | TD-3106 | A refused reservation shows "no cleanup reservation" without the service's reason (for example an app of another installation) | P3 |
+| TD-3107 | M18 audit 1: `CleanupCommandTests` depend on the real memory pressure of the Mac | P2 |
+| TD-3108 | M18 audit 2: symbols of the simulator slice of an XCFramework; add a note to the text about lost symbols | P3 |
+| TD-3109 | M18 audit 3: cleaning a project without Xcode's use date by hand in the CLI after a warning; decide whether to keep it | P3 |
+| TD-3110 | M18 audit 4: calibrate the thresholds of "seems idle" (120 s, 5 %) | P2 |
+| TD-3111 | M18 audit 5: end the approvals of items skipped after the goal at once instead of after 5 minutes | P3 |
+| TD-3112 | M18 audit 6: a trial record does not say that it needs `--pilot-folder` to be recovered (development builds) | P3 |
+| TD-3113 | The empty folder `DerivedData/.loadvian-cleanup` stays after a cleanup. Not a release blocker (PO, 2026-12-24) | P3 |
+| V-3104 | Physical optimize and restore with the built-in service list on a disposable iOS 26.5 iPhone, and "seems idle" with a running simulator. Condition 3 of the M18 audit; needs the PO's approval of the device or acceptance of the risk | P0, M18 |
 | S-3113 | The advisor's cleanup recommendation opens the list of all items, not Smart Optimize | P3 |
 | S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them (D-300) | **Done**, M16 (2026-12-24) |
 | S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones. Not in v1.4.0: the reference Mac has no unavailable simulator, and proving each category needs created and deleted devices. They stay read-only | P2, after v1.4.0 |
@@ -541,5 +549,5 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | S-3111 | Ask a normal app to quit, never forced (allowed by D-289). Not in v1.4.0: "takes no part in development work" cannot be proven yet | P1, after v1.4.0 |
 | V-3101 | Upgrade 1.0.0 → 1.4.0. **Passed 2026-12-24 with real binaries on an isolated store** (`upgrade-and-rollback.md` §12). Open: the installed app on the reference Mac (PO approval) and `brew upgrade` (after publication) | P0, M18, partly done |
 | V-3102 | Observed free space with a local Time Machine snapshot present | P2 |
-| V-2603 | Repeat for the Xcode build that is current at release | P0, M18 |
+| V-2603 | Repeat for the Xcode build that is current at release. The installed Xcode on 2026-12-24 is the verified 27.3 (27C47), also used in V-2601; repeat only if Xcode is updated before the release | Done for 27C47 |
 | S-3112 | Spikes: project index, module, SDK, symbol and compilation caches, old Claude Code versions | P2 |

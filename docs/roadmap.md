@@ -29,7 +29,7 @@ Phases keep their identifiers and are grouped into milestones. This is a plannin
 | v1.4.0 M15-C | Smart Optimize & first verified real-world cleanup | v1.4.0 | 1.4.0 | **Implemented 2026-12-24 (D-294–D-298).** V-2601, the first cleanup of a real project folder, passed (`storage-cleanup.md` §10.16). Not accepted |
 | v1.4.0 M16 | Guided cleanup, tool names | v1.4.0 | 1.4.0 | **Implemented 2026-12-24 (D-300, D-301), not accepted.** S-3107 moved behind v1.4.0. Report `docs/phases/v1.4.0-m16-m17-report.md` |
 | v1.4.0 M17 | Memory | v1.4.0 | 1.4.0 | **Implemented 2026-12-24 (D-299, S-3109), not accepted.** S-3110 and S-3111 moved behind v1.4.0. Same report |
-| v1.4.0 M18 | Acceptance and release | v1.4.0 | 1.4.0 | **Preparation started.** V-2601 and V-3101 (isolated) passed. Open: gate decision, independent audit (D-302) (`docs/reviews/v1.4.0-m18-codex-audit-brief.md`), PO acceptance |
+| v1.4.0 M18 | Acceptance and release | v1.4.0 | 1.4.0 | **Preparation started.** Feature freeze (D-303). V-2601 and V-3101 (isolated) passed. Independent audit: CONDITIONAL GO (`docs/reviews/v1.4.0-m18-independent-review.md`). Open: V-3104, gate decision, signed candidate, PO acceptance |
 
 ## M8 milestones and acceptance criteria (D-167; M8-B restricted by D-171/D-172)
 
