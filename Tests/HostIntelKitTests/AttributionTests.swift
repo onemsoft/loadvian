@@ -64,6 +64,7 @@ private let bundles: [String: String] = [
     "/Applications/Google Chrome.app": "com.google.Chrome",
     "/Applications/Google Chrome.app/Contents/Frameworks/Helpers/Google Chrome Helper (Renderer).app": "com.google.Chrome.helper.renderer",
     "/Applications/Cursor.app": "com.todesktop.230313mzl4w4u92",
+    "/Applications/Grok Build.app": "com.todesktop.230313mzl4w4u92",
     "/Applications/Claude.app": "com.anthropic.claudefordesktop",
     "/Applications/Notes.app": "com.apple.Notes",
 ]
@@ -100,6 +101,7 @@ private func table() -> [ProcessRecord] {
         rec(400, 1, "/Applications/Cursor.app/Contents/MacOS/Cursor", footprint: 600 * MB),
         rec(401, 400, "/Applications/Cursor.app/Contents/Frameworks/Cursor Helper (Plugin).app/Contents/MacOS/Cursor Helper (Plugin)", footprint: 200 * MB),
         rec(402, 401, "/opt/homebrew/bin/node", footprint: 90 * MB),           // extension host child
+        rec(410, 1, "/Applications/Grok Build.app/Contents/MacOS/Grok Build", footprint: 10 * MB),
         rec(500, 1, "/Applications/Claude.app/Contents/MacOS/Claude", footprint: 350 * MB),
         rec(600, 1, "/Applications/Notes.app/Contents/MacOS/Notes", footprint: 70 * MB),
         rec(700, 1, "/usr/libexec/some_agent", footprint: nil),                // same user, unreadable footprint
@@ -146,6 +148,7 @@ final class AttributionTests: XCTestCase {
         XCTAssertEqual(kind(310), .ambiguousRuntime, "node without agent ancestor")
         XCTAssertEqual(kind(320), .codex)
         XCTAssertEqual(kind(400), .cursor)
+        XCTAssertEqual(kind(410), .cursor, "renamed app (D-301)")
         XCTAssertEqual(kind(401), .cursor)
         XCTAssertEqual(kind(402), .cursor)
         XCTAssertEqual(kind(500), .claudeDesktop)

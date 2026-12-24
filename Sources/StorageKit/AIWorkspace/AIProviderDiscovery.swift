@@ -99,7 +99,8 @@ public struct AIProviderDiscovery: Sendable {
                 return app
             }
         case .cursorIDE:
-            installs += bundles(names: ["Cursor.app"], bundleID: Self.cursorBundleID)
+            // Renamed to Grok Build on 2026-11-30; same bundle identifier and data folders, updated installs keep the old name (D-301).
+            installs += bundles(names: ["Cursor.app", "Grok Build.app"], bundleID: Self.cursorBundleID)
         case .codexDesktop:
             installs += bundles(names: ["ChatGPT.app", "Codex.app"], bundleID: Self.codexDesktopBundleID)
         case .codexCLI:

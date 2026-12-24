@@ -160,6 +160,16 @@ final class AIStorageTests: XCTestCase {
         XCTAssertEqual(AICompatibilityRegistry.evaluate(d[.claudeDesktop]!).status(.metadataInventory), .untestedVersion)
     }
 
+    /// D-301: installed again after the rename it is "Grok Build.app" with the old identifier. Both must match.
+    func testTheRenamedCursorIsFound() throws {
+        try app("Grok Build.app", id: "com.example.other", version: "9.0")
+        XCTAssertEqual(discovery().discover(.cursorIDE, at: now).status, .notInstalled, "the name alone is not enough")
+        try app("Grok Build.app", id: "com.todesktop.230313mzl4w4u92", version: "3.36.4")
+        let found = discovery().discover(.cursorIDE, at: now)
+        XCTAssertEqual(found.installations.map(\.version), ["3.36.4"])
+        XCTAssertEqual(found.family, .cursor)
+    }
+
     // MARK: 3–5 Root policy, overrides, single-file roots
 
     func testRootResolutionNeverFollowsSymlinksAndChecksType() throws {

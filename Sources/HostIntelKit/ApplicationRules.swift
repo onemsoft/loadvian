@@ -35,7 +35,7 @@ public enum ApplicationKind: String, Sendable, Hashable, Codable, CaseIterable {
         case .claudeCodeCLI: "Claude Code CLI"
         case .claudeDesktop: "Claude Desktop"
         case .codex: "Codex"
-        case .cursor: "Cursor"
+        case .cursor: "Cursor / Grok Build"
         case .xcode: "Xcode"
         case .xcodebuild: "xcodebuild"
         case .xctest: "XCTest"
@@ -110,7 +110,7 @@ public struct ApplicationRules: Sendable {
             BundleRule(kind: .xcode, bundleIdentifiers: ["com.apple.dt.Xcode"], bundleNames: ["Xcode.app", "Xcode-beta.app"]),
             BundleRule(kind: .claudeDesktop, bundleIdentifiers: ["com.anthropic.claudefordesktop"], bundleNames: ["Claude.app"]),
             // Cursor ships under a ToDesktop bundle identifier.
-            BundleRule(kind: .cursor, bundleIdentifiers: ["com.todesktop.230313mzl4w4u92"], bundleNames: ["Cursor.app"]),
+            BundleRule(kind: .cursor, bundleIdentifiers: ["com.todesktop.230313mzl4w4u92"], bundleNames: ["Cursor.app", "Grok Build.app"]),
             // Assumption (not verified on the reference host): Codex desktop bundle id.
             BundleRule(kind: .codex, bundleIdentifiers: ["com.openai.codex"], bundleNames: ["Codex.app"]),
             BundleRule(kind: .chrome, bundleIdentifiers: ["com.google.Chrome"], bundleNames: ["Google Chrome.app"]),

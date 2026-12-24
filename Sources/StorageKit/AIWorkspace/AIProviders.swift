@@ -15,7 +15,7 @@ public enum AIProviderFamily: String, Sendable, Hashable, Codable, CaseIterable,
     public var label: String {
         switch self {
         case .claude: "Claude"
-        case .cursor: "Cursor"
+        case .cursor: "Cursor / Grok Build"
         case .codex: "Codex"
         }
     }
@@ -44,7 +44,7 @@ public enum AIProviderVariant: String, Sendable, Hashable, Codable, CaseIterable
         switch self {
         case .claudeCodeCLI: "Claude Code CLI"
         case .claudeDesktop: "Claude Desktop"
-        case .cursorIDE: "Cursor IDE"
+        case .cursorIDE: "Cursor / Grok Build"
         case .codexCLI: "Codex CLI"
         case .codexDesktop: "Codex Desktop"
         }
