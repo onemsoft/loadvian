@@ -21,6 +21,6 @@ Product Owner, 2026-12-24: M20 stays open; F-1, F-2 and F-3 are handled together
 | F-4 | Low | Free space can look up to 60 s too high | TD-4012 |
 | F-5 | Low, older than M20 | `approval.decide` can be sent twice when an answer is lost | TD-4013 |
 | F-6 | Info | D-412 promised a 5 s age; the limit that holds is 30 s | Text of D-412 corrected |
-| F-7 | Info | Six npm logs shortly before the trial, origin unknown | TD-4014 |
+| F-7 | Info | Six npm logs shortly before the trial, origin unknown | TD-4014, origin found: scripts of another project |
 
 Confirmed by the auditor and not changed in M20-R1: the switch per tool (D-410), the repeat after a broken pipe, the test against the older version (TD-4010).
