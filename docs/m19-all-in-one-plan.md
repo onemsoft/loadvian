@@ -1,6 +1,6 @@
 # M19 All-in-One Developer Optimization Core: plan
 
-Status: **plan accepted by the Product Owner on 2026-12-24, together with the isolated tool check (§4.1).** Implemented and not accepted: steps A, B, C, E and F (without the simulator part). Moved out: D, G and the simulator shutdown (D-405). Result: `docs/phases/m19-report.md`. New production rights and cleaning real user files stay separate decisions. Requested by the Product Owner on 2026-12-24 (M19 brief with "Intelligent Storage Discovery"). Written against `1c089d8`; the implementation starts from the final v1.4.0 source.
+Status: **plan accepted by the Product Owner on 2026-12-24, together with the isolated tool check (§4.1).** Implemented and conditionally accepted as a development version at `f330469` (D-409; production NO-GO): steps A, B, C, E and F (without the simulator part). Moved out: D, G and the simulator shutdown (D-405). Result: `docs/phases/m19-report.md`. New production rights and cleaning real user files stay separate decisions. Requested by the Product Owner on 2026-12-24 (M19 brief with "Intelligent Storage Discovery"). Written against `1c089d8`; the implementation starts from the final v1.4.0 source.
 Labels: [V] verified in source, on this Mac or in vendor documentation, [A] assumption, [P] proposal, [O] open.
 IDs of this milestone start at D-401, S-4001, TD-4001, V-4001 and Q-401, so that they cannot collide with v1.4.0.
 
@@ -153,7 +153,7 @@ Loadvian will still be narrower than Mole and poo after M19. "All-in-One" is cla
 | ID | Question |
 |---|---|
 | Q-401 | Closed: approved and done (§4.1) |
-| Q-402 | Which gates are opened after the review? |
+| Q-402 | Closed: none (D-409) |
 | V-4001 to V-4004 | npm, Composer, pip, SwiftPM, uv and Yarn 1 through the engine on synthetic folders: only the given folder changes |
 | V-4005 | Idle simulator shutdown on a disposable iOS 26.5 iPhone |
 

@@ -1,8 +1,12 @@
 # M19 — Hepsi bir arada geliştirici optimizasyonu
 
-Tarih: 2026-12-24 · Başlangıç: v1.4.0 kaynağı `e975e70` · Kararlar: D-401 – D-408 · Plan: `docs/m19-all-in-one-plan.md`
+Tarih: 2026-12-24 · Başlangıç: v1.4.0 kaynağı `e975e70` · Kararlar: D-401 – D-409 · Plan: `docs/m19-all-in-one-plan.md`
 
-Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizleme kapısı kapalı. Silinen tek gerçek klasör, ürün sahibinin terminalde onayladığı npm önbelleğidir; bu sırada npm bir eski günlük dosyasını da sildi (aşağıda). Simülatör kullanılmadı, kurulu uygulamaya dokunulmadı.
+**CONDITIONAL TECHNICAL ACCEPTANCE — DEVELOPMENT COMPLETE. Production Acceptance: NO-GO.**
+
+Kabul edilen kaynak: `f3304691bf63c69515bdf7fae0af0b21d67328d4` (ürün sahibi, 2026-12-24, D-409; geliştirme sürümü olarak). Yayımlanmadı. Bu belgeyi tamamlayan kapanış commit'i yalnızca belge içerir.
+
+Paket önbelleği temizleme kapısı bütün araçlar için kapalı. Silinen tek gerçek klasör, ürün sahibinin terminalde onayladığı npm önbelleğidir; bu sırada npm bir eski günlük dosyasını da sildi (aşağıda). Simülatör kullanılmadı, kurulu uygulamaya dokunulmadı.
 
 ## Önce ve sonra
 
@@ -42,11 +46,13 @@ Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizle
 
 | Kontrol | Sonuç |
 |---|---|
-| Tam test | 944 test, 0 hata, V-4002'den sonraki düzeltmeyle. uv ve Yarn bu çalıştırmada yoktu, çünkü indirilen dosyaları silinmişti; ikisi `1c2ee21` üzerinde bağımsız doğrulandı ve kodları değişmedi |
-| Denetim düzeltmeleri (O-5, O-6) | 70 hedefli test, 0 hata, altı gerçek araçla (uv ve Yarn'ın resmi paketleri sağlama toplamıyla doğrulandı, sonra silindi); tam test yinelenmedi |
+| Tam test, **`3d23b46`** kodu | 944 test, 0 hata, V-4002'den sonraki düzeltmeyle. uv ve Yarn bu çalıştırmada yoktu, çünkü indirilen dosyaları silinmişti; ikisi `1c2ee21` üzerinde bağımsız doğrulandı ve kodları değişmedi |
+| Hedefli test, **`f330469`** kodu (O-5, O-6) | 70 test, 0 hata, altı gerçek araçla (uv ve Yarn'ın resmi paketleri sağlama toplamıyla doğrulandı, sonra silindi) |
 | Bağımsız test | `1c2ee21`: 92 test ve altı gerçek araçla 20 test, 0 hata |
 | Keşif hızı | Aşağıda, "Keşif hızı" |
 | Ekranlar | `m19-screenshots/`, örnek veriyle |
+
+**944 ve 70 test farklı sürümlerde çalıştırıldı.** Kabul edilen `f330469` üzerinde tam test çalıştırılmadı. İki sürüm arasındaki kod farkı: iki uyarı metni ve testin kendisi.
 
 Yapılmadı: uygulamanın kendi performans ölçümü, elle erişilebilirlik kontrolü, içerik karşılaştırmasının hız ölçümü, npm dışındaki gerçek önbelleklerin temizliği.
 
@@ -88,12 +94,14 @@ Son denetim `3d23b46`: **koşullu olumlu**, yüksek önemde bulgu yok (Fable 5.2
 
 | Bulgu | Durum |
 |---|---|
-| O-5 (orta, kapı şartı) Gerçek araç testi klasörün dışını karşılaştırmıyordu | Düzeltildi: altı araç için ev klasöründeki diğer her şey (ad, tür, boyut, tarih, dosya kimliği) önce ve sonra karşılaştırılır. D-408 geçici olarak geri alınınca test hata verdi. Kurulu bir araç artık sessizce atlanamaz |
-| O-6 (orta, npm için kapı şartı) Süren kurulum uyarısı yoktu | Düzeltildi: komut satırı önizlemesi, terminal onayı ve uygulamanın onay ekranı uyarır (Türkçe, İngilizce). Uygulamadaki uyarı ekranda görülmedi |
-| D-8 (düşük) D-408 gerçek önbellekte yinelenmedi | Açık; ürün sahibinin kararı |
-| D-9 (düşük) Keşif yavaşlamasının bir kısmı açıklanmadı | Açık; aşağıda yazılı |
+| O-5 (orta, kapı şartı) Gerçek araç testi klasörün dışını karşılaştırmıyordu | **Kapandı** (`f330469`): altı araç için ev klasöründeki diğer her şey (ad, tür, boyut, tarih, dosya kimliği) önce ve sonra karşılaştırılır. D-408 geçici olarak geri alınınca test hata verdi. Kurulu bir araç artık sessizce atlanamaz |
+| O-6 (orta, npm için kapı şartı) Süren kurulum uyarısı yoktu | **Kapandı** (`f330469`): komut satırı önizlemesi, terminal onayı ve uygulamanın onay ekranı uyarır (Türkçe, İngilizce). Uygulamadaki uyarı ekranda görülmedi |
+| D-8 (düşük) D-408 gerçek önbellekte yinelenmedi | Açık (V-4005) |
+| D-9 (düşük) Keşif yavaşlamasının bir kısmı açıklanmadı | Açık (TD-4006) |
 
-Bu düzeltmeler denetimden sonradır ve denetlenmedi.
+Fark denetimi `3d23b46..f330469`: O-5 ve O-6 kapandı, **koşullu olumlu** sonuç `f330469` için geçerli. Denetçi paket önbelleği ve yerelleştirme testlerini altı gerçek araçla geçirdi; bu çalıştırma yanlışlıkla bellek baskısı "uyarı" iken başlatıldı. D-408'i geri alma denemesini yinelemedi ve uygulamadaki uyarıyı ekranda görmedi.
+
+**Denetimin sınırı:** bütün M19 denetimleri Claude Fable 5.2 ile, geliştirmeden ayrı oturumlarda yapıldı. Geliştirme de Claude ile yapıldı; başka bir sağlayıcının modeliyle (örneğin Codex) bağımsız denetim **yapılmadı**.
 
 ## Gerçek önbelleklerin ölçümü (2026-12-24)
 
@@ -129,7 +137,7 @@ Hedef `~/.npm/_cacache`. Önizleme önceden kontrol edildi; onay kodunu ürün s
 
 ## Ekrandan elle doğrulama (V-4003, 2026-12-24)
 
-Geliştirme derlemesi, kendi ayarları ve yalıtılmış hizmetle.
+Geliştirme derlemesi, kendi ayarları ve yalıtılmış hizmetle. Geliştiren oturum yaptı; bağımsız doğrulanmadı.
 
 | Kontrol | Sonuç |
 |---|---|
@@ -140,7 +148,7 @@ Geliştirme derlemesi, kendi ayarları ve yalıtılmış hizmetle.
 
 ## Keşif hızı
 
-106.240 yapay öğe, yayın derlemesi, üçer çalıştırma:
+106.240 yapay öğe, yayın derlemesi, üçer çalıştırma (V-4004; bağımsız doğrulanmadı):
 
 | Durum | Süre |
 |---|---|
@@ -157,4 +165,17 @@ Kalan fark bu iki ölçümle açıklanmıyor; sistem yükü ve dosya önbelleği
 
 ## Değerlendirme
 
-**Geliştirme sürümü olarak bağımsız denetime hazır; yayına hazır değil.** Kalan kararlar ürün sahibinindir: M19 kabulü ve kapı (Q-402). Denetçinin kapı önerisi: uv, pip, Composer, Yarn 1 ve SwiftPM, O-5 testiyle; bu beşi hiç gerçek önbellekte çalıştırılmadı. npm ayrıca O-6 uyarısını ve gerçek önbellekte bir yineleme ister. Kapı bugün tek anahtardır; araç başına açmak küçük bir kod değişikliği ve fark denetimi gerektirir. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.
+**Geliştirme tamamlandı ve koşullu kabul edildi; üretim için NO-GO.** Hiçbir araç için genel temizlik yetkisi açılmadı (Q-402). Denetçi son görüşünde uv, pip, Composer, Yarn 1 ve SwiftPM'i önerebileceğini, npm için önce gerçek önbellekte bir yineleme gerektiğini yazdı; ürün sahibi yetkiyi bütün araçlar için kapalı tuttu. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.
+
+## Açık kalanlar
+
+| Kayıt | Konu |
+|---|---|
+| V-4005 | D-408 (npm günlük düzeltmesi) gerçek önbellekte yeniden doğrulanacak |
+| V-4006 | SwiftPM, Yarn 1, Composer, pip ve uv gerçek kullanıcı önbelleğinde hiç çalıştırılmadı |
+| V-4003, V-4004 | Geliştiren oturum tamamladı, bağımsız doğrulanmadı |
+| TD-4005 | npm'in eş zamanlı kurulum riski (TOCTOU); uyarı var, kilit yok |
+| TD-4006 | Keşif yavaşladı; nedeninin bir kısmı açıklanmadı |
+| TD-4007 | Uygulamanın kendi işlemci ve bellek kullanımı M19 ile ölçülmedi |
+| TD-4008 | M19 ekranlarının elle erişilebilirlik kontrolü yapılmadı |
+| TD-4001, TD-4002, TD-4004 | Denetimin düşük önemli kalanları |

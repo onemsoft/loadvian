@@ -30,6 +30,7 @@ Phases keep their identifiers and are grouped into milestones. This is a plannin
 | v1.4.0 M16 | Guided cleanup, tool names | v1.4.0 | 1.4.0 | **Implemented 2026-12-24 (D-300, D-301), not accepted.** S-3107 moved behind v1.4.0. Report `docs/phases/v1.4.0-m16-m17-report.md` |
 | v1.4.0 M17 | Memory | v1.4.0 | 1.4.0 | **Implemented 2026-12-24 (D-299, S-3109), not accepted.** S-3110 and S-3111 moved behind v1.4.0. Same report |
 | v1.4.0 M18 | Acceptance and release | v1.4.0 | 1.4.0 | **Accepted at `df54aed` and published 2026-12-24 (D-305).** Cleanup gate open for build output (D-304), independent audit CONDITIONAL GO without a blocking finding, signed and notarized candidate `rc-e975e70` installed on the reference Mac (`release/v1.4.0/RC_MANIFEST.md`). Website live |
+| M19 | All-in-One Developer Optimization Core | M19 | not assigned | **Conditional technical acceptance 2026-12-24 at `f330469` (D-409), development complete; Production Acceptance: NO-GO.** Package caches, discovery, open apps, growth. The package cache gate stays closed for every provider; nothing published. Report `docs/phases/m19-report.md` |
 
 ## M8 milestones and acceptance criteria (D-167; M8-B restricted by D-171/D-172)
 
