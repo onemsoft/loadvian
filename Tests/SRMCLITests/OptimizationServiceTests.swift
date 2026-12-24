@@ -253,7 +253,7 @@ final class OptimizationServiceTests: XCTestCase {
         assertRefused(await s.preview(udid: udid, profile: .maximum), .alreadyInState)
 
         // Going back needs neither SimSlim nor its catalog.
-        world.catalogProblem = .notInstalled
+        world.catalogProblem = .failed
         st = try await s.status(udid: udid).get()
         XCTAssertTrue(st.restorable)
         XCTAssertEqual(st.refusal.flatMap(OptimizationRefusal.Code.init(rawValue:))?.preventsRestore, false)
@@ -309,7 +309,7 @@ final class OptimizationServiceTests: XCTestCase {
         await refused(.notRunning) { $0.boot = "Shutdown" }
         await refused(.stateUnreadable) { $0.observeProblem = .unreadableState }
         await refused(.alreadyInState) { $0.atBoot = [] }
-        await refused(.providerIncompatible) { $0.catalogProblem = .incompatible }
+        await refused(.providerFailed) { $0.catalogProblem = .failed }
         assertRefused(await s.preview(udid: udid, profile: .maximum, keeping: ["nope"]), .unknownCategory)
         assertRefused(await s.restorePreview(udid: udid), .noRecordedState)
         assertRefused(await s.preview(udid: "FA4E0000-0000-4000-8000-000000000002", profile: .maximum), .deviceNotFound)

@@ -27,8 +27,6 @@ import SRMCore
 /// Why something was refused. Stable codes; the CLI and the app render them.
 public struct OptimizationRefusal: Error, Sendable, Hashable {
     public enum Code: String, Sendable, Hashable, CaseIterable {
-        case providerNotInstalled = "provider_not_installed"
-        case providerIncompatible = "provider_incompatible"
         case providerFailed = "provider_failed"
         case deviceNotFound = "device_not_found"
         case deviceNotAvailable = "device_not_available"
@@ -65,10 +63,10 @@ public struct OptimizationRefusal: Error, Sendable, Hashable {
         case anotherOperation = "another_operation"
         case operationStillRunning = "operation_still_running"
 
-        /// Going back is a restart of the simulator: it needs neither SimSlim nor a possible optimization.
+        /// Going back is a restart of the simulator: it does not need a possible optimization.
         public var preventsRestore: Bool {
             switch self {
-            case .providerNotInstalled, .providerIncompatible, .providerFailed, .journalIncompatible, .runtimeUnsupported, .notReleased: false
+            case .providerFailed, .journalIncompatible, .runtimeUnsupported, .notReleased: false
             default: true
             }
         }
@@ -84,8 +82,6 @@ public struct OptimizationRefusal: Error, Sendable, Hashable {
 
     init(_ p: OptimizationToolProblem) {
         let code: Code = switch p {
-        case .notInstalled: .providerNotInstalled
-        case .incompatible: .providerIncompatible
         case .failed: .providerFailed
         case .unreadableState: .stateUnreadable
         }
@@ -164,7 +160,7 @@ public struct OptimizationPreview: Codable, Sendable, Hashable, Identifiable {
     public var target: [String]
     /// The start of the simulator this applies to.
     public var session: SimulatorBootSession
-    /// The verified SimSlim build whose catalog names the services.
+    /// The service list that names the services.
     public var tool: OptimizationToolIdentity
 
     /// `plan-` and the first 192 bits of the SHA-256 over the content without the identifier.

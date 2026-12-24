@@ -125,8 +125,6 @@ public enum EvidenceKey: String, Sendable, Hashable, Codable, CaseIterable {
     case growthDelta = "growth_delta"
     case growthSince = "growth_since"
     case unverifiedTools = "unverified_tools"
-    case installedVersion = "installed_version"
-    case compatibilityStatus = "compatibility_status"
 }
 
 public struct RecommendationEvidence: Sendable, Hashable, Codable {
@@ -298,7 +296,6 @@ public enum AdvisorRule: String, Sendable, Hashable, Codable, CaseIterable {
     case aiGrowth = "ai_storage.growth"
     case aiOld = "ai_storage.old_artifacts"
     case aiVersionUnverified = "compatibility.ai_provider"
-    case optimizerUnverified = "compatibility.optimizer"
     case runtimeUnverified = "compatibility.runtime"
 
     public var category: RecommendationCategory {

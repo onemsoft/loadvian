@@ -147,8 +147,7 @@ public enum AdvisorEngine {
 
         /// What fits apart from reservations and running work.
         var optimizationCandidates: [SimulatorFact] {
-            guard i.optimizer?.availability == .available else { return [] }
-            return (freeBooted ?? []).filter {
+            (freeBooted ?? []).filter {
                 $0.available == true && $0.optimizationVerified && $0.optimization?.refusal == nil && $0.optimization?.alreadyChanged != true
                     && $0.optimization?.needsRecovery != true
             }
@@ -489,14 +488,9 @@ public enum AdvisorEngine {
                         subjects: open.map { .init(id: $0.id, name: $0.name + ($0.version.map { " " + $0 } ?? "")) })
                 }
             }
+            // Only for someone who works with simulator optimization: an installed SimSlim says so (D-299).
             guard let o = i.optimizer, o.availability != .notInstalled else { return }
-            if o.availability != .available || o.compatibility != .tested {
-                add(.optimizerUnverified, .low, .high, at: i.now,
-                    [o.version.map { .init(.installedVersion, .measured, .text($0)) } ?? .init(.installedVersion, .unknown, .unavailable),
-                     .init(.compatibilityStatus, .measured, .code(o.compatibility.rawValue))],
-                    ExpectedBenefit(.knowWhatIsVerified), [.versionNotVerified], RecommendedAction(.reviewCompatibility, .integrations),
-                    subjects: [.init(id: "optimizer", name: o.name)])
-            } else if let d = devices {
+            if let d = devices {
                 let other = d.devices.filter { $0.state == .booted && !$0.optimizationVerified }
                 if !other.isEmpty {
                     add(.runtimeUnverified, .low, .high, at: d.observedAt, [.init(.bootedSimulators, .measured, .count(other.count))],

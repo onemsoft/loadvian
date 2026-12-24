@@ -27,6 +27,7 @@ cp "$BIN/SRMApp" "$APP/Contents/MacOS/SRMApp"
 cp "$BIN/loadviand" "$APP/Contents/Helpers/loadviand"
 cp "$BIN/loadvian" "$APP/Contents/Helpers/loadvian"
 cp -R "$BIN/SimulatorResourceManager_SRMApp.bundle" "$APP/Contents/Resources/"
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/"
 
 # App icon (D-118): the Icon Composer document is compiled by Xcode's actool into Assets.car (layered
 # macOS 26+ icon) plus AppIcon.icns (fallback). Source: assets/brand/app-icon/AppIcon.icon.

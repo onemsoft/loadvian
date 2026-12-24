@@ -19,8 +19,6 @@ public protocol SimulatorOptimizationTool: Sendable {
 
 /// Stable codes; the presentation layers render them.
 public enum OptimizationToolProblem: String, Error, Sendable, Hashable, Codable {
-    case notInstalled = "provider_not_installed"
-    case incompatible = "provider_incompatible"
     case failed = "provider_failed"
     case unreadableState = "state_unreadable"
 }
@@ -44,8 +42,7 @@ public enum OptimizationToolRun: Sendable, Hashable {
 /// simulator. They come back with its next start, because nothing is stored: never `disable`, `unload -w` or a written
 /// file. Fixed argv vectors built only from a canonical UDID and catalog labels; no shell, no user text.
 ///
-/// SimSlim provides the reviewed service groups only (`profiles --json` of the exact verified build, D-220) and never
-/// changes a simulator.
+/// The reviewed service groups are part of Loadvian (`BuiltInServiceCatalog`, D-299); no other tool is run.
 ///
 /// Only the user restarts a simulator (D-238): `simctl shutdown` takes a UDID and could end a start nobody approved.
 ///
@@ -59,7 +56,7 @@ public struct SessionOptimizer: SimulatorOptimizationTool {
     /// Each command is a short round trip into the simulator.
     static let concurrentStops = 4
 
-    private let provider: SimSlimProvider
+    private let list: OptimizationCatalog
     private let runner: any CommandRunner
     private let sessions: @Sendable (String) -> [SimulatorBootSession]?
     private let storeRoot: String
@@ -68,18 +65,19 @@ public struct SessionOptimizer: SimulatorOptimizationTool {
     private let bindWait: Duration
 
     /// - Parameters:
+    ///   - catalog: the services that may be stopped (tests replace it).
     ///   - sessions: the `launchd_sim` processes of a simulator; nil when they cannot be read.
     ///   - storeRoot: where CoreSimulator keeps each simulator's launchd overrides (tests redirect it).
     ///   - restartWait: how long a restore waits for the user to restart the simulator.
     ///   - processes: reads and signals the suspended stop commands (tests fake it).
     ///   - bindWait: how long a suspended stop command may take to appear under the approved start.
-    public init(runner: any CommandRunner = ProcessCommandRunner(), provider: SimSlimProvider? = nil,
+    public init(runner: any CommandRunner = ProcessCommandRunner(), catalog: OptimizationCatalog = BuiltInServiceCatalog.catalog,
                 sessions: @escaping @Sendable (String) -> [SimulatorBootSession]?, storeRoot: String = "/private/var/tmp",
                 restartWait: Duration = .seconds(600), processes: SessionProcesses = .live, bindWait: Duration = .seconds(10)) {
         self.processes = processes
         self.bindWait = bindWait
         self.runner = runner
-        self.provider = provider ?? SimSlimProvider(runner: runner)
+        list = catalog
         self.sessions = sessions
         self.storeRoot = storeRoot
         self.restartWait = restartWait
@@ -98,18 +96,10 @@ public struct SessionOptimizer: SimulatorOptimizationTool {
     }
 
     public func catalog() async -> Result<OptimizationCatalog, OptimizationToolProblem> {
-        guard case .found(let installed) = provider.resolveExecutable() else { return .failure(.notInstalled) }
-        guard let identity = provider.trust.identify(installed) else { return .failure(.incompatible) }
-        guard let exe = provider.trust.verifiedCopy(identity, source: installed),
-              let r = try? await runner.run(CommandSpec(executablePath: exe, arguments: ["profiles", "--json"], label: "simslim profiles --json",
-                                                        timeout: .seconds(10), maxStdoutBytes: 2 * 1024 * 1024, maxStderrBytes: 16 * 1024)),
-              r.succeeded, !r.stdoutTruncated else { return .failure(.failed) }
-        guard SimSlimTrust.sha256(r.stdout) == identity.catalogSHA256,
-              let catalog = Self.parseCatalog(r.stdout, tool: identity) else { return .failure(.incompatible) }
-        return .success(catalog)
+        list.categories.isEmpty ? .failure(.failed) : .success(list)
     }
 
-    /// Entries of the pinned catalog that are XPC services inside a system framework, not background services of their own:
+    /// Entries of the catalog that are XPC services inside a system framework, not background services of their own:
     /// every app that loads the framework registers them again, and they run only while it uses them (measured on iOS
     /// 26.5, V-2504). Stopping them would neither last nor save memory.
     static let onDemand: Set<String> = [

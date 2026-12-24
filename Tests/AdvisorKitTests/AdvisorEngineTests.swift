@@ -324,7 +324,9 @@ final class AdvisorEngineTests: XCTestCase {
             XCTAssertEqual(rules(run { $0.simulators?.devices = [s] }), [])
         }
         XCTAssertEqual(rules(run { $0.simulators?.devices = [self.sim(self.a, verified: true)]; $0.coordination = AdvisorCoordination(observedAt: self.now, leasedDevices: [self.a.lowercased()]) }), [])
-        XCTAssertEqual(rules(run { $0.simulators?.devices = [self.sim(self.a, verified: true)]; $0.optimizer?.availability = .notInstalled }), [])
+        XCTAssertEqual(rules(run { $0.simulators?.devices = [self.sim(self.a, verified: true)]; $0.optimizer = nil }),
+                       rules(run { $0.simulators?.devices = [self.sim(self.a, verified: true)] }), "SimSlim is not needed (D-299)")
+        XCTAssertEqual(rules(run { $0.simulators?.devices = [self.sim(self.a)]; $0.optimizer?.availability = .notInstalled }), [], "no notice for someone who does not optimize")
         let broken = OptimizationFact(alreadyChanged: true, needsRecovery: true, refusal: "recovery_needed")
         XCTAssertEqual(try only(.optimizationInterrupted) { $0.simulators?.devices = [self.sim(self.a, verified: true, optimization: broken)] }.priority, .high)
     }
@@ -332,11 +334,6 @@ final class AdvisorEngineTests: XCTestCase {
     func testUnknownVersionsAreOnlyReviewed() throws {
         let runtime = try only(.runtimeUnverified) { $0.simulators?.devices = [self.sim(self.a)] }
         XCTAssertEqual(runtime.action.availability, .reviewOnly)
-        let tool = run { i in
-            i.optimizer = OptimizerFacts(name: "SimSlim", version: "9.0", availability: .incompatible, compatibility: .untestedNewer)
-            i.simulators?.devices = [self.sim(self.a, verified: true)]
-        }
-        XCTAssertEqual(rules(tool), [.optimizerUnverified], "an untested tool gives no optimization proposal")
         let ai = run { i in
             i.ai?.providers = [.init(id: "codex", name: "Codex CLI", version: nil, status: .untestedVersion), .init(id: "claude", name: "Claude", version: "1", status: .verified),
                                .init(id: "cursor", name: "Cursor", version: "2", status: .unsupported)]

@@ -105,13 +105,15 @@ final class SessionOptimizerTests: XCTestCase {
 
     private var tool: SessionOptimizer { tool() }
 
-    private func tool(_ trust: FakeTrust? = nil, installed: Bool = true,
-                      sessions: (@Sendable (String) -> [SimulatorBootSession]?)? = nil) -> SessionOptimizer {
+    private func tool(sessions: (@Sendable (String) -> [SimulatorBootSession]?)? = nil) -> SessionOptimizer {
         let one = [running]
-        return SessionOptimizer(runner: runner, provider: SimSlimProvider(
-            runner: runner, homeDirectory: "/Users/x", trust: trust ?? .catalog(runner.profiles),
-            isExecutable: { installed && $0 == exe }), sessions: sessions ?? { _ in one }, storeRoot: root,
+        return SessionOptimizer(runner: runner, catalog: Self.parse(runner.profiles), sessions: sessions ?? { _ in one }, storeRoot: root,
             processes: runner.procs.value, bindWait: .milliseconds(150))
+    }
+
+    private static func parse(_ json: String) -> OptimizationCatalog {
+        let t = OptimizationToolIdentity(version: "1", executableSHA256: "built-in", catalogSHA256: SimSlimTrust.sha256(Data(json.utf8)))
+        return SessionOptimizer.parseCatalog(Data(json.utf8), tool: t) ?? OptimizationCatalog(tool: t, categories: [])
     }
 
     private var storeDir: String { root + "/com.apple.CoreSimulator.SimDevice." + udid }
@@ -132,24 +134,22 @@ final class SessionOptimizerTests: XCTestCase {
 
         runner.profiles = #"[{"id":"widgets","name":"W","labels":["com.apple.a/../x"]}]"#
         let bad = await tool.catalog()
-        XCTAssertEqual(bad, .failure(.incompatible), "a label that could change an argument is refused")
+        XCTAssertEqual(bad, .failure(.failed), "a label that could change an argument is refused")
     }
 
-    /// H-01: which build may name the services, and that the catalog itself is part of the identity.
-    func testOnlyTheVerifiedBuildAndItsExactCatalogAreUsed() async throws {
-        let good = FakeTrust.catalog(runner.profiles)
-        let c = try await tool(good).catalog().get()
-        XCTAssertEqual(c.tool, good.identity)
-        let before = runner.argv.count
-        let replaced = await tool(.catalog(runner.profiles, untrusted: [exe])).catalog()
-        XCTAssertEqual(replaced, .failure(.incompatible))
-        let absent = await tool(good, installed: false).catalog()
-        XCTAssertEqual(absent, .failure(.notInstalled))
-        XCTAssertEqual(runner.argv.count, before, "nothing was executed")
-        // The same executable with another catalog output.
-        runner.profiles = runner.profiles.replacingOccurrences(of: "no push", with: "nothing")
-        let altered = await tool(good).catalog()
-        XCTAssertEqual(altered, .failure(.incompatible))
+    /// D-299: the list is part of Loadvian, runs nothing, and stops exactly the services that were checked on iOS 26.5.
+    func testTheBuiltInListIsTheReviewedOne() async throws {
+        let c = try await SessionOptimizer(runner: runner, sessions: { _ in nil }).catalog().get()
+        XCTAssertTrue(runner.argv.isEmpty, "nothing is executed")
+        XCTAssertEqual(c.categories.map(\.id), ["widgets", "siri", "search", "icloud", "store", "pim", "web", "family", "health", "photos", "apps", "messaging",
+                                                "connectivity", "telemetry", "mdm", "other"])
+        // The verified SimSlim 0.16.0 output, read by the same parser: 173 services less those that are never stopped.
+        XCTAssertEqual(SimSlimTrust.sha256(Data(c.labels.sorted().joined(separator: "\n").utf8)), "62874999f49861ca4e2ccbdfca6f195de7401862e3771af44ad1088e88737932")
+        XCTAssertEqual(OptimizationProfile.maximum.target(in: c), c.labels)
+        XCTAssertTrue(c.labels.isDisjoint(with: SessionOptimizer.onDemand.union(["com.apple.assistantd", "com.apple.gamed", "com.apple.sharingd"])))
+        XCTAssertFalse(OptimizationProfile.maximum.target(in: c, alsoKeeping: ["widgets"]).contains("com.apple.linkd"), "widget buttons need it")
+        // A changed list is another identity: an approval and a record are bound to it.
+        XCTAssertEqual(c.tool.catalogSHA256, "050a3dabb4cb797560a28c9d477a802fa869de45f3583b2faaf24bd714f5f7eb")
     }
 
     /// D-236: exactly the measured combination, nothing near it.
@@ -269,7 +269,7 @@ final class SessionOptimizerTests: XCTestCase {
         }
         XCTAssertEqual(checks.next(), 5)
         XCTAssertLessThan(waited, .seconds(20))
-        await SessionOptimizer(runner: runner, provider: SimSlimProvider(runner: runner), sessions: { _ in [one] }, restartWait: .zero)
+        await SessionOptimizer(runner: runner, sessions: { _ in [one] }, restartWait: .zero)
             .awaitRestart(udid: udid, from: one)
         XCTAssertEqual(runner.argv, [])
     }

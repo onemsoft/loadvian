@@ -5,7 +5,7 @@ import ProviderKit
 import SRMCore
 
 // M12 (D-270): `loadvian optimize eligibility`, also behind the MCP tool. It answers from the simulator list, the verified
-// system builds, the installed tool and one read of the service. It runs nothing inside a simulator, takes no hold and
+// system builds and one read of the service. It runs nothing inside a simulator, takes no hold and
 // is no approval: whether one simulator can really be optimized is decided by the preview that the user reviews.
 
 struct OptimizationEligibility: Codable, Sendable, Hashable {
@@ -29,6 +29,7 @@ struct OptimizationEligibility: Codable, Sendable, Hashable {
 
     var observedAt: Date
     var verifiedFor: [OptimizationCompatibility.Entry]
+    /// An installed SimSlim, for information: Loadvian has its own service list and does not need it (D-299).
     var tool: Tool?
     var serviceObserved: Bool
     /// The simulator list is incomplete.
@@ -45,12 +46,6 @@ struct OptimizationEligibility: Codable, Sendable, Hashable {
                      pressure: MemoryPressureState) -> OptimizationEligibility {
         typealias Code = OptimizationRefusal.Code
         var common: [Code] = []
-        switch tool?.availability {
-        case .available?: break
-        case .incompatible?: common.append(.providerIncompatible)
-        case .error?: common.append(.providerFailed)
-        case .notInstalled?, nil: common.append(.providerNotInstalled)
-        }
         if pressure != .normal, pressure != .warning { common.append(.memoryPressure) }
         if c == nil || c?.recovery == true { common.append(.serviceUnavailable) } else if c?.useIsKnown != true { common.append(.activityUnknown) }
         return OptimizationEligibility(
@@ -79,7 +74,7 @@ struct OptimizationEligibility: Codable, Sendable, Hashable {
 
     static func text(_ e: OptimizationEligibility) -> String {
         var s = "Verified for: \(OptimizationCompatibility.scope)\n"
-        s += "Tool: " + (e.tool.map { "\($0.name) \($0.version ?? "unknown version"), \($0.availability.rawValue)" } ?? "none") + "\n"
+        s += "Service list: built in (\(BuiltInServiceCatalog.catalog.providerVersion)); no other tool is needed\n"
         s += "Service: \(e.serviceObserved ? "connected" : "not connected")\n\n"
         s += Render.table(["SIMULATOR", "RUNTIME", "STATE", "PREVIEW", "WHY NOT"], e.simulators.map {
             ["\(DiagnosticSanitizer(maxCharacters: 60).sanitize($0.name)) (\($0.udid))", $0.runtime, $0.state, $0.previewPossible ? "possible" : "no",

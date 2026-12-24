@@ -146,7 +146,7 @@ enum OptimizationCLI {
 
     static func exitCode(_ c: OptimizationRefusal.Code) -> ExitCode {
         switch c {
-        case .providerNotInstalled, .providerIncompatible, .serviceUnavailable, .serviceOutdated, .notReleased: .unavailable
+        case .serviceUnavailable, .serviceOutdated, .notReleased: .unavailable
         case .deviceChanging, .memoryPressure, .inventoryNotReady, .activeLease, .deviceInUse, .activityUnknown, .anotherOperation,
              .operationStillRunning: .tempFailure
         case .unknownCategory: .usage
@@ -198,7 +198,7 @@ enum OptimizationCLI {
         static func megabytes(_ b: UInt64) -> String { "\(b / 1_048_576) MB" }
 
         static func profiles(_ d: ProfilesData) -> String {
-            var s = "SimSlim \(d.providerVersion) · verified for: \(d.supportedRuntimes)\n"
+            var s = "Built-in service list \(d.providerVersion) · verified for: \(d.supportedRuntimes)\n"
             for p in d.profiles {
                 s += "\n\(p.id)\n  turns off: \(p.disabledCategories.joined(separator: ", "))\n"
                 s += "  keeps:     \(p.keptCategories.isEmpty ? "-" : p.keptCategories.joined(separator: ", "))\n"
@@ -227,7 +227,7 @@ enum OptimizationCLI {
             var s = p.operation == .optimize
                 ? "Optimize \(p.name) (\(p.udid), \(p.runtime), \(p.deviceFamily)) with profile \(p.profile?.rawValue ?? "-")\n"
                 : "Restore \(p.name) (\(p.udid), \(p.runtime)): after you restart it, all its services run again\n"
-            if p.operation == .optimize { s += "  service list: SimSlim \(p.tool.version), verified build \(p.tool.executableSHA256.prefix(12))\n" }
+            if p.operation == .optimize { s += "  service list: built in \(p.tool.version), \(p.tool.catalogSHA256.prefix(12))\n" }
             s += "  background services stopped: \(p.current.count) now, \(p.target.count) afterwards\n"
             if !p.effects.isEmpty {
                 s += "  will not work or may fail afterwards:\n"
@@ -315,9 +315,7 @@ enum OptimizationCLI {
 
         static func refusal(_ c: OptimizationRefusal.Code) -> String {
             switch c {
-            case .providerNotInstalled: "SimSlim is not installed. Loadvian takes the reviewed service list from this optional tool and does not install it."
-            case .providerIncompatible: "The installed SimSlim is not the exact build Loadvian verified (\(SimSlimProvider.testedRange), Homebrew). It was not run."
-            case .providerFailed: "SimSlim did not answer as expected."
+            case .providerFailed: "The service list of this version could not be read."
             case .deviceNotFound: "No simulator with this UDID."
             case .deviceNotAvailable: "The simulator is not available."
             case .deviceChanging: "The simulator is starting or stopping. Try again when it has finished."
@@ -329,7 +327,7 @@ enum OptimizationCLI {
             case .journalFailed: "Loadvian could not save its record of the previous state."
             case .noRecordedState: "Loadvian has stopped nothing in this simulator since its last start, so there is nothing to restore."
             case .journalMissing: "An operation was started, but its record is gone. The simulator stays reserved; deleting it in Xcode and running 'optimize recover' again ends this."
-            case .journalIncompatible: "The current optimization was made with another SimSlim build. Restore the simulator first."
+            case .journalIncompatible: "The current optimization was made with another service list. Restore the simulator first."
             case .memoryPressure: "The Mac is short of memory. Close something and try again."
             case .unknownCategory: "Unknown category (see 'optimize profiles')."
             case .alreadyInState: "The simulator is already in this state."

@@ -62,9 +62,8 @@ final class PhysicalOptimizationTests: XCTestCase {
 
     private func service(_ runner: any CommandRunner = ProcessCommandRunner(), restartWait: Duration = .seconds(180)) -> SimulatorOptimizationService {
         let live = SimulatorOptimizationService.live(.live(), surface: .cli)
-        let trust = SimSlimTrust(directory: base + "/tools")
         return SimulatorOptimizationService(
-            tool: SessionOptimizer(runner: runner, provider: SimSlimProvider(runner: runner, trust: trust), sessions: { u in
+            tool: SessionOptimizer(runner: runner, sessions: { u in
                 SimulatorFootprintReader.roots(udid: u)?.map { SimulatorBootSession(processID: $0.pid, startMicroseconds: $0.startMicroseconds) }
             }, restartWait: restartWait),
             coordination: DaemonOptimizationCoordination(socketPath: base + "/run/" + SRMPaths.socketFileName, surface: .cli),
@@ -316,7 +315,7 @@ final class PhysicalOptimizationTests: XCTestCase {
             return live.signal(child, signal)
         })
         let runner = Restarting(udid: udid)
-        let tool = SessionOptimizer(runner: runner, provider: SimSlimProvider(runner: runner, trust: SimSlimTrust(directory: base + "/tools")), sessions: { u in
+        let tool = SessionOptimizer(runner: runner, sessions: { u in
             SimulatorFootprintReader.roots(udid: u)?.map { SimulatorBootSession(processID: $0.pid, startMicroseconds: $0.startMicroseconds) }
         }, processes: watched, bindWait: .seconds(30))
         // An observer of its own: what exists under any other start of this simulator with the arguments of the second command.

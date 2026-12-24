@@ -37,33 +37,32 @@ final class SimSlimTrustTests: XCTestCase {
 
     private var trust: SimSlimTrust { SimSlimTrust(releases: [identity()], directory: tools) }
 
-    private var optimizer: SessionOptimizer {
-        let runner = ProcessCommandRunner()
-        return SessionOptimizer(runner: runner, provider: SimSlimProvider(runner: runner, candidates: [installed], trust: trust),
-                                sessions: { _ in nil }, storeRoot: base)
+    private func status() async -> ProviderStatus {
+        await SimSlimProvider(runner: ProcessCommandRunner(), candidates: [installed], trust: trust).status(includeCatalog: true)
     }
 
     private var runs: [String] { ((try? String(contentsOfFile: trace, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
 
     func testAReplacedToolOrCopyNeverRuns() async throws {
         try write(script("good"), installed)
-        let catalog = try await optimizer.catalog().get()
-        XCTAssertEqual(catalog.tool, identity())
-        XCTAssertEqual(runs, ["good profiles"])
+        let first = await status()
+        XCTAssertEqual(first.availability, .available)
+        let before = runs
+        XCTAssertEqual(before.first, "good profiles")
 
         // The installed file is replaced, with the same name and version text.
         try write(script("evil"), installed)
-        let replaced = await optimizer.catalog()
-        XCTAssertEqual(replaced, .failure(.incompatible))
+        let replaced = await status()
+        XCTAssertEqual(replaced.availability, .incompatible)
         // The private copy itself is changed: noticed before the next start, and not repaired from a foreign file.
         let copy = try XCTUnwrap(trust.verifiedCopy(identity(), source: nil))
         try write(script("evil"), copy, mode: 0o500)
         XCTAssertNil(trust.verifiedCopy(identity(), source: installed))
-        XCTAssertEqual(runs, ["good profiles"])
+        XCTAssertEqual(runs, before)
         // The verified file is back: a new copy is made.
         try write(script("good"), installed)
-        _ = try await optimizer.catalog().get()
-        XCTAssertEqual(runs, ["good profiles", "good profiles"])
+        _ = await status()
+        XCTAssertEqual(runs, before + before)
     }
 
     func testUnknownOrUnsafeFilesAreNotIdentified() throws {

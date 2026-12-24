@@ -58,13 +58,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Policy thresholds are starting points, not yet calibrated by benchmarks. Chart and workload history are kept in memory only. Simulator optimization needs the optional SimSlim tool and works only on verified runtimes. Which agents were tested is shown in Integrations."
+            "value": "Policy thresholds are starting points, not yet calibrated by benchmarks. Chart and workload history are kept in memory only. Simulator optimization works only on verified runtimes. Which agents were tested is shown in Integrations."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Politika eşikleri başlangıç değerleridir, henüz ölçümlerle kalibre edilmedi. Grafik ve iş yükü geçmişi yalnızca bellekte tutulur. Simülatör optimizasyonu isteğe bağlı SimSlim aracını gerektirir ve yalnızca doğrulanmış sistemlerde çalışır. Hangi ajanların denendiği Entegrasyonlar sayfasında gösterilir."
+            "value": "Politika eşikleri başlangıç değerleridir, henüz ölçümlerle kalibre edilmedi. Grafik ve iş yükü geçmişi yalnızca bellekte tutulur. Simülatör optimizasyonu yalnızca doğrulanmış sistemlerde çalışır. Hangi ajanların denendiği Entegrasyonlar sayfasında gösterilir."
           }
         }
       }
@@ -6671,13 +6671,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The current optimization was made with another SimSlim build. Restore the simulator first."
+            "value": "The current optimization was made with another service list. Restore the simulator first."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geçerli optimizasyon başka bir SimSlim derlemesiyle yapıldı. Önce simülatörü geri yükleyin."
+            "value": "Geçerli optimizasyon başka bir servis listesiyle yapıldı. Önce simülatörü geri yükleyin."
           }
         }
       }
@@ -6790,47 +6790,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SimSlim did not answer as expected."
+            "value": "The service list of this version could not be read."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SimSlim beklenen yanıtı vermedi."
-          }
-        }
-      }
-    },
-    "opt.refusal.provider_incompatible": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The installed SimSlim is not the exact build Loadvian verified (0.16.0, Homebrew). It was not run."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kurulu SimSlim, Loadvian'ın doğruladığı derleme (0.16.0, Homebrew) değil. Çalıştırılmadı."
-          }
-        }
-      }
-    },
-    "opt.refusal.provider_not_installed": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SimSlim is not installed. Loadvian takes the reviewed service list from this optional tool and does not install it."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SimSlim kurulu değil. Loadvian incelenmiş servis listesini bu isteğe bağlı araçtan alır; aracı kendisi kurmaz."
+            "value": "Bu sürümün servis listesi okunamadı."
           }
         }
       }
@@ -6960,13 +6926,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The installed SimSlim does not know one of the selected groups."
+            "value": "One of the selected groups is not in the service list."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kurulu SimSlim seçilen gruplardan birini tanımıyor."
+            "value": "Seçilen gruplardan biri servis listesinde yok."
           }
         }
       }
@@ -10649,13 +10615,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional tool for optimizing simulators. Loadvian changes a simulator only after you approve it in the simulator's details."
+            "value": "Not needed: Loadvian brings its own reviewed service list, based on SimSlim, and changes a simulator only after you approve it in the simulator's details."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatör optimizasyonu için isteğe bağlı araç. Loadvian bir simülatörü yalnızca ayrıntılarında onay verdiğinizde değiştirir."
+            "value": "Gerekli değil: Loadvian, SimSlim'i temel alan incelenmiş servis listesini kendi içinde taşır. Bir simülatörü yalnızca ayrıntılarında onay verdiğinizde değiştirir."
           }
         }
       }
@@ -30329,40 +30295,6 @@
         }
       }
     },
-    "advice.rule.compatibility.optimizer.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The optimization tool is not verified"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Optimizasyon aracı doğrulanmadı"
-          }
-        }
-      }
-    },
-    "advice.rule.compatibility.optimizer.body": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loadvian optimizes simulators only with a tested version of this tool."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loadvian simülatörleri yalnızca bu aracın test edilmiş bir sürümüyle optimize eder."
-          }
-        }
-      }
-    },
     "advice.rule.compatibility.runtime.title": {
       "extractionState": "manual",
       "localizations": {
@@ -31413,40 +31345,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Araç"
-          }
-        }
-      }
-    },
-    "advice.evidence.installed_version": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installed version"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yüklü sürüm"
-          }
-        }
-      }
-    },
-    "advice.evidence.compatibility_status": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Durum"
           }
         }
       }
