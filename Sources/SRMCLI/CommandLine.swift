@@ -121,7 +121,7 @@ public enum SRMCommandLine {
           storage scan         Bounded detailed scan; refused unless memory pressure is normal
           storage devices      Per-simulator storage view (all devices unmanaged)
           storage runtimes     Runtime images and their device dependencies (removal disabled)
-          storage plan         Non-executable cleanup preview (no apply command exists)
+          storage plan         Non-executable cleanup preview (to delete build output, see STORAGE CLEANUP)
           storage ai providers Installed AI tool variants, versions and compatibility (no scan)
           storage ai scan      Metadata-only inventory of Claude Code, Cursor and Codex storage; every
                                item is protected, no cleanup candidates; refused unless pressure is normal.
@@ -201,7 +201,7 @@ public enum SRMCommandLine {
           optimize recover <UDID>
                                After an interruption: read the real state and release the simulator
 
-        STORAGE CLEANUP (M10; removal needs a development build and a marked test folder, see docs/storage-cleanup.md):
+        STORAGE CLEANUP (build output of one Xcode project at a time, only after your approval):
           cleanup inventory    DerivedData folders and the build output in them (read-only)
           cleanup plan         What could be removed, what needs review, what is protected (read-only)
           cleanup goal <size>|recommended
@@ -210,11 +210,9 @@ public enum SRMCommandLine {
           cleanup guide        Official commands for caches of other tools (Homebrew, npm, …); nothing is run
           cleanup preview <folder>
                                Exact contents and consequences; changes nothing
-          cleanup run <folder> --test-home <dir> --socket <path>
+          cleanup run <folder>
                                Permanently delete one project's build output after a typed confirmation
-                               (interactive terminal only)
-                               --pilot-folder <folder> tries exactly this one folder of your own DerivedData
-                               (development builds only, together with --test-home)
+                               (interactive terminal only, needs the Loadvian service)
           cleanup history      Past operations with what was really deleted
           cleanup verify <id>  Compare an operation's record with the disk (read-only)
           cleanup recover | finish <id> | acknowledge <id>
@@ -260,8 +258,8 @@ public enum SRMCommandLine {
           Commands are read-only, except the coordination commands (sessions, leases, workloads, approvals),
           which the service accepts only after you activate production or in an isolated test namespace,
           `optimize apply|restore`, which change one simulator after you type a confirmation code (iOS 26.5
-          (23F73) iPhone simulators only), and `cleanup run|finish`, which exist in development builds only and
-          delete in a marked test folder only.
+          (23F73) iPhone simulators only), and `cleanup run|finish`, which permanently delete the
+          build output of one Xcode project after you type a confirmation code.
           Storage commands never delete, move, trash or modify files; plans are previews only.
           No command terminates, suspends or signals other processes. `optimize apply` resumes or ends only the
           stop commands it created itself inside the approved simulator.
