@@ -388,7 +388,8 @@ public struct Discovery: Sendable {
                          _ s: inout State, _ isCancelled: () -> Bool) -> DependencyFolder {
         var f = DependencyFolder(path: path, name: name, allocatedBytes: 0, sharedFiles: 0, files: 0, complete: true, assessment: .unknown, reasons: [])
         size(fd, device: device, depth: 0, &f, &s, isCancelled)
-        let tracked = repository.map { Self.isTracked(path, in: $0) } ?? .some(false)
+        // A repository of its own is not what a package tool leaves.
+        let tracked = faccessat(fd, ".git", F_OK, AT_SYMLINK_NOFOLLOW) == 0 ? nil : repository.map { Self.isTracked(path, in: $0) } ?? .some(false)
         (f.assessment, f.reasons) = Self.assess(hasLock: Self.kinds[name]!.locks.contains(where: siblings.contains), tracked: tracked, use: use, complete: f.complete)
         return f
     }
@@ -460,6 +461,8 @@ public struct Discovery: Sendable {
             // A new repository without an index tracks nothing. A `.git` file points to another place.
             return lstat(repository + "/.git/HEAD", &st) == 0 && access(repository + "/.git/index", F_OK) != 0 && errno == ENOENT ? false : nil
         }
+        // A split index keeps most paths in another file.
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: repository + "/.git"), !names.contains(where: { $0.hasPrefix("sharedindex.") }) else { return nil }
         guard index.count >= 12, index.prefix(4) == Data("DIRC".utf8), index[7] == 2 || index[7] == 3 else { return nil }
         return index.range(of: Data((path.dropFirst(repository.count + 1) + "/").utf8)) != nil
     }

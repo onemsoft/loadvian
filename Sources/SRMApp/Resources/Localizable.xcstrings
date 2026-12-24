@@ -34976,13 +34976,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Proposed: %@ projects, up to %@ (estimate)."
+            "value": "Proposed: %@ items, up to %@ (estimate)."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önerilen: %@ proje, en fazla %@ (tahmin)."
+            "value": "Önerilen: %@ öğe, en fazla %@ (tahmin)."
           }
         }
       }
@@ -38365,7 +38365,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ taramasından beri"
+            "value": "taramaya göre (%@)"
           }
         }
       }
