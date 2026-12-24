@@ -207,6 +207,7 @@ public enum SRMCommandLine {
           cleanup goal <size>|recommended
                                Smart Optimize: what to clean for e.g. 10GB of space, and why the rest stays
                                (read-only plan)
+          cleanup guide        Official commands for caches of other tools (Homebrew, npm, …); nothing is run
           cleanup preview <folder>
                                Exact contents and consequences; changes nothing
           cleanup run <folder> --test-home <dir> --socket <path>

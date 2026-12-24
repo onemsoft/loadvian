@@ -36363,6 +36363,278 @@
           }
         }
       }
+    },
+    "guide.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches of other tools"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer araçların önbellekleri"
+          }
+        }
+      }
+    },
+    "guide.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian does not measure or delete these. Each tool cleans its own cache; copy its command and run it in Terminal yourself."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian bunları ölçmez ve silmez. Her araç kendi önbelleğini temizler; komutunu kopyalayıp Terminal'de kendiniz çalıştırın."
+          }
+        }
+      }
+    },
+    "guide.preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look first, removes nothing"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce bakın, hiçbir şey silmez"
+          }
+        }
+      }
+    },
+    "guide.clean": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizle"
+          }
+        }
+      }
+    },
+    "guide.homebrew": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew"
+          }
+        }
+      }
+    },
+    "guide.homebrew.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes old downloads and also old installed versions of your packages. You cannot switch back to those versions without installing them again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski indirmeleri ve paketlerinizin eski kurulu sürümlerini siler. O sürümlere dönmek için yeniden kurmanız gerekir."
+          }
+        }
+      }
+    },
+    "guide.npm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "npm"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "npm"
+          }
+        }
+      }
+    },
+    "guide.npm.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checks the download cache and removes data that nothing refers to. Installed packages in projects stay."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İndirme önbelleğini denetler ve artık kullanılmayan verileri siler. Projelerdeki kurulu paketler kalır."
+          }
+        }
+      }
+    },
+    "guide.pnpm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pnpm"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pnpm"
+          }
+        }
+      }
+    },
+    "guide.pnpm.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes packages that no project uses any more. They are downloaded again when a project needs them."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artık hiçbir projenin kullanmadığı paketleri siler. Bir proje gerektirdiğinde yeniden indirilir."
+          }
+        }
+      }
+    },
+    "guide.composer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composer"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composer"
+          }
+        }
+      }
+    },
+    "guide.composer.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes old entries of the download cache. Installed packages in projects stay."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İndirme önbelleğinin eski kayıtlarını siler. Projelerdeki kurulu paketler kalır."
+          }
+        }
+      }
+    },
+    "guide.swiftpm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift packages"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swift paketleri"
+          }
+        }
+      }
+    },
+    "guide.swiftpm.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes the whole shared download cache. The next resolve downloads the packages again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paylaşılan indirme önbelleğinin tamamını siler. Paketler bir sonraki çözümlemede yeniden indirilir."
+          }
+        }
+      }
+    },
+    "guide.runtimes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator runtimes"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör sistemleri"
+          }
+        }
+      }
+    },
+    "guide.runtimes.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows runtimes that were not used for 90 days. Remove one in Xcode under Settings > Components. Its simulators stop working until it is installed again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 gündür kullanılmayan sistemleri gösterir. Birini Xcode'da Settings > Components altından kaldırabilirsiniz. Yeniden kurulana kadar simülatörleri çalışmaz."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

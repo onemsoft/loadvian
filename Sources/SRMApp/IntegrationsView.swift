@@ -159,7 +159,7 @@ private struct ConfigurationCard: View {
     }
 }
 
-private struct CommandRow: View {
+struct CommandRow: View {
     let command: String
 
     var body: some View {

@@ -39,7 +39,7 @@ enum CleanupCLI {
         var all = false
     }
 
-    enum Verb: String { case inventory, plan, goal, preview, run, history, verify, recover, acknowledge, finish, prune }
+    enum Verb: String { case inventory, plan, goal, guide, preview, run, history, verify, recover, acknowledge, finish, prune }
 
     /// Everything a command touches. Injected by tests.
     struct Context {
@@ -151,7 +151,7 @@ enum CleanupCLI {
             Phase04CLI.failure(p4, name, deps, DiagnosticError(code: .unrecognized(code), message: m, context: context), exit)
         }
         guard p.words.count >= 2, let verb = Verb(rawValue: p.words[1]) else {
-            return bad("use: cleanup inventory | plan | goal <size>|recommended | preview|run <folder> | history | verify|finish|acknowledge <id> | recover | prune [--all]")
+            return bad("use: cleanup inventory | plan | goal <size>|recommended | guide | preview|run <folder> | history | verify|finish|acknowledge <id> | recover | prune [--all]")
         }
         let takesArgument = [.goal, .preview, .run, .verify, .acknowledge, .finish].contains(verb)
         guard p.words.count == (takesArgument ? 3 : 2) else {
@@ -246,6 +246,7 @@ enum CleanupCLI {
         }
 
         switch verb {
+        case .guide: return Phase04CLI.success(p4, name, deps, GuidedCleanup.all, Text.guide)
         case .inventory, .plan, .goal, .preview, .run:
             let collection = await SRMCommandLine.collectStorage(c.storage, c.deps, detailed: true, categories: DerivedDataLayout.categories,
                                                                  budget: .standard, interactive: false)
@@ -712,6 +713,12 @@ enum CleanupCLI {
             case nil: "Not finished"
             }
             return word + (code.map { " (\($0))" } ?? "")
+        }
+
+        static func guide(_ all: [GuidedCleanup]) -> String {
+            "Caches of other tools. Loadvian does not measure or run these; you run the command yourself.\n\n" + all.map { g in
+                "\(g.name)\n" + (g.previewCommand.map { "  look first:  \($0)\n" } ?? "") + (g.command.map { "  clean:       \($0)\n" } ?? "") + "  \(g.effect)\n"
+            }.joined(separator: "\n")
         }
 
         static func run(_ d: RunData) -> String {

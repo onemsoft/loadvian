@@ -72,6 +72,7 @@ struct StorageView: View {
                     Card { LoadingStateView(text: L("storage.loading")) }
                 }
             }
+            GuidedCleanupCard()
             // Live results only: demo mode never shows (or produces) real cleanup results.
             if !model.isDemo && !model.cleanupResults.isEmpty {
                 ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
@@ -823,6 +824,38 @@ struct ResultsCard: View {
 }
 
 // MARK: - Lightweight categories (before the first scan)
+
+/// Caches of other tools: their own command to copy, never run by Loadvian (D-300).
+private struct GuidedCleanupCard: View {
+    @State private var expanded = false
+
+    var body: some View {
+        Card {
+            DisclosureGroup(isExpanded: $expanded) {
+                VStack(alignment: .leading, spacing: DS.Space.l) {
+                    Text(L("guide.note")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    ForEach(GuidedCleanup.all) { g in
+                        VStack(alignment: .leading, spacing: DS.Space.xs) {
+                            Text(L("guide.\(g.id)")).font(DS.Font.bodyStrong)
+                            Text(L("guide.\(g.id).effect")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            if let p = g.previewCommand {
+                                Text(L("guide.preview")).font(DS.Font.label).foregroundStyle(.secondary)
+                                CommandRow(command: p)
+                            }
+                            if let c = g.command {
+                                if g.previewCommand != nil { Text(L("guide.clean")).font(DS.Font.label).foregroundStyle(.secondary) }
+                                CommandRow(command: c)
+                            }
+                        }
+                    }
+                }
+                .padding(.top, DS.Space.s)
+            } label: {
+                Text(L("guide.title")).font(DS.Font.bodyStrong)
+            }
+        }
+    }
+}
 
 private struct CategoriesCard: View {
     let inventory: StorageInventory

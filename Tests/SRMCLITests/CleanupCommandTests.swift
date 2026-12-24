@@ -536,6 +536,19 @@ final class CleanupCommandTests: XCTestCase {
         XCTAssertEqual((verified.1["disk"] as? [String: Any])?["folder"] as? String, "absent")
     }
 
+    /// D-300: other tools' caches are only explained; no command forces or removes more than it says.
+    func testTheGuideRunsNothing() async throws {
+        let r = try await cli(["guide"], try context(), confirm: { _ in XCTFail("asked"); return true })
+        XCTAssertEqual(r.0, .success)
+        XCTAssertEqual(Set(GuidedCleanup.all.map(\.id)).count, GuidedCleanup.all.count)
+        for g in GuidedCleanup.all {
+            XCTAssertTrue(g.command != nil || g.previewCommand != nil)
+            for c in [g.command, g.previewCommand].compactMap({ $0 }) {
+                XCTAssertFalse(["--force", "sudo", "rm ", "|", ";", "&", "--prune=all"].contains(where: c.contains), c)
+            }
+        }
+    }
+
     func testTheUsersServiceIsNeverGuessedToBeStopped() throws {
         let dir = home + "/service", lock = dir + "/loadviand.lock"
         func acquire(legacy: Bool = false) -> ProductionStandstill.Problem? {
