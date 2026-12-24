@@ -98,6 +98,31 @@ final class PackageCacheTests: XCTestCase {
         XCTAssertNotEqual(PackageToolLocator.stamp([uv]), before, "an update needs a new approval")
     }
 
+    /// The private folder is the only sign of a running tool: it stays unless nothing is known to use it.
+    func testThePrivateFolderStaysUnlessItIsKnownToBeUnused() async throws {
+        let tool = home + "/npm.sh"
+        try write("npm.sh")
+        for (use, stays) in [(OpenUse.none, false), (.unknown, true), (.inUse, true)] {
+            try "for c; do :; done\nrm -rf \"$c/_cacache\"\n".write(toFile: tool, atomically: true, encoding: .utf8)
+            try write(".npm/_cacache/a")
+            let cache = home + "/.npm/_cacache"
+            for p in [cache + "/a", cache] { try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: p) }
+            let cleaner = PackageCacheCleaner(home: home, runner: ProcessCommandRunner(),
+                                              locator: PackageToolLocator(home: home, overrides: [.npm: .init(files: ["/bin/sh", tool], version: "11.21.3")]),
+                                              toolchain: { nil }, openUse: { $0 == cache ? .none : use })
+            let approved = try await cleaner.observe(.npm).get()
+            var folder = ""
+            let r = await cleaner.clean(.npm, approved: approved, busy: { nil }, commit: { folder = $0; return true })
+            XCTAssertTrue(PackageCacheCleaner.isPrivateFolder(folder))
+            XCTAssertEqual(fm.fileExists(atPath: folder), stays, "\(use)")
+            if use == .inUse { XCTAssertEqual(r, .uncertain("tool_running")) }
+            if stays {
+                XCTAssertEqual(cleaner.reconcile(.npm, recorded: approved, folder: folder), .unknown(use == .inUse ? "tool_running" : "open_files_unknown"))
+                try fm.removeItem(atPath: folder)
+            }
+        }
+    }
+
     func testOnlyAPrivateFolderOfLoadvianIsAccepted() {
         let tmp = (home as NSString).deletingLastPathComponent
         XCTAssertTrue(PackageCacheCleaner.isPrivateFolder(tmp + "/loadvian-tool.abc123"))

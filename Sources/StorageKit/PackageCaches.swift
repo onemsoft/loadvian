@@ -549,8 +549,8 @@ public struct PackageCacheCleaner: Sendable {
         let dir = String(cString: real)
         free(real)
         let r = await body(dir)
-        // The folder is what tells later whether the tool still runs.
-        if openUse(dir) != .inUse { try? FileManager.default.removeItem(atPath: dir) }
+        // The folder is what tells later whether the tool still runs: it goes only when it is known that nothing uses it.
+        if openUse(dir) == .none { try? FileManager.default.removeItem(atPath: dir) }
         return r
     }
 

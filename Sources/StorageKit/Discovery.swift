@@ -252,7 +252,7 @@ public struct Discovery: Sendable {
                                         "mbox", "eml", "emlx", "pst", "olm", "rtf", "odt", "ods", "odp", "txt", "md", "csv", "epub", "indd", "xd", "afphoto", "afdesign", "prproj", "aep", "band", "als",
                                         "tif", "tiff", "pdf", "doc", "docx", "pages", "key", "numbers", "xls", "xlsx", "ppt", "pptx", "sketch", "fig", "ai", "blend"]
     static let backups: Set<String> = ["bak", "backup", "sql", "dump", "sparsebundle", "sparseimage", "tar", "tgz", "gz", "bz2", "xz", "zst", "zip", "7z", "rar", "iso", "sqlite", "db"]
-    static let secrets: Set<String> = ["pem", "p12", "pfx", "keychain", "keychain-db", "keystore", "jks", "mobileprovision", "p8", "kdbx", "kdb", "1pux", "opvault", "agilekeychain", "gpg", "pgp", "asc", "key", "ovpn", "crt", "cer", "der", "env"]
+    static let secrets: Set<String> = ["pem", "p12", "pfx", "keychain", "keychain-db", "keystore", "jks", "mobileprovision", "p8", "kdbx", "kdb", "1pux", "opvault", "agilekeychain", "gpg", "pgp", "asc", "ovpn", "crt", "cer", "der", "env"]
     /// Folders the Finder shows as one item. They are not entered.
     static let bundles: Set<String> = ["app", "framework", "xcframework", "bundle", "photoslibrary", "musiclibrary", "tvlibrary", "imovielibrary", "fcpbundle", "logicx",
                                        "sparsebundle", "backupbundle", "xcarchive", "dsym", "xcresult", "utm", "pvm", "vmwarevm", "xcodeproj", "xcworkspace", "playground"]

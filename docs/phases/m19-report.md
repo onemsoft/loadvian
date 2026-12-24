@@ -78,6 +78,8 @@ Yapılmadı: düzeltmelerden sonra hız ölçümü (V-4004), gerçek bir klasör
 | D-6 v1.4.0 yayın belgeleri dalda yok | Açık: birleştirme ürün sahibinin talimatını ister (TD-4003) |
 | D-7 Sınıf adı | O-1 ve O-4 ile karşılandı |
 
+Fark denetimi `cec296a`: **koşullu olumlu**, yalnızca okuma ile; testler bağımsız çalıştırılmadı. Kalan tek madde (O-2: özel klasör belirsiz durumda siliniyordu) düzeltildi ve test edildi; ilgili 30 test geçti, tam test yinelenmedi.
+
 ## Değerlendirme
 
 Yayına hazır değil. Önce düzeltmelerin fark denetimi, kapı kararı (Q-402), V-4002, V-4003 ve TD-4003 gerekir. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.
