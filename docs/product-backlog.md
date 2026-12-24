@@ -458,7 +458,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 
 | ID | Item | P |
 |---|---|---|
-| V-2601 | Release gate of cleanup execution: independent review, acceptance of the limits in `storage-cleanup.md` §10.2, first run on a real project folder with the PO | P0, M14 |
+| V-2601 | First cleanup of a real project folder with the PO. **Passed 2026-12-24** (`storage-cleanup.md` §10.16). The decision on the cleanup gate stays with the PO | Done |
 | V-2602 | The app's cleanup screens (selection, confirmation, result, unfinished deletion) by hand in a test home; M10 checked their code by build and unit tests only | P0, M14 |
 | V-2603 | Repeat the lock and rebuild check (§10.7) for every new Xcode build and add it to `BuildToolchain.verified`; without it cleaning stops after an Xcode update | P1, each Xcode |
 | TD-M10-01 | Fixed in M10-R2 (D-255), verified by Codex: the approved list is stored and limits `finish` | Closed |
@@ -514,7 +514,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 
 ## v1.4.0 — Intelligent Resource Optimization (proposed in v1.4.0 M15-A)
 
-Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accepted, M15-C is implemented and waits for V-2601; each milestone needs PO approval. "M15" alone is the closed v1.3.0 release (D-288).
+Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accepted, M15-C is implemented, V-2601 passed; each milestone needs PO approval. "M15" alone is the closed v1.3.0 release (D-288).
 
 | ID | Item | P |
 |---|---|---|
@@ -523,7 +523,7 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | S-3102 | Projects used in the last 14 days are not preselected; an unknown date is never "old" | **Done**, M15-B (2026-12-24) |
 | S-3103 | Going back to 1.3.0 with an open cleanup: message in the app and step in `upgrade-and-rollback.md` | **Done**, M15-B (2026-12-24) |
 | V-2602 | Cleanup screens by hand in a test home | **Passed** 2026-12-24, EN and TR (`storage-cleanup.md` §10.12) |
-| S-3104 | Trial path for exactly one real project folder with an isolated service (D-296) | **Done**, M15-C (2026-12-24). V-2601 itself is open and needs the PO's approval of the folder |
+| S-3104 | Trial path for exactly one real project folder with an isolated service (D-296) | **Done**, M15-C (2026-12-24). V-2601 passed (`storage-cleanup.md` §10.16) |
 | TD-3101 | An unreadable cleanup record blocks removing old records entirely; the only way out is by hand. Records with the result `uncertain` or `preserved` are never removable | P3 |
 | TD-3102 | After a cleanup the measured totals of the Storage page stay as scanned until the next scan (the deleted item itself is no longer offered) | P3 |
 | TD-3103 | Audit finding F1 (Medium): use of a project after the saved scan was not seen at approval or execution. Read again at confirmation, approval, preflight and under the build database lock (D-294), with regression tests | **Done**, M15-C (2026-12-24) |

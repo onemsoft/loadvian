@@ -20,7 +20,7 @@ Common: app, CLI and service 1.4.0, IPC 8, store schema 6 (no migration from 1.3
 
 | Step | State |
 |---|---|
-| V-2601, first cleanup of one real folder | waits for the PO's approval of the folder |
+| V-2601, first cleanup of one real folder | passed 2026-12-24 (`docs/storage-cleanup.md` §10.16) |
 | Independent audit (D-302) | running in a separate session |
 | Full run | 908 tests at `37b51f9`, 0 failures; targeted runs afterwards |
 | Release configuration refuses every deleting command | checked at `30f3072` |

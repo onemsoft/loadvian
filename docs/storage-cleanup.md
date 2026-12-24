@@ -320,7 +320,7 @@ Development build, isolated service, macOS 27.3.1, Xcode 27.3 (27C47). The "user
 | `cleanup goal` while the gate is closed | Plan only, says that nothing can be removed |
 | Metadata scan of the real host, one time, approved by the PO | 7.9 s, peak 13 MB; every listed root complete; nothing changed; the installed service was not contacted |
 | Trial `preview` of two real folders | Contents could be read completely; nothing changed |
-| V-2601, removal on a real folder | **Open**, needs the PO's approval of the folder |
+| V-2601, removal on a real folder | **Passed 2026-12-24**, §10.16 |
 
 The screens were checked with synthetic data in EN and TR, light and dark, also in a small window. A run started from the Smart Optimize page of the app was not executed by hand (V-3103); its approval and execution code is the one of V-2602 and of the tests.
 
@@ -336,3 +336,26 @@ App and service of one development bundle, marked test home, three synthetic pro
 | Run with a second project added by hand | First project removed: 15,008 entries, 5.53 GB; free space +5.54 GB; goal reached; the second one left untouched |
 | Everything outside `Build` | 13 of 13 files identical (checksums) |
 | Memory warning before the scan | Scan refused until the service's cooldown ended |
+
+### 10.16 First cleanup of a real project folder (V-2601, 2026-12-24)
+
+One project folder of the reference Mac, approved by the Product Owner for exactly this folder ("Project A"; its name is not recorded here). Trial path `--pilot-folder` (D-296): development build of `f8ea83c`, isolated service in the test namespace, cleanup gate closed. The Product Owner typed the confirmation code himself in his own terminal. Xcode 27.3 (27C47), not running; the installed Loadvian service not running.
+
+| Check | Result |
+|---|---|
+| Preview | 892 files, 137 folders, 0 links; 347.9 MB logical, 350.3 MB on disk; symbols of simulator builds only; "used in the last 14 days" shown (last use 13 days and 10 hours before) |
+| Memory pressure at warning | Two attempts refused with `unsafe_conditions`, nothing deleted; the run started only after the pressure was normal again |
+| Run | 1,030 entries removed, 0 failed, 0 skipped; 347.9 MB logical, 350.3 MB on disk, equal to the preview; free space of the disk +349.8 MB observed |
+| `cleanup verify` | Record `deleted`, phase `finished`, folder absent, no leftover: the disk agrees with the record |
+| `cleanup recover` | Nothing open |
+| Everything else in the project folder (index, logs, package checkouts, test results, `info.plist`) | 2,389 of 2,389 files identical (SHA-256); size, time and mode of every entry unchanged except the time of the project folder itself |
+| The other 13 entries of `DerivedData` | Unchanged |
+| Source repository of the project | `git status` and `HEAD` unchanged |
+| Rebuild | `xcodebuild build`, Debug, generic simulator destination, `-jobs 2`, no signing: succeeded in 27 s; `Build` exists again with 720 files, 256 MB (the deleted folder also held a Release build) |
+
+Observations:
+- Loadvian's empty staging folder `DerivedData/.loadvian-cleanup` (mode 0700) stays after the run.
+- `cleanup verify <id>` without `--pilot-folder` looks in the test home and answers "the folder could not be read"; with the option it answers as above. This concerns the trial path only.
+- One run on one project and one Xcode build; it is not evidence for other Xcode versions (V-2603).
+- No simulator was used.
+
