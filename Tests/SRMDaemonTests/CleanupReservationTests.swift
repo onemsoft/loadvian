@@ -530,11 +530,11 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertEqual(book.count, 1)
     }
 
-    /// D-290: the gate is closed; an open one grants the removal of build output and nothing else, and never to a client of
+    /// D-290, D-304: the open gate grants the removal of build output and nothing else, and never to a client of
     /// another installation (a development build next to the installed service).
     func testTheReleaseGateGrantsOnlyBuildOutputToTheOwnInstallation() throws {
-        XCTAssertFalse(CleanupReleaseGate.defaultNamespaceExecution, "opening it is a recorded Product Owner decision")
-        XCTAssertFalse(DaemonConfiguration(stateDirectory: "/x", runtimeDirectory: "/x", namespaceKind: .default).cleanupInDefaultNamespace)
+        XCTAssertTrue(CleanupReleaseGate.defaultNamespaceExecution, "D-304, a recorded Product Owner decision")
+        XCTAssertTrue(DaemonConfiguration(stateDirectory: "/x", runtimeDirectory: "/x", namespaceKind: .default).cleanupInDefaultNamespace)
         let book = CleanupReservationBook(clock: ManualClock(), generation: "ins_t", persistence: MemoryCleanupPersistence())
         var ctx = ConnectionContext(id: 1, peer: peer)
         let trusted = TrustedSurfacePolicy { _ in .trusted(.app) }
@@ -544,7 +544,7 @@ final class CleanupReservationTests: XCTestCase {
             return (o["result"] as? [String: Any])?["executionAvailable"] as? Bool
         }
         let build = reserveRequest(operation: "delete_build_products")
-        let closed = router(trusted: trusted, book: book, namespace: .default)
+        let closed = router(trusted: trusted, book: book, namespace: .default, released: false)
         XCTAssertEqual(code(closed.handle(build, context: &ctx).payload), "cleanup_namespace_refused")
         XCTAssertEqual(try available(closed), false)
         // This test process is not an executable next to the service.

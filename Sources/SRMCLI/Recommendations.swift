@@ -99,6 +99,7 @@ enum RecommendationsCLI {
         let provider = await deps.providers().first?.status(includeCatalog: false)
 
         var input = AdvisorInput(now: deps.clock.now().wallClock)
+        input.cleanupExecutable = CleanupFeatureGate.mayExecute(testHome: nil)
         input.host = host
         input.volume = volume
         input.coordination = coordination

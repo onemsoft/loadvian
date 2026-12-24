@@ -13,7 +13,7 @@ import StorageKit
 //
 // `CleanupFeatureGate` decides for the app, the CLI and the live adapter alike (D-290): a development build may run inside a
 // marked test home with the isolated service (D-243); on the user's own files everything follows `CleanupReleaseGate`, which is
-// closed. Nothing here is reachable from MCP.
+// open for build output only (D-304). Nothing here is reachable from MCP.
 
 /// One real DerivedData folder that a development build may clean while the release gate is closed (D-289 item 7, D-296). The
 /// service, the records and the marker come from a marked test home; every other folder of the user is refused by the adapter
@@ -773,7 +773,7 @@ extension CleanupIdentityRecord {
 // MARK: - Live adapters
 
 /// Real host adapter. It observes whatever home it is given and changes something only where `CleanupFeatureGate.mayExecute`
-/// says so: today inside a marked test home of a development build. The gate cannot be injected here. Release builds contain
+/// says so: inside a marked test home of a development build, or where the release gate allows it. The gate cannot be injected here. Release builds contain
 /// the build output remover but no Trash mover (D-290).
 public struct LiveCleanupSystem: CleanupSystem {
     let resolver: StorageRootResolver

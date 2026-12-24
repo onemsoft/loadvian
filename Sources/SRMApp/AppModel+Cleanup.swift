@@ -34,7 +34,7 @@ extension AppModel {
         DaemonCleanupCoordination(socketPath: socketPath, surface: .app, appInstanceID: cleanupAppInstanceID)
     }
 
-    /// The one gate (D-290): a test home in a development build, otherwise the release gate, which is closed.
+    /// The one gate (D-290): a test home in a development build, otherwise the release gate (open since D-304).
     var cleanupExecutionEnabled: Bool { !isDemo && CleanupFeatureGate.mayExecute(testHome: Self.cleanupTestHome) }
 
     /// M7-D (D-164): planning only while the release gate is closed (demo included) and in a

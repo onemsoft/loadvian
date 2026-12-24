@@ -4,9 +4,9 @@ import SRMCore
 
 /// The one release gate for deleting in the default (production) namespace (D-290): service, app and CLI all follow it. The
 /// per-user service refuses every cleanup hold there while it is closed, and grants only the removal of build output when it
-/// is open; isolated test namespaces are never gated. Opening it is a Product Owner decision recorded for one accepted commit.
+/// is open; isolated test namespaces are never gated. Open since D-304 (Product Owner, 2026-12-24).
 public enum CleanupReleaseGate {
-    public static let defaultNamespaceExecution = false
+    public static let defaultNamespaceExecution = true
 
     public static func grants(_ operation: CleanupReservationOperation, in namespace: AuthorityNamespaceKind,
                               released: Bool = defaultNamespaceExecution) -> Bool {

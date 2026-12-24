@@ -592,14 +592,13 @@ final class CleanupCommandTests: XCTestCase {
     func testWithoutATestHomeNothingRuns() async throws {
         var c = try context()
         c.testHome = nil
+        c.released = false
         for w in [["run", Self.dd], ["recover"], ["finish", "x"], ["acknowledge", "x"]] {
             let r = try await cli(w, c, confirm: { _ in XCTFail("asked"); return true })
             XCTAssertEqual(r.2, "production_execution_locked")
         }
-        // The live adapter refuses on its own as well.
-        let id = try await system.observeBuildProducts(Self.dd).get()
-        XCTAssertEqual(LiveCleanupSystem().removeBuildProducts(Self.dd, approved: id, project: nil, token: "t", original: nil, saveManifest: { _ in true }, commit: { true }, isCancelled: { false }),
-                       .refused("production_execution_locked"))
+        XCTAssertFalse(CleanupFeatureGate.mayExecute(testHome: nil, released: false))
+        XCTAssertTrue(CleanupFeatureGate.mayExecute(testHome: nil), "the live adapter follows the open release gate (D-304)")
         XCTAssertNil(CleanupFeatureGate.testHome(environment: ["LOADVIAN_DEV_CLEANUP_EXECUTION": "1"], demo: false))
         let both = ["LOADVIAN_DEV_CLEANUP_EXECUTION": "1", "LOADVIAN_DEV_CLEANUP_HOME": home]
         XCTAssertNotNil(CleanupFeatureGate.testHome(environment: both, demo: false))
@@ -608,9 +607,9 @@ final class CleanupCommandTests: XCTestCase {
     }
 
     /// D-290: the opened release path, end to end, in a disposable home with a production-namespace service of its own. The
-    /// live adapter of the product cannot be opened here: only this test's adapter deletes.
+    /// live adapter of the product is not used here: only this test's adapter deletes.
     func testWithTheGateOpenOnlyTheServiceOfTheSameFilesIsUsed() async throws {
-        XCTAssertFalse(CleanupReleaseGate.defaultNamespaceExecution, "opening it is a recorded Product Owner decision")
+        XCTAssertTrue(CleanupReleaseGate.defaultNamespaceExecution, "D-304, a recorded Product Owner decision")
         func production(released: Bool = true) throws -> CleanupCLI.Context {
             var c = try context()
             c.testHome = nil

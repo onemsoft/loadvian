@@ -238,10 +238,10 @@ Read pressure, swap-out rate and the target's footprint before; repeat after the
 | 1 | Items 1–7 of §4.1, including TD-M10-02 | M15-B |
 | 2 | V-2602 by hand | M15-B |
 | 3 | V-2601 on a real folder | M15-C |
-| 4 | Independent audit of the opened path and PO acceptance of the limits in `storage-cleanup.md` §10.2 | M18 |
+| 4 | Independent audit of the opened path and PO acceptance of the limits in `storage-cleanup.md` §10.2. Gate opened by the PO (D-304) | M18 |
 | 5 | **Upgrade never tried on real installations:** 1.0.0 → current, and `brew upgrade` (`distribution.md`). Before 1.4.0 this only risked availability; now the new version can delete files (V-3101) | M18 |
 | 6 | SimSlim trust list outdated (TD-M9-01). Blocks the memory feature, not the cleanup. Could also ship earlier as 1.3.1 | M17 or earlier |
-| 7 | `CLAUDE.md` forbids cleanup execution in release builds; the PO has to change that rule | Before M18 |
+| 7 | `CLAUDE.md` forbids cleanup execution in release builds; the PO has to change that rule. Done with D-304 | Before M18 |
 
 ## 9. Milestones
 

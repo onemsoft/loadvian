@@ -28,7 +28,7 @@ Loadvian gives the agents you connect to it a shared, local coordinator:
 - **Admission policy.** Before a build or test starts, an agent can ask `evaluate_workload` (a dry run) or `submit_workload`. Loadvian answers `allow`, `wait`, `defer`, `deny` or `request_user_approval`, with reason codes.
 - **Simulator coordination.** Exclusive, fenced leases hand a simulator to exactly one agent at a time. Only devices you enroll are ever managed.
 - **Resource-aware builds.** A real `xcodebuild` adapter runs authorized projects with a fixed argument list and managed DerivedData, inside the admission queue.
-- **Storage insight.** Developer storage measured on demand (DerivedData, simulator devices and their installed apps, runtimes, caches) and a cleanup **plan**. Loadvian deletes nothing: cleanup execution is not part of any published version.
+- **Storage insight.** Developer storage measured on demand (DerivedData, simulator devices and their installed apps, runtimes, caches) and a cleanup **plan**. You can delete the build output of one Xcode project at a time after you approve its preview; nothing else is ever deleted, and nothing automatically.
 - **Recommendations.** One advisor for the app, `loadvian recommendations` and the MCP tool `get_recommendations`: what slows the Mac down, what uses its space and what you can do now, each with its evidence and what is not known. Advice only.
 - **AI Workspace.** A read-only, metadata-only view of what Claude Code, Codex and Cursor store on the Mac, with saved history and growth. Their data is never cleaned.
 - **Simulator optimization (limited).** For a running **iOS 26.5 (23F73) iPhone** simulator, Loadvian can stop background services that testing does not need, until that simulator's next start, after you approve a preview. It writes no setting; a restart restores everything. Every other system version and every iPad simulator is refused.
@@ -47,7 +47,8 @@ Loadvian observes by default. **Active management is off by default** and every 
 | Running a build through Loadvian | Off | You authorize each project; agents can only *request* approval |
 | Booting or shutting down a managed simulator | Off | Single-use approval you grant per request |
 | Optimizing a running simulator (iOS 26.5 iPhone only) | Off | You approve a preview per operation, in the app or with a typed code in the terminal; an agent can never start one |
-| Deleting files, erasing or creating simulators, killing other processes | Not available | — |
+| Deleting the build output of one Xcode project (Xcode 27.3 (27C47) only) | Off | You approve each folder, in the app or with a typed code in the terminal; an agent can never start one |
+| Deleting anything else, erasing or creating simulators, killing other processes | Not available | — |
 
 No root, no privileged helper, no network listener, no telemetry, no account. Agents can never approve their own requests. Details: [docs/security-model.md](docs/security-model.md), [docs/production-activation.md](docs/production-activation.md).
 
@@ -55,7 +56,7 @@ No root, no privileged helper, no network listener, no telemetry, no account. Ag
 
 Requirements: a Mac with **Apple silicon**, **macOS 26 or later** (tested on macOS 27.3.1 with Xcode 27.3), and Xcode for simulator features.
 
-1. Download `Loadvian-1.3.0.dmg` from [GitHub Releases](https://github.com/onemsoft/loadvian/releases) and verify its checksum (see [installation](docs/installation.md#verify-the-download)).
+1. Download `Loadvian-1.4.0.dmg` from [GitHub Releases](https://github.com/onemsoft/loadvian/releases) and verify its checksum (see [installation](docs/installation.md#verify-the-download)).
 2. Open the DMG and drag **Loadvian** to Applications. The app is signed with Developer ID and notarized by Apple.
 3. Open Loadvian. The CLI ships inside the app at `/Applications/Loadvian.app/Contents/Helpers/loadvian`.
 
@@ -127,14 +128,14 @@ On the reference Mac (MacBook Pro, Apple M4, 16 GB, macOS 27.2.1, single 60-seco
 
 ## Known limitations
 
-The published version is [1.3.0](https://github.com/onemsoft/loadvian/releases/tag/v1.3.0). Versions 1.1.0 and 1.2.0 were never published; 1.3.0 contains their features.
+The current version is [1.4.0](https://github.com/onemsoft/loadvian/releases/tag/v1.4.0). Versions 1.1.0 and 1.2.0 were never published.
 
 - Apple silicon and macOS 26+ only; tested on one reference configuration.
 - Coordination covers only participating agents configured to use Loadvian; other agents and processes are observed, not controlled.
 - Policy thresholds are starting values from the reference Mac, not universally calibrated.
-- No cleanup execution; storage plans are dry-run data.
+- Cleanup covers only the build output of Xcode projects built with Xcode 27.3 (27C47). Deleted files cannot be restored; the next build takes longer.
 - MCP clients: see the table above. 1.0.0 was released with Claude Code verified, Cursor partially verified and Codex not verified.
-- 1.3.0: simulator optimization works on iOS 26.5 (23F73) iPhone simulators only. iOS 27.x and iPad simulators are refused as not verified.
+- Simulator optimization works on iOS 26.5 (23F73) iPhone simulators only. iOS 27.x and iPad simulators are refused as not verified.
 - Energy impact and wake-ups were not measured (they require root tools).
 - Real devices are observed, never managed. No Android support.
 

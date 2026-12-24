@@ -89,5 +89,5 @@ Local Time Machine / APFS snapshots can retain deleted blocks; observed free spa
 | Descriptor-relative traversal, `(dev, ino)` re-check, no symlink following, no mount crossing | Implemented for scanning [V]; execution-time re-validation: M7-B and M10 (`storage-cleanup.md` §6, §10) |
 | Protected categories (§5) | Implemented as `protected` dispositions [V: `PlanningTests`] |
 | Candidate categories (§6) | At most `potential_candidate` in a non-executable plan |
-| Approval, execution, record (§3, §7) | Implemented for build output, development builds in a test home only (`storage-cleanup.md` §10) |
+| Approval, execution, record (§3, §7) | Implemented for build output; open in release builds since D-304 (`storage-cleanup.md` §10) |
 | Pressure gate for scans | Implemented (D-038) |

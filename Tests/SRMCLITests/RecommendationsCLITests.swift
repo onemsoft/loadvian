@@ -121,7 +121,7 @@ final class RecommendationsCLITests: XCTestCase {
             StorageScanCache.save(DemoStorageFixture.inventory(at: at - age), to: url)
             let input = await RecommendationsCLI.collect(deps(), socket: root + "/none.sock", cache: url)
             XCTAssertNotNil(input.storage)
-            XCTAssertFalse(input.cleanupExecutable)
+            XCTAssertTrue(input.cleanupExecutable, "follows the release gate (D-304)")
             let r = AdvisorEngine.evaluate(input)
             XCTAssertEqual(r.gaps.contains { $0.code == .storageStale }, !found)
             if !found { XCTAssertFalse(r.recommendations.contains { $0.category == .cleanup }) }

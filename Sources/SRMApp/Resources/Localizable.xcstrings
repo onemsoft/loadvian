@@ -126,13 +126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Never deletes, moves or purges files. Storage shows estimates and plans only."
+            "value": "Deletes only the build output of a project, and only after you approved it. Nothing is deleted automatically."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dosyaları asla silmez, taşımaz ya da boşaltmaz. Depolama yalnızca tahmin ve plan gösterir."
+            "value": "Yalnızca bir projenin derleme çıktısını, o da siz onayladıktan sonra siler. Hiçbir şey kendiliğinden silinmez."
           }
         }
       }
@@ -18962,13 +18962,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cleanup execution exists only in development builds started with LOADVIAN_DEV_CLEANUP_EXECUTION=1. Release builds show read-only plans."
+            "value": "This development build cleans only inside a marked test folder with its own service."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temizlik yürütmesi yalnızca LOADVIAN_DEV_CLEANUP_EXECUTION=1 ile başlatılan geliştirme sürümlerinde vardır. Yayın sürümleri salt okunur plan gösterir."
+            "value": "Bu geliştirme sürümü yalnızca kendi hizmeti olan işaretli bir test klasöründe temizlik yapar."
           }
         }
       }

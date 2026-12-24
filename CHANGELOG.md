@@ -2,14 +2,14 @@
 
 All notable changes to Loadvian are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [1.4.0] — in development, not accepted
+## [1.4.0] — unreleased
 
-Draft notes: [release/v1.4.0/RELEASE_NOTES.md](release/v1.4.0/RELEASE_NOTES.md).
+Full notes: [release/v1.4.0/RELEASE_NOTES.md](release/v1.4.0/RELEASE_NOTES.md).
 
 ### Added
 
 - Smart Optimize: what to clean for a wanted amount of space, and why the rest stays (Storage page, `loadvian cleanup goal`).
-- Deleting one project's build output after approval. **Closed in this source**; whether 1.4.0 opens it is a release decision.
+- Deleting the build output of one Xcode project after your approval, in the app or with `loadvian cleanup run`. The files are deleted permanently. Verified with Xcode 27.3 (27C47) only; other versions are refused.
 - A running simulator that hardly uses the processor is named as "seems idle".
 - Official cleanup commands of Homebrew, npm, pnpm, Composer, SwiftPM and simulator runtimes, to copy (`loadvian cleanup guide`). Loadvian does not run them.
 - Cleanup records can be removed on request.
@@ -18,6 +18,16 @@ Draft notes: [release/v1.4.0/RELEASE_NOTES.md](release/v1.4.0/RELEASE_NOTES.md).
 
 - Simulator optimization no longer needs SimSlim. JSON: the refusal codes `provider_not_installed` and `provider_incompatible` and the recommendation rule `compatibility.optimizer` no longer occur.
 - Grok Build is recognized as the renamed Cursor.
+
+### Fixed
+
+- Recommendations and process readings stayed frozen when the window was covered at the start.
+
+### Not included
+
+- Cleanup of anything else: whole DerivedData folders, simulators, runtimes, caches and AI data are never deleted.
+- Automatic cleanup. Nothing is deleted without an approval for that folder.
+- Simulator optimization on iOS 27.x and on iPad simulators.
 
 ## [1.3.0] — 2026-12-23
 

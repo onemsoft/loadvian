@@ -1,7 +1,7 @@
 # Storage Intelligence & Safe Cleanup (M7-B, M10)
 
 Status: §1–§9 describe the common base (M7-B), §10 the permanent removal of build output (M10, D-241–D-247; M10-R1, D-248–D-254; M10-R2, D-255–D-256; D-257), which awaits Codex verification and Product Owner acceptance. Where they differ, §10 is current.
-Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`); targeted closure M7-B.2: D-156 to D-159 (`docs/phases/m7-b2-closure-report.md`). **Cleanup execution is disabled in every production build** (D-140, D-155).
+Decisions: D-138 to D-141; security remediation M7-B.1: D-150 to D-155 (`docs/phases/m7-b1-remediation-report.md`); targeted closure M7-B.2: D-156 to D-159 (`docs/phases/m7-b2-closure-report.md`). Cleanup execution was disabled in every production build up to 1.3.0 (D-140, D-155); since D-304 (1.4.0) it is open for the build output of one project (§10.5).
 
 Labels: [V] verified by a test, [A] assumption, [P] proposal, [O] open.
 
@@ -183,15 +183,15 @@ There is no rollback after the point of no return, and none is claimed.
 
 ### 10.5 Gate
 
-One constant, `CleanupReleaseGate.defaultNamespaceExecution` in `IPCKit`, is the release gate for service, app and CLI (D-290). It is closed; opening it is a recorded decision of the Product Owner for one accepted commit. When it is open:
+One constant, `CleanupReleaseGate.defaultNamespaceExecution` in `IPCKit`, is the release gate for service, app and CLI (D-290). It was opened by the Product Owner for 1.4.0 (D-304). Open means:
 
 - the service grants `delete_build_products` in the default namespace and refuses every other cleanup operation there;
 - it does so only for the app and the CLI of its own installation (verified executable path and process), so a development build can never hold or delete production work;
 - the client uses the service that belongs to the files: the default service, which says that it grants cleanup (`executionAvailable` in `cleanup.list`), for the user's own files, and the isolated one for a test home. Never crosswise.
 
-While it is closed, execution needs a development build and a **marked test home**: a folder of the same user with the file `.loadvian-cleanup-test-home`, which is no user's home and contains none, and an isolated test-namespace service. CLI: `--test-home <dir> --socket <path>`. App: `LOADVIAN_DEV_CLEANUP_EXECUTION=1` and `LOADVIAN_DEV_CLEANUP_HOME=<dir>`; it then scans that folder and uses `<dir>/run/loadviand.sock`.
+Tests do not use it. They need a development build and a **marked test home**: a folder of the same user with the file `.loadvian-cleanup-test-home`, which is no user's home and contains none, and an isolated test-namespace service. CLI: `--test-home <dir> --socket <path>`. App: `LOADVIAN_DEV_CLEANUP_EXECUTION=1` and `LOADVIAN_DEV_CLEANUP_HOME=<dir>`; it then scans that folder and uses `<dir>/run/loadviand.sock`.
 
-**One real folder (D-296).** `--pilot-folder <DerivedData folder>` together with `--test-home <dir>`, in a development build only, runs `preview`, `run`, `history`, `verify`, `recover` and `finish` on exactly this folder of the user's own DerivedData. Service, socket (`<dir>/run/loadviand.sock`) and records belong to the test home. Every other folder and every other command is refused, by the command and again by the adapter that deletes. The gate stays closed. Each real folder needs the PO's approval of that folder (V-2601) and the typed code on an interactive terminal. The isolated service does not know what the installed service holds, so `run`, `recover` and `finish` work only while the installed service does not run, and keep it from starting until they end, by holding its instance lock (D-297). `preview` takes that lock for a moment as well and shows the state.
+**One real folder (D-296).** `--pilot-folder <DerivedData folder>` together with `--test-home <dir>`, in a development build only, runs `preview`, `run`, `history`, `verify`, `recover` and `finish` on exactly this folder of the user's own DerivedData. Service, socket (`<dir>/run/loadviand.sock`) and records belong to the test home. Every other folder and every other command is refused, by the command and again by the adapter that deletes. It does not use the release gate. Each real folder needs the PO's approval of that folder (V-2601) and the typed code on an interactive terminal. The isolated service does not know what the installed service holds, so `run`, `recover` and `finish` work only while the installed service does not run, and keep it from starting until they end, by holding its instance lock (D-297). `preview` takes that lock for a moment as well and shows the state.
 
 ### 10.6 Categories
 
