@@ -176,6 +176,7 @@ final class AppModel {
     var smartChoice = SmartGoalChoice.recommended
     var smartCustomGigabytes = 15.0
     var smartOptimizeRequested = false
+    var discoveryRequested = false
     var cleanupExecuting = false
     /// The item being cleaned, counted from 1.
     var cleanupProgress: (item: Int, of: Int, label: String)?
@@ -191,6 +192,10 @@ final class AppModel {
     var cleanupUnrecognized: [String] = []
     var cleanupProblem: String?
     @ObservationIgnored let cleanupApprovals = CleanupApprovalBook()
+    /// M19: folders the user added, open apps, and totals of earlier scans.
+    @ObservationIgnored let discovery = DiscoveryModel()
+    @ObservationIgnored let openApps = OpenAppsModel()
+    var storageGrowth = Showcase.isActive ? StorageGrowth() : StorageGrowth.load(AppModel.growthURL)
     @ObservationIgnored let cleanupSequence = CleanupSequence()
     /// M7-B.1 (H1): identifies this app launch to the coordination service (ownership, with the process).
     @ObservationIgnored let cleanupAppInstanceID = "app-" + UUID().uuidString.lowercased()
@@ -916,6 +921,7 @@ final class AppModel {
         provider = d.provider
         storage = d.storage
         developerStorage = d.storage
+        ShowcaseFactory.m19(self)
         deviceStorage = d.deviceStorage
         appPresence = d.presence
         appInventories = AppInventoryCache()

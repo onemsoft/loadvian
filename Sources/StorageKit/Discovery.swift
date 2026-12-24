@@ -55,6 +55,17 @@ public struct DependencyFolder: Sendable, Hashable, Codable, Identifiable {
     public var complete: Bool
     public var assessment: DiscoveryClass
     public var reasons: [DiscoveryReason]
+
+    public init(path: String, name: String, allocatedBytes: UInt64, sharedFiles: Int, files: Int, complete: Bool, assessment: DiscoveryClass, reasons: [DiscoveryReason]) {
+        self.path = path
+        self.name = name
+        self.allocatedBytes = allocatedBytes
+        self.sharedFiles = sharedFiles
+        self.files = files
+        self.complete = complete
+        self.assessment = assessment
+        self.reasons = reasons
+    }
 }
 
 public struct ProjectFinding: Sendable, Hashable, Codable, Identifiable {
@@ -70,6 +81,15 @@ public struct ProjectFinding: Sendable, Hashable, Codable, Identifiable {
     public var dependencies: [DependencyFolder]
 
     public var dependencyBytes: UInt64 { StorageInventoryBuilder.saturatingSum(dependencies.map(\.allocatedBytes)) }
+
+    public init(path: String, markers: [String], use: ProjectUseState, lastSourceChange: Date? = nil, lastGitActivity: Date? = nil, dependencies: [DependencyFolder]) {
+        self.path = path
+        self.markers = markers
+        self.use = use
+        self.lastSourceChange = lastSourceChange
+        self.lastGitActivity = lastGitActivity
+        self.dependencies = dependencies
+    }
 }
 
 public struct FileFinding: Sendable, Hashable, Codable, Identifiable {
@@ -82,6 +102,16 @@ public struct FileFinding: Sendable, Hashable, Codable, Identifiable {
     public var lastUsed: Date?
     public var assessment: DiscoveryClass
     public var reasons: [DiscoveryReason]
+
+    public init(path: String, logicalBytes: UInt64, allocatedBytes: UInt64, modified: Date, lastUsed: Date? = nil, assessment: DiscoveryClass, reasons: [DiscoveryReason]) {
+        self.path = path
+        self.logicalBytes = logicalBytes
+        self.allocatedBytes = allocatedBytes
+        self.modified = modified
+        self.lastUsed = lastUsed
+        self.assessment = assessment
+        self.reasons = reasons
+    }
 }
 
 public struct DuplicateGroup: Sendable, Hashable, Codable, Identifiable {
@@ -90,6 +120,12 @@ public struct DuplicateGroup: Sendable, Hashable, Codable, Identifiable {
     public var paths: [String]
     /// If all but one were removed. Copies that already share their storage are not counted.
     public var reclaimableUpperBytes: UInt64
+
+    public init(fileBytes: UInt64, paths: [String], reclaimableUpperBytes: UInt64) {
+        self.fileBytes = fileBytes
+        self.paths = paths
+        self.reclaimableUpperBytes = reclaimableUpperBytes
+    }
 }
 
 public struct OrphanedBuildData: Sendable, Hashable, Codable, Identifiable {
@@ -97,6 +133,12 @@ public struct OrphanedBuildData: Sendable, Hashable, Codable, Identifiable {
     public var directory: String
     public var assessment: DiscoveryClass
     public var reasons: [DiscoveryReason]
+
+    public init(directory: String, assessment: DiscoveryClass, reasons: [DiscoveryReason]) {
+        self.directory = directory
+        self.assessment = assessment
+        self.reasons = reasons
+    }
 }
 
 public struct DiscoveryReport: Sendable, Hashable, Codable {

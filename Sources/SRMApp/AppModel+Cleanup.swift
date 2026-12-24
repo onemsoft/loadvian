@@ -77,6 +77,10 @@ extension AppModel {
             // Partial roots stay marked incomplete inside the inventory; nothing partial is summed.
             self.developerStorage = r.inventory
             self.cleanupSelection = []
+            if Self.cleanupTestHome == nil {
+                self.storageGrowth.add(Self.growthPoint(r.inventory))
+                self.storageGrowth.save(to: Self.growthURL)
+            }
             self.developerStorageNotSaved = Self.cleanupTestHome == nil && !StorageScanCache.save(r.inventory, to: StorageScanCache.url())
             if r.inventory.scans.contains(where: { $0.stopReason == .cancelled }) {
                 self.developerStorageProblem = DiagnosticError(code: .commandCancelled, message: "scan cancelled")
@@ -84,6 +88,18 @@ extension AppModel {
                 self.developerStorageProblem = DiagnosticError(code: .partialData, message: "scan stopped early")
             }
         }
+    }
+
+    nonisolated static var growthURL: URL? { StorageScanCache.url()?.deletingLastPathComponent().appendingPathComponent("storage-growth.json") }
+
+    /// Totals of the areas that were measured completely.
+    static func growthPoint(_ inv: StorageInventory) -> StorageGrowth.Point {
+        var bytes: [String: UInt64] = [:]
+        for g in StorageDashboard.make(inv, review: nil).groups where g.isComplete && g.group != .runtimes { bytes[g.group.rawValue] = g.allocatedBytes }
+        if let c = inv.packageCaches, c.allSatisfy({ $0.content != nil }) {
+            bytes[StorageCategory.packageCache.rawValue] = StorageInventoryBuilder.saturatingSum(c.compactMap { $0.content?.allocatedBytes })
+        }
+        return .init(at: inv.collectedAt.wallClock, bytes: bytes)
     }
 
     func cancelDeveloperStorageScan() { developerStorageTask?.cancel() }

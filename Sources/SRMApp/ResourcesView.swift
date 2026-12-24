@@ -27,6 +27,7 @@ struct ResourcesView: View {
                 }
             }
             SwapCard(history: h)
+            if !model.isDemo { OpenAppsCard() }
             AttributionCard()
         }
     }

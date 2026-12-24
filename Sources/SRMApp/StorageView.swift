@@ -6,8 +6,8 @@ import SwiftUI
 
 struct StorageView: View {
     @Environment(AppModel.self) private var model
-    /// The Storage page, or one of its two ways to a cleanup.
-    private enum Mode { case overview, smart, review }
+    /// The Storage page, one of its two ways to a cleanup, or the folders the user added.
+    private enum Mode { case overview, smart, review, discover }
     @State private var mode = Mode.overview
 
     var body: some View {
@@ -16,6 +16,8 @@ struct StorageView: View {
                 SmartOptimizePage(review: review) { mode = .overview }
             } else if mode == .review, let review = model.cleanupReview {
                 CleanupReviewPage(review: review) { mode = .overview }
+            } else if mode == .discover {
+                DiscoveryPage { mode = .overview }
             } else {
                 overview
             }
@@ -35,6 +37,8 @@ struct StorageView: View {
 
     private func open() {
         if model.smartOptimizeRequested { mode = .smart } else if model.cleanupReviewRequested { mode = .review }
+        if model.discoveryRequested { mode = .discover }
+        model.discoveryRequested = false
         model.smartOptimizeRequested = false
         model.cleanupReviewRequested = false
     }
@@ -58,7 +62,9 @@ struct StorageView: View {
                 ReviewEntry(review: review, smart: { mode = .smart }) { mode = .review }
                 VolumeCard()
                 if !model.isDemo { aiLink }
+                if !model.isDemo { StorageGrowthCard(growth: model.storageGrowth) }
                 PackageCachesCard(inventory: inv)
+                if !model.isDemo { discoverLink }
                 LargestCard(dashboard: dashboard)
             } else {
                 VolumeCard()
@@ -66,7 +72,10 @@ struct StorageView: View {
                     EmptyStateView(symbol: "internaldrive", title: L("storage.first.title"), message: L("storage.first.message"),
                                    actionTitle: L("storage.scan")) { model.scanDeveloperStorage() }.surface()
                 }
-                if !model.isDemo { aiLink }
+                if !model.isDemo {
+                    discoverLink
+                    aiLink
+                }
                 if let inv = model.storage {
                     CategoriesCard(inventory: inv)
                 } else if model.storageLoading {
@@ -83,6 +92,14 @@ struct StorageView: View {
                             unreadable: model.cleanupHistoryUnreadable, retention: model.cleanupExecutionEnabled)
             }
         }
+    }
+
+    private var discoverLink: some View {
+        LinkRow(title: L("discover.title"), detail: L("discover.link")) { mode = .discover } leading: {
+            Image(systemName: "folder.badge.questionmark").font(.system(size: 15)).foregroundStyle(DS.Palette.accent).frame(width: 28)
+        } trailing: { EmptyView() }
+        .padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.xs)
+        .surface()
     }
 
     /// M8-E: AI provider storage lives in its own destination; only a link here (no duplicate view).

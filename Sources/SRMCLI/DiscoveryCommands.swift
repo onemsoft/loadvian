@@ -9,6 +9,11 @@ public enum DiscoveryRun {
         public var report: DiscoveryReport
         /// Build data of projects whose folder is gone.
         public var orphanedBuildData: [OrphanedBuildData]
+
+        public init(report: DiscoveryReport, orphanedBuildData: [OrphanedBuildData]) {
+            self.report = report
+            self.orphanedBuildData = orphanedBuildData
+        }
     }
 
     /// Only at normal memory pressure, and it stops when that changes. Blocks a thread for the length of the run.

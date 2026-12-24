@@ -1,5 +1,6 @@
 import AdvisorKit
 import Foundation
+import HostIntelKit
 import SRMCore
 @testable import SRMAppCore
 @testable import StorageKit
@@ -82,6 +83,11 @@ final class StorageDashboardTests: XCTestCase {
         keys += SpaceExclusion.allCases.filter { !$0.allowsManualChoice }.map { "smart.reason.\($0.rawValue).why" }
         keys += CleanupRunSummary.Gain.allCases.map { "smart.gain.\($0.rawValue)" }
         keys += ProjectActivityProblem.allCases.map { "cleanup.code.\($0.rawValue)" }
+        // M19
+        keys += [CleanupPathProblem.toolMissing, .toolUnverified, .alreadyEmpty, .recentlyChanged].map { "cleanup.code.\($0.rawValue)" }
+        keys += DiscoveryClass.allCases.map { "discover.class.\($0.rawValue)" } + DiscoveryReason.allCases.map { "discover.reason.\($0.rawValue)" }
+        keys += ["entry_budget", "duration_budget", "pressure_unsafe", "cancelled", "unreadable"].map { "discover.stop.\($0)" }
+        keys += QuitRefusal.allCases.map { "quit.refusal.\($0.rawValue)" }
         for k in keys { XCTAssertNotNil(strings[k], k) }
     }
 

@@ -63,6 +63,39 @@ struct ShowcaseData: Sendable {
 enum ShowcaseFactory {
     static let gib: UInt64 = 1_073_741_824
     static let mib: UInt64 = 1_048_576
+    /// M19: synthetic folders, open apps and growth.
+    @MainActor static func m19(_ model: AppModel) {
+        let now = Date()
+        func ago(_ d: Double) -> Date { now.addingTimeInterval(-d * 86_400) }
+        let w = NSHomeDirectory() + "/Work"
+        var r = DiscoveryReport(folders: [w], collectedAt: now)
+        func dep(_ p: String, _ n: String, _ b: UInt64, _ c: DiscoveryClass, _ why: [DiscoveryReason], shared: Int = 0) -> DependencyFolder {
+            DependencyFolder(path: w + "/" + p + "/" + n, name: n, allocatedBytes: b, sharedFiles: shared, files: 20_000, complete: true, assessment: c, reasons: why)
+        }
+        r.projects = [
+            ProjectFinding(path: w + "/demo-shop", markers: ["package.json"], use: .inactive, lastSourceChange: ago(140), lastGitActivity: ago(138),
+                           dependencies: [dep("demo-shop", "node_modules", 1_340_000_000, .regenerable, [.lockFile, .notTracked, .projectInactive])]),
+            ProjectFinding(path: w + "/demo-api", markers: ["composer.json"], use: .active, lastSourceChange: ago(1), lastGitActivity: ago(1),
+                           dependencies: [dep("demo-api", "vendor", 214_000_000, .protected, [.lockFile, .notTracked, .projectActive])]),
+            ProjectFinding(path: w + "/demo-model", markers: ["pyproject.toml"], use: .inactive, lastSourceChange: ago(75), lastGitActivity: ago(74),
+                           dependencies: [dep("demo-model", ".venv", 890_000_000, .review, [.noLockFile, .notTracked, .projectInactive], shared: 4_120)]),
+        ]
+        func file(_ p: String, _ b: UInt64, _ days: Double, _ c: DiscoveryClass, _ why: DiscoveryReason) -> FileFinding {
+            FileFinding(path: w + "/" + p, logicalBytes: b, allocatedBytes: b, modified: ago(days), lastUsed: ago(days - 3), assessment: c, reasons: [why])
+        }
+        r.largeFiles = [file("releases/DemoShop-2.4.dmg", 1_120_000_000, 210, .review, .oldPackage), file("media/launch-film.mov", 2_800_000_000, 320, .protected, .personalContent),
+                        file("exports/customers.sql", 640_000_000, 95, .protected, .backup)]
+        r.duplicates = [DuplicateGroup(fileBytes: 410_000_000, paths: [w + "/demo-model/weights.bin", w + "/old/weights copy.bin"], reclaimableUpperBytes: 410_000_000)]
+        (r.comparedFiles, r.entries) = (2, 148_000)
+        model.discovery.folders = [w]
+        model.discovery.result = .init(report: r, orphanedBuildData: [OrphanedBuildData(directory: "DemoOld-ffffffffffffffffffffffffffff", assessment: .review, reasons: [.workspaceGone])])
+        func app(_ pid: Int32, _ n: String, _ b: UInt64, _ why: QuitRefusal? = nil) -> OpenAppsModel.Row {
+            .init(id: pid, name: n, assessment: QuitAssessment(identity: .init(pid: pid, startMicroseconds: 1), refusal: why, memoryBytes: b))
+        }
+        model.openApps.rows = [app(1, "Demo Browser", 2_600 * mib), app(2, "Xcode", 2_100 * mib, .developerTool), app(3, "Demo Assistant", 900 * mib, .aiTool), app(4, "Demo Music", 480 * mib)]
+        model.storageGrowth = StorageGrowth(points: [.init(at: ago(21), bytes: ["packageCaches": 0, "package-cache": 7_100_000_000]), .init(at: now, bytes: ["package-cache": 9_150_000_000])])
+    }
+
     static func udid(_ n: Int) -> String { "DE000000-0000-4000-8000-" + String(format: "%012d", n) }
     static let ios26 = "com.apple.CoreSimulator.SimRuntime.iOS-26-5"
     static let ios27 = "com.apple.CoreSimulator.SimRuntime.iOS-27-2"
@@ -407,6 +440,7 @@ enum ShowcaseDriver {
                     model.simulatorToShow = o["device"].flatMap(Int.init).map(ShowcaseFactory.udid)
                     model.cleanupReviewRequested = o["review"] == "1"
                     model.smartOptimizeRequested = o["smart"] != nil
+                    model.discoveryRequested = o["discover"] == "1"
                     model.smartChoice = o["smart"].flatMap(Int.init).map { SmartGoalChoice.gigabytes($0) } ?? .recommended
                     (model.cleanupResults, model.cleanupRunGoal) = o["results"] == "1" ? (cleanupResults(), 5_000_000_000) : ([], nil)
                     if p == .simulators, let f = o["filter"].flatMap(SimulatorFilter.init(rawValue:)) { model.simulatorQuery.filter = f }

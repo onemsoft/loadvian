@@ -1,0 +1,97 @@
+import Foundation
+
+// M19 (D-289 item 6): which open app the user may be offered to quit. Pure. The app then sends the ordinary quit request, the
+// same as ⌘Q; there is no other way to end a program in Loadvian.
+
+public enum QuitRefusal: String, Sendable, Hashable, CaseIterable {
+    /// Its process could not be read, belongs to another user or is another one by now.
+    case unidentified
+    case system
+    case developerTool = "developer_tool"
+    case aiTool = "ai_tool"
+    /// A program that is not part of the app runs below it, such as a shell, a build or a script.
+    case workBelow = "work_below"
+}
+
+/// What macOS says about one open app.
+public struct OpenApp: Sendable, Hashable {
+    public var pid: Int32
+    public var bundleIdentifier: String?
+    /// Path of the `.app` folder.
+    public var bundlePath: String?
+    /// `LSApplicationCategoryType` of its Info.plist.
+    public var category: String?
+
+    public init(pid: Int32, bundleIdentifier: String?, bundlePath: String?, category: String?) {
+        self.pid = pid
+        self.bundleIdentifier = bundleIdentifier
+        self.bundlePath = bundlePath
+        self.category = category
+    }
+}
+
+public struct QuitAssessment: Sendable, Hashable {
+    /// The process this holds for. It has to be the same one when the request is sent.
+    public var identity: ProcessIdentity?
+    public var refusal: QuitRefusal?
+    /// The app and the processes it started. Helpers that macOS started for it are missing, so it is a lower bound.
+    public var memoryBytes: UInt64?
+
+    public init(identity: ProcessIdentity? = nil, refusal: QuitRefusal? = nil, memoryBytes: UInt64? = nil) {
+        self.identity = identity
+        self.refusal = refusal
+        self.memoryBytes = memoryBytes
+    }
+}
+
+public enum QuitPolicy {
+    static let ai = ["com.anthropic.", "com.openai.", "com.todesktop.", "ai.x.", "com.exafunction.", "com.github.copilot"]
+    /// Developer tools that do not all say so in their category.
+    static let developer = ["com.apple.dt.", "com.apple.iphonesimulator", "com.apple.Terminal", "com.apple.Instruments", "com.googlecode.iterm2", "dev.warp.", "com.mitchellh.ghostty",
+                            "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby", "com.microsoft.VSCode", "com.vscodium", "com.jetbrains.",
+                            "com.google.android.studio", "com.sublimetext.", "com.sublimemerge", "dev.zed.", "com.panic.", "com.barebones.bbedit", "com.macromates.", "org.vim.", "org.gnu.Emacs",
+                            "com.docker.", "dev.kdrag0n.MacVirt", "dev.orbstack.", "com.utmapp.", "com.parallels.", "com.vmware.", "org.virtualbox.", "com.github.GitHubClient", "com.beyondcode.",
+                            "de.beyondco.", "com.tinyapp.", "com.sequel-ace.", "com.postmanlabs."]
+    static let system: Set<String> = ["com.apple.finder", "com.apple.dock", "com.apple.systempreferences", "com.apple.ActivityMonitor", "com.apple.loginwindow", "com.onemsoft.labs.loadvian"]
+
+    /// - Parameter processes: the process table read just now.
+    public static func assess(_ app: OpenApp, processes: [Int32: ProcessRecord], currentUID: UInt32, rules: ApplicationRules = .standard) -> QuitAssessment {
+        guard let p = processes[app.pid], p.uid == currentUID, let id = app.bundleIdentifier, let bundle = app.bundlePath, p.executablePath?.hasPrefix(bundle + "/") == true else {
+            return QuitAssessment(identity: nil, refusal: .unidentified, memoryBytes: nil)
+        }
+        var below: [ProcessRecord] = []
+        var seen: Set<Int32> = [app.pid]
+        var level = [app.pid]
+        let children = Dictionary(grouping: processes.values, by: \.parentPID)
+        while !level.isEmpty {
+            let next = level.flatMap { children[$0] ?? [] }.filter { seen.insert($0.identity.pid).inserted }
+            below += next
+            level = next.map(\.identity.pid)
+        }
+        var out = QuitAssessment(identity: p.identity, refusal: nil, memoryBytes: nil)
+        let sizes = ([p] + below).map { $0.footprintBytes.isValid ? $0.footprintBytes.value : nil }
+        if !sizes.contains(nil) { out.memoryBytes = sizes.compactMap { $0 }.reduce(0) { $0 &+ $1 } }
+        out.refusal = refusal(id, bundle: bundle, category: app.category, below: below, rules: rules)
+        return out
+    }
+
+    private static func refusal(_ id: String, bundle: String, category: String?, below: [ProcessRecord], rules: ApplicationRules) -> QuitRefusal? {
+        func has(_ list: [String]) -> Bool { list.contains { id.lowercased().hasPrefix($0.lowercased()) } }
+        if system.contains(id) { return .system }
+        if has(ai) { return .aiTool }
+        let name = (bundle as NSString).lastPathComponent
+        for r in rules.bundleRules where r.bundleIdentifiers.contains(id) || r.bundleNames.contains(name) {
+            switch r.kind {
+            case .chrome, .brave: break
+            case .claudeDesktop, .cursor, .codex: return .aiTool
+            default: return .developerTool
+            }
+        }
+        if has(developer) || category == "public.app-category.developer-tools" { return .developerTool }
+        let own = below.allSatisfy { p in
+            guard let path = p.executablePath else { return false }
+            return path.hasPrefix(bundle + "/") || rules.systemPathPrefixes.contains { path.hasPrefix($0) }
+        }
+        return own ? nil : .workBelow
+    }
+}
