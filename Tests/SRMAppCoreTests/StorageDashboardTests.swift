@@ -1,3 +1,4 @@
+import AdvisorKit
 import Foundation
 import SRMCore
 @testable import SRMAppCore
@@ -77,6 +78,10 @@ final class StorageDashboardTests: XCTestCase {
                  "symbolication_loss", "diagnostics_loss", "unknown"].map { "cleanup.cost.\($0)" }
         keys += ["recoverable_from_trash", "irreversible", "not_executable"].map { "cleanup.rev.\($0)" }
         keys += StorageGroup.allCases.map { "storage.group.\($0.rawValue)" }
+        keys += SpaceExclusion.allCases.map { "smart.reason.\($0.rawValue)" }
+        keys += SpaceExclusion.allCases.filter { !$0.allowsManualChoice }.map { "smart.reason.\($0.rawValue).why" }
+        keys += CleanupRunSummary.Gain.allCases.map { "smart.gain.\($0.rawValue)" }
+        keys += ProjectActivityProblem.allCases.map { "cleanup.code.\($0.rawValue)" }
         for k in keys { XCTAssertNotNil(strings[k], k) }
     }
 

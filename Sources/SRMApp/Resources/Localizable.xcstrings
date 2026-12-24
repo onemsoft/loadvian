@@ -19081,13 +19081,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing selected. Items are never selected automatically."
+            "value": "Nothing selected. Here items are never selected for you."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hiçbir şey seçili değil. Öğeler asla otomatik seçilmez."
+            "value": "Hiçbir şey seçili değil. Bu listede öğeler sizin yerinize seçilmez."
           }
         }
       }
@@ -21315,57 +21315,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu ölçümler hakkında"
-          }
-        }
-      }
-    },
-    "storage.review.open": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Review Cleanup Opportunities"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Temizlik Fırsatlarını İncele"
-          }
-        }
-      }
-    },
-    "storage.review.none": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No item is currently eligible for a cleanup proposal. Protected and blocked items can still be reviewed."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Şu anda temizlik önerisine uygun öğe yok. Korumalı ve engellenmiş öğeler yine de incelenebilir."
-          }
-        }
-      }
-    },
-    "storage.review.summary": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Items that could be proposed for cleanup: %@ (up to %@, estimate). Nothing is selected for you."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Temizlik için önerilebilecek öğe: %@ (en fazla %@, tahmin). Sizin yerinize hiçbir şey seçilmez."
           }
         }
       }
@@ -34915,6 +34864,1451 @@
           "stringUnit": {
             "state": "translated",
             "value": "Şu anda temizlik kayıtları kaldırılıyor. Yeniden deneyin"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.project_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project used within the last hour"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proje son bir saat içinde kullanıldı"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.project_used_since_review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project used since you reviewed it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proje, incelemenizden sonra kullanıldı"
+          }
+        }
+      }
+    },
+    "cleanup.preflight.project_use_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last use of the project could not be established"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projenin son kullanımı belirlenemedi"
+          }
+        }
+      }
+    },
+    "cleanup.code.project_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project was used within the last hour"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proje son bir saat içinde kullanıldı"
+          }
+        }
+      }
+    },
+    "cleanup.code.project_used_since_review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project was used since you reviewed it. Review it again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proje, incelemenizden sonra kullanıldı. Yeniden inceleyin"
+          }
+        }
+      }
+    },
+    "cleanup.code.project_use_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not establish when the project was last used"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian projenin en son ne zaman kullanıldığını belirleyemedi"
+          }
+        }
+      }
+    },
+    "cleanup.confirm.inUse.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A project is in use"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir proje kullanımda"
+          }
+        }
+      }
+    },
+    "cleanup.confirm.inUse": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At least one selected project was used within the last hour, or its last use could not be read completely. Its build output stays."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçilen projelerden en az biri son bir saat içinde kullanıldı veya son kullanımı tam olarak okunamadı. Derleme çıktısı yerinde kalır."
+          }
+        }
+      }
+    },
+    "cleanup.confirm.lastUsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last used %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son kullanım: %@"
+          }
+        }
+      }
+    },
+    "smart.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart Optimize"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akıllı Optimizasyon"
+          }
+        }
+      }
+    },
+    "smart.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian proposes what is safe and cheap to rebuild. You decide what is deleted; each item is checked again right before it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian güvenli ve yeniden oluşturması kolay olanı önerir. Neyin silineceğine siz karar verirsiniz; her öğe silinmeden hemen önce yeniden denetlenir."
+          }
+        }
+      }
+    },
+    "smart.subtitle.plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian proposes what would be safe and cheap to rebuild. This version only plans: nothing is deleted."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian güvenli ve yeniden oluşturması kolay olanı önerir. Bu sürüm yalnızca planlar: hiçbir şey silinmez."
+          }
+        }
+      }
+    },
+    "smart.entry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposed: %@ projects, up to %@ (estimate)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilen: %@ proje, en fazla %@ (tahmin)."
+          }
+        }
+      }
+    },
+    "smart.entry.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is proposed right now. You can see why, and look at every item yourself."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anda bir öneri yok. Nedenini görebilir ve her öğeyi kendiniz inceleyebilirsiniz."
+          }
+        }
+      }
+    },
+    "smart.entry.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Items"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tüm Öğeler"
+          }
+        }
+      }
+    },
+    "smart.entry.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aç"
+          }
+        }
+      }
+    },
+    "smart.goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedef"
+          }
+        }
+      }
+    },
+    "smart.goal.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended takes every project that was not used for 14 days and frees at least 100 MB. With an amount, Loadvian picks no more than it needs to reach it. A goal never relaxes a safety rule."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilen, 14 gündür kullanılmayan ve en az 100 MB yer açan her projeyi alır. Bir miktar seçerseniz Loadvian ona ulaşmak için gerekenden fazlasını seçmez. Hedef, hiçbir güvenlik kuralını gevşetmez."
+          }
+        }
+      }
+    },
+    "smart.goal.recommended": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilen"
+          }
+        }
+      }
+    },
+    "smart.goal.custom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özel"
+          }
+        }
+      }
+    },
+    "smart.goal.reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The disk shows the goal: it was reached."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedefe ulaşıldı; diskteki boş alan bunu gösteriyor."
+          }
+        }
+      }
+    },
+    "smart.goal.missed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The free space did not grow by the goal."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan hedef kadar artmadı."
+          }
+        }
+      }
+    },
+    "smart.upTo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en fazla %@"
+          }
+        }
+      }
+    },
+    "smart.nothing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing proposed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öneri yok"
+          }
+        }
+      }
+    },
+    "smart.status.recommended": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated gain of the proposal. The real gain is measured after the cleanup."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerinin tahmini kazancı. Gerçek kazanç temizlikten sonra ölçülür."
+          }
+        }
+      }
+    },
+    "smart.status.goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enough for %@ by the estimate, with as little to rebuild as possible."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tahmine göre %@ için yeterli; yeniden oluşturulacaklar en azda tutuldu."
+          }
+        }
+      }
+    },
+    "smart.status.exceeds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is much more than %@, because no smaller item is enough."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daha küçük bir öğe yetmediği için bu, %@ hedefinin epey üzerinde."
+          }
+        }
+      }
+    },
+    "smart.status.below": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %@ of the goal of %@ can be cleaned safely. No rule is relaxed to reach it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca %@ güvenle temizlenebilir; hedef %@. Hedefe ulaşmak için hiçbir kural gevşetilmez."
+          }
+        }
+      }
+    },
+    "smart.status.nothing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No item is safe, unused and worth a rebuild at the moment."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anda hem güvenli hem kullanılmayan hem de yeniden derlemeye değer bir öğe yok."
+          }
+        }
+      }
+    },
+    "smart.stale.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last scan is too old"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son tarama çok eski"
+          }
+        }
+      }
+    },
+    "smart.stale.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian proposes nothing from a scan older than 6 hours. Go back and scan the storage again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian 6 saatten eski bir taramaya dayanarak öneri yapmaz. Geri dönüp depolamayı yeniden tarayın."
+          }
+        }
+      }
+    },
+    "smart.area.picked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilen"
+          }
+        }
+      }
+    },
+    "smart.area.manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your choice"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sizin seçiminiz"
+          }
+        }
+      }
+    },
+    "smart.area.stays": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stays"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalacak"
+          }
+        }
+      }
+    },
+    "smart.picks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilenler"
+          }
+        }
+      }
+    },
+    "smart.picks.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build output of projects without recent use. Xcode creates it again; the next build takes longer. Clear a check mark to keep an item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yakın zamanda kullanılmayan projelerin derleme çıktısı. Xcode yeniden oluşturur; sonraki derleme daha uzun sürer. Bir öğeyi tutmak için işaretini kaldırın."
+          }
+        }
+      }
+    },
+    "smart.picks.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No item is proposed for this goal."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu hedef için önerilen öğe yok."
+          }
+        }
+      }
+    },
+    "smart.why.unused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last used %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son kullanım: %@"
+          }
+        }
+      }
+    },
+    "smart.manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can also choose"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunları da seçebilirsiniz"
+          }
+        }
+      }
+    },
+    "smart.manual.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian never selects these itself. You can, if you know that you do not need them now."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian bunları kendisi seçmez. Şu anda gerekmediğini biliyorsanız siz seçebilirsiniz."
+          }
+        }
+      }
+    },
+    "smart.stays": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What stays"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalacaklar"
+          }
+        }
+      }
+    },
+    "smart.stays.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These items cannot be selected here. Open a group to see why."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu öğeler burada seçilemez. Nedenini görmek için bir grubu açın."
+          }
+        }
+      }
+    },
+    "smart.selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected: %@, up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçilen: %@, en fazla %@"
+          }
+        }
+      }
+    },
+    "smart.selected.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing selected"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey seçili değil"
+          }
+        }
+      }
+    },
+    "smart.selected.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An estimate, not a promise. Snapshots and other activity change what the disk really gains."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu bir tahmindir, kesin değildir. Anlık görüntüler ve diğer etkinlikler gerçek kazancı değiştirir."
+          }
+        }
+      }
+    },
+    "smart.restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Proposal"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öneriye Dön"
+          }
+        }
+      }
+    },
+    "smart.progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning item %@ of %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temizlenen öğe: %@ / %@"
+          }
+        }
+      }
+    },
+    "smart.progress.checking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the selected items…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçilen öğeler denetleniyor…"
+          }
+        }
+      }
+    },
+    "smart.result": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç"
+          }
+        }
+      }
+    },
+    "smart.result.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamamlandı"
+          }
+        }
+      }
+    },
+    "smart.result.incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not everything was completed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamamı bitmedi"
+          }
+        }
+      }
+    },
+    "smart.result.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was deleted"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey silinmedi"
+          }
+        }
+      }
+    },
+    "smart.result.planned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated before"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki tahmin"
+          }
+        }
+      }
+    },
+    "smart.result.removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silinen"
+          }
+        }
+      }
+    },
+    "smart.result.observed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change of free space"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan değişimi"
+          }
+        }
+      }
+    },
+    "smart.result.unmeasured": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not measured"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülemedi"
+          }
+        }
+      }
+    },
+    "smart.result.counts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted: %@ · partly: %@ · not touched: %@ · needs attention: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silinen: %@ · kısmen: %@ · dokunulmayan: %@ · ilgi gereken: %@"
+          }
+        }
+      }
+    },
+    "smart.result.recovery": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something is left or its outcome is open. The Storage page shows what to do next."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geriye bir bölüm kaldı veya sonucu belli değil. Sonraki adım Depolama sayfasında gösterilir."
+          }
+        }
+      }
+    },
+    "smart.gain.nothing_removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was deleted, so there is no gain to report."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey silinmediği için bildirilecek bir kazanç yok."
+          }
+        }
+      }
+    },
+    "smart.gain.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The free space could not be measured before and after every deletion, so the real gain is unknown."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan her silmeden önce ve sonra ölçülemediği için gerçek kazanç bilinmiyor."
+          }
+        }
+      }
+    },
+    "smart.gain.consistent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The free space changed by about the deleted size."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan, yaklaşık olarak silinen boyut kadar değişti."
+          }
+        }
+      }
+    },
+    "smart.gain.less": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The free space grew by less than the deleted size. Snapshots can still hold the data, or something else wrote to the disk."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan silinen boyuttan daha az arttı. Anlık görüntüler veriyi hâlâ tutuyor veya başka bir şey diske yazmış olabilir."
+          }
+        }
+      }
+    },
+    "smart.gain.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The free space grew by more than the deleted size, so something else freed space as well."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan silinen boyuttan daha fazla arttı; başka bir şey de yer açmış olmalı."
+          }
+        }
+      }
+    },
+    "smart.reason.protected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korunan"
+          }
+        }
+      }
+    },
+    "smart.reason.protected.why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your data, pinned items and things that cannot be made again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verileriniz, sabitlenen öğeler ve yeniden oluşturulamayacak içerikler."
+          }
+        }
+      }
+    },
+    "smart.reason.active_work": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In use"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanımda"
+          }
+        }
+      }
+    },
+    "smart.reason.active_work.why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A build, a test, a lease or a use within the last hour. It stays until the work has ended."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir derleme, test, kiralama veya son bir saat içinde kullanım var. İş bitene kadar kalır."
+          }
+        }
+      }
+    },
+    "smart.reason.insufficient_evidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough evidence"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yetersiz kanıt"
+          }
+        }
+      }
+    },
+    "smart.reason.insufficient_evidence.why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The measurement or the evidence is incomplete. Loadvian does not guess."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçüm veya kanıt eksik. Loadvian tahmin yürütmez."
+          }
+        }
+      }
+    },
+    "smart.reason.requires_review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs a review"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İnceleme gerekli"
+          }
+        }
+      }
+    },
+    "smart.reason.requires_review.why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not establish that it is safe. For example, the background service does not answer or several projects share the item."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian güvenli olduğunu belirleyemedi. Örneğin arka plan hizmeti yanıt vermiyor veya öğe birden çok projece paylaşılıyor."
+          }
+        }
+      }
+    },
+    "smart.reason.not_supported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not cleaned by Loadvian"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian temizlemiyor"
+          }
+        }
+      }
+    },
+    "smart.reason.not_supported.why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no verified and safe way to clean this kind of item yet."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu tür öğeleri temizlemenin doğrulanmış ve güvenli bir yolu henüz yok."
+          }
+        }
+      }
+    },
+    "smart.reason.loses_data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not be brought back"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geri getirilemez"
+          }
+        }
+      }
+    },
+    "smart.reason.loses_data.why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleting it would lose something that no build creates again, or the cost is unknown."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silinirse hiçbir derlemenin yeniden oluşturamayacağı bir şey kaybolur veya maliyeti bilinmiyor."
+          }
+        }
+      }
+    },
+    "smart.reason.size_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boyutu bilinmiyor"
+          }
+        }
+      }
+    },
+    "smart.reason.size_unknown.why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without a measured size there is no benefit to weigh."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçülmüş bir boyut olmadan kazanç değerlendirilemez."
+          }
+        }
+      }
+    },
+    "smart.reason.recently_used": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used in the last 14 days"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son 14 günde kullanıldı"
+          }
+        }
+      }
+    },
+    "smart.reason.use_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last use unknown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Son kullanım bilinmiyor"
+          }
+        }
+      }
+    },
+    "smart.reason.stale_evidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured too long ago"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçümü eski"
+          }
+        }
+      }
+    },
+    "smart.reason.small_benefit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Little to gain"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kazancı az"
+          }
+        }
+      }
+    },
+    "smart.reason.not_needed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not needed for the goal"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedef için gerekmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.code.goal_reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept: the goal was already reached"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silinmedi: hedefe zaten ulaşılmıştı"
+          }
+        }
+      }
+    },
+    "cleanup.code.expired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The approval expired. Review the item again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onayın süresi doldu. Öğeyi yeniden inceleyin"
+          }
+        }
+      }
+    },
+    "smart.headline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En fazla %@"
           }
         }
       }

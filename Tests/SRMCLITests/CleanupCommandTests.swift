@@ -23,12 +23,17 @@ final class CleanupCommandTests: XCTestCase {
         let root: String
         var busy: String?
         var stuck = false
+        var approvedUse: ProjectActivity?
+        var directory = CleanupCommandTests.dd
+        /// After every check of the executor, before the remover starts.
+        var beforeRemoval: (() -> Void)?
         /// Free space readings to give instead of the real ones, in order.
         var space: [VolumeSpace?] = []
         init(_ live: LiveCleanupSystem, root: String) { self.live = live; self.root = root }
 
         var remover: BuildProductsRemover {
-            var r = BuildProductsRemover(rootPath: root, busy: { [self] in busy }, openUse: { _ in .none })
+            var r = BuildProductsRemover(rootPath: root, busy: { [self] in live.busyCode(activity(at: now()), directory, approved: approvedUse) },
+                                         openUse: { _ in .none })
             // The folder of the app's executable becomes read-only, so that the deletion of this one file fails.
             if stuck { r.beforeEntry = { if $0 == "Products/Debug/App.app/App" { fchmod($1, 0o555) } } }
             return r
@@ -38,15 +43,18 @@ final class CleanupCommandTests: XCTestCase {
         func reconcileDerivedData(_ d: String, recorded: CleanupIdentityRecord, token: String) -> DerivedDataReconcileResult { .unknown("x") }
         func lookupSimulator(_ udid: String) async -> DeviceLookup { .unknown }
         func observeBuildProducts(_ d: String) async -> Result<CleanupIdentity, CleanupPathProblem> { await live.observeBuildProducts(d) }
+        func projectActivity(_ d: String) async -> ProjectActivity? { await live.projectActivity(d) }
         func observeLeftover(_ id: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> {
             live.observeLeftover(id, original: original)
         }
-        func removeBuildProducts(_ d: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
+        func removeBuildProducts(_ d: String, approved: CleanupIdentity, project: ProjectActivity?, token: String, original: OriginalBuild?,
                                  saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
             if case .buildLeftover = approved {
                 guard let original else { return .refused("identity_changed") }
                 return remover.finishRemoving(token: token, approved: approved, original: original, commit: commit, isCancelled: isCancelled)
             }
+            (approvedUse, directory) = (project, d)
+            beforeRemoval?()
             return remover.remove(directory: d, approved: approved, token: token, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
         }
         func reconcileBuildProducts(_ d: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String, committed: Bool) -> BuildReconcileResult {
@@ -204,13 +212,215 @@ final class CleanupCommandTests: XCTestCase {
     }
 
     func testAChangeWhileTheUserReadsTheConfirmationRefuses() async throws {
-        let r = try await cli(["run", Self.dd], confirm: { _ in
-            FileManager.default.createFile(atPath: self.build + "/Products/new", contents: Data("x".utf8))
-            return true
-        })
-        XCTAssertEqual(r.2, "changed_since_review")
-        XCTAssertTrue(fm.fileExists(atPath: build + "/Products/new"))
+        // A new file is a use of the project right now; one with an old date is still a change.
+        for (date, code) in [(Date(), "project_active"), (Date(timeIntervalSinceNow: -5 * 86_400), "changed_since_review")] {
+            let r = try await cli(["run", Self.dd], confirm: { _ in
+                let new = self.build + "/Products/new"
+                FileManager.default.createFile(atPath: new, contents: Data("x".utf8))
+                for p in [new, self.build + "/Products"] { try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: p) }
+                return true
+            })
+            XCTAssertEqual(r.2, code)
+            XCTAssertTrue(fm.fileExists(atPath: build + "/Products/new"))
+            XCTAssertTrue(journal.all().records.isEmpty)
+            try fm.removeItem(atPath: build + "/Products/new")
+            try age()
+        }
+    }
+
+    // MARK: TD-3103: use of the project after the scan
+
+    var project: String { (build as NSString).deletingLastPathComponent }
+
+    /// Xcode's own date for the project folder; the plist itself keeps an old change time.
+    func setLastAccessed(_ d: Date) throws {
+        let p = project + "/info.plist"
+        try PropertyListSerialization.data(fromPropertyList: ["WorkspacePath": Self.source, "LastAccessedDate": d], format: .xml, options: 0)
+            .write(to: URL(fileURLWithPath: p))
+        let old = Date(timeIntervalSinceNow: -30 * 86_400)
+        for f in [p, project] { try fm.setAttributes([.modificationDate: old], ofItemAtPath: f) }
+    }
+
+    /// The build output of a project last used 30 days ago, as a scan of that moment offers it.
+    func oldScan() async throws -> (candidate: CleanupCandidate, planID: String) {
+        let old = Date(timeIntervalSinceNow: -30 * 86_400)
+        for f in try fm.subpathsOfDirectory(atPath: project) { try fm.setAttributes([.modificationDate: old], ofItemAtPath: project + "/" + f) }
+        try setLastAccessed(old)
+        let c = try context()
+        let scan = await SRMCommandLine.collectStorage(c.storage, c.deps, detailed: true, categories: DerivedDataLayout.categories, budget: .standard, interactive: false)
+        let review = CleanupReviewBuilder.review(scan.inventory, context: CleanupReviewContext(leasedDevices: nil, managedDevices: nil, runningWorkloads: 0))
+        let b = try XCTUnwrap(review.candidates.first { $0.target == .buildProducts(directory: Self.dd) })
+        XCTAssertEqual(b.use, .unused)
+        XCTAssertTrue(b.isSuggested, "the scan offers it")
+        return (b, review.planID)
+    }
+
+    /// What a new build leaves behind.
+    func newBuildOutput() throws { try Data("new build".utf8).write(to: URL(fileURLWithPath: build + "/Products/Debug/App.app/App")) }
+
+    func assertNewBuildKept(_ step: String) async throws {
+        XCTAssertEqual(fm.contents(atPath: build + "/Products/Debug/App.app/App"), Data("new build".utf8), step)
+        let open = try await holds()
+        XCTAssertEqual(open.count, 0, step)
+    }
+
+    /// The defect: a scan of an unused project, a new build after it, then a cleanup with the old scan.
+    func testABuildAfterTheScanIsNeverDeletedWithTheOldScan() async throws {
+        let (b, planID) = try await oldScan()
+        let book = CleanupApprovalBook(clock: try context().deps.clock)
+        try newBuildOutput()
+        let shown = try await system.evidence(b.target, journal: journal).get()
+        XCTAssertEqual(shown.project?.use(at: Date()), .recent, "the sheet shows today's use, not the scan's")
+        let r = await system.approve(b, planID: planID, reviewed: shown, book: book, journal: journal, surface: .appConfirmation)
+        XCTAssertEqual(r.failure, .projectActive)
+        XCTAssertEqual(book.outstandingCount, 0)
+        try await assertNewBuildKept("approval")
+    }
+
+    /// The same build at every later moment: before the approval, before the run, and after the last check of the executor.
+    func testABuildAfterTheReviewStopsEveryLaterStep() async throws {
+        for step in ["approval", "run", "removal"] {
+            let (b, planID) = try await oldScan()
+            let c = try context()
+            let book = CleanupApprovalBook(clock: c.deps.clock)
+            let shown = try await system.evidence(b.target, journal: journal).get()
+            XCTAssertEqual(shown.project?.use(at: Date()), .unused)
+            if step == "approval" { try newBuildOutput() }
+            let approved = await system.approve(b, planID: planID, reviewed: shown, book: book, journal: journal, surface: .appConfirmation)
+            if step == "approval" {
+                XCTAssertEqual(approved.failure, .projectActive)
+            } else {
+                if step == "run" { try newBuildOutput() } else { system.beforeRemoval = { try? self.newBuildOutput() } }
+                let report = await CleanupExecutor(system: system, coordination: c.coordination, approvals: book, journal: journal)
+                    .run([try approved.get()], planID: planID) { CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], serviceMatches: true) }
+                XCTAssertEqual(report.results.map(\.outcome), [.refused], step)
+                XCTAssertTrue(report.results.first?.failures.contains(.projectActive) == true, "\(step) \(report.results)")
+                system.beforeRemoval = nil
+            }
+            try await assertNewBuildKept(step)
+            try fm.removeItem(atPath: project)
+            try makeBuild()
+        }
+    }
+
+    /// Opening the project changes only Xcode's date. Within the hour it blocks; later it needs a new review.
+    func testOpeningTheProjectAfterTheReviewCounts() async throws {
+        for (ago, atApproval, atRun) in [(60.0, CleanupApprovalError.projectActive, CleanupPreflightFailure.projectActive),
+                                         (7_200.0, .changedSinceReview, .projectUsed)] {
+            let (b, planID) = try await oldScan()
+            let c = try context()
+            let book = CleanupApprovalBook(clock: c.deps.clock)
+            let shown = try await system.evidence(b.target, journal: journal).get()
+            let work = try await system.approve(b, planID: planID, reviewed: shown, book: book, journal: journal, surface: .appConfirmation).get()
+            try setLastAccessed(Date(timeIntervalSinceNow: -ago))
+            let late = await system.approve(b, planID: planID, reviewed: shown, book: book, journal: journal, surface: .appConfirmation)
+            XCTAssertEqual(late.failure, atApproval)
+            let report = await CleanupExecutor(system: system, coordination: c.coordination, approvals: book, journal: journal)
+                .run([work], planID: planID) { CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], serviceMatches: true) }
+            XCTAssertEqual(report.results.map(\.outcome), [.refused])
+            XCTAssertTrue(report.results.first?.failures.contains(atRun) == true, "\(report.results)")
+            XCTAssertTrue(fm.fileExists(atPath: build + "/Products/Debug/App.app/App"))
+        }
+    }
+
+    // MARK: Smart Optimize
+
+    func testGoalPlansPickOnlyWhatIsSuitableAndDeleteNothing() async throws {
+        let recent = try await cli(["goal", "1MB"])
+        XCTAssertEqual(recent.0, .success)
+        XCTAssertEqual(recent.1["status"] as? String, "nothing_suitable")
+        XCTAssertEqual((recent.1["others"] as? [[String: Any]])?.first?["reason"] as? String, "recently_used", "changed five days ago")
+        _ = try await oldScan()
+        let r = try await cli(["goal", "1MB"])
+        XCTAssertEqual(r.1["status"] as? String, "ready")
+        XCTAssertEqual((r.1["picks"] as? [[String: Any]])?.map { $0["folder"] as? String }, [Self.dd])
+        XCTAssertEqual((r.1["others"] as? [[String: Any]])?.count, 0, "the project folder is not listed next to its build output")
+        let far = try await cli(["goal", "20GB"])
+        XCTAssertEqual(far.1["status"] as? String, "below_goal")
+        let small = try await cli(["goal", "recommended"])
+        XCTAssertEqual((small.1["others"] as? [[String: Any]])?.first?["reason"] as? String, "small_benefit")
+        XCTAssertTrue(fm.fileExists(atPath: build + "/Products/Debug/App.app/App"))
         XCTAssertTrue(journal.all().records.isEmpty)
+        let c = try context()
+        let text = await CleanupCLI.run(["cleanup", "goal", "20GB"], c.deps, context: c).stdout
+        XCTAssertTrue(text.contains("The goal cannot be reached"), text)
+        for bad in ["10", "GB", "-1GB", "1e3GB", "0GB", "10KB", "9999999TB"] { XCTAssertNil(CleanupCLI.goal(bad), bad) }
+        XCTAssertEqual(CleanupCLI.goal("1.5gb"), .bytes(1_500_000_000))
+    }
+
+    /// Two approved items, one goal: once the disk shows it, the rest is not touched. Without a goal both are deleted.
+    func testARunStopsWhenTheDiskShowsTheGoal() async throws {
+        for goal: UInt64? in [500_000_000, nil] {
+            let source = "/Users/someone/Other/Other.xcodeproj"
+            let other = "Other-" + DerivedDataAttributor.xcodeHash(ofPath: source)
+            let folder = system.root + "/" + other
+            if !fm.fileExists(atPath: folder) {
+                try fm.copyItem(atPath: project, toPath: folder)
+                try PropertyListSerialization.data(fromPropertyList: ["WorkspacePath": source, "LastAccessedDate": Date(timeIntervalSinceNow: -40 * 86_400)], format: .xml, options: 0)
+                    .write(to: URL(fileURLWithPath: folder + "/info.plist"))
+                let old = Date(timeIntervalSinceNow: -40 * 86_400)
+                for f in try fm.subpathsOfDirectory(atPath: folder) + [""] { try fm.setAttributes([.modificationDate: old], ofItemAtPath: folder + "/" + f) }
+            }
+            let first = try await oldScan()
+            let c = try context()
+            let book = CleanupApprovalBook(clock: c.deps.clock)
+            var second = first.candidate
+            second.target = .buildProducts(directory: other)
+            var work: [CleanupWorkItem] = []
+            for b in [first.candidate, second] {
+                let shown = try await system.evidence(b.target, journal: journal).get()
+                work.append(try await system.approve(b, planID: first.planID, reviewed: shown, book: book, journal: journal, surface: .appConfirmation).get())
+            }
+            let before = try XCTUnwrap(system.freeSpace())
+            var after = before
+            after.availableBytes += 600_000_000
+            system.space = goal == nil ? [] : [before, before, after, after]
+            let report = await CleanupExecutor(system: system, coordination: c.coordination, approvals: book, journal: journal)
+                .run(work, planID: first.planID, goalBytes: goal) { CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], serviceMatches: true) }
+            XCTAssertEqual(report.results.map(\.outcome), goal == nil ? [.deleted, .deleted] : [.deleted, .cancelled], "\(report.results)")
+            XCTAssertEqual(fm.fileExists(atPath: folder + "/Build"), goal != nil)
+            let summary = CleanupRunSummary(report.results, goalBytes: goal)
+            if goal != nil {
+                XCTAssertEqual(report.results.last?.errorCode, "goal_reached")
+                XCTAssertEqual(summary.goalReached, true)
+                XCTAssertEqual(summary.gain, .more, "600 MB cannot come from a few megabytes")
+            }
+            XCTAssertGreaterThan(summary.removedBytes, 0)
+            let open = try await holds()
+            XCTAssertEqual(open.count, 0)
+            try makeBuild()
+        }
+    }
+
+    /// The CLI applies the same rule; and a project used within the hour is not offered at all.
+    func testTheCLIRefusesAnActiveProject() async throws {
+        _ = try await oldScan()
+        let during = try await cli(["run", Self.dd], confirm: { _ in try? self.newBuildOutput(); return true })
+        XCTAssertEqual(during.2, "project_active")
+        let after = try await cli(["run", Self.dd])
+        XCTAssertEqual(after.2, "not_eligible")
+        try await assertNewBuildKept("cli")
+    }
+
+    /// Xcode never recorded a use: not proven old, never suggested, but an informed manual choice (D-291).
+    func testUnknownUseIsNeverSuggestedAndAPartlyReadProjectIsRefused() async throws {
+        let e = try await system.evidence(.buildProducts(directory: Self.dd), journal: journal).get()
+        XCTAssertEqual(e.project?.use(at: Date()), .recent, "changed five days ago")
+        let old = Date(timeIntervalSinceNow: -30 * 86_400)
+        for f in try fm.subpathsOfDirectory(atPath: project) + [""] { try fm.setAttributes([.modificationDate: old], ofItemAtPath: project + "/" + f) }
+        let unknown = try await system.evidence(.buildProducts(directory: Self.dd), journal: journal).get()
+        XCTAssertEqual(unknown.project?.use(at: Date()), .unknown)
+        XCTAssertNil(ProjectActivity.problem(unknown.project, approved: unknown.project, at: Date()))
+        // Something that cannot be read may be newer than everything else.
+        try fm.createDirectory(atPath: project + "/Closed", withIntermediateDirectories: true, attributes: [.posixPermissions: 0])
+        defer { chmod(project + "/Closed", 0o700) }
+        try fm.setAttributes([.modificationDate: old], ofItemAtPath: project)
+        let partial = await system.projectActivity(Self.dd)
+        XCTAssertEqual(partial?.complete, false)
+        XCTAssertEqual(ProjectActivity.problem(partial, approved: partial, at: Date()), .unknown)
+        let r = try await cli(["run", Self.dd])
+        XCTAssertTrue(["project_use_unknown", "not_eligible"].contains(r.2), "\(r)")
+        XCTAssertTrue(fm.fileExists(atPath: build + "/Products/Debug/App.app/App"))
     }
 
     func testActiveBuildBlocks() async throws {
@@ -244,6 +454,79 @@ final class CleanupCommandTests: XCTestCase {
 
     // MARK: Gate and authority
 
+    /// D-296: the way to try one real folder while the gate is closed. "The user's home" is a disposable folder here; the
+    /// service and the records stay in the marked test home.
+    func testATrialFolderIsTheOnlyOneThatCanBeCleaned() async throws {
+        let user = home + "/user", derived = user + "/Library/Developer/Xcode/DerivedData"
+        let otherSource = "/Users/someone/Other/Other.xcodeproj", other = "Other-" + DerivedDataAttributor.xcodeHash(ofPath: otherSource)
+        try fm.createDirectory(atPath: derived, withIntermediateDirectories: true)
+        for (name, source) in [(Self.dd, Self.source), (other, otherSource)] {
+            try fm.copyItem(atPath: project, toPath: derived + "/" + name)
+            try PropertyListSerialization.data(fromPropertyList: ["WorkspacePath": source], format: .xml, options: 0)
+                .write(to: URL(fileURLWithPath: derived + "/" + name + "/info.plist"))
+            let old = Date(timeIntervalSinceNow: -5 * 86_400)
+            for f in try fm.subpathsOfDirectory(atPath: derived + "/" + name) + [""] {
+                try fm.setAttributes([.modificationDate: old], ofItemAtPath: derived + "/" + name + "/" + f)
+            }
+        }
+        let resolver = StorageRootResolver(homeDirectory: user)
+        let pilot = try XCTUnwrap(CleanupPilot(folder: Self.dd, resolver: resolver))
+        let toolchain: @Sendable () async -> BuildToolchain? = { BuildToolchain(version: "27.3", build: "27C47") }
+        let live = LiveCleanupSystem(testHome: try CleanupTestHome(home), pilot: pilot, toolchain: toolchain)
+        system = System(live, root: derived)
+        var c = try context()
+        c.storage.resolver = resolver
+        c.pilot = pilot
+
+        // The command and, on its own, the adapter refuse every other folder; only the trial folder has a remover.
+        for w in [["run", other], ["preview", other]] {
+            let r = try await cli(w, c, confirm: { _ in XCTFail("asked"); return true })
+            XCTAssertEqual(r.2, "pilot_folder_only")
+        }
+        for w in [["plan"], ["prune"], ["acknowledge", "x"], ["goal", "recommended"]] {
+            let r = try await cli(w, c, confirm: { _ in XCTFail("asked"); return true })
+            XCTAssertEqual(r.2, "pilot_folder_only")
+        }
+        let otherID = try await live.observeBuildProducts(other).get()
+        XCTAssertEqual(live.removeBuildProducts(other, approved: otherID, project: nil, token: "t", original: nil, saveManifest: { _ in true }, commit: { true }, isCancelled: { false }),
+                       .refused("production_execution_locked"))
+        XCTAssertNil(live.remover(other))
+        XCTAssertNil(live.remover(nil))
+        XCTAssertNotNil(live.remover(Self.dd))
+        // Without the marked test home the same trial folder opens nothing.
+        XCTAssertNil(LiveCleanupSystem(pilot: pilot, toolchain: toolchain).remover(Self.dd))
+        // The service of the user's own files is not accepted.
+        var production = c
+        production.service = { CleanupServiceState(namespace: .default, executionAvailable: true) }
+        let wrong = try await cli(["run", Self.dd], production)
+        XCTAssertNotEqual(wrong.0, .success)
+        XCTAssertTrue(fm.fileExists(atPath: derived + "/" + Self.dd + "/Build"))
+
+        let (code, data, _) = try await cli(["run", Self.dd], c)
+        XCTAssertEqual(code, .success, "\(data)")
+        XCTAssertFalse(fm.fileExists(atPath: derived + "/" + Self.dd + "/Build"))
+        XCTAssertTrue(fm.fileExists(atPath: derived + "/" + Self.dd + "/info.plist"))
+        XCTAssertTrue(fm.fileExists(atPath: derived + "/" + other + "/Build/Products/Debug/App.app/App"))
+        XCTAssertTrue(fm.fileExists(atPath: build), "the test home's own folder is not the target")
+        let id = try XCTUnwrap((data["result"] as? [String: Any])?["operationID"] as? String)
+        XCTAssertNotNil(journal.load(id), "the record is in the test home")
+        XCTAssertTrue(FileCleanupJournal(homeDirectory: user).all().records.isEmpty)
+        let verified = try await cli(["verify", id], c)
+        XCTAssertEqual((verified.1["disk"] as? [String: Any])?["folder"] as? String, "absent")
+    }
+
+    func testATrialFolderIsOnePlainNameAndNeedsATestHome() {
+        for bad in ["", "App", "../" + Self.dd, Self.dd + "/Build", "." + Self.dd, "App-short", "ModuleCache.noindex", "-" + Self.dd.suffix(28)] {
+            XCTAssertNil(CleanupPilot(folder: bad), bad)
+        }
+        XCTAssertNotNil(CleanupPilot(folder: Self.dd))
+        var p = CleanupCLI.Parsed()
+        p.pilot = Self.dd
+        guard case .failure(let e) = CleanupCLI.live(p, CLIDependencies.live()) else { return XCTFail("needs a test home") }
+        XCTAssertEqual(e.code, .usage)
+    }
+
+
     func testWithoutATestHomeNothingRuns() async throws {
         var c = try context()
         c.testHome = nil
@@ -253,7 +536,7 @@ final class CleanupCommandTests: XCTestCase {
         }
         // The live adapter refuses on its own as well.
         let id = try await system.observeBuildProducts(Self.dd).get()
-        XCTAssertEqual(LiveCleanupSystem().removeBuildProducts(Self.dd, approved: id, token: "t", original: nil, saveManifest: { _ in true }, commit: { true }, isCancelled: { false }),
+        XCTAssertEqual(LiveCleanupSystem().removeBuildProducts(Self.dd, approved: id, project: nil, token: "t", original: nil, saveManifest: { _ in true }, commit: { true }, isCancelled: { false }),
                        .refused("production_execution_locked"))
         XCTAssertNil(CleanupFeatureGate.testHome(environment: ["LOADVIAN_DEV_CLEANUP_EXECUTION": "1"], demo: false))
         let both = ["LOADVIAN_DEV_CLEANUP_EXECUTION": "1", "LOADVIAN_DEV_CLEANUP_HOME": home]
@@ -293,6 +576,15 @@ final class CleanupCommandTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: build + "/Products/Debug/App.app/App"))
         let plan = try await cli(["plan"], production(released: false))
         XCTAssertEqual(plan.1["executionAvailable"] as? Bool, false)
+        XCTAssertFalse((plan.1["items"] as? [[String: Any]] ?? []).contains { $0["loadvianCanRun"] as? Bool != false }, "TD-3104: nothing is offered")
+        for words in [["plan"], ["preview", Self.dd]] {
+            for released in [false, true] {
+                let c = try production(released: released)
+                let text = await CleanupCLI.run(["cleanup"] + words, c.deps, context: c).stdout
+                XCTAssertEqual(text.contains("only plans. It cannot remove anything"), !released, text)
+                if !released { XCTAssertFalse(text.contains("after your approval") || text.contains("Permanently delete"), text) }
+            }
+        }
         // Everything matches.
         r = try await cli(["run", Self.dd], production())
         XCTAssertEqual((r.1["result"] as? [String: Any])?["outcome"] as? String, "deleted", "\(r)")
@@ -828,8 +1120,8 @@ final class CleanupCommandTests: XCTestCase {
         let book = CleanupApprovalBook(clock: c.deps.clock)
         var work: [CleanupWorkItem] = []
         for b in both {
-            let id = try await system.observe(b.target, journal: journal).get()
-            work.append(CleanupWorkItem(candidate: b, approval: try book.grant(b, planID: review.planID, reviewed: id, identity: id, surface: .terminalConfirmation)))
+            let e = try await system.evidence(b.target, journal: journal).get()
+            work.append(try await system.approve(b, planID: review.planID, reviewed: e, book: book, journal: journal, surface: .terminalConfirmation).get())
         }
         let r = await CleanupExecutor(system: system, coordination: c.coordination, approvals: book, journal: journal)
             .run(work, planID: review.planID) { CleanupRunConditions(gateEnabled: true, demo: false, pinned: [], serviceMatches: true) }
@@ -837,5 +1129,9 @@ final class CleanupCommandTests: XCTestCase {
         XCTAssertEqual(r.results.last?.errorCode, "overlapping_target")
         XCTAssertTrue(fm.fileExists(atPath: (build as NSString).deletingLastPathComponent))
     }
+}
+
+private extension Result {
+    var failure: Failure? { if case .failure(let e) = self { e } else { nil } }
 }
 #endif

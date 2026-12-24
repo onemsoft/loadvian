@@ -15,6 +15,29 @@ import StorageKit
 // marked test home with the isolated service (D-243); on the user's own files everything follows `CleanupReleaseGate`, which is
 // closed. Nothing here is reachable from MCP.
 
+/// One real DerivedData folder that a development build may clean while the release gate is closed (D-289 item 7, D-296). The
+/// service, the records and the marker come from a marked test home; every other folder of the user is refused by the adapter
+/// itself. It opens nothing: without a marked test home, or in a release build, nothing runs.
+public struct CleanupPilot: Sendable, Hashable {
+    public let folder: String
+    let resolver: StorageRootResolver
+
+    /// Nil when the name is not one plain DerivedData project folder.
+    public init?(folder: String) { self.init(folder: folder, resolver: StorageRootResolver()) }
+
+    init?(folder: String, resolver: StorageRootResolver) {
+        guard CleanupFeatureGate.developmentBuild, let dash = folder.lastIndex(of: "-"), dash != folder.startIndex,
+              !folder.contains("/"), !folder.hasPrefix(".") else { return nil }
+        let hash = folder[folder.index(after: dash)...]
+        guard hash.count == 28, hash.allSatisfy({ $0 >= "a" && $0 <= "z" }) else { return nil }
+        self.folder = folder
+        self.resolver = resolver
+    }
+
+    public static func == (a: CleanupPilot, b: CleanupPilot) -> Bool { a.folder == b.folder && a.resolver.homeDirectory == b.resolver.homeDirectory }
+    public func hash(into h: inout Hasher) { h.combine(folder) }
+}
+
 public enum CleanupFeatureGate {
     public static let environmentKey = "LOADVIAN_DEV_CLEANUP_EXECUTION"
     public static let homeEnvironmentKey = "LOADVIAN_DEV_CLEANUP_HOME"
@@ -76,11 +99,14 @@ public protocol CleanupSystem: Sendable {
     func lookupSimulator(_ udid: String) async -> DeviceLookup
     /// M10: the build output of a project, its complete contents and the Xcode that would rebuild it.
     func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem>
+    /// TD-3103: when the project was last used, read now. Nil when it cannot be said, which refuses.
+    func projectActivity(_ directory: String) async -> ProjectActivity?
     /// M10: what an interrupted removal left in staging; only the folder its record names.
     func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem>
     /// M10: `saveManifest` stores the approved entries before anything changes (first removal only). `commit` records durably
     /// that the deletion starts; false puts everything back. `original` is required to continue an interrupted removal.
-    func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
+    /// `project` is the approved use of the project; it is compared once more while the build database is locked.
+    func removeBuildProducts(_ directory: String, approved: CleanupIdentity, project: ProjectActivity?, token: String, original: OriginalBuild?,
                              saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult
     /// `project` is the project folder of the approval; nil when no record names it, and then nothing is put back.
     func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
@@ -96,8 +122,9 @@ public protocol CleanupSystem: Sendable {
 
 extension CleanupSystem {
     public func observeBuildProducts(_ directory: String) async -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
+    public func projectActivity(_ directory: String) async -> ProjectActivity? { nil }
     public func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> { .failure(.missing) }
-    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
+    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, project: ProjectActivity?, token: String, original: OriginalBuild?,
                                     saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult { .refused("feature_disabled") }
     public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                        committed: Bool) -> BuildReconcileResult { .unknown("feature_disabled") }
@@ -117,6 +144,27 @@ extension CleanupSystem {
             return .success(.simulator(udid: udid, name: name, runtimeIdentifier: runtime))
         case .item: return .failure(.invalidName)
         }
+    }
+
+    /// Everything the user is shown and the approval is bound to, read now and never taken from a storage scan (TD-3103).
+    public func evidence(_ target: CleanupTarget, journal: (any CleanupJournal)?) async -> Result<CleanupEvidence, CleanupPathProblem> {
+        let identity: CleanupIdentity
+        switch await observe(target, journal: journal) {
+        case .success(let i): identity = i
+        case .failure(let p): return .failure(p)
+        }
+        // Read last, so that a build during the inspection above is seen.
+        if case .buildProducts(let d) = target { return .success(CleanupEvidence(identity: identity, project: await projectActivity(d))) }
+        return .success(CleanupEvidence(identity: identity))
+    }
+
+    /// The one way from a confirmation to an approval, for the app and the CLI.
+    public func approve(_ candidate: CleanupCandidate, planID: String, reviewed: CleanupEvidence?, book: CleanupApprovalBook,
+                        journal: (any CleanupJournal)?, surface: CleanupApprovalSurface) async -> Result<CleanupWorkItem, CleanupApprovalError> {
+        guard let reviewed, case .success(let now) = await evidence(candidate.target, journal: journal) else { return .failure(.changedSinceReview) }
+        do throws(CleanupApprovalError) {
+            return .success(CleanupWorkItem(candidate: candidate, approval: try book.grant(candidate, planID: planID, reviewed: reviewed, current: now, surface: surface)))
+        } catch { return .failure(error) }
     }
 }
 
@@ -236,13 +284,21 @@ public struct CleanupExecutor: Sendable {
     /// Runs items one at a time. Conditions are read again before each item and immediately before each
     /// operation; a failure refuses that item only. Cancellation stops before the next item (the operation in
     /// progress finishes and is reported). The live adapter checks the gate again itself, whatever the caller says.
-    public func run(_ items: [CleanupWorkItem], planID: String,
+    /// With a goal the free space is read after every item and the rest stays as soon as the disk shows the goal.
+    public func run(_ items: [CleanupWorkItem], planID: String, goalBytes: UInt64? = nil,
+                    progress: (@Sendable (_ item: Int, _ label: String) async -> Void)? = nil,
                     conditions: @Sendable () async -> CleanupRunConditions) async -> CleanupRunReport {
         var out: [CleanupItemResult] = []
         var pending: [CleanupPendingFinish] = []
         var projects: Set<String> = []
+        let free = goalBytes == nil ? nil : system.freeSpace()
         for item in items {
             let started = system.now().wallClock
+            if let goalBytes, let free, out.contains(where: { [.deleted, .partiallyDeleted].contains($0.outcome) }),
+               let s = VolumeSpace.comparable(free, system.freeSpace(), in: free.folder), s.after >= s.before, s.after - s.before >= goalBytes {
+                out.append(result(item, .cancelled, errorCode: "goal_reached", started: started))
+                continue
+            }
             let c = await conditions()
             if !c.gateEnabled || c.demo {
                 out.append(result(item, .refused, failures: c.demo ? [.modeChanged] : [], errorCode: "feature_disabled",
@@ -266,6 +322,7 @@ public struct CleanupExecutor: Sendable {
                 out.append(result(item, .refused, errorCode: "overlapping_target", started: started))
                 continue
             }
+            await progress?(out.count + 1, item.candidate.label)
             let (r, p) = await runOne(item, planID: planID, conditions: conditions, started: started)
             out.append(r)
             if let p { pending.append(p) }
@@ -318,10 +375,12 @@ public struct CleanupExecutor: Sendable {
         }
         let facts = await coordination.facts(udid: nil)
         let observed = await system.observe(a.target, journal: journal)
+        var project: ProjectActivity?
+        if case .buildProducts(let d) = a.target { project = await system.projectActivity(d) }
         let now = system.now()
         let observation = CleanupObservation(identity: observed, leased: false, managed: false,
                                              runningWorkloads: facts.runningWorkloads, activity: system.activity(at: now),
-                                             now: now, pressure: system.pressure(), pinned: false)
+                                             now: now, pressure: system.pressure(), pinned: false, project: project)
         let failures = CleanupPreflight.check(a, observation)
         if !failures.isEmpty {
             if permanent, case .failure(let problem) = observed { return await refuse(failures, problem.rawValue) }
@@ -397,7 +456,7 @@ public struct CleanupExecutor: Sendable {
             let token = journalRecord?.token ?? reservation.id
             let free = system.freeSpace()
             var overBudget = false
-            let removal = system.removeBuildProducts(targetName, approved: identity, token: token, original: try? journal?.original(token).get(), saveManifest: {
+            let removal = system.removeBuildProducts(targetName, approved: identity, project: a.project, token: token, original: try? journal?.original(token).get(), saveManifest: {
                 guard let journal, let record = journalRecord, record.token == record.id else { return false }
                 guard journal.hasRoom(for: $0.count) else {
                     overBudget = true
@@ -479,7 +538,7 @@ public struct CleanupExecutor: Sendable {
         case "identity_changed", "root_changed", "content_changed", "target_missing": [.identityChanged]
         case "build_database_busy", "open_files", "active_build_or_test": [.activeBuildOrTest]
         case "open_files_unknown", "activity_unknown": [.activityUnknown]
-        default: []
+        default: code.flatMap(ProjectActivityProblem.init(rawValue:)).map { [CleanupPreflightFailure($0)] } ?? []
         }
     }
 
@@ -719,6 +778,7 @@ extension CleanupIdentityRecord {
 public struct LiveCleanupSystem: CleanupSystem {
     let resolver: StorageRootResolver
     let testHome: CleanupTestHome?
+    let pilot: CleanupPilot?
     let toolchain: @Sendable () async -> BuildToolchain?
     let runner: any CommandRunner
     let clock: any SRMClock = SystemClock()
@@ -728,12 +788,15 @@ public struct LiveCleanupSystem: CleanupSystem {
     var deliverOverride: (@Sendable (String) throws -> String)?
     var locateOverride: (@Sendable (FileIdentity) -> TrashLookup)?
 
-    /// - Parameter testHome: nil observes the user's own home; changes follow the release gate.
-    public init(runner: any CommandRunner = ProcessCommandRunner(), testHome: CleanupTestHome? = nil,
+    /// - Parameters:
+    ///   - testHome: nil observes the user's own home; changes follow the release gate.
+    ///   - pilot: observes the user's own home and may change only this folder, and only together with `testHome`.
+    public init(runner: any CommandRunner = ProcessCommandRunner(), testHome: CleanupTestHome? = nil, pilot: CleanupPilot? = nil,
                 toolchain: (@Sendable () async -> BuildToolchain?)? = nil) {
         self.runner = runner
         self.testHome = testHome
-        resolver = testHome.map { StorageRootResolver(homeDirectory: $0.path) } ?? StorageRootResolver()
+        self.pilot = pilot
+        resolver = pilot?.resolver ?? testHome.map { StorageRootResolver(homeDirectory: $0.path) } ?? StorageRootResolver()
         self.toolchain = toolchain ?? {
             let x = await XcodeLocator(runner: runner, clock: SystemClock()).environment()
             guard let v = x.xcodeVersion, let b = x.buildVersion else { return nil }
@@ -759,15 +822,29 @@ public struct LiveCleanupSystem: CleanupSystem {
 
     #endif
 
-    func remover() -> BuildProductsRemover? {
+    /// - Parameter busy: only asked by a first removal, while it holds the build database.
+    func remover(_ directory: String?, busy: @escaping @Sendable () -> String? = { "activity_unknown" }) -> BuildProductsRemover? {
+        if let pilot { guard testHome != nil, directory == pilot.folder else { return nil } }
         guard CleanupFeatureGate.mayExecute(testHome: testHome), case .success(let root) = resolver.resolve(.derivedData) else { return nil }
-        return BuildProductsRemover(rootPath: root, busy: {
-            let a = activity(at: clock.now())
-            let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]
-            if builds.contains(true) { return "active_build_or_test" }
-            return builds.contains(nil) ? "activity_unknown" : nil
+        return BuildProductsRemover(rootPath: root, busy: busy)
+    }
+
+    /// What stands in the way of a removal right before the first change: a running build tool, or a use of the project that
+    /// the user did not see. No build of this folder can start or end meanwhile, because its database is locked.
+    func busyCode(_ a: ActivityObservation, _ directory: String, approved: ProjectActivity?) -> String? {
+        let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]
+        if builds.contains(true) { return "active_build_or_test" }
+        if builds.contains(nil) { return "activity_unknown" }
+        return ProjectActivity.problem(readActivity(directory), approved: approved, at: clock.now().wallClock)?.rawValue
+    }
+
+    private func readActivity(_ directory: String) -> ProjectActivity? {
+        ProjectActivityProbe.observe(directory, resolver: resolver, shouldStop: {
+            Task.isCancelled ? .cancelled : ScanPolicy.detailedScanRefusal(pressure()) == nil ? nil : .pressureUnsafe
         })
     }
+
+    public func projectActivity(_ directory: String) async -> ProjectActivity? { readActivity(directory) }
 
     public func observeDerivedData(_ directory: String) -> Result<CleanupIdentity, CleanupPathProblem> {
         DerivedDataPathGuard.observe(directory, resolver: resolver)
@@ -799,12 +876,12 @@ public struct LiveCleanupSystem: CleanupSystem {
     }
 
     public func observeLeftover(_ operationID: String, original: OriginalBuild) -> Result<CleanupIdentity, CleanupPathProblem> {
-        remover()?.observeLeftover(token: operationID, original: original) ?? .failure(.rootUnavailable)
+        remover(pilot?.folder)?.observeLeftover(token: operationID, original: original) ?? .failure(.rootUnavailable)
     }
 
-    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, token: String, original: OriginalBuild?,
+    public func removeBuildProducts(_ directory: String, approved: CleanupIdentity, project: ProjectActivity?, token: String, original: OriginalBuild?,
                                     saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
-        guard let remover = remover() else { return .refused("production_execution_locked") }
+        guard let remover = remover(directory, busy: { busyCode(activity(at: clock.now()), directory, approved: project) }) else { return .refused("production_execution_locked") }
         if case .buildLeftover = approved {
             guard let original else { return .refused("identity_changed") }
             return remover.finishRemoving(token: token, approved: approved, original: original, commit: commit, isCancelled: isCancelled)
@@ -815,7 +892,7 @@ public struct LiveCleanupSystem: CleanupSystem {
 
     public func reconcileBuildProducts(_ directory: String, recorded: CleanupIdentityRecord, project: FileIdentity?, token: String,
                                        committed: Bool) -> BuildReconcileResult {
-        guard let remover = remover() else { return .unknown("production_execution_locked") }
+        guard let remover = remover(directory) else { return .unknown("production_execution_locked") }
         return remover.reconcile(directory: directory, approved: FileIdentity(device: recorded.targetDevice, inode: recorded.targetInode),
                                  project: project, root: FileIdentity(device: recorded.rootDevice, inode: recorded.rootInode), token: token,
                                  committed: committed)

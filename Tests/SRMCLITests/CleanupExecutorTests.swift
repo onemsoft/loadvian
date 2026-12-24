@@ -150,8 +150,8 @@ final class CleanupExecutorTests: XCTestCase {
 
     func ddItem() throws -> CleanupWorkItem {
         let c = candidate(.derivedData(directory: Self.dd), op: .trashDerivedData)
-        return CleanupWorkItem(candidate: c, approval: try book.grant(c, planID: "plan-1", reviewed: Self.approved,
-                                                                      identity: Self.approved, surface: .appConfirmation))
+        return CleanupWorkItem(candidate: c, approval: try book.grant(c, planID: "plan-1", reviewed: CleanupEvidence(identity: Self.approved),
+                                                                      current: CleanupEvidence(identity: Self.approved), surface: .appConfirmation))
     }
 
     func run(_ items: [CleanupWorkItem], _ c: CleanupRunConditions? = nil) async -> CleanupRunReport {
@@ -275,7 +275,7 @@ final class CleanupExecutorTests: XCTestCase {
     func testAIScopeIsNeverExecutable() async throws {
         let ai = candidate(.item(id: "ai:claude-home:claude.debug-logs"), op: .trashDerivedData)
         // No approval can be granted for it: no cleanup identity matches a review-only target.
-        XCTAssertThrowsError(try book.grant(ai, planID: "aiplan_x", reviewed: Self.approved, identity: Self.approved,
+        XCTAssertThrowsError(try book.grant(ai, planID: "aiplan_x", reviewed: CleanupEvidence(identity: Self.approved), current: CleanupEvidence(identity: Self.approved),
                                             surface: .appConfirmation)) { XCTAssertEqual($0 as? CleanupApprovalError, .identityMismatch) }
         // A forged approval re-targeted at the AI scope is refused before any reservation or filesystem effect.
         var forged = try ddItem().approval
@@ -291,7 +291,7 @@ final class CleanupExecutorTests: XCTestCase {
     func testSimulatorDeletionIsDeferred() async throws {
         let c = candidate(.simulator(udid: Self.udid), op: .deleteUnavailableSimulator)
         let id = CleanupIdentity.simulator(udid: Self.udid, name: "Old", runtimeIdentifier: "rt")
-        let item = CleanupWorkItem(candidate: c, approval: try book.grant(c, planID: "plan-1", reviewed: id, identity: id,
+        let item = CleanupWorkItem(candidate: c, approval: try book.grant(c, planID: "plan-1", reviewed: CleanupEvidence(identity: id), current: CleanupEvidence(identity: id),
                                                                           surface: .appConfirmation))
         let r = await run([item])
         XCTAssertEqual(r.results.first?.errorCode, "simulator_deletion_deferred")

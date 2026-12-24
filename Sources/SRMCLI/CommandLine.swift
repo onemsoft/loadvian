@@ -204,11 +204,16 @@ public enum SRMCommandLine {
         STORAGE CLEANUP (M10; removal needs a development build and a marked test folder, see docs/storage-cleanup.md):
           cleanup inventory    DerivedData folders and the build output in them (read-only)
           cleanup plan         What could be removed, what needs review, what is protected (read-only)
+          cleanup goal <size>|recommended
+                               Smart Optimize: what to clean for e.g. 10GB of space, and why the rest stays
+                               (read-only plan)
           cleanup preview <folder>
                                Exact contents and consequences; changes nothing
           cleanup run <folder> --test-home <dir> --socket <path>
                                Permanently delete one project's build output after a typed confirmation
                                (interactive terminal only)
+                               --pilot-folder <folder> tries exactly this one folder of your own DerivedData
+                               (development builds only, together with --test-home)
           cleanup history      Past operations with what was really deleted
           cleanup verify <id>  Compare an operation's record with the disk (read-only)
           cleanup recover | finish <id> | acknowledge <id>

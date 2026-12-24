@@ -260,12 +260,14 @@ public enum CleanupReviewBuilder {
                                         complete: items.allSatisfy { $0.measurement.completeness.status == .complete }, at: measuredAt)
             var project = derivedDataCandidate(dir, items: items, entries: groupEntries, context: context, at: measuredAt)
             (project.use, project.lastUsed) = use
+            blockIfActive(&project, at: measuredAt)
             out.append(project)
             let build = items.filter { $0.category == .derivedDataBuildProducts || $0.category == .derivedDataIntermediates }
             if !build.isEmpty {
                 var c = derivedDataCandidate(dir, items: build, entries: build.compactMap { entries[$0.id] }, context: context, at: measuredAt)
                 c.target = .buildProducts(directory: dir)
                 (c.use, c.lastUsed) = use
+                blockIfActive(&c, at: measuredAt)
                 c.category = .derivedDataBuildProducts
                 c.location += "/" + BuildProductsLayout.directoryName
                 c.recreationCosts = Array(Set(c.recreationCosts + [.symbolicationLoss])).sorted()
@@ -286,6 +288,15 @@ public enum CleanupReviewBuilder {
         }
         out.sort { ($0.cleanupClass, -Int64(clamping: $0.allocatedBytes ?? 0), $0.id) < ($1.cleanupClass, -Int64(clamping: $1.allocatedBytes ?? 0), $1.id) }
         return CleanupReview(planID: plan.planID, createdAt: measuredAt, candidates: out)
+    }
+
+    /// The one-hour protection counts for the whole project: Xcode's date and changes outside the measured part included.
+    private static func blockIfActive(_ c: inout CleanupCandidate, at now: Date) {
+        guard ProjectActivity.isActive(c.lastUsed, at: now) else { return }
+        c.blockers = Array(Set(c.blockers + [.recentActivity])).sorted()
+        if c.cleanupClass != .protected { c.cleanupClass = .blockedByActiveWork }
+        c.operation = nil
+        c.reversibility = .notExecutable
     }
 
     static func blockers(from protection: Protection) -> [CleanupBlocker] {

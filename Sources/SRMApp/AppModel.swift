@@ -170,9 +170,16 @@ final class AppModel {
     @ObservationIgnored var aiScanTask: Task<Void, Never>?
     @ObservationIgnored var aiGeneration = AIScanGeneration()
     var pins = DevicePins.load() { didSet { pins.save() } }
-    /// Selected cleanup candidate ids. Always empty after a scan: nothing is selected by default.
+    /// Selected cleanup candidate ids. Empty after a scan; only Smart Optimize fills it, with its own proposal (D-295).
     var cleanupSelection: Set<String> = []
+    var smartChoice = SmartGoalChoice.recommended
+    var smartCustomGigabytes = 15.0
+    var smartOptimizeRequested = false
     var cleanupExecuting = false
+    /// The item being cleaned, counted from 1.
+    var cleanupProgress: (item: Int, of: Int, label: String)?
+    /// Goal of the run that gave `cleanupResults`.
+    var cleanupRunGoal: UInt64?
     var cleanupResults: [CleanupItemResult] = []
     var cleanupHistory: [CleanupItemResult] = []
     /// Records that could not be read (shown, never hidden).

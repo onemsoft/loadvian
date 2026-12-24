@@ -514,7 +514,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 
 ## v1.4.0 — Intelligent Resource Optimization (proposed in v1.4.0 M15-A)
 
-Plan: `docs/intelligent-resource-optimization.md`. Nothing here is started; each milestone needs PO approval. "M15" alone is the closed v1.3.0 release (D-288).
+Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accepted, M15-C is implemented and waits for V-2601; each milestone needs PO approval. "M15" alone is the closed v1.3.0 release (D-288).
 
 | ID | Item | P |
 |---|---|---|
@@ -523,12 +523,14 @@ Plan: `docs/intelligent-resource-optimization.md`. Nothing here is started; each
 | S-3102 | Projects used in the last 14 days are not preselected; an unknown date is never "old" | **Done**, M15-B (2026-12-24) |
 | S-3103 | Going back to 1.3.0 with an open cleanup: message in the app and step in `upgrade-and-rollback.md` | **Done**, M15-B (2026-12-24) |
 | V-2602 | Cleanup screens by hand in a test home | **Passed** 2026-12-24, EN and TR (`storage-cleanup.md` §10.12) |
-| S-3104 | Pilot path for exactly one real project folder with an isolated service; then V-2601 | P0, M15-C |
+| S-3104 | Trial path for exactly one real project folder with an isolated service (D-296) | **Done**, M15-C (2026-12-24). V-2601 itself is open and needs the PO's approval of the folder |
 | TD-3101 | An unreadable cleanup record blocks removing old records entirely; the only way out is by hand. Records with the result `uncertain` or `preserved` are never removable | P3 |
 | TD-3102 | After a cleanup the measured totals of the Storage page stay as scanned until the next scan (the deleted item itself is no longer offered) | P3 |
-| TD-3103 | Audit finding F1 (Medium): the app judges the 14-day use and the one-hour block at the time of the saved storage scan (`CleanupReview.swift:259`, `AppModel+Cleanup.swift:107`), and nothing checks them again at approval or execution, so a project used after the scan is offered and deleted without the warning or the block. The CLI scans fresh. Establish the use again at approval and before execution; unknown refuses or warns as in D-291. Add a regression test: scan, use the project, approve from the old scan | P0, **first mandatory item of M15-C**, before V-2601, any preselection and opening the gate (D-293) |
-| TD-3104 | Audit finding F2 (Low): `cleanup plan` says "can be removed after your approval" while the gate is closed (`CleanupCommands.swift:444`) | P2, small fix in M15-C (D-293) |
-| S-3105 | Smart Optimize: `SpaceGoalPlanner` in `AdvisorKit`, Storage page, `loadvian cleanup goal` (plan §7) | P0, M15-C |
+| TD-3103 | Audit finding F1 (Medium): use of a project after the saved scan was not seen at approval or execution. Read again at confirmation, approval, preflight and under the build database lock (D-294), with regression tests | **Done**, M15-C (2026-12-24) |
+| TD-3104 | Audit finding F2 (Low): CLI texts offered a removal while the gate is closed | **Done**, M15-C (2026-12-24) |
+| S-3105 | Smart Optimize: `SpaceGoalPlanner` in `AdvisorKit`, Storage page, `loadvian cleanup goal` (D-295) | **Done**, M15-C (2026-12-24) |
+| V-3102 | Run a cleanup by hand from the Smart Optimize page in a test home: progress, cancel, goal reached, summary | P1, before M18 |
+| S-3110 | The advisor's cleanup recommendation opens the list of all items, not Smart Optimize | P3 |
 | S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them | P1, M16 |
 | S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones | P1, M16 |
 | S-3108 | Cursor is now Grok Build: check bundle identifier, process name and roots on macOS, then the names in the app. Everything stays protected | P1, M16 |

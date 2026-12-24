@@ -1,3 +1,4 @@
+import AdvisorKit
 import SRMAppCore
 import SRMCore
 import StorageKit
@@ -5,12 +6,16 @@ import SwiftUI
 
 struct StorageView: View {
     @Environment(AppModel.self) private var model
-    @State private var reviewOpen = false
+    /// The Storage page, or one of its two ways to a cleanup.
+    private enum Mode { case overview, smart, review }
+    @State private var mode = Mode.overview
 
     var body: some View {
         Group {
-            if reviewOpen, let review = model.cleanupReview {
-                CleanupReviewPage(review: review, open: $reviewOpen)
+            if mode == .smart, let review = model.cleanupReview {
+                SmartOptimizePage(review: review) { mode = .overview }
+            } else if mode == .review, let review = model.cleanupReview {
+                CleanupReviewPage(review: review) { mode = .overview }
             } else {
                 overview
             }
@@ -18,12 +23,20 @@ struct StorageView: View {
         .onAppear {
             if model.storage == nil && !model.isDemo { model.refreshStorage() }
             model.reconcileCleanupOperations()
-            if model.cleanupReviewRequested { reviewOpen = true }
-            model.cleanupReviewRequested = false
+            open()
         }
         .onChange(of: model.cleanupReviewRequested) { _, asked in
-            if asked { reviewOpen = true; model.cleanupReviewRequested = false }
+            if asked { open() }
         }
+        .onChange(of: model.smartOptimizeRequested) { _, asked in
+            if asked { open() }
+        }
+    }
+
+    private func open() {
+        if model.smartOptimizeRequested { mode = .smart } else if model.cleanupReviewRequested { mode = .review }
+        model.smartOptimizeRequested = false
+        model.cleanupReviewRequested = false
     }
 
     private var overview: some View {
@@ -42,7 +55,7 @@ struct StorageView: View {
                 let review = model.cleanupReview
                 let dashboard = StorageDashboard.make(inv, review: review)
                 DashboardCard(inventory: inv, dashboard: dashboard)
-                ReviewEntry(review: review) { reviewOpen = true }
+                ReviewEntry(review: review, smart: { mode = .smart }) { mode = .review }
                 VolumeCard()
                 if !model.isDemo { aiLink }
                 LargestCard(dashboard: dashboard)
@@ -80,28 +93,30 @@ struct StorageView: View {
     }
 }
 
-/// The way into Cleanup review, with what it could free at most.
+/// The way into Smart Optimize and the list of all items, with what the proposal could free at most.
 private struct ReviewEntry: View {
     @Environment(AppModel.self) private var model
     let review: CleanupReview?
+    let smart: () -> Void
     let open: () -> Void
 
     var body: some View {
-        let eligible = review?.count(.potentiallyEligible) ?? 0
+        let plan = review.map { SpaceGoalPlanner.plan($0, goal: .recommended, now: model.storageNow) }
         HStack(spacing: DS.Space.l) {
-            Image(systemName: "checklist").font(.system(size: 18, weight: .medium)).foregroundStyle(DS.Palette.accent)
+            Image(systemName: "sparkles").font(.system(size: 18, weight: .medium)).foregroundStyle(DS.Palette.accent)
                 .frame(width: 40, height: 40)
                 .background(DS.Palette.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: DS.Space.s) {
-                    Text(L("cleanup.title")).font(DS.Font.sectionTitle).accessibilityAddTraits(.isHeader)
+                    Text(L("smart.title")).font(DS.Font.sectionTitle).accessibilityAddTraits(.isHeader)
                     CleanupGatePill()
                 }
-                Text(eligible == 0 ? L("storage.review.none") : L("storage.review.summary", Fmt.count(eligible), Fmt.diskBytes(review?.eligibleUpperBytes ?? 0)))
+                Text(plan.map { $0.picks.isEmpty ? L("smart.entry.none") : L("smart.entry", Fmt.count($0.picks.count), Fmt.diskBytes($0.pickedUpperBytes)) } ?? L("smart.entry.none"))
                     .font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: DS.Space.m)
-            Button(L("storage.review.open"), action: open).disabled(review == nil)
+            Button(L("smart.entry.all"), action: open).disabled(review == nil)
+            Button(L("smart.entry.open"), action: smart).buttonStyle(.borderedProminent).disabled(review == nil)
         }
         .padding(DS.Space.l)
         .surface()
@@ -109,7 +124,7 @@ private struct ReviewEntry: View {
 }
 
 /// What cleanup may do in this build: plan only, read-only, or development execution.
-private struct CleanupGatePill: View {
+struct CleanupGatePill: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -459,7 +474,7 @@ private struct LargestCard: View {
 private struct CleanupReviewPage: View {
     @Environment(AppModel.self) private var model
     let review: CleanupReview
-    @Binding var open: Bool
+    let back: () -> Void
     @State private var filter: CleanupClass = .potentiallyEligible
     @State private var focused: String?
     @State private var confirming = false
@@ -468,7 +483,7 @@ private struct CleanupReviewPage: View {
         Page(title: L("cleanup.title"), subtitle: L(model.cleanupPlanningOnly ? "cleanup.intro.plan" : "cleanup.intro")) {
             HStack(spacing: DS.Space.m) {
                 CleanupGatePill()
-                Button { open = false } label: { Label(L("cleanup.back"), systemImage: "chevron.left") }.keyboardShortcut(.cancelAction)
+                Button(action: back) { Label(L("cleanup.back"), systemImage: "chevron.left") }.keyboardShortcut(.cancelAction)
             }
         } content: {
             // What the approval led to belongs where it was given; the Storage page shows it as well.
@@ -586,7 +601,7 @@ private struct CleanupReviewPage: View {
     }
 }
 
-private struct CandidateDetail: View {
+struct CandidateDetail: View {
     let candidate: CleanupCandidate
 
     var body: some View {
@@ -614,14 +629,16 @@ private struct CandidateDetail: View {
     }
 }
 
-private struct ConfirmCleanupSheet: View {
+struct ConfirmCleanupSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let planID: String
     let selected: [CleanupCandidate]
+    /// The run ends early once the disk shows this much more free space.
+    var goalBytes: UInt64?
     @State private var acknowledged = false
-    /// Identities bound when this sheet was displayed (M7-B.1); approval needs the same objects.
-    @State private var reviewed: [String: CleanupIdentity]?
+    /// Read when this sheet was displayed (M7-B.1, TD-3103); approval needs the same objects, unused since.
+    @State private var reviewed: [String: CleanupEvidence]?
 
     var body: some View {
         let irreversible = selected.contains { $0.reversibility == .irreversible }
@@ -629,6 +646,16 @@ private struct ConfirmCleanupSheet: View {
         let simulator = selected.contains { if case .simulator = $0.target { true } else { false } }
         let build = selected.contains { $0.operation == .deleteBuildProducts }
         let unreadable = reviewed.map { r in selected.contains { r[$0.target.key] == nil } } ?? false
+        // The use read for this sheet decides, not the one of the storage scan (TD-3103).
+        let now = Date()
+        let inUse = selected.contains { c in
+            guard case .buildProducts = c.target, let e = reviewed?[c.target.key] else { return false }
+            return ProjectActivity.problem(e.project, approved: e.project, at: now) != nil
+        }
+        let mayBeWorkedOn = selected.contains { c in
+            let use = reviewed?[c.target.key]?.project?.use(at: now) ?? c.use
+            return use == .recent || use == .unknown
+        }
         VStack(alignment: .leading, spacing: DS.Space.m) {
             Text(L("cleanup.confirm.title")).font(DS.Font.sectionHeadline).accessibilityAddTraits(.isHeader)
             ScrollView { VStack(alignment: .leading, spacing: DS.Space.m) { ForEach(selected) { c in
@@ -638,13 +665,16 @@ private struct ConfirmCleanupSheet: View {
                     VStack(alignment: .leading) {
                         Text(c.label).lineLimit(1)
                         Text(c.location).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        if let content = reviewed?[c.target.key]?.content {
+                        if let content = reviewed?[c.target.key]?.identity.content {
                             Text(L("cleanup.confirm.content", Fmt.count(content.files), Fmt.diskBytes(content.logicalBytes),
                                    Fmt.diskBytes(content.allocatedBytes)))
                                 .font(DS.Font.caption).foregroundStyle(.secondary)
                             if let kept = content.kept, kept > 0 {
                                 Text(L("cleanup.confirm.kept", Fmt.count(kept))).font(DS.Font.caption).foregroundStyle(.secondary)
                             }
+                        }
+                        if let used = reviewed?[c.target.key]?.project?.lastUsed {
+                            Text(L("cleanup.confirm.lastUsed", Fmt.dateTime(used))).font(DS.Font.caption).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
@@ -660,7 +690,9 @@ private struct ConfirmCleanupSheet: View {
                 NoticeView(level: .critical, title: L("cleanup.warn.irreversible.title"), message: L("cleanup.warn.irreversible"))
             }
             if trash { NoticeView(level: .info, title: L("cleanup.warn.trash.title"), message: L("cleanup.warn.trash")) }
-            if selected.contains(where: { $0.use == .recent || $0.use == .unknown }) {
+            if inUse {
+                NoticeView(level: .warning, title: L("cleanup.confirm.inUse.title"), message: L("cleanup.confirm.inUse"))
+            } else if mayBeWorkedOn {
                 NoticeView(level: .warning, title: L("cleanup.warn.use.title"), message: L("cleanup.warn.use"))
             }
             NoticeView(level: .neutral, title: L("cleanup.warn.race.title"), message: L("cleanup.warn.race"))
@@ -679,12 +711,12 @@ private struct ConfirmCleanupSheet: View {
                 Spacer()
                 Button(L("sim.measure.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(irreversible ? L("cleanup.confirm.approveIrreversible") : L("cleanup.confirm.approve")) {
-                    model.executeCleanup(selected, reviewed: reviewed ?? [:], planID: planID)
+                    model.executeCleanup(selected, reviewed: reviewed ?? [:], planID: planID, goalBytes: goalBytes)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(irreversible ? DS.Palette.critical : DS.Brand.accent)
-                .disabled(!acknowledged || !model.cleanupExecutionEnabled || reviewed == nil || unreadable)
+                .disabled(!acknowledged || !model.cleanupExecutionEnabled || reviewed == nil || unreadable || inUse)
             }
         }
         .padding(DS.Space.xl)
@@ -693,7 +725,7 @@ private struct ConfirmCleanupSheet: View {
         .task {
             // Only when execution can happen at all (development gate); the review itself stays read-only.
             guard model.cleanupExecutionEnabled else { return }
-            reviewed = await model.reviewCleanupIdentities(selected)
+            reviewed = await model.reviewCleanupEvidence(selected)
         }
     }
 }
@@ -738,7 +770,7 @@ private struct RetentionControl: View {
     }
 }
 
-private struct ResultsCard: View {
+struct ResultsCard: View {
     let title: String
     let results: [CleanupItemResult]
     var unreadable = 0

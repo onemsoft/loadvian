@@ -1,3 +1,4 @@
+import AdvisorKit
 import Foundation
 import IPCKit
 import LeaseKit
@@ -34,10 +35,11 @@ enum CleanupCLI {
         var json = false
         var socket: String?
         var testHome: String?
+        var pilot: String?
         var all = false
     }
 
-    enum Verb: String { case inventory, plan, preview, run, history, verify, recover, acknowledge, finish, prune }
+    enum Verb: String { case inventory, plan, goal, preview, run, history, verify, recover, acknowledge, finish, prune }
 
     /// Everything a command touches. Injected by tests.
     struct Context {
@@ -48,8 +50,21 @@ enum CleanupCLI {
         var storage: StorageEnvironment
         var deps: CLIDependencies
         var testHome: CleanupTestHome?
+        var pilot: CleanupPilot?
         /// The release gate. The live adapter follows the constant whatever stands here.
         var released = CleanupReleaseGate.defaultNamespaceExecution
+    }
+
+    /// Decimal units, like the disk sizes everywhere else. A bare number is ambiguous and refused.
+    static func goal(_ s: String) -> SpaceGoal? {
+        if s == "recommended" { return .recommended }
+        let u = s.uppercased()
+        for (unit, factor) in [("TB", 1e12), ("GB", 1e9), ("MB", 1e6)] where u.hasSuffix(unit) {
+            let n = u.dropLast(2)
+            guard !n.isEmpty, n.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }), let v = Double(n), v > 0, v * factor <= 1e15 else { return nil }
+            return .bytes(UInt64(v * factor))
+        }
+        return nil
     }
 
     static func usage(_ m: String) -> DiagnosticError { DiagnosticError(code: .usage, message: m) }
@@ -62,6 +77,10 @@ enum CleanupCLI {
             switch a {
             case "--json": p.json = true
             case "--all": p.all = true
+            case "--pilot-folder":
+                guard i + 1 < arguments.count, !arguments[i + 1].hasPrefix("-") else { return .failure(usage("\(a) needs a DerivedData folder name")) }
+                i += 1
+                p.pilot = arguments[i]
             case "--socket", "--test-home":
                 guard i + 1 < arguments.count, arguments[i + 1].hasPrefix("/") else { return .failure(usage("\(a) needs an absolute path")) }
                 i += 1
@@ -86,20 +105,32 @@ enum CleanupCLI {
                 return .failure(DiagnosticError(code: .unrecognized(error.rawValue), message: Text.testHome(error)))
             }
         }
+        var pilot: CleanupPilot?
+        if let name = p.pilot {
+            guard CleanupFeatureGate.developmentBuild else {
+                return .failure(DiagnosticError(code: .unrecognized("feature_disabled"), message: "Trial folders are for development builds only."))
+            }
+            guard home != nil else { return .failure(usage("--pilot-folder needs --test-home for the isolated service and the records")) }
+            pilot = CleanupPilot(folder: name)
+            guard pilot != nil else { return .failure(usage("--pilot-folder needs the name of one DerivedData project folder")) }
+        }
+        let records = home?.path
         if let home {
             (storage, deps) = home.scope(storage, deps)
+            // The files are the user's own; the service and the records stay in the test home.
+            if let pilot { storage.resolver = pilot.resolver }
         }
         let xcode = deps.xcode
-        let coordination = DaemonCleanupCoordination(socketPath: p.socket ?? deps.socketPath(), surface: .cli,
+        let coordination = DaemonCleanupCoordination(socketPath: p.socket ?? (pilot == nil ? deps.socketPath() : home!.socketPath), surface: .cli,
                                                      appInstanceID: "cli-" + UUID().uuidString.lowercased())
         return .success(Context(
-            system: LiveCleanupSystem(runner: deps.commandRunner, testHome: home, toolchain: {
+            system: LiveCleanupSystem(runner: deps.commandRunner, testHome: home, pilot: pilot, toolchain: {
                 let x = await xcode()
                 guard let v = x.xcodeVersion, let b = x.buildVersion else { return nil }
                 return BuildToolchain(version: v, build: b)
             }),
             coordination: coordination, service: { await coordination.service() },
-            journal: FileCleanupJournal(homeDirectory: storage.resolver.homeDirectory), storage: storage, deps: deps, testHome: home))
+            journal: FileCleanupJournal(homeDirectory: records ?? storage.resolver.homeDirectory), storage: storage, deps: deps, testHome: home, pilot: pilot))
     }
 
     static func run(_ arguments: [String], _ deps: CLIDependencies, context injected: Context? = nil,
@@ -117,15 +148,20 @@ enum CleanupCLI {
             Phase04CLI.failure(p4, name, deps, DiagnosticError(code: .unrecognized(code), message: m, context: context), exit)
         }
         guard p.words.count >= 2, let verb = Verb(rawValue: p.words[1]) else {
-            return bad("use: cleanup inventory | plan | preview|run <folder> | history | verify|finish|acknowledge <id> | recover | prune [--all]")
+            return bad("use: cleanup inventory | plan | goal <size>|recommended | preview|run <folder> | history | verify|finish|acknowledge <id> | recover | prune [--all]")
         }
-        let takesArgument = [.preview, .run, .verify, .acknowledge, .finish].contains(verb)
+        let takesArgument = [.goal, .preview, .run, .verify, .acknowledge, .finish].contains(verb)
         guard p.words.count == (takesArgument ? 3 : 2) else {
-            return bad(takesArgument ? "'cleanup \(verb.rawValue)' needs exactly one \(verb == .preview || verb == .run ? "DerivedData folder name" : "operation id")"
+            return bad(takesArgument ? "'cleanup \(verb.rawValue)' needs exactly one \(verb == .preview || verb == .run ? "DerivedData folder name" : verb == .goal ? "size like 10GB, or 'recommended'" : "operation id")"
                        : "'cleanup \(verb.rawValue)' takes no argument")
         }
         guard !p.all || verb == .prune else { return bad("--all belongs to 'cleanup prune'") }
         let argument = p.words.last!
+        var goal = SpaceGoal.recommended
+        if verb == .goal {
+            guard let g = Self.goal(argument) else { return bad("'cleanup goal' needs a size like 10GB or 500MB, or 'recommended'") }
+            goal = g
+        }
         let c: Context
         if let injected { c = injected } else {
             switch live(p, deps) {
@@ -133,8 +169,21 @@ enum CleanupCLI {
             case .failure(let e): return Phase04CLI.failure(p4, name, deps, e, .refused)
             }
         }
-        if [.run, .recover, .acknowledge, .finish, .prune].contains(verb),
-           !CleanupFeatureGate.mayExecute(testHome: c.testHome, released: c.released) {
+        if let pilot = c.pilot {
+            guard [.preview, .run, .history, .verify, .recover, .finish].contains(verb) else {
+                return refuse("pilot_folder_only", "With a trial folder only preview, run, history, verify, recover and finish are possible.")
+            }
+            let folder: String? = switch verb {
+            case .preview, .run: argument
+            case .verify, .finish: c.journal.load(argument)?.directory
+            default: nil
+            }
+            if let folder, folder != pilot.folder {
+                return refuse("pilot_folder_only", "This trial covers only \(pilot.folder). Nothing else is touched.")
+            }
+        }
+        let available = CleanupFeatureGate.mayExecute(testHome: c.testHome, released: c.released)
+        if [.run, .recover, .acknowledge, .finish, .prune].contains(verb), !available {
             return c.testHome != nil ? refuse("feature_disabled", "Test folders are for development builds only.")
                 : refuse("production_execution_locked", "Cleanup is not released for your own files yet. This version only plans.")
         }
@@ -142,26 +191,32 @@ enum CleanupCLI {
             CleanupRunConditions(gateEnabled: CleanupFeatureGate.mayExecute(testHome: c.testHome, released: c.released), demo: false, pinned: [],
                                  serviceMatches: CleanupFeatureGate.matches(await c.service(), testHome: c.testHome))
         }
-        func execute(_ candidate: CleanupCandidate, planID: String, text: (CleanupIdentity) -> String) async -> CLIOutput {
-            let reviewed: CleanupIdentity
-            switch await c.system.observe(candidate.target, journal: c.journal) {
-            case .success(let id): reviewed = id
+        func execute(_ candidate: CleanupCandidate, planID: String, text: (CleanupEvidence) -> String) async -> CLIOutput {
+            let reviewed: CleanupEvidence
+            switch await c.system.evidence(candidate.target, journal: c.journal) {
+            case .success(let e): reviewed = e
             case .failure(let e): return refuse(e.rawValue, Text.problem(e))
             }
-            guard confirm(text(reviewed)) else { return ProductionCLI.notConfirmed(p4, name, deps) }
-            guard case .success(let now) = await c.system.observe(candidate.target, journal: c.journal) else {
-                return refuse(CleanupApprovalError.changedSinceReview.rawValue, "The folder changed since the preview. Review it again.")
+            if case .buildProducts = candidate.target,
+               let p = ProjectActivity.problem(reviewed.project, approved: reviewed.project, at: deps.clock.now().wallClock) {
+                return refuse(p.rawValue, Text.project(p))
             }
+            guard confirm(text(reviewed)) else { return ProductionCLI.notConfirmed(p4, name, deps) }
             let book = CleanupApprovalBook(clock: deps.clock)
-            let approval: CleanupApproval
-            do throws(CleanupApprovalError) {
-                approval = try book.grant(candidate, planID: planID, reviewed: reviewed, identity: now, surface: .terminalConfirmation)
-            } catch {
-                return refuse(error.rawValue, error == .changedSinceReview ? "The folder changed since the preview. Review it again."
-                              : "The approval was not accepted.")
+            let work: CleanupWorkItem
+            switch await c.system.approve(candidate, planID: planID, reviewed: reviewed, book: book, journal: c.journal, surface: .terminalConfirmation) {
+            case .success(let w): work = w
+            case .failure(let e):
+                let message = switch e {
+                case .changedSinceReview: "The folder changed or the project was used since the preview. Review it again."
+                case .projectActive: Text.project(.active)
+                case .projectUseUnknown: Text.project(.unknown)
+                default: "The approval was not accepted."
+                }
+                return refuse(e.rawValue, message)
             }
             let executor = CleanupExecutor(system: c.system, coordination: c.coordination, approvals: book, journal: c.journal)
-            var report = await executor.run([CleanupWorkItem(candidate: candidate, approval: approval)], planID: planID, conditions: conditions)
+            var report = await executor.run([work], planID: planID, conditions: conditions)
             // The service did not confirm the end: ask again before giving up; `recover` settles what is left.
             for _ in 0..<3 where !report.pendingFinishes.isEmpty {
                 try? await Task.sleep(for: .milliseconds(500))
@@ -181,7 +236,7 @@ enum CleanupCLI {
         }
 
         switch verb {
-        case .inventory, .plan, .preview, .run:
+        case .inventory, .plan, .goal, .preview, .run:
             let collection = await SRMCommandLine.collectStorage(c.storage, c.deps, detailed: true, categories: DerivedDataLayout.categories,
                                                                  budget: .standard, interactive: false)
             if let refusal = collection.refusal { return Phase04CLI.failure(p4, name, deps, refusal, .tempFailure) }
@@ -191,8 +246,17 @@ enum CleanupCLI {
             let items = review.candidates.filter { DerivedDataLayout.categories.contains($0.category) }
             if verb == .inventory || verb == .plan {
                 let data = PlanData(review, items, serviceObserved: facts.runningWorkloads != nil,
-                                    executionAvailable: CleanupFeatureGate.mayExecute(testHome: c.testHome, released: c.released), errors: collection.errors)
+                                    executionAvailable: available, errors: collection.errors)
                 var out = Phase04CLI.success(p4, name, deps, data, verb == .plan ? Text.plan : Text.inventory)
+                if !collection.errors.isEmpty { out.exitCode = .partial }
+                return out
+            }
+            if verb == .goal {
+                var offered = review
+                offered.candidates = items
+                let data = GoalData(SpaceGoalPlanner.plan(offered, goal: goal, now: deps.clock.now().wallClock),
+                                    planID: review.planID, serviceObserved: facts.runningWorkloads != nil, executionAvailable: available)
+                var out = Phase04CLI.success(p4, name, deps, data, Text.goal)
                 if !collection.errors.isEmpty { out.exitCode = .partial }
                 return out
             }
@@ -200,14 +264,14 @@ enum CleanupCLI {
                 return refuse("not_found", "No build output for this DerivedData folder (see 'cleanup plan').")
             }
             if verb == .preview {
-                let observed = await c.system.observe(candidate.target, journal: c.journal)
-                return Phase04CLI.success(p4, name, deps, PreviewData(candidate, observed), Text.preview)
+                let observed = await c.system.evidence(candidate.target, journal: c.journal)
+                return Phase04CLI.success(p4, name, deps, PreviewData(candidate, observed, executionAvailable: available, at: deps.clock.now().wallClock), Text.preview)
             }
             guard candidate.cleanupClass == .potentiallyEligible else {
                 return refuse("not_eligible", "This folder cannot be cleaned now: " + candidate.blockers.map(Text.blocker).joined(separator: ", "),
                               ["blockers": candidate.blockers.map(\.rawValue).joined(separator: ",")])
             }
-            return await execute(candidate, planID: review.planID) { Text.preview(PreviewData(candidate, .success($0))) }
+            return await execute(candidate, planID: review.planID) { Text.preview(PreviewData(candidate, .success($0), executionAvailable: available, at: deps.clock.now().wallClock)) }
         case .finish:
             guard let record = c.journal.load(argument) else { return refuse("not_found", "No operation with this id.") }
             guard record.hasLeftover else { return refuse("nothing_left", "Nothing is left of this operation.") }
@@ -225,7 +289,7 @@ enum CleanupCLI {
             guard let candidate = CleanupCandidate.leftover(of: record, left, at: deps.clock.now().wallClock) else {
                 return refuse("leftover_unreadable", "The rest of this operation could not be read.")
             }
-            return await execute(candidate, planID: CleanupCandidate.leftoverPlanID(record.id)) { Text.leftover(record, $0) }
+            return await execute(candidate, planID: CleanupCandidate.leftoverPlanID(record.id)) { Text.leftover(record, $0.identity) }
         case .history:
             let all = c.journal.all()
             return Phase04CLI.success(p4, name, deps, HistoryData(operations: all.records.map(HistoryData.Entry.init), unreadableRecords: all.unreadable), Text.history)
@@ -296,7 +360,7 @@ enum CleanupCLI {
             var assessment: CleanupClass
             var allocatedBytes: UInt64?
             var operation: CleanupOperation?
-            /// False: the operation is only a recommendation.
+            /// False: the operation is only a recommendation, or this version only plans.
             var loadvianCanRun: Bool
             var blockers: [CleanupBlocker]
             var recreationCosts: [RecreationCost]
@@ -325,9 +389,66 @@ enum CleanupCLI {
                 default: ("other", c.label)
                 }
                 return Item(folder: folder, scope: scope, location: c.location, category: c.category.rawValue, assessment: c.cleanupClass,
-                            allocatedBytes: c.allocatedBytes, operation: c.operation, loadvianCanRun: c.operation?.isExecutable ?? false,
+                            allocatedBytes: c.allocatedBytes, operation: c.operation, loadvianCanRun: executionAvailable && c.operation?.isExecutable == true,
                             blockers: c.blockers, recreationCosts: c.recreationCosts, use: c.use, lastUsed: c.lastUsed)
             }
+        }
+    }
+
+    /// A Smart Optimize plan (D-295). It only reads; every item still needs its own `cleanup run`.
+    struct GoalData: Codable {
+        struct Item: Codable {
+            var folder: String
+            var location: String
+            /// Order of the picks; absent for the others.
+            var priority: Int?
+            /// Why it is not picked.
+            var reason: SpaceExclusion?
+            var manualChoice: Bool
+            var upperBytes: UInt64?
+            var recreationCosts: [RecreationCost]
+            var blockers: [CleanupBlocker]
+            var use: ProjectUse?
+            var lastUsed: Date?
+            var measuredAt: Date?
+
+            init(_ c: CleanupCandidate, priority: Int? = nil, reason: SpaceExclusion? = nil) {
+                folder = c.target.projectDirectory ?? c.label
+                location = c.location
+                self.priority = priority
+                self.reason = reason
+                manualChoice = reason?.allowsManualChoice ?? false
+                upperBytes = c.reclaimableUpperBytes ?? c.allocatedBytes
+                recreationCosts = c.recreationCosts
+                blockers = c.blockers
+                use = c.use
+                lastUsed = c.lastUsed
+                measuredAt = c.measuredAt
+            }
+        }
+        var planId: String
+        var status: SpacePlan.Status
+        /// Absent for the recommendation.
+        var goalBytes: UInt64?
+        var pickedUpperBytes: UInt64
+        var suitableUpperBytes: UInt64
+        var exceedsGoal: Bool
+        var serviceObserved: Bool
+        var executionAvailable: Bool
+        var picks: [Item]
+        var others: [Item]
+
+        init(_ p: SpacePlan, planID: String, serviceObserved: Bool, executionAvailable: Bool) {
+            planId = planID
+            status = p.status
+            goalBytes = p.goalBytes
+            pickedUpperBytes = p.pickedUpperBytes
+            suitableUpperBytes = p.suitableUpperBytes
+            exceedsGoal = p.exceedsGoal
+            self.serviceObserved = serviceObserved
+            self.executionAvailable = executionAvailable
+            picks = p.picks.map { Item($0.candidate, priority: $0.priority) }
+            others = p.excluded.map { Item($0.candidate, reason: $0.reason) }
         }
     }
 
@@ -343,8 +464,11 @@ enum CleanupCLI {
         /// Why the folder could not be inspected (stable code).
         var problem: String?
         var reversible = false
+        /// False: this version only plans; the preview is not an offer.
+        var executionAvailable: Bool
 
-        init(_ c: CleanupCandidate, _ observed: Result<CleanupIdentity, CleanupPathProblem>) {
+        init(_ c: CleanupCandidate, _ observed: Result<CleanupEvidence, CleanupPathProblem>, executionAvailable: Bool, at now: Date) {
+            self.executionAvailable = executionAvailable
             folder = c.target.projectDirectory ?? c.label
             location = c.location
             assessment = c.cleanupClass
@@ -352,9 +476,14 @@ enum CleanupCLI {
             use = c.use
             lastUsed = c.lastUsed
             switch observed {
-            case .success(let id):
-                content = id.content
-                if case .buildProducts(_, _, _, _, _, let t) = id { toolchain = t.label }
+            case .success(let e):
+                content = e.identity.content
+                if case .buildProducts(_, _, _, _, _, let t) = e.identity { toolchain = t.label }
+                // Read now; the scan can be older.
+                if let p = e.project { (use, lastUsed) = (p.use(at: now), p.lastUsed) }
+                if case .buildProducts = c.target {
+                    problem = ProjectActivity.problem(e.project, approved: e.project, at: now)?.rawValue
+                }
             case .failure(let e): problem = e.rawValue
             }
         }
@@ -434,6 +563,14 @@ enum CleanupCLI {
             }) + "Sizes on disk of complete measurements only. Nothing was changed.\n"
         }
 
+        /// Nothing may sound removable while the release gate is closed (TD-3104).
+        static func note(_ i: PlanData.Item, _ available: Bool) -> String {
+            if i.loadvianCanRun { return "can be removed after your approval" }
+            return !available && i.operation?.isExecutable == true ? "could be removed; this version only plans" : "recommendation only"
+        }
+
+        static let planningOnly = "This version of Loadvian only plans. It cannot remove anything, also not with your approval.\n"
+
         static func plan(_ d: PlanData) -> String {
             var s = ""
             for cls in CleanupClass.allCases.sorted() {
@@ -441,13 +578,66 @@ enum CleanupCLI {
                 guard !rows.isEmpty else { continue }
                 s += "\(cls.rawValue.replacingOccurrences(of: "_", with: " ").uppercased())\n" + Render.table(["FOLDER", "WHAT", "ON DISK", "NOTE"], rows.map {
                     [$0.folder, $0.scope == "build_output" ? "build output" : $0.scope == "project" ? "project folder" : $0.category, size($0.allocatedBytes),
-                     ($0.blockers.isEmpty ? ($0.loadvianCanRun ? "can be removed after your approval" : "recommendation only") : $0.blockers.map(blocker).joined(separator: ", ")) + use($0.use)]
+                     ($0.blockers.isEmpty ? note($0, d.executionAvailable) : $0.blockers.map(blocker).joined(separator: ", ")) + use($0.use)]
                 }) + "\n"
             }
             if d.items.isEmpty { s += "No DerivedData found.\n" }
             if !d.serviceObserved { s += "The Loadvian service was not reached, so running builds are unknown and nothing can be offered.\n" }
             s += "Recoverable from build output: up to \(size(d.recoverableUpperBytes)). An estimate: clones, snapshots and other activity change the real gain.\n"
+            if !d.executionAvailable { s += planningOnly }
             return s + "Nothing is selected and nothing was changed. Next: \(SRMIdentity.cliName) cleanup preview <folder>\n"
+        }
+
+        static func goal(_ d: GoalData) -> String {
+            var s = switch d.status {
+            case .ready: d.goalBytes.map { "Goal \(size($0)): this selection covers up to \(size(d.pickedUpperBytes)).\n" } ?? "Recommended: up to \(size(d.pickedUpperBytes)).\n"
+            case .belowGoal: "Up to \(size(d.pickedUpperBytes)) of \(size(d.goalBytes)) can be cleaned safely. The goal cannot be reached; no rule is relaxed for it.\n"
+            case .nothingSuitable: "Nothing can be recommended for cleaning now.\n"
+            case .staleEvidence: "The measurement is too old to recommend anything.\n"
+            }
+            if d.exceedsGoal { s += "This is much more than the goal, because no smaller item is enough.\n" }
+            if !d.picks.isEmpty {
+                s += Render.table(["#", "FOLDER", "UP TO", "LAST USED", "TO GET IT BACK"], d.picks.map {
+                    ["\($0.priority ?? 0)", $0.folder, size($0.upperBytes), $0.lastUsed.map { Phase04CLI.Text.date($0) } ?? "unknown",
+                     $0.recreationCosts.contains(.coldBuild) ? "full rebuild" : $0.recreationCosts.map(\.rawValue).joined(separator: ", ")]
+                })
+            }
+            if !d.others.isEmpty {
+                // The largest of each reason; the JSON output has them all.
+                let shown = 6
+                var rows: [[String]] = []
+                for (reason, items) in Dictionary(grouping: d.others, by: \.reason).sorted(by: { ($0.key?.rawValue ?? "") < ($1.key?.rawValue ?? "") }) {
+                    let items = items.sorted { ($0.upperBytes ?? 0, $1.folder) > ($1.upperBytes ?? 0, $0.folder) }
+                    rows += items.prefix(shown).map { [$0.folder, size($0.upperBytes), why($0), $0.manualChoice ? "possible" : "no"] }
+                    if items.count > shown { rows.append(["… \(items.count - shown) more", "", reason.map { why($0) } ?? "", ""]) }
+                }
+                s += "\nNOT SELECTED\n" + Render.table(["FOLDER", "SIZE", "WHY", "BY HAND"], rows)
+            }
+            if !d.serviceObserved { s += "The Loadvian service was not reached, so running builds are unknown and nothing can be offered.\n" }
+            s += "Sizes are upper bounds, not a promise of free space. Nothing was changed.\n"
+            return s + (d.executionAvailable ? "Next, one by one: \(SRMIdentity.cliName) cleanup run <folder>\n" : planningOnly)
+        }
+
+        static func why(_ i: GoalData.Item) -> String {
+            let text = i.reason.map { why($0) } ?? ""
+            return i.blockers.isEmpty ? text : text + " (" + i.blockers.map(blocker).joined(separator: ", ") + ")"
+        }
+
+        static func why(_ r: SpaceExclusion) -> String {
+            switch r {
+            case .protected: "protected"
+            case .activeWork: "in use or active work"
+            case .insufficientEvidence: "not enough evidence"
+            case .requiresReview: "needs a review"
+            case .notSupported: "Loadvian cannot clean this"
+            case .losesData: "could not be brought back"
+            case .sizeUnknown: "size unknown"
+            case .recentlyUsed: "used in the last 14 days"
+            case .useUnknown: "last use unknown"
+            case .staleEvidence: "measurement too old"
+            case .smallBenefit: "too little to gain"
+            case .notNeeded: "not needed for the goal"
+            }
         }
 
         static func content(_ c: BuildTreeSummary) -> String {
@@ -459,7 +649,8 @@ enum CleanupCLI {
         }
 
         static func preview(_ d: PreviewData) -> String {
-            var s = "Permanently delete the build output of \(d.folder)\n  folder:    \(d.location)\n"
+            var s = (d.executionAvailable ? "Permanently delete the build output of \(d.folder)"
+                     : "What a permanent deletion of the build output of \(d.folder) would cover") + "\n  folder:    \(d.location)\n"
             if let c = d.content { s += content(c) }
             if let t = d.toolchain { s += "  built by:  \(t) will build it again; the next build takes longer\n" }
             if d.use == .recent { s += "  in use:    this project was used in the last 14 days\n" }
@@ -467,7 +658,8 @@ enum CleanupCLI {
             s += "  This cannot be undone and does not use the Trash.\n"
             s += "  Lost for good: symbols (dSYM) and products of builds you gave to others from this folder. Archives are not touched.\n"
             s += "  Kept: sources, package checkouts, index, logs and test results of the project.\n"
-            if let p = d.problem { s += "  Cannot be cleaned: \(CleanupPathProblem(rawValue: p).map(problem) ?? p)\n" }
+            if let p = d.problem { s += "  Cannot be cleaned: \(CleanupPathProblem(rawValue: p).map(problem) ?? ProjectActivityProblem(rawValue: p).map(project) ?? p)\n" }
+            if !d.executionAvailable { s += planningOnly }
             if d.assessment != .potentiallyEligible { s += "  Not possible now: \(d.blockers.map(blocker).joined(separator: ", "))\n" }
             return s
         }
@@ -548,6 +740,14 @@ enum CleanupCLI {
             for o in d.open { s += "  \(o.id) (\(o.folder)): \(o.reason)\n" }
             if d.ledgerUnavailable { s += "The service cannot read its record of started operations. Nothing was cleared.\n" }
             return s
+        }
+
+        static func project(_ p: ProjectActivityProblem) -> String {
+            switch p {
+            case .active: "The project was used within the last hour."
+            case .changed: "The project was used since you reviewed it. Review it again."
+            case .unknown: "Loadvian could not establish when the project was last used."
+            }
         }
 
         static func use(_ u: ProjectUse?) -> String {

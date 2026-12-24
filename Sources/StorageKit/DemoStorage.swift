@@ -13,6 +13,7 @@ public enum DemoStorageFixture {
 
     public static let directoryNames: Set<String> = [
         "DemoShop-aaaaaaaaaaaaaaaaaaaaaaaaaaaa", "DemoNotes-bbbbbbbbbbbbbbbbbbbbbbbbbbbb", "DemoGame-cccccccccccccccccccccccccccc",
+        "DemoPhotos-dddddddddddddddddddddddddddd", "DemoTravel-eeeeeeeeeeeeeeeeeeeeeeeeeeee",
     ]
 
     /// True for a target that only exists in the synthetic inventory; the executor refuses it.
@@ -50,7 +51,11 @@ public enum DemoStorageFixture {
         let shop = "DemoShop-aaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         let notes = "DemoNotes-bbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         let game = "DemoGame-cccccccccccccccccccccccccccc"
-        assert(directoryNames == [shop, notes, game])
+        let photos = "DemoPhotos-dddddddddddddddddddddddddddd"
+        let travel = "DemoTravel-eeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        assert(directoryNames == [shop, notes, game, photos, travel])
+        // Days since the last use, for Smart Optimize.
+        let used: [(String, Double)] = [(shop, 41), (notes, 3), (game, 0.01), (photos, 96), (travel, 23)]
         let review = Protection(status: .requiresReview, reasons: [.userSimulatorData, .unavailableDevice])
         let userData = Protection(status: .protected, reasons: [.userSimulatorData])
         var items = [
@@ -65,6 +70,10 @@ public enum DemoStorageFixture {
                  protection: Protection(status: .protected, reasons: [.possibleActiveBuild])),
             item("derived-data:\(game)/Index.noindex", .derivedDataIndex, "DemoGame/Index.noindex",
                  dd + game + "/Index.noindex", 900_000_000, complete: false),
+            item("derived-data:\(photos)/Build/Products", .derivedDataBuildProducts, "DemoPhotos/Build/Products",
+                 dd + photos + "/Build/Products", 2_900_000_000),
+            item("derived-data:\(travel)/Build/Products", .derivedDataBuildProducts, "DemoTravel/Build/Products",
+                 dd + travel + "/Build/Products", 1_200_000_000),
             item("derived-data:ModuleCache.noindex", .derivedDataSharedCaches, "ModuleCache.noindex",
                  dd + "ModuleCache.noindex", 1_400_000_000),
             item("xctest-devices:demo", .xctestDeviceClones, "XCTest device clones", "~/Library/Developer/XCTestDevices", 2_200_000_000),
@@ -96,7 +105,10 @@ public enum DemoStorageFixture {
         return .assemble(
             snapshotID: "inv-demo", collectedAt: t, pressure: "normal", level: .detailed, volume: nil, roots: [], items: items,
             devices: devices, runtimes: .assemble(runtimes: [], unknownRuntimeReferences: [], unmatchedImages: []),
-            derivedData: [], scans: scans, categories: [],
+            derivedData: used.map {
+                DerivedDataAttribution(directoryName: $0.0, projectLabel: String($0.0.prefix { $0 != "-" }), level: .confirmed, notes: [],
+                                       lastAccessed: now.addingTimeInterval(-$0.1 * 86_400), workspaceKey: nil)
+            }, scans: scans, categories: [],
             activity: ActivityObservation(observedAt: t, xcodeRunning: false, xcodebuildRunning: false, xctestRunning: false,
                                           simulatorAppRunning: false, bootedDeviceCount: 0, source: "demo"),
             issues: [], notes: [])

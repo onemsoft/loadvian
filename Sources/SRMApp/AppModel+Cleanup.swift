@@ -1,3 +1,4 @@
+import AdvisorKit
 import Foundation
 import IPCKit
 import LeaseKit
@@ -108,18 +109,31 @@ extension AppModel {
         shownDeveloperStorage.map { CleanupReviewBuilder.review($0, context: cleanupContext).withoutDeleted(cleanupResults) }
     }
 
+    /// The demo inventory keeps the age it had at the start.
+    var storageNow: Date { isDemo ? demoStorageEpoch : Date() }
+
+    var smartGoal: SpaceGoal {
+        switch smartChoice {
+        case .recommended: .recommended
+        case .gigabytes(let n): .bytes(UInt64(n) * 1_000_000_000)
+        case .custom: .bytes(UInt64(min(max(smartCustomGigabytes, 0), 100_000) * 1e9))
+        }
+    }
+
+    func smartPlan(_ review: CleanupReview) -> SpacePlan { SpaceGoalPlanner.plan(review, goal: smartGoal, now: storageNow) }
+
     func togglePin(_ udid: String) {
         pins = pins.toggling(udid)
         cleanupSelection.remove(CleanupTarget.simulator(udid: udid).key)
     }
 
-    /// Identities bound when the confirmation sheet is displayed (M7-B.1). Approval requires the identity
-    /// observed at the moment of approval to be the same object; otherwise the item must be reviewed again.
-    func reviewCleanupIdentities(_ selected: [CleanupCandidate]) async -> [String: CleanupIdentity] {
+    /// What the confirmation sheet shows and the approval is bound to (M7-B.1), read now: the identity and, for build output,
+    /// the use of the project. The storage scan can be hours old (TD-3103). At the moment of approval both must be the same.
+    func reviewCleanupEvidence(_ selected: [CleanupCandidate]) async -> [String: CleanupEvidence] {
         let system = Self.cleanupSystem()
-        var out: [String: CleanupIdentity] = [:]
+        var out: [String: CleanupEvidence] = [:]
         for c in selected {
-            if case .success(let id) = await system.observe(c.target, journal: Self.cleanupJournal) { out[c.target.key] = id }
+            if case .success(let e) = await system.evidence(c.target, journal: Self.cleanupJournal) { out[c.target.key] = e }
         }
         return out
     }
@@ -141,9 +155,9 @@ extension AppModel {
     }
 
     /// Approves and runs the selected items. Called only from the explicit confirmation sheet; each item
-    /// gets its own single-use approval bound to the plan, operation, the identity shown in the sheet
-    /// (`reviewed`), its risk and estimate, and a 5-minute monotonic expiry.
-    func executeCleanup(_ selected: [CleanupCandidate], reviewed: [String: CleanupIdentity], planID: String) {
+    /// gets its own single-use approval bound to the plan, operation, the identity and project use shown in the
+    /// sheet (`reviewed`), its risk and estimate, and a 5-minute monotonic expiry.
+    func executeCleanup(_ selected: [CleanupCandidate], reviewed: [String: CleanupEvidence], planID: String, goalBytes: UInt64? = nil) {
         guard cleanupExecutionEnabled, !cleanupSequence.isCleaning else {
             cleanupProblem = L("cleanup.exec.unavailable")
             return
@@ -151,6 +165,8 @@ extension AppModel {
         cleanupExecuting = true
         cleanupProblem = nil
         cleanupResults = []
+        cleanupProgress = nil
+        cleanupRunGoal = goalBytes
         let book = cleanupApprovals
         let coordination = cleanupCoordination()
         cleanupSequence.clean {
@@ -158,12 +174,10 @@ extension AppModel {
             var work: [CleanupWorkItem] = []
             var refused: [CleanupItemResult] = []
             for c in selected {
-                let identity = try? await system.observe(c.target, journal: Self.cleanupJournal).get()
-                do throws(CleanupApprovalError) {
-                    guard let identity, let shown = reviewed[c.target.key] else { throw CleanupApprovalError.identityMismatch }
-                    let a = try book.grant(c, planID: planID, reviewed: shown, identity: identity, surface: .appConfirmation)
-                    work.append(CleanupWorkItem(candidate: c, approval: a))
-                } catch {
+                switch await system.approve(c, planID: planID, reviewed: reviewed[c.target.key], book: book, journal: Self.cleanupJournal,
+                                            surface: .appConfirmation) {
+                case .success(let w): work.append(w)
+                case .failure(let error):
                     let now = Date()
                     refused.append(CleanupItemResult(
                         approvalID: "none-" + UUID().uuidString.lowercased(), operation: c.operation ?? .deleteBuildProducts,
@@ -173,7 +187,9 @@ extension AppModel {
                 }
             }
             let executor = CleanupExecutor(system: system, coordination: coordination, approvals: book, journal: Self.cleanupJournal)
-            let report = await executor.run(work, planID: planID) { @Sendable in
+            let report = await executor.run(work, planID: planID, goalBytes: goalBytes, progress: { item, label in
+                await MainActor.run { self.cleanupProgress = (item, work.count, label) }
+            }) { @Sendable in
                 let service = await coordination.service()
                 return await MainActor.run { self.currentCleanupConditions(service) }
             }
@@ -182,6 +198,7 @@ extension AppModel {
             self.cleanupResults = results
             self.adviceFacts.storage = nil
             self.cleanupExecuting = false
+            self.cleanupProgress = nil
             self.cleanupSelection = []
         } then: {
             self.reconcileCleanupOperations()

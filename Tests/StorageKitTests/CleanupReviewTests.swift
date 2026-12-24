@@ -202,7 +202,7 @@ final class CleanupReviewTests: XCTestCase {
         let (r, c) = try eligible()
         let clock = ManualClock()
         let book = CleanupApprovalBook(clock: clock)
-        let a = try book.grant(c, planID: r.planID, reviewed: identity, identity: identity, surface: .appConfirmation)
+        let a = try book.grant(c, planID: r.planID, reviewed: CleanupEvidence(identity: identity), current: CleanupEvidence(identity: identity), surface: .appConfirmation)
         XCTAssertEqual(a.operation, .trashDerivedData)
         XCTAssertEqual(a.expiresAt.timeIntervalSince(a.issuedAt), CleanupApprovalBook.defaultValidity)
 
@@ -232,7 +232,7 @@ final class CleanupReviewTests: XCTestCase {
         XCTAssertEqual(err { try book.consume(a.id, planID: r.planID, candidate: c, identity: identity) }, .replayed)
 
         // Monotonic expiry: a wall clock moved back cannot extend it; the deadline is checked at consumption.
-        let b = try book.grant(c, planID: r.planID, reviewed: identity, identity: identity, surface: .appConfirmation)
+        let b = try book.grant(c, planID: r.planID, reviewed: CleanupEvidence(identity: identity), current: CleanupEvidence(identity: identity), surface: .appConfirmation)
         clock.advance(seconds: CleanupApprovalBook.defaultValidity - 1)
         clock.adjustWallClock(seconds: -3600)
         XCTAssertNoThrow(try book.validate(b.id, planID: r.planID, candidate: c, identity: identity))
@@ -247,7 +247,7 @@ final class CleanupReviewTests: XCTestCase {
         let book = CleanupApprovalBook()
         let shown = CleanupIdentity.directory(canonicalPath: "/tmp/DerivedData/" + Self.dd,
                                               identity: FileIdentity(device: 1, inode: 41), root: FileIdentity(device: 1, inode: 1))
-        XCTAssertEqual(err { try book.grant(c, planID: r.planID, reviewed: shown, identity: self.identity,
+        XCTAssertEqual(err { try book.grant(c, planID: r.planID, reviewed: CleanupEvidence(identity: shown), current: CleanupEvidence(identity: self.identity),
                                             surface: .appConfirmation) }, .changedSinceReview)
         XCTAssertEqual(book.outstandingCount, 0)
     }
@@ -256,18 +256,38 @@ final class CleanupReviewTests: XCTestCase {
         let (r, c) = try eligible()
         let book = CleanupApprovalBook()
         for surface in [CleanupApprovalSurface.agent, .cli] {
-            XCTAssertEqual(err { try book.grant(c, planID: r.planID, reviewed: self.identity, identity: self.identity,
+            XCTAssertEqual(err { try book.grant(c, planID: r.planID, reviewed: CleanupEvidence(identity: self.identity), current: CleanupEvidence(identity: self.identity),
                                                 surface: surface) }, .untrustedSurface)
         }
         var blocked = c
         blocked.cleanupClass = .requiresReview
-        XCTAssertNotNil(err { try book.grant(blocked, planID: r.planID, reviewed: self.identity, identity: self.identity,
+        XCTAssertNotNil(err { try book.grant(blocked, planID: r.planID, reviewed: CleanupEvidence(identity: self.identity), current: CleanupEvidence(identity: self.identity),
                                              surface: .appConfirmation) })
-        XCTAssertNotNil(err { try book.grant(c, planID: r.planID, reviewed: self.identity, identity: self.identity,
+        XCTAssertNotNil(err { try book.grant(c, planID: r.planID, reviewed: CleanupEvidence(identity: self.identity), current: CleanupEvidence(identity: self.identity),
                                              surface: .appConfirmation, validity: CleanupApprovalBook.maxValidity + 1) })
         let wrong = CleanupIdentity.simulator(udid: Self.udidA, name: "x", runtimeIdentifier: "y")
-        XCTAssertNotNil(err { try book.grant(c, planID: r.planID, reviewed: wrong, identity: wrong, surface: .appConfirmation) })
+        XCTAssertNotNil(err { try book.grant(c, planID: r.planID, reviewed: CleanupEvidence(identity: wrong), current: CleanupEvidence(identity: wrong), surface: .appConfirmation) })
         XCTAssertEqual(book.outstandingCount, 0)
+    }
+
+    // MARK: Use of the project (TD-3103)
+
+    func testProjectUseIsJudgedAtTheMomentOfTheQuestion() {
+        func a(_ ago: TimeInterval, recorded: Bool = true, complete: Bool = true) -> ProjectActivity {
+            ProjectActivity(lastUsed: fixedNow.wallClock.addingTimeInterval(-ago), recordedByXcode: recorded, complete: complete)
+        }
+        let now = fixedNow.wallClock
+        let old = a(30 * 86_400)
+        XCTAssertNil(ProjectActivity.problem(old, approved: old, at: now))
+        XCTAssertEqual(ProjectActivity.problem(a(3_599), approved: a(3_599), at: now), .active)
+        XCTAssertNil(ProjectActivity.problem(a(3_600), approved: a(3_600), at: now))
+        XCTAssertEqual(ProjectActivity.problem(a(-86_400), approved: a(-86_400), at: now), .active, "a date in the future is not old")
+        XCTAssertEqual(ProjectActivity.problem(a(7_200), approved: old, at: now), .changed)
+        XCTAssertEqual(ProjectActivity.problem(old, approved: nil, at: now), .changed, "nothing was shown")
+        XCTAssertEqual(ProjectActivity.problem(nil, approved: old, at: now), .unknown)
+        XCTAssertEqual(ProjectActivity.problem(a(30 * 86_400, complete: false), approved: old, at: now), .unknown)
+        XCTAssertEqual([old, a(86_400), a(30 * 86_400, recorded: false), a(30 * 86_400, complete: false)].map { $0.use(at: now) },
+                       [.unused, .recent, .unknown, .unknown])
     }
 
     // MARK: Preflight
@@ -279,7 +299,7 @@ final class CleanupReviewTests: XCTestCase {
     }
 
     func grantAtFixedNow(_ c: CleanupCandidate, _ planID: String, _ id: CleanupIdentity) throws -> CleanupApproval {
-        try CleanupApprovalBook(clock: FixedClock(fixedNow)).grant(c, planID: planID, reviewed: id, identity: id,
+        try CleanupApprovalBook(clock: FixedClock(fixedNow)).grant(c, planID: planID, reviewed: CleanupEvidence(identity: id), current: CleanupEvidence(identity: id),
                                                                     surface: .appConfirmation)
     }
 
@@ -382,5 +402,43 @@ final class CleanupReviewTests: XCTestCase {
         try home.file("\(dir)/b", 1)
         guard case .success(let second) = DerivedDataPathGuard.observe(Self.dd, resolver: resolver) else { return XCTFail() }
         XCTAssertNotEqual(first, second, "same name, different directory: an approval for the first no longer matches")
+    }
+}
+
+/// v1.4.0 M15-C: planned, removed and observed space are never put in place of each other.
+final class CleanupRunSummaryTests: XCTestCase {
+    func result(_ o: CleanupOutcome, estimate: UInt64? = 1_000, removed: UInt64? = nil, before: UInt64? = nil, after: UInt64? = nil, code: String? = nil,
+                failures: [CleanupPreflightFailure] = []) -> CleanupItemResult {
+        var r = CleanupItemResult(approvalID: UUID().uuidString, operation: .deleteBuildProducts, target: .buildProducts(directory: "x"), label: "x", location: "x",
+                                  outcome: o, failures: failures, errorCode: code, estimatedBytes: estimate, freeBytesBefore: before, freeBytesAfter: after,
+                                  startedAt: Date(), finishedAt: Date())
+        r.removal = removed.map { var s = CleanupRemovalStats(); s.allocatedBytes = $0; s.logicalBytes = $0 - 1; return s }
+        return r
+    }
+
+    func testTheNumbersStayApart() {
+        let s = CleanupRunSummary([result(.deleted, removed: 900, before: 10_000, after: 10_880), result(.partiallyDeleted, removed: 100, before: 10_880, after: 11_000, code: "remove_failed"),
+                                   result(.refused, code: "x", failures: [.projectActive]), result(.cancelled, code: "goal_reached")], goalBytes: 1_000)
+        XCTAssertEqual([s.plannedUpperBytes, s.removedBytes, s.removedLogicalBytes], [4_000, 1_000, 998])
+        XCTAssertEqual(s.observedFreeDelta, 1_000)
+        XCTAssertEqual(s.gain, .consistent)
+        XCTAssertEqual(s.goalReached, true)
+        XCTAssertEqual([s.items, s.deleted, s.partial, s.untouched, s.unsettled], [4, 1, 1, 2, 0])
+        XCTAssertEqual(s.reasons, ["goal_reached", "project_active", "remove_failed"])
+        XCTAssertTrue(s.needsRecovery)
+    }
+
+    func testAGainIsNeverInvented() {
+        XCTAssertEqual(CleanupRunSummary([result(.refused)], goalBytes: 1).gain, .nothingRemoved)
+        let unmeasured = CleanupRunSummary([result(.deleted, removed: 500, before: 1, after: 501), result(.deleted, removed: 500)], goalBytes: 1)
+        XCTAssertNil(unmeasured.observedFreeDelta, "one missing reading makes the sum unknown")
+        XCTAssertEqual(unmeasured.gain, .unavailable)
+        XCTAssertNil(unmeasured.goalReached)
+        XCTAssertEqual(CleanupRunSummary([result(.deleted, removed: 1_000, before: 5_000, after: 5_000)]).gain, .less, "a snapshot still holds the data")
+        let negative = CleanupRunSummary([result(.deleted, removed: 1_000, before: 5_000, after: 4_000)], goalBytes: 1)
+        XCTAssertEqual(negative.gain, .less)
+        XCTAssertEqual(negative.goalReached, false)
+        XCTAssertEqual(CleanupRunSummary([result(.deleted, removed: 1_000, before: 5_000, after: 9_000)]).gain, .more)
+        XCTAssertNil(CleanupRunSummary([result(.refused, estimate: nil)]).plannedUpperBytes)
     }
 }

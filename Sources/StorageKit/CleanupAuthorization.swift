@@ -66,6 +66,20 @@ public struct CleanupApproval: Sendable, Hashable, Codable, Identifiable {
     /// Monotonic deadline (`CLOCK_MONOTONIC_RAW` ns): a wall-clock change cannot extend it.
     public var deadline: UInt64
     public var surface: CleanupApprovalSurface
+    /// Build output only: the use of the project at the moment of the approval (TD-3103).
+    public var project: ProjectActivity?
+}
+
+/// What the user was shown about one item, read from the disk and not from the storage scan.
+public struct CleanupEvidence: Sendable, Hashable {
+    public var identity: CleanupIdentity
+    /// Build output only.
+    public var project: ProjectActivity?
+
+    public init(identity: CleanupIdentity, project: ProjectActivity? = nil) {
+        self.identity = identity
+        self.project = project
+    }
 }
 
 public enum CleanupApprovalError: String, Error, Sendable, Hashable, Codable {
@@ -82,6 +96,9 @@ public enum CleanupApprovalError: String, Error, Sendable, Hashable, Codable {
     case scopeMismatch = "scope_mismatch"
     /// The target changed between the confirmation sheet being shown and the approval (re-approve).
     case changedSinceReview = "changed_since_review"
+    /// TD-3103: the project was used within the last hour, or its use could not be established.
+    case projectActive = "project_active"
+    case projectUseUnknown = "project_use_unknown"
     case validityOutOfRange = "validity_out_of_range"
     case limit
 }
@@ -103,23 +120,34 @@ public final class CleanupApprovalBook: @unchecked Sendable {
     /// Grants one approval for one potentially eligible item. Only an explicit confirmation by the user may grant.
     /// `reviewed` is the identity bound when the confirmation sheet was displayed; `identity` is observed
     /// now. They must be equal, so a target that changed while the sheet was open needs a new approval.
-    public func grant(_ candidate: CleanupCandidate, planID: String, reviewed: CleanupIdentity, identity: CleanupIdentity,
+    /// For build output both must also carry the use of the project (TD-3103): active or unknown refuses, whatever the
+    /// storage scan said, and a use since the sheet was shown needs a new review.
+    public func grant(_ candidate: CleanupCandidate, planID: String, reviewed: CleanupEvidence, current: CleanupEvidence,
                       surface: CleanupApprovalSurface,
                       validity: TimeInterval = CleanupApprovalBook.defaultValidity) throws(CleanupApprovalError) -> CleanupApproval {
         guard surface == .appConfirmation || surface == .terminalConfirmation else { throw .untrustedSurface }
         guard candidate.cleanupClass == .potentiallyEligible, let op = candidate.operation, candidate.blockers.isEmpty else {
             throw .notEligible
         }
-        guard reviewed == identity else { throw .changedSinceReview }
-        guard Self.identity(identity, matches: candidate.target) else { throw .identityMismatch }
+        let identity = current.identity
         guard validity > 0, validity <= Self.maxValidity else { throw .validityOutOfRange }
         let now = clock.now()
+        if case .buildProducts = candidate.target {
+            switch ProjectActivity.problem(current.project, approved: reviewed.project, at: now.wallClock) {
+            case .active: throw .projectActive
+            case .unknown: throw .projectUseUnknown
+            case .changed: throw .changedSinceReview
+            case nil: break
+            }
+        }
+        guard reviewed.identity == identity else { throw .changedSinceReview }
+        guard Self.identity(identity, matches: candidate.target) else { throw .identityMismatch }
         let approval = CleanupApproval(id: "cleanup-" + UUID().uuidString.lowercased(), planID: planID, operation: op,
                                        target: candidate.target, identity: identity, risk: candidate.risk,
                                        reversibility: candidate.reversibility, estimatedBytes: candidate.reclaimableUpperBytes,
                                        issuedAt: now.wallClock, expiresAt: now.wallClock.addingTimeInterval(validity),
                                        deadline: now.monotonicNanoseconds &+ UInt64(validity * 1_000_000_000),
-                                       surface: surface)
+                                       surface: surface, project: current.project)
         lock.lock()
         defer { lock.unlock() }
         outstanding = outstanding.filter { $0.value.deadline > now.monotonicNanoseconds }
@@ -261,10 +289,14 @@ public struct CleanupObservation: Sendable, Hashable {
     public var now: MeasurementTimestamp
     public var pressure: MemoryPressureState
     public var pinned: Bool
+    /// Build output only: the use of the project, read now.
+    public var project: ProjectActivity?
 
     public init(identity: Result<CleanupIdentity, CleanupPathProblem>?, deviceState: String? = nil,
                 deviceAvailability: String? = nil, leased: Bool?, managed: Bool?, runningWorkloads: Int?,
-                activity: ActivityObservation, now: MeasurementTimestamp, pressure: MemoryPressureState, pinned: Bool) {
+                activity: ActivityObservation, now: MeasurementTimestamp, pressure: MemoryPressureState, pinned: Bool,
+                project: ProjectActivity? = nil) {
+        self.project = project
         self.identity = identity
         self.deviceState = deviceState
         self.deviceAvailability = deviceAvailability
@@ -298,8 +330,22 @@ public enum CleanupPreflightFailure: String, Error, Sendable, Hashable, Codable,
     case simulatorAppRunning = "simulator_app_running"
     /// M7-B.1: the app entered demo mode, or the execution gate is no longer on.
     case modeChanged = "mode_changed"
+    /// TD-3103: the project was used within the last hour, since the approval, or nobody can say.
+    case projectActive = "project_active"
+    case projectUsed = "project_used_since_review"
+    case projectUseUnknown = "project_use_unknown"
 
     public static func < (a: CleanupPreflightFailure, b: CleanupPreflightFailure) -> Bool { a.rawValue < b.rawValue }
+}
+
+extension CleanupPreflightFailure {
+    public init(_ p: ProjectActivityProblem) {
+        self = switch p {
+        case .active: .projectActive
+        case .changed: .projectUsed
+        case .unknown: .projectUseUnknown
+        }
+    }
 }
 
 public enum CleanupPreflight {
@@ -327,6 +373,8 @@ public enum CleanupPreflight {
         case nil: f.insert(.coordinationUnknown)
         case let n?: if n > 0 { f.insert(.runningWorkload) }
         }
+        if case .buildProducts = approval.target,
+           let p = ProjectActivity.problem(o.project, approved: approval.project, at: o.now.wallClock) { f.insert(.init(p)) }
         switch approval.operation {
         case .trashDerivedData, .deleteBuildProducts:
             break

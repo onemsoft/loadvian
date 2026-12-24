@@ -29,6 +29,8 @@ enum ShowcaseScene: String {
     case busy
     /// Everything normal.
     case calm
+    /// Normal, and nothing runs: Smart Optimize has something to propose.
+    case idle
     /// No service, no simulators, nothing scanned.
     case empty
 }
@@ -173,10 +175,10 @@ enum ShowcaseFactory {
         list += [work("wrk_a70", "ses_claude", .test, "Demo Shop", "UI tests", .completed, allowed, 26, reason: .workloadCompleted),
                  work("wrk_a64", "ses_codex", .build, "Demo Notes", "Debug build", .completed, allowed, 41, reason: .workloadCompleted),
                  work("wrk_a51", "ses_cli", .build, "Demo Game", "Release build", .failed, allowed, 58, reason: .workloadFailed)]
-        d.workloads = WorkloadsListResult(workloads: list, queueLength: busy ? 2 : 0)
+        d.workloads = WorkloadsListResult(workloads: scene == .idle ? [] : list, queueLength: busy ? 2 : 0)
         d.policy = PolicyStatusResult(namespaceKind: .default, health: .normal, mutationsEnabled: true,
                                       observation: PolicyObservation(status: .fresh, signals: signals, ageMilliseconds: 900), constrained: busy,
-                                      reserved: ["build": 1], queueLength: busy ? 2 : 0, lastHeavyAdmissionAgoMilliseconds: 192_000,
+                                      reserved: scene == .idle ? [:] : ["build": 1], queueLength: busy ? 2 : 0, lastHeavyAdmissionAgoMilliseconds: 192_000,
                                       configuration: .standard, limits: .standard)
         d.approvals = [ApprovalRecord(id: "apr_31c", operation: .bootDevice, target: udid(2), scope: ApprovalScope(), state: .pending,
                                       requestedBySession: "ses_codex", requesterKind: "mcp", createdAt: now.addingTimeInterval(-95),
@@ -404,6 +406,9 @@ enum ShowcaseDriver {
                     if o["fresh"] != "0" { model.selection = p == .about ? .overview : .about; try? await Task.sleep(for: .milliseconds(120)) }
                     model.simulatorToShow = o["device"].flatMap(Int.init).map(ShowcaseFactory.udid)
                     model.cleanupReviewRequested = o["review"] == "1"
+                    model.smartOptimizeRequested = o["smart"] != nil
+                    model.smartChoice = o["smart"].flatMap(Int.init).map { SmartGoalChoice.gigabytes($0) } ?? .recommended
+                    (model.cleanupResults, model.cleanupRunGoal) = o["results"] == "1" ? (cleanupResults(), 5_000_000_000) : ([], nil)
                     if p == .simulators, let f = o["filter"].flatMap(SimulatorFilter.init(rawValue:)) { model.simulatorQuery.filter = f }
                     model.selection = p
                 }
@@ -427,6 +432,22 @@ enum ShowcaseDriver {
 
     static var mainWindow: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true } }
     static var panelWindow: NSWindow?
+
+    /// A finished run: one project deleted, one refused because it was used meanwhile.
+    private static func cleanupResults() -> [CleanupItemResult] {
+        let at = Date().addingTimeInterval(-60)
+        var removed = CleanupRemovalStats()
+        (removed.deleted, removed.logicalBytes, removed.allocatedBytes) = (8_412, 2_760_000_000, 2_900_000_000)
+        func result(_ id: String, _ folder: String, _ o: CleanupOutcome, _ code: String?, _ estimate: UInt64, _ after: UInt64?, _ r: CleanupRemovalStats?) -> CleanupItemResult {
+            CleanupItemResult(approvalID: id, operation: .deleteBuildProducts, target: .buildProducts(directory: folder), label: String(folder.prefix { $0 != "-" }),
+                              location: "~/Library/Developer/Xcode/DerivedData/" + folder + "/Build", outcome: o, failures: [], errorCode: code,
+                              estimatedBytes: estimate, freeBytesBefore: 71_000_000_000, freeBytesAfter: after, startedAt: at, finishedAt: at.addingTimeInterval(4),
+                              removal: r, operationID: id, recordSaved: true)
+        }
+        return [result("clr_1", "DemoPhotos-dddddddddddddddddddddddddddd", .deleted, nil, 2_900_000_000, 73_300_000_000,
+                       removed),
+                result("clr_2", "DemoShop-aaaaaaaaaaaaaaaaaaaaaaaaaaaa", .refused, "project_active", 3_400_000_000, nil, nil)]
+    }
 
     /// The approval sheets on their own; their buttons stay disabled because the showcase has no execution.
     @ViewBuilder private static func sheet(_ kind: String, _ model: AppModel) -> some View {

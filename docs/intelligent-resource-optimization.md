@@ -1,6 +1,6 @@
 # Intelligent Resource Optimization (v1.4.0 plan)
 
-Status: **plan accepted (D-289); M15-B conditionally accepted at `f2aae05` (D-293); M15-C not started.** Written in M15-A, 2026-12-24: research and planning only: no production code, gate, store or host data was changed, and no host scan was run. Every item needs Product Owner approval of its milestone.
+Status: **plan accepted (D-289); M15-B conditionally accepted at `f2aae05` (D-293); M15-C implemented (D-294 to D-296), V-2601 open.** Written in M15-A, 2026-12-24: research and planning only: no production code, gate, store or host data was changed, and no host scan was run. Every item needs Product Owner approval of its milestone.
 Naming: "M15" alone means the public release of v1.3.0 (closed, D-288). The milestones here are always written **v1.4.0 M15-A, M15-B, M15-C**, then M16–M18.
 Labels: [V] verified in source, tests or official documentation, [C] community source, [A] assumption, [P] proposal, [O] open.
 
@@ -214,7 +214,7 @@ Read pressure, swap-out rate and the target's footprint before; repeat after the
 **Planner:** one pure function in `AdvisorKit`, `SpaceGoalPlanner.plan(candidates, goal, now)`. It ranks what `CleanupReviewBuilder` already allows. It has no access to files and gives no authority.
 
 1. Take only `potentiallyEligible` candidates with an executor. Everything else is listed apart with its reason.
-2. Order by recreation cost: regenerated on demand, cold build, reindex, download. Anything with data, symbolication or diagnostics loss is never chosen automatically.
+2. Order by recreation cost: regenerated on demand, cold build, reindex, download. Anything with data or diagnostics loss is never chosen automatically. (Changed in D-295: a possible loss of symbols does not exclude build output, because all of it carries this mark; the confirmation names it.)
 3. Inside a cost class: longest unused first, then larger first.
 4. Add until the sum of upper bounds reaches the goal, then drop picks that are not needed.
 5. Not reachable: "Up to 6 GB of 20 GB can be cleaned safely", followed by guided steps. The goal never widens the rules.

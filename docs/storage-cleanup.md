@@ -189,7 +189,9 @@ One constant, `CleanupReleaseGate.defaultNamespaceExecution` in `IPCKit`, is the
 - it does so only for the app and the CLI of its own installation (verified executable path and process), so a development build can never hold or delete production work;
 - the client uses the service that belongs to the files: the default service, which says that it grants cleanup (`executionAvailable` in `cleanup.list`), for the user's own files, and the isolated one for a test home. Never crosswise.
 
-While it is closed, execution needs a development build and a **marked test home**: a folder of the same user with the file `.loadvian-cleanup-test-home`, which is no user's home and contains none, and an isolated test-namespace service. CLI: `--test-home <dir> --socket <path>`. App: `LOADVIAN_DEV_CLEANUP_EXECUTION=1` and `LOADVIAN_DEV_CLEANUP_HOME=<dir>`; it then scans that folder and uses `<dir>/run/loadviand.sock`. Running it once on one chosen real folder (V-2601) needs a separate path and the PO's approval (S-3104).
+While it is closed, execution needs a development build and a **marked test home**: a folder of the same user with the file `.loadvian-cleanup-test-home`, which is no user's home and contains none, and an isolated test-namespace service. CLI: `--test-home <dir> --socket <path>`. App: `LOADVIAN_DEV_CLEANUP_EXECUTION=1` and `LOADVIAN_DEV_CLEANUP_HOME=<dir>`; it then scans that folder and uses `<dir>/run/loadviand.sock`.
+
+**One real folder (D-296).** `--pilot-folder <DerivedData folder>` together with `--test-home <dir>`, in a development build only, runs `preview`, `run`, `history`, `verify`, `recover` and `finish` on exactly this folder of the user's own DerivedData. Service, socket (`<dir>/run/loadviand.sock`) and records belong to the test home. Every other folder and every other command is refused, by the command and again by the adapter that deletes. The gate stays closed. Each real folder needs the PO's approval of that folder (V-2601) and the typed code on an interactive terminal. The isolated service does not know what the production service holds; the process check and the lock on the build database still refuse while a build runs.
 
 ### 10.6 Categories
 
@@ -264,9 +266,16 @@ Only the user starts it: `loadvian cleanup prune` (lists of file names), `cleanu
 
 ### 10.11 Projects in use (D-291)
 
-The latest of Xcode's `LastAccessedDate` and the newest change in the project folder counts. Within 14 days the project is `recent`; without Xcode's date, or without a complete measurement, it is `unknown`. Both can be chosen by hand and carry a warning. Only `unused` projects may ever be preselected (`CleanupCandidate.isSuggested`); today nothing is preselected. The one-hour protection stays a hard block.
+The latest of Xcode's `LastAccessedDate` and the newest change in the project folder counts. Within 14 days the project is `recent`; without Xcode's date, or without a complete measurement, it is `unknown`. Both can be chosen by hand and carry a warning. Only `unused` projects may ever be proposed (`CleanupCandidate.isSuggested`, §10.13). The one-hour protection stays a hard block.
 
-**Known limit (TD-3103, audit of `f2aae05`):** both are established when the storage is scanned, not again at approval or execution. The CLI scans for every command; the app can use a saved scan, so use after that scan is missed there. Fixed first in M15-C, before V-2601 and before the gate is opened.
+**Read again before anything changes (D-294, closes TD-3103).** The scan only decides what is shown. The use is read again when the confirmation opens, at approval, in the preflight and, under the lock of the build database, right before the first change:
+
+| State at that moment | Result |
+|---|---|
+| Used within the last hour | Refused (`project_active`) |
+| Used after the moment the user saw in the confirmation | Refused (`project_used_since_review`), review again |
+| Unreadable or not completely measured | Refused (`project_use_unknown`) |
+| Unchanged | Continues |
 
 ### 10.12 Physical evidence of M15-B (2026-12-24)
 
@@ -282,3 +291,35 @@ Synthetic Xcode project in a marked test home, isolated service, development bui
 | Remove old records while a leftover was open | Four settled records removed; record and list of the open one stayed, and it could be finished |
 
 Found and fixed: the result was not shown on the page where the approval was given, and the deleted item was still offered there; a known leftover was also listed as "not deleted, kept"; result and history were hidden until a scan.
+
+### 10.13 Smart Optimize (D-295)
+
+`SpaceGoalPlanner.plan(review, goal:, now:)` is pure: no files, no clock, no service, no authority. The same review, goal and time always give the same plan. App (Storage, "Smart Optimize") and `loadvian cleanup goal <size>|recommended` use it.
+
+| Rule | Value |
+|---|---|
+| Candidates | Potentially eligible, with an executor, unused for 14 days, size known, scan not older than 6 hours |
+| Recommended | All of them that free at least 100 MB |
+| Goal | Lowest recreation cost first, then longest unused, then larger; a single smaller sufficient item is preferred over overshooting; picks that are not needed are dropped |
+| Goal out of reach | Everything suitable is proposed and the plan says `below_goal`; no rule is relaxed |
+| By hand only, with a reason | Recently used, use unknown, old measurement, little to gain, not needed |
+| Never | Protected, active, insufficient evidence, needs review, no executor, loses data, size unknown |
+
+A project appears once: its folder is left out when its build output is listed. The confirmation lists every selected item and each one gets its own approval. The run stops when the volume shows the goal; the remaining approvals end as `goal_reached`.
+
+**Result.** Four numbers are never put in place of each other: estimate before, removed size on disk, observed change of the free space, goal. The change is compared with the removed size with a tolerance of 10 %: consistent, less (snapshots or clones still hold the data, or something wrote meanwhile), more (something else freed space), or unavailable.
+
+### 10.14 Physical evidence of M15-C (2026-12-24)
+
+Development build, isolated service, macOS 27.3.1, Xcode 27.3 (27C47). The "user home" of the first three rows was a synthetic folder.
+
+| Check | Result |
+|---|---|
+| Trial path: `run` for the named folder after the typed code | 302 files, 230.7 MB on disk removed; the other 308 files, including a second project, identical (SHA-256); free space +234.6 MB observed; record in the test home |
+| Trial path: other folder, no test home, no terminal, no trial option | Refused (`pilot_folder_only`, `usage`, `confirmation_required`, `production_execution_locked`), nothing changed |
+| `cleanup goal` while the gate is closed | Plan only, says that nothing can be removed |
+| Metadata scan of the real host, one time, approved by the PO | 7.9 s, peak 13 MB; every listed root complete; nothing changed; the installed service was not contacted |
+| Trial `preview` of two real folders | Contents could be read completely; nothing changed |
+| V-2601, removal on a real folder | **Open**, needs the PO's approval of the folder |
+
+The screens were checked with synthetic data in EN and TR, light and dark, also in a small window. A run started from the Smart Optimize page of the app was not executed by hand (V-3102); its approval and execution code is the one of V-2602 and of the tests.
