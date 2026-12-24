@@ -2,6 +2,10 @@
 
 Status: **prepared, not published** (M5-D). Nothing below exists publicly until the Product Owner runs the publication sequence.
 
+## v1.4.0 (prepared, not published)
+
+Candidate, checksum, notes, cask and website texts: [release/v1.4.0/RC_MANIFEST.md](../release/v1.4.0/RC_MANIFEST.md). The steps are the same as for 1.3.0 below; each needs the Product Owner's instruction.
+
 ## v1.3.0 public release (M15, published 2026-12-23, D-288)
 
 Published 2026-12-23: <https://github.com/onemsoft/loadvian/releases/tag/v1.3.0>. Steps 1 to 5 below were done on the Product Owner's instruction for each step; step 6 (website) is not started. The DMG was uploaded as it was built and is never rebuilt; the tag and the asset are never changed. Download URL: `https://github.com/onemsoft/loadvian/releases/download/v1.3.0/Loadvian-1.3.0.dmg` (downloaded once after publication: checksum, `stapler validate` and `spctl` passed).
