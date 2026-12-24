@@ -105,7 +105,7 @@ struct OpenAppsCard: View {
         }
         .task {
             while !Task.isCancelled {
-                await m.refresh()
+                if model.isVisible { await m.refresh() }
                 try? await Task.sleep(for: .seconds(model.reading?.pressure == .normal ? 15 : 30))
             }
         }

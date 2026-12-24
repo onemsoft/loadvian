@@ -118,15 +118,15 @@ private struct AttributionCard: View {
             }
             if let a = model.attribution {
                 let rows = a.groups.map { g in
-                    GroupRow(id: g.id, label: g.label, kind: g.kind.rawValue, processes: g.processCount,
+                    GroupRow(id: g.id, label: g.label, kind: L("group.kind.\(g.kind.rawValue)"), processes: g.processCount,
                              footprint: g.footprintBytes.value ?? 0, footprintText: Fmt.measured(g.footprintBytes) { Fmt.bytes($0) },
                              cpu: g.cpuPercent.value ?? -1,
-                             cpuText: Fmt.measured(g.cpuPercent) { Fmt.number($0, digits: 1) + " %" },
-                             confidence: g.confidence.rawValue)
+                             cpuText: Fmt.measured(g.cpuPercent) { Fmt.percent($0, digits: 1) },
+                             confidence: L("group.confidence.\(g.confidence.rawValue)"))
                 }.sorted(using: sort)
                 Table(rows, sortOrder: $sort) {
                     TableColumn(L("col.group"), value: \.label) { Text($0.label).lineLimit(1) }
-                    TableColumn(L("col.kind"), value: \.kind) { Text($0.kind).font(DS.Font.mono).foregroundStyle(.secondary) }
+                    TableColumn(L("col.kind"), value: \.kind) { Text($0.kind).lineLimit(1).foregroundStyle(.secondary) }
                         .width(min: 90, ideal: 120)
                     TableColumn(L("col.processes"), value: \.processes) { Text(Fmt.count($0.processes)).monospacedDigit() }
                         .width(70)
@@ -134,7 +134,7 @@ private struct AttributionCard: View {
                         .width(min: 90, ideal: 100)
                     TableColumn(L("col.cpu"), value: \.cpu) { Text($0.cpuText).monospacedDigit() }.width(70)
                     TableColumn(L("col.confidence"), value: \.confidence) {
-                        Text($0.confidence).font(DS.Font.mono).foregroundStyle(.secondary)
+                        Text($0.confidence).foregroundStyle(.secondary)
                     }.width(80)
                 }
                 .quietTable().frame(minHeight: 260)

@@ -22,6 +22,7 @@ final class HostSignalSampler: @unchecked Sendable {
     private var sequence: UInt64 = 0
     private let collector = HostCollector()
     private let rates = RateCalculator()
+    private var space = FreeSpaceReader(path: NSHomeDirectory())
 
     func next() -> HostSignals {
         let (prev, seq) = lock.withLock { () -> (HostSample?, UInt64) in
@@ -37,9 +38,7 @@ final class HostSignalSampler: @unchecked Sendable {
         case .critical: .critical
         case .unknown: .unknown
         }
-        let volume = DarwinVolumeCapacityProbe().volume(path: NSHomeDirectory(), label: "~", at: SystemClock().now())
-        let disk = volume.availableForImportantUsageBytes.isValid ? volume.availableForImportantUsageBytes.value
-            : (volume.availableBytes.isValid ? volume.availableBytes.value : nil)
+        let disk = lock.withLock { space.available(at: clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) }
         return HostSignals(pressure: pressure,
                            swapOutBytesPerSecond: r.swapOutBytesPerSecond.isValid ? r.swapOutBytesPerSecond.value : nil,
                            cpuBusyPercent: r.cpuIdlePercent.isValid ? r.cpuIdlePercent.value.map { max(0, 100 - $0) } : nil,

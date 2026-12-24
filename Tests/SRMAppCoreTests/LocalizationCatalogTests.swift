@@ -1,5 +1,6 @@
 import AdvisorKit
 import Foundation
+import HostIntelKit
 import IPCKit
 import LeaseKit
 import PolicyKit
@@ -122,6 +123,13 @@ final class LocalizationCatalogTests: XCTestCase {
         })
         XCTAssertGreaterThan(codes.count, 20)
         for code in codes { XCTAssertNotNil(c["ai.code.\(code)"], code) }
+    }
+
+    /// M20: the process table shows words, not identifiers.
+    func testProcessGroupsAreLocalized() throws {
+        let c = try catalog()
+        for k in ApplicationKind.allCases { XCTAssertNotNil(c["group.kind.\(k.rawValue)"], k.rawValue) }
+        for k in ["high", "partial", "ambiguous", "unknown"] { XCTAssertNotNil(c["group.confidence.\(k)"], k) }
     }
 
     /// M9: every state, refusal, phase, outcome, caveat, profile and service group the optimization UI can show.

@@ -202,6 +202,12 @@ final class DemoAndTransportTests: XCTestCase {
         XCTAssertEqual(r.failure, .notRunning)
     }
 
+    /// S-3008: writing to a connection the service has closed is a closed connection, which is tried once more.
+    func testABrokenPipeIsAClosedConnection() {
+        XCTAssertEqual(DaemonTransport.map(.frame(.io(errno: EPIPE))), .transport("connection_closed"))
+        XCTAssertNotEqual(DaemonTransport.map(.frame(.io(errno: EIO))), .transport("connection_closed"))
+    }
+
     private func startServer(_ kind: AuthorityNamespaceKind) throws -> (DaemonServer, String) {
         let state = root + "/\(kind.rawValue)-state", run = root + "/\(kind.rawValue)-run"
         let policy = PolicyConfiguration(heavyAdmissionCooldownMilliseconds: 0, startupWarmupMilliseconds: 0)

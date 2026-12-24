@@ -42,6 +42,8 @@ public final class SnapshotCache: @unchecked Sendable {
     struct Entry {
         var resources: JSONValue?
         var devices: [ObservedDevice]?
+        /// The admission signals as they were read: every tick asks for them, and decoding them each time was most of its cost.
+        var signals: HostSignals?
         var observedAt: Date?
         var observedMonotonic: UInt64?
         var refreshing = false
@@ -112,8 +114,9 @@ public final class SnapshotCache: @unchecked Sendable {
     /// Number of refresh tasks currently running (tests: the per-source bound is one).
     public var refreshesInFlight: Int { lock.withLock { entries.values.filter(\.refreshing).count } }
 
-    /// Returns the view and, if needed, schedules a refresh (never awaited by the caller).
-    func view(_ kind: Kind) -> (status: SnapshotStatus, observedAt: Date?, age: Double?, refreshing: Bool,
+    /// Returns the view and, if needed, schedules a refresh (never awaited by the caller). `refreshAfter` replaces the usual
+    /// age in milliseconds for a reader that only shows the value.
+    func view(_ kind: Kind, refreshAfter: Int64? = nil) -> (status: SnapshotStatus, observedAt: Date?, age: Double?, refreshing: Bool,
                                  resources: JSONValue?, devices: [ObservedDevice]?, reason: LeaseReasonCode?) {
         guard isEnabled(kind) else { return (.disabled, nil, nil, false, nil, nil, nil) }
         let now = clock.now().monotonicNanoseconds
@@ -125,7 +128,7 @@ public final class SnapshotCache: @unchecked Sendable {
             let ageMs = e.observedMonotonic.map { now >= $0 ? Int64((now - $0) / 1_000_000) : 0 }
             // At most one refresh per source; a hung one is never replaced (bounded tasks).
             if !e.refreshing, !isShutDown, now >= e.nextAttemptMonotonic,
-               ageMs.map({ $0 >= policy.refreshAfterMilliseconds }) ?? true {
+               ageMs.map({ $0 >= refreshAfter ?? policy.refreshAfterMilliseconds }) ?? true {
                 e.refreshing = true
                 e.refreshStartedMonotonic = now
                 generation[kind, default: 0] &+= 1
@@ -158,6 +161,7 @@ public final class SnapshotCache: @unchecked Sendable {
         return Task.detached(priority: .utility) { [weak self] in
             var value: JSONValue?
             var devices: [ObservedDevice]?
+            var signals: HostSignals?
             var failure: LeaseReasonCode?
             switch kind {
             case .resources:
@@ -167,7 +171,8 @@ public final class SnapshotCache: @unchecked Sendable {
                 value = await sources.storageVolume?()
                 if value == nil { failure = .snapshotUnavailable }
             case .hostSignals:
-                value = (await sources.hostSignals?()).flatMap { JSONValue.from($0) }
+                signals = await sources.hostSignals?()
+                value = signals.flatMap { JSONValue.from($0) }
                 if value == nil { failure = .snapshotUnavailable }
             case .observedDevices:
                 switch await sources.observedDevices?() {
@@ -177,11 +182,11 @@ public final class SnapshotCache: @unchecked Sendable {
                 }
             }
             let t = clock.now()
-            self?.complete(kind, generation: generation, value: value, devices: devices, failure: failure, at: t)
+            self?.complete(kind, generation: generation, value: value, devices: devices, signals: signals, failure: failure, at: t)
         }
     }
 
-    private func complete(_ kind: Kind, generation: UInt64, value: JSONValue?, devices: [ObservedDevice]?,
+    private func complete(_ kind: Kind, generation: UInt64, value: JSONValue?, devices: [ObservedDevice]?, signals: HostSignals?,
                           failure: LeaseReasonCode?, at t: MeasurementTimestamp) {
         lock.withLock {
             guard self.generation[kind] == generation, var e = entries[kind] else { return }
@@ -197,6 +202,7 @@ public final class SnapshotCache: @unchecked Sendable {
             } else {
                 e.resources = value
                 e.devices = devices
+                e.signals = signals
                 e.observedAt = t.wallClock
                 e.observedMonotonic = t.monotonicNanoseconds
                 e.lastFailure = nil
@@ -222,16 +228,18 @@ public final class SnapshotCache: @unchecked Sendable {
         case .unavailable: .unavailable
         case .disabled: .disabled
         }
-        var signals: HostSignals?
-        if let value = v.resources, let data = try? SRMJSON.encoder(pretty: false).encode(value) {
-            signals = try? SRMJSON.decoder().decode(HostSignals.self, from: data)
-        }
+        // A collector that hangs gives no value, as for every other kind.
+        let signals = v.resources == nil ? nil : lock.withLock { entries[.hostSignals]?.signals }
         return PolicyObservation(status: signals == nil && status != .disabled ? .unavailable : status, signals: signals,
                                  ageMilliseconds: signals == nil ? nil : v.age.map { Int64($0 * 1_000) })
     }
 
-    public func observedDevicesView() -> ObservedDevicesView {
-        let v = view(.observedDevices)
+    /// How old the list may get before a reader that only shows it starts `simctl` again (D-412): decisions use the usual age.
+    public static let displayRefreshMilliseconds: Int64 = 15_000
+
+    public func observedDevicesView(forDisplay: Bool = false) -> ObservedDevicesView {
+        let v = view(.observedDevices, refreshAfter: forDisplay
+            ? max(policy.refreshAfterMilliseconds, min(Self.displayRefreshMilliseconds, policy.staleAfterMilliseconds / 2)) : nil)
         return ObservedDevicesView(status: v.status, observedAt: v.observedAt, ageSeconds: v.age, devices: v.devices ?? [],
                                    reason: v.reason)
     }

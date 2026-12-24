@@ -571,7 +571,11 @@ private struct CleanupReviewPage: View {
     }
 
     private func summary(_ c: CleanupCandidate) -> String {
-        if let op = c.operation { return [L("cleanup.op.\(op.rawValue)"), useText(c.use)].compactMap { $0 }.joined(separator: " · ") }
+        if let op = c.operation {
+            // A row without a checkbox says why.
+            let closed = c.cleanupClass == .potentiallyEligible && model.cleanupExecutionEnabled && !op.isExecutable
+            return [L("cleanup.op.\(op.rawValue)"), closed ? L("cleanup.op.notOffered") : nil, useText(c.use)].compactMap { $0 }.joined(separator: " · ")
+        }
         return c.blockers.prefix(2).map { L("cleanup.blocker.\($0.rawValue)") }.joined(separator: " · ")
     }
 

@@ -1,10 +1,11 @@
 import Darwin
 import Foundation
-import XCTest
 import IPCKit
 import LeaseKit
+import PolicyKit
 import SRMCore
 @testable import SRMDaemon
+import XCTest
 
 /// Phase 04-A: namespace path isolation (F-05) and the observation cache bounds (F-13).
 final class NamespaceIsolationTests: XCTestCase {
@@ -174,6 +175,42 @@ final class SnapshotCacheBoundsTests: XCTestCase {
         gate.release.signal()
         XCTAssertTrue(waitUntil { cache.refreshesInFlight == 0 })
         XCTAssertEqual(gate.count, 1, "no refresh after shutdown")
+    }
+
+    /// M20 (D-412): showing the list may use a value up to 15 seconds old; a decision still asks after 5.
+    func testShowingTheDeviceListRefreshesLessOftenThanDeciding() {
+        let clock = ManualClock()
+        let calls = LockedBox(0)
+        let cache = SnapshotCache(sources: SnapshotSources(observedDevices: {
+            calls.mutate { $0 += 1 }
+            return .success([])
+        }), clock: clock)
+        _ = cache.observedDevicesView(forDisplay: true)
+        XCTAssertTrue(waitUntil { calls.current == 1 && cache.refreshesInFlight == 0 })
+        clock.advance(seconds: 6)
+        XCTAssertEqual(cache.observedDevicesView(forDisplay: true).status, .fresh)
+        XCTAssertEqual(cache.refreshesInFlight, 0)
+        _ = cache.deviceInventory()
+        XCTAssertTrue(waitUntil { calls.current == 2 && cache.refreshesInFlight == 0 })
+        clock.advance(seconds: 15)
+        _ = cache.observedDevicesView(forDisplay: true)
+        XCTAssertTrue(waitUntil { calls.current == 3 && cache.refreshesInFlight == 0 })
+    }
+
+    /// The signals come back as they were read, and a source that fails leaves the old ones only until they are stale.
+    func testPolicySignalsAreTheOnesThatWereRead() {
+        let clock = ManualClock()
+        let signals = HostSignals(pressure: .warning, swapOutBytesPerSecond: 7, cpuBusyPercent: nil, diskAvailableBytes: 5, swapUsedBytes: 3)
+        let works = LockedBox(true)
+        let cache = SnapshotCache(sources: SnapshotSources(hostSignals: { works.current ? signals : nil }), clock: clock)
+        XCTAssertNil(cache.policyObservation().signals)
+        XCTAssertTrue(waitUntil { cache.policyObservation().signals != nil })
+        XCTAssertEqual(cache.policyObservation().signals, signals)
+        XCTAssertEqual(cache.policyObservation().status, .fresh)
+        works.mutate { $0 = false }
+        clock.advance(seconds: 31)
+        XCTAssertEqual(cache.policyObservation().status, .stale)
+        XCTAssertEqual(cache.policyObservation().ageMilliseconds, 31_000)
     }
 
     func testFailuresBackOff() {

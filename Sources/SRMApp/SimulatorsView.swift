@@ -19,12 +19,13 @@ struct SimulatorsView: View {
         GeometryReader { geo in
             let beside = geo.size.width >= 900
             HStack(spacing: 0) {
-                page(rows)
+                // What lies under the panel must not be reachable by VoiceOver or accessibility actions (S-3006).
+                page(rows).accessibilityHidden(!beside && row != nil)
                 if beside, let row { inspector(row) }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .overlay(alignment: .trailing) {
-                if !beside, let row { inspector(row).shadow(color: .black.opacity(0.3), radius: 18, x: -4) }
+                if !beside, let row { inspector(row).compositingGroup().shadow(color: .black.opacity(0.3), radius: 18, x: -4).accessibilityAddTraits(.isModal) }
             }
         }
         .onAppear {
@@ -649,7 +650,7 @@ private struct DeviceInspector: View {
         let c = CleanupReadiness.observe(row)
         VStack(alignment: .leading, spacing: DS.Space.xs) {
             HStack(spacing: DS.Space.xs) {
-                Text(L("sim.cleanup.title")).font(DS.Font.sectionTitle)
+                Text(L("sim.cleanup.title")).font(DS.Font.sectionTitle).accessibilityAddTraits(.isHeader)
                 StatusPill(level: .neutral, text: L("sim.cleanup.notEvaluated"), showsSymbol: false)
                     .help(L("sim.cleanup.note"))
             }
@@ -670,7 +671,7 @@ private struct DeviceInspector: View {
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
-            Text(title).font(DS.Font.sectionTitle)
+            Text(title).font(DS.Font.sectionTitle).accessibilityAddTraits(.isHeader)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

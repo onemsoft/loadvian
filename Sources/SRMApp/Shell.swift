@@ -13,13 +13,17 @@ struct RootView: View {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 196, ideal: 214, max: 270)
         } detail: {
-            VStack(spacing: 0) {
-                if model.isDemo { DemoBanner() }
-                #if DEBUG
-                if Showcase.isActive { ShowcaseBanner() }
-                #endif
-                detail(model.selection)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // The page lies in an overlay, so that the window does not measure all of it for its smallest size on every
+            // refresh: that was almost half of the app's work (M20). The window has a fixed smallest size anyway.
+            Color.clear.overlay(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    if model.isDemo { DemoBanner() }
+                    #if DEBUG
+                    if Showcase.isActive { ShowcaseBanner() }
+                    #endif
+                    detail(model.selection)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
             }
             .background(DS.Palette.canvas.ignoresSafeArea())
             .toolbar { MainToolbar() }

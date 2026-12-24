@@ -16,6 +16,7 @@ enum Loc {
         locale = Locale(identifier: code == "tr" ? "tr_TR" : "en_US")
         bundle = lproj(code)
         fallback = lproj("en")
+        found = [:]
     }
 
     private static func lproj(_ code: String) -> Bundle? {
@@ -24,7 +25,17 @@ enum Loc {
 
     static func has(_ key: String) -> Bool { string(key) != key }
 
+    /// Texts already looked up in this language: the overview asks for about a hundred at every refresh.
+    private static var found: [String: String] = [:]
+
     static func string(_ key: String) -> String {
+        if let v = found[key] { return v }
+        let v = lookUp(key)
+        found[key] = v
+        return v
+    }
+
+    private static func lookUp(_ key: String) -> String {
         let missing = "\u{1}"
         if let v = bundle?.localizedString(forKey: key, value: missing, table: nil), v != missing { return v }
         if let v = fallback?.localizedString(forKey: key, value: missing, table: nil), v != missing { return v }

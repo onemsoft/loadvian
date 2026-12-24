@@ -215,7 +215,7 @@ public final class RequestRouter: @unchecked Sendable {
             let (pools, devices) = try authority.poolDevices()
             let mode: AuthorityMode = authority.recovery == nil ? .normal : .recovery
             // Enrolled real devices are managed: they are never also listed as unmanaged.
-            var observed = snapshots.observedDevicesView()
+            var observed = snapshots.observedDevicesView(forDisplay: true)
             let managed = Set(devices.map(\.device.id))
             observed.devices.removeAll { managed.contains($0.udid) }
             return ok(id, PoolListResult(namespaceKind: authority.namespaceKind, mode: mode, pools: pools, devices: devices,

@@ -1,3 +1,4 @@
+import Darwin
 import Dispatch
 import Foundation
 import IPCKit
@@ -173,7 +174,8 @@ public final class DaemonTransport: @unchecked Sendable {
         switch error {
         case .daemonNotRunning: .notRunning
         case .frame(.idleTimeout), .frame(.frameTimeout): .timeout
-        case .frame(.closed), .frame(.truncated): .transport("connection_closed")
+        // A broken pipe is seen only while sending: the service had closed the idle connection and got no whole request (S-3008).
+        case .frame(.closed), .frame(.truncated), .frame(.io(errno: EPIPE)): .transport("connection_closed")
         case .frame(let f): .transport("frame_\(f)")
         case .socket(let s): s.kind == .timeout ? .timeout : .transport("socket_\(s.kind.rawValue)")
         case .invalidResponse: .transport("invalid_response")

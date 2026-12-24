@@ -340,7 +340,7 @@ private struct OptimizationSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         if let c = model.optimization.catalog {
             let effects = SimulatorOptimizationService.effects(profile.target(in: c), c)
-            Text(L("opt.effects.title")).font(DS.Font.sectionTitle)
+            Text(L("opt.effects.title")).font(DS.Font.sectionTitle).accessibilityAddTraits(.isHeader)
             Text(L("opt.effects.note")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.s) {
