@@ -87,10 +87,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.start()
         Task { await model.notifier.refreshAuthorization() }
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: NSApplication.didChangeOcclusionStateNotification,
-                                            object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AppModel.shared.setVisible(Self.mainWindowVisible(excluding: nil)) }
-        })
+        // Per window: the menu bar item keeps the application itself visible, so its own notification does not tell when
+        // the main window is covered or uncovered.
+        for name in [NSApplication.didChangeOcclusionStateNotification, NSWindow.didChangeOcclusionStateNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { AppModel.shared.setVisible(Self.mainWindowVisible(excluding: nil)) }
+            })
+        }
         observers.append(center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
             let closing = note.object as? NSWindow
             MainActor.assumeIsolated {

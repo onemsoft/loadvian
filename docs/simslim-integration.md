@@ -299,3 +299,17 @@ New disposable iPhone 17, iOS 26.5 (23F73), deleted afterwards. Isolated service
 The first test alone does not prove that a command was created under the new start: if the restart takes longer than the wait, the command is cancelled before it exists. The second test closes that.
 
 Limits: one run per scenario; Xcode 27.3 (27C47). Creating a command suspended (`-w`) is behaviour of Xcode's `simctl`, and the compatibility table pins the system build of the simulator, not the Xcode version. If a later `simctl` ignored `-w`, the command would run unbound: Loadvian then reports a failure or a changed start, never a success, but could not prevent it. Not covered: other system builds, iPad, and a client that ends while commands are suspended (they are left suspended and end with the start; seen by hand for one command).
+
+### 11.6 Built-in service list (V-3104, D-299, 2026-12-24)
+
+New disposable iPhone 17, iOS 26.5 (23F73), approved by the Product Owner for this check and deleted after it. Source `ccae150` (`Sources` equal to `bc412e6`), isolated service and private folder, `testAOptimizeMeasureAndRestore`. SimSlim was not used: the preview names the list as "built in 0.19.0, 050a3dabb4cb". One run.
+
+| Step | Result |
+|---|---|
+| First attempt | Refused, nothing stopped: the simulator panel of the Claude desktop app held the simulator (`simctl spawn … notifyutil`, S-2225). After the panel was detached the same command ran |
+| Optimize `balanced` | Verified: 106 services stopped, read back twice, stored settings unchanged. 2,402 MB less (±24 MB, 58 %). The simulator had been started about two minutes before, so the value before includes work of the start; do not compare it with §11.2 |
+| Use of Settings, Contacts, Photos, Maps, Safari afterwards | Still exactly 106 services stopped |
+| Restore by a restart from outside | Verified: every service from before loaded again, stored settings unchanged |
+
+**"Seems idle" with a running simulator (app, isolated service).** Not shown during about six minutes with the restarted simulator and no app in use. Most readings were 1.5 to 2.5 % of a core, but single ones reached 5.7 to 6.1 %, and one reading of 5 % or more within the last five minutes is enough to withhold the advice. That errs on the safe side; the thresholds need calibration (TD-3110). A shown advice has therefore only been tested with synthetic data.
+

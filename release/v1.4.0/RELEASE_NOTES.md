@@ -11,11 +11,16 @@
 - **Caches of other tools.** The official commands of Homebrew, npm, pnpm, Composer and Swift packages, ready to copy. Loadvian does not run them.
 - **Grok Build** is recognized as the renamed Cursor. AI tool data stays protected.
 
+## Fixed
+
+- Recommendations and process readings no longer stay frozen when the Loadvian window was covered at the start and uncovered later.
+
 ## Known limits
 
 - Verified with Xcode 27.3 (27C47) only. Another Xcode version refuses the cleanup.
 - Freed space is measured on the whole disk and includes everything else that happens meanwhile.
 - No optimization on iOS 27.x or iPad simulators.
+- "Seems idle" is cautious: short bursts of background work in the simulator are enough to withhold it.
 - Not checked: Cursor and Codex as live MCP clients.
 
 ## Upgrade
