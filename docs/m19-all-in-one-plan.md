@@ -1,6 +1,6 @@
 # M19 All-in-One Developer Optimization Core: plan
 
-Status: **plan and "before" state, 2026-12-24.** Nothing here is implemented yet. Requested by the Product Owner on 2026-12-24 (M19 brief with "Intelligent Storage Discovery"). Written against `1c089d8`; the implementation starts from the final v1.4.0 source.
+Status: **plan accepted by the Product Owner on 2026-12-24, together with the isolated tool check (§4.1).** Nothing here is implemented yet; new production rights and cleaning real user files stay separate decisions. Requested by the Product Owner on 2026-12-24 (M19 brief with "Intelligent Storage Discovery"). Written against `1c089d8`; the implementation starts from the final v1.4.0 source.
 Labels: [V] verified in source, on this Mac or in vendor documentation, [A] assumption, [P] proposal, [O] open.
 IDs of this milestone start at D-401, S-4001, TD-4001, V-4001 and Q-401, so that they cannot collide with v1.4.0.
 
@@ -8,7 +8,7 @@ IDs of this milestone start at D-401, S-4001, TD-4001, V-4001 and Q-401, so that
 
 1. One engine stays. Every new cleanup is a new operation of the existing review, approval, hold, journal and recovery path. No second planner, daemon or dependency.
 2. The largest step in value is **finding storage outside Xcode**: package caches, dependency folders of projects, large and old files. Loadvian sees none of it today.
-3. **Four package caches can probably be cleaned by their own tool** (npm, Composer, pip, SwiftPM), because the command can be bound to one exact folder. Homebrew, pnpm, uv and Yarn cannot reach that level now, each for a stated reason (§4).
+3. **Six package caches can be cleaned by their own tool** (npm, Composer, pip, SwiftPM, uv, Yarn 1): in the isolated check each command changed only the folder it was given (§4.1). Homebrew, pnpm and Yarn 2 and later stay below that level, each for a stated reason (§4).
 4. Personal files are never offered for deletion. Large, dormant and duplicate files end at "review it yourself", with "Show in Finder".
 5. Every new deleting operation is built **behind a closed release gate**. Only build output (D-304) stays open. Opening more is a separate PO decision after the independent review.
 
@@ -46,16 +46,35 @@ Checked on 2026-12-24 in vendor documentation, vendor source and the tools insta
 | npm | 11.21.3 | `npm cache clean --force` removes exactly `<cache>/_cacache` (source read). npm documents it as a cache that repairs itself | `native` | Folder can be given with `--cache` |
 | Composer | 2.11.3 | `clear-cache` empties the vcs, repo, files and main cache folders | `native` | Folder by `COMPOSER_CACHE_DIR`, without plugins and scripts. Refused when a sub-cache lies elsewhere |
 | pip | 21.2.4 (Xcode) | `cache purge` removes the HTTP and wheel files it knows. Version 21 does not know the newer `http-v2` folder | `native` | Folder by `--cache-dir`. The rest stays and is reported |
-| SwiftPM | Xcode 27.3 | "Purge the global repository cache" | `native`, if V-4004 passes | Folder by `--cache-path`; blocked while a build runs |
+| SwiftPM | Xcode 27.3 | "Purge the global repository cache" | `native` | Folder by `--cache-path`; blocked while a build runs |
 | Homebrew | 7.0.15 | `cleanup` also removes old installed versions and decides again when it runs | `analysis` | `--dry-run` gives the list, but a real test would change the user's own packages |
-| pnpm | not installed | `store prune` removes unreferenced packages; documented as harmless | `command` | No version here to check |
-| uv | not installed | `cache prune` takes uv's own lock | `command` | As pnpm. Best candidate for `native` later |
-| Yarn 1 | not installed | `cache clean` empties the global cache | `command` | As pnpm |
-| Yarn 2 and later | not installed | Plug'n'Play projects read packages from the cache | Protected | Projects would stop working |
+| pnpm | not installed; 12.30.1 checked | `store prune` removes unreferenced packages and the metadata cache in a second folder | `command` | It has no preview, so an approval could not say what goes. A project that was moved counts as gone; its files stay, the packages are downloaded again |
+| uv | not installed; 0.14.0 checked | `cache clean` empties the folder and refuses while another uv process holds its lock | `native` | Folder by `--cache-dir`, short lock timeout, never `--force` |
+| Yarn 1 | not installed; 1.22.22 checked | `cache clean` empties the global cache | `native` | Folder by `--cache-folder` |
+| Yarn 2 and later | not installed; 4.19.0 checked | Plug'n'Play projects read packages from the cache | Protected | Confirmed: after `cache clean` the test project no longer started |
 
 Limits common to `native` [P]: absolute paths of tool and interpreter, no `PATH` lookup, no shell; tool identity, version, folder identity and size are part of the approval; a process with an open file in the folder refuses; the result is what was measured before and after, not what the tool prints. An installation that starts at the same moment can fail and has to be repeated; no project file is affected. The cache cannot be put back, only downloaded again. Offline work and packages that were withdrawn are the cost, and the approval says so.
 
-This changes D-300: for these four the approval **can** be bound, because the approved scope is the whole folder that the command empties.
+This changes D-300: for the tools at `native` the approval **can** be bound, because the approved scope is the whole folder that the command empties.
+
+### 4.1 Isolated check (2026-12-24) [V]
+
+Approved by the Product Owner for pnpm, uv and Yarn. Official packages, unpacked into a temporary folder, nothing installed. npm packages: SHA-512 and the registry signature verified; uv: SHA-256 against the value GitHub publishes for the release file. Every tool ran with an empty environment and its own home, cache, configuration and temporary folder, against a synthetic project with one small package. Lists of all files before and after were compared.
+
+| Tool | Cache emptied | Anything outside the given folder removed | Install afterwards |
+|---|---|---|---|
+| npm 11.21.3 | `_cacache` gone; its own logs and one marker stay | No | Works |
+| Composer 2.11.3 | Yes | No | Works |
+| pip 21.2.4 | Yes | No | Works |
+| SwiftPM (Xcode 27.3) | Yes (planted files; no package was resolved) | No. Leaves `.build` in the folder it runs in, so it needs a private one | Not checked |
+| uv 0.14.0 | Yes; lock and tag file stay | No | Works |
+| uv, cache in use | Refused, nothing removed | No | - |
+| Yarn 1.22.22 | Yes | No | Works |
+| pnpm 12.30.1 | Only what no known project uses | Metadata in the second given folder, as documented | Works |
+| Yarn 4.19.0, `--mirror` | Nothing, when the global cache is in use | No | Works |
+| Yarn 4.19.0, `cache clean` | - | - | **Plug'n'Play project broken until the next install** |
+
+Limits: one small package per tool, one version per tool, no install running at the same time except for uv. This checks the commands, not Loadvian; V-4001 to V-4004 repeat it through the engine.
 
 ## 5. AI tools
 
@@ -133,9 +152,9 @@ Loadvian will still be narrower than Mole and poo after M19. "All-in-One" is cla
 
 | ID | Question |
 |---|---|
-| Q-401 | May pnpm, uv and Yarn be downloaded into a temporary test folder to check them? Without it they stay at `command` |
+| Q-401 | Closed: approved and done (§4.1) |
 | Q-402 | Which gates are opened after the review? |
-| V-4001 to V-4004 | npm, Composer, pip and SwiftPM on synthetic folders: only the given folder changes |
+| V-4001 to V-4004 | npm, Composer, pip, SwiftPM, uv and Yarn 1 through the engine on synthetic folders: only the given folder changes |
 | V-4005 | Idle simulator shutdown on a disposable iOS 26.5 iPhone |
 
 ## 11. Sources
