@@ -388,6 +388,18 @@ final class AdvisorEngineTests: XCTestCase {
         XCTAssertEqual(h.loads[a]?.cpuPercent.count, 1, "a pause")
         h.add(scan(410, pid: 11, cpu: nil))
         XCTAssertNil(h.loads[a], "a reading without a value ends the series")
+        for s in [500.0, 530, 560] { h.add(scan(s)) }
+        XCTAssertEqual(h.loads[a]?.cpuPercent.count, 3)
+        for kind in [ApplicationKind.xcodebuild, .xctest] {
+            var busy = scan(590)
+            busy.groups = [GroupSummary(id: kind.rawValue, kind: kind, label: "x", key: nil, processCount: 1,
+                                        footprintBytes: .valid(1, unit: "bytes", source: "t"), footprintUnreadableCount: 0,
+                                        residentBytesNonAdditive: .valid(1, unit: "bytes", source: "t"),
+                                        cpuPercent: .valid(0, unit: "%", source: "t"), confidence: .high, reasons: [], topProcesses: [])]
+            h.add(busy)
+            XCTAssertNil(h.loads[a], "a running Xcode build or test may use any simulator")
+            for s in [600.0, 630, 660] { h.add(scan(s)) }
+        }
     }
 
     func testSeveralBootedSimulators() throws {

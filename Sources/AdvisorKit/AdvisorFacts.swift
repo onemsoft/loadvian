@@ -155,6 +155,12 @@ public struct SimulatorLoadHistory: Sendable, Hashable {
 
     public mutating func add(_ scan: AttributionScan) {
         let at = scan.collectedAt.wallClock
+        // A build or test run of Xcode may drive any simulator between two quiet moments, with or without Loadvian (the
+        // app's scan does not read which one). While one runs, nothing is collected and every series starts over.
+        guard !scan.groups.contains(where: { $0.kind == .xcodebuild || $0.kind == .xctest }) else {
+            readings = [:]
+            return
+        }
         var next: [String: [Reading]] = [:]
         for d in scan.simulatorDevices {
             // A reading with a hole ends the series; so does another start of the simulator.

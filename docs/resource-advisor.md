@@ -46,7 +46,7 @@ Pressure, swap, CPU and free-disk limits are those of `PolicyConfiguration`. The
 
 ## Seems idle (S-3109)
 
-`simulators.seems_idle` names a running simulator only when all of this is known and true: no reservation, no running work, not managed, not pinned, at least 3 gap-free process readings of the same start over at least 2 minutes, each below 5 % of one core. The readings come from the process list that the Resources and Recommendations pages take anyway; a gap above 90 s, a restart or a reading without a value starts over. An open app that waits for the user looks the same, so the text never says "unused", and Loadvian does not shut anything down. The limits are chosen, not calibrated. The CLI takes too few readings and never shows it.
+`simulators.seems_idle` names a running simulator only when all of this is known and true: no reservation, no running work, not managed, not pinned, at least 3 gap-free process readings of the same start over at least 2 minutes, each below 5 % of one core, and no `xcodebuild` or XCTest process on the Mac during any of them (the app's scan does not read which simulator such a run uses, so any run starts the series over). The readings come from the process list that the Resources and Recommendations pages take anyway; a gap above 90 s, a restart or a reading without a value starts over. An open app that waits for the user looks the same, so the text never says "unused", and Loadvian does not shut anything down. The limits are chosen, not calibrated. The CLI takes too few readings and never shows it.
 
 ## Known limits
 
