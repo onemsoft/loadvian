@@ -38,6 +38,18 @@ let s = Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t) / 1e9
 let uses = Dictionary(grouping: r.projects) { "\($0.use)" }.mapValues(\.count).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
 print(String(format: "%@ entries=%d projects=%@ bytes=%llu stop=%@ seconds=%.3f cpu=%.3f", a[3], r.entries, uses, r.projects.reduce(UInt64(0)) { $0 + $1.dependencyBytes }, r.stop.map { "\($0)" } ?? "-", s, cpu() - c))
 S
+  # The two looks at the processes on their own: the one of the discovery and the one that decides about a deletion (D-413).
+  if grep -rq "func used(_ folders" "$P/Sources/StorageKit"; then cat >> "$P/Sources/bench/main.swift" <<'S'
+func time(_ name: String, _ body: () -> String) {
+    let t = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), c = cpu(), r = body()
+    print(String(format: "  %@ answer=%@ seconds=%.3f cpu=%.3f", name, r, Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t) / 1e9, cpu() - c))
+}
+if a[3].contains("unused") {
+    time("processes, discovery") { OpenHandleScanner.used([a[1] + "/p0"]).map { "\($0.count)" } ?? "unknown" }
+    time("processes, before a deletion") { "\(OpenHandleScanner.scan(under: a[1] + "/p0"))" }
+}
+S
+  fi
   swift build -c release -j 2 --package-path "$P" > "$P/build.log" 2>&1 || { tail -20 "$P/build.log"; exit 1; }
 done
 
