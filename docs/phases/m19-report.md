@@ -43,10 +43,10 @@ Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizle
 | Kontrol | Sonuç |
 |---|---|
 | Tam test | 941 test, 0 hata, denetim düzeltmelerinden sonra; altı gerçek paket aracı dahil, yalnızca yapay klasörler. İlk çalıştırmada `CleanupCommandTests` hata verdi: bu testler Mac'in o anki bellek baskısını okuyordu ("uyarı"). Test artık kendi değerini veriyor; ürün davranışı değişmedi |
-| Keşif hızı | **Düzeltmelerden sonra ölçülmedi.** Mac'te bellek baskısı "uyarı" düzeyindeydi ve Loadvian taramayı doğru biçimde reddetti. `c312ba6` ile ölçülen: 106.200 öğe 0,33 – 0,83 sn, yaklaşık 3,3 MB. Yeni kod dosya başına bir sorgu ve tarama başına bir süreç kontrolü ekler (hata ayıklama derlemesinde yaklaşık 1 sn) |
+| Keşif hızı | Düzeltmelerden sonra, normal bellek baskısında (V-4004): 106.240 yapay öğe 2,23 / 1,51 / 1,53 sn, en çok 3,6 MB bellek. `c312ba6` ile 0,33 – 0,83 sn idi; paylaşılan alan ve süreç kontrolü süreyi uzattı |
 | Ekranlar | `m19-screenshots/`, örnek veriyle |
 
-Yapılmadı: düzeltmelerden sonra hız ölçümü (V-4004), gerçek bir klasörde keşif, gerçek bir uygulamadan çıkış, gerçek bir önbelleğin temizliği, uygulamanın kendi performans ölçümü, elle erişilebilirlik kontrolü, içerik karşılaştırmasının hız ölçümü.
+Yapılmadı: gerçek bir klasörde keşif, gerçek bir uygulamadan çıkış, gerçek bir önbelleğin temizliği, uygulamanın kendi performans ölçümü, elle erişilebilirlik kontrolü, içerik karşılaştırmasının hız ölçümü.
 
 ## Sınırlar
 
@@ -81,6 +81,21 @@ Yapılmadı: düzeltmelerden sonra hız ölçümü (V-4004), gerçek bir klasör
 Fark denetimi `cec296a`: **koşullu olumlu**, yalnızca okuma ile; testler bağımsız çalıştırılmadı. Kalan tek madde (O-2: özel klasör belirsiz durumda siliniyordu) düzeltildi ve test edildi; ilgili 30 test geçti, tam test yinelenmedi.
 
 Sonradan eklendi: tek bir gerçek önbellek için deneme yolu (`--pilot-cache`, D-407). Yalnızca geliştirme derlemesinde vardır, yapay klasörlerde test edildi, gerçek önbellekte çalıştırılmadı ve henüz denetlenmedi.
+
+## Gerçek önbelleklerin ölçümü (2026-12-24)
+
+Ürün sahibinin onayıyla, normal bellek baskısında; yalnızca ad, boyut ve tarih okundu, hiçbir şey silinmedi. Diskteki boyutlar üst sınırdır.
+
+| Önbellek | Dosya | Diskte | Loadvian |
+|---|---|---|---|
+| Homebrew | 3.469 | 1,57 GB | Yalnızca ölçer (D-402) |
+| npm 11.21.3, `~/.npm/_cacache` | 6.398 | 1,26 GB | Temizleyebilir, kapı kapalı; V-4002 için önerilen |
+| Composer | 963 | 344 MB | Temizleyebilir, kapı kapalı |
+| SwiftPM | 493 | 59,9 MB | Temizleyebilir, kapı kapalı |
+| pip | 34 | 17,6 MB | Temizleyebilir, kapı kapalı |
+| pnpm, Yarn, uv | – | klasör yok | – |
+
+V-4003: uygulama kapatma kodu iki test uygulamasında denendi: biri kapandı, kapanmayı reddeden açık kaldı. Ekrandan elle deneme ve gerçek klasörde keşif açık. Deneme yolu gerçek npm ile yapay klasörde geçti; hedefli 86 test, 0 hata (`2a5a671`).
 
 ## Değerlendirme
 
