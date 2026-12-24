@@ -38777,6 +38777,40 @@
           }
         }
       }
+    },
+    "cleanup.warn.packages.install.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do not install packages meanwhile"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sırada paket kurmayın"
+          }
+        }
+      }
+    },
+    "cleanup.warn.packages.install": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish running installs first, such as npm install, and start no new one until this is done. An install that runs at the same time can fail and would have to be repeated."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce npm install gibi süren kurulumların bitmesini bekleyin; işlem bitene kadar yenisini başlatmayın. Aynı anda çalışan bir kurulum başarısız olabilir ve yinelenmesi gerekir."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

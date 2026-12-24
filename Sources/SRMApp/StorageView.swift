@@ -716,6 +716,7 @@ struct ConfirmCleanupSheet: View {
             }
             if packages {
                 NoticeView(level: .critical, title: L("cleanup.warn.packages.title"), message: L("cleanup.warn.packages"))
+                NoticeView(level: .warning, title: L("cleanup.warn.packages.install.title"), message: L("cleanup.warn.packages.install"))
             }
             if simulator {
                 NoticeView(level: .critical, title: L("cleanup.warn.irreversible.title"), message: L("cleanup.warn.irreversible"))

@@ -698,6 +698,7 @@ enum CleanupCLI {
             if let t = d.toolchain { s += "  run by:    \(t), on this folder only\n" }
             if let l = d.lastUsed { s += "  last download: \(Phase04CLI.Text.date(l)). When it was last read is not known\n" }
             s += "  This cannot be undone. What a project needs is downloaded again, so you need a network connection.\n"
+            s += "  Do not start an install with \(d.folder) until this has finished: it can fail and would have to be repeated.\n"
             s += "  Kept: packages that are installed in projects, settings and sign-ins.\n"
             if let p = d.problem { s += "  Cannot be cleaned: \(CleanupPathProblem(rawValue: p).map(problem) ?? p)\n" }
             if d.assessment != .potentiallyEligible { s += "  Loadvian does not run it now: \(d.blockers.map(blocker).joined(separator: ", "))\n" }

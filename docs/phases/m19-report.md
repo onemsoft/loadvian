@@ -43,6 +43,7 @@ Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizle
 | Kontrol | Sonuç |
 |---|---|
 | Tam test | 944 test, 0 hata, V-4002'den sonraki düzeltmeyle. uv ve Yarn bu çalıştırmada yoktu, çünkü indirilen dosyaları silinmişti; ikisi `1c2ee21` üzerinde bağımsız doğrulandı ve kodları değişmedi |
+| Denetim düzeltmeleri (O-5, O-6) | 70 hedefli test, 0 hata, altı gerçek araçla (uv ve Yarn'ın resmi paketleri sağlama toplamıyla doğrulandı, sonra silindi); tam test yinelenmedi |
 | Bağımsız test | `1c2ee21`: 92 test ve altı gerçek araçla 20 test, 0 hata |
 | Keşif hızı | Aşağıda, "Keşif hızı" |
 | Ekranlar | `m19-screenshots/`, örnek veriyle |
@@ -81,7 +82,18 @@ Yapılmadı: uygulamanın kendi performans ölçümü, elle erişilebilirlik kon
 
 Fark denetimi `cec296a`: **koşullu olumlu**, yalnızca okuma ile; testler bağımsız çalıştırılmadı. Kalan tek madde (O-2: özel klasör belirsiz durumda siliniyordu) düzeltildi ve test edildi; ilgili 30 test geçti, tam test yinelenmedi.
 
-Deneme yolu (`--pilot-cache`, D-407), `cec296a..e156570`: bulgu yok, koşullu olumlu sürüyor. V-4002'den sonraki düzeltme (D-408) henüz denetlenmedi.
+Deneme yolu (`--pilot-cache`, D-407), `cec296a..e156570`: bulgu yok, koşullu olumlu sürüyor.
+
+Son denetim `3d23b46`: **koşullu olumlu**, yüksek önemde bulgu yok (Fable 5.2, ayrı oturum). M19, kapı kapalıyken kabul edilebilir; denetçi kapının bu sürümde açılmasını henüz önermiyor. Denetçi altı aracın gerçek komutunu yapay bir ev klasöründe çalıştırdı: D-408 olmadan npm günlük kaybı yeniden oluştu, D-408 ile hiçbir araç önbellek dışında bir şey değiştirmedi. Her araçtan tek sürüm ve küçük yapay önbellek denendi. V-4003 ve V-4004 bağımsız doğrulanmadı.
+
+| Bulgu | Durum |
+|---|---|
+| O-5 (orta, kapı şartı) Gerçek araç testi klasörün dışını karşılaştırmıyordu | Düzeltildi: altı araç için ev klasöründeki diğer her şey (ad, tür, boyut, tarih, dosya kimliği) önce ve sonra karşılaştırılır. D-408 geçici olarak geri alınınca test hata verdi. Kurulu bir araç artık sessizce atlanamaz |
+| O-6 (orta, npm için kapı şartı) Süren kurulum uyarısı yoktu | Düzeltildi: komut satırı önizlemesi, terminal onayı ve uygulamanın onay ekranı uyarır (Türkçe, İngilizce). Uygulamadaki uyarı ekranda görülmedi |
+| D-8 (düşük) D-408 gerçek önbellekte yinelenmedi | Açık; ürün sahibinin kararı |
+| D-9 (düşük) Keşif yavaşlamasının bir kısmı açıklanmadı | Açık; aşağıda yazılı |
+
+Bu düzeltmeler denetimden sonradır ve denetlenmedi.
 
 ## Gerçek önbelleklerin ölçümü (2026-12-24)
 
@@ -145,4 +157,4 @@ Kalan fark bu iki ölçümle açıklanmıyor; sistem yükü ve dosya önbelleği
 
 ## Değerlendirme
 
-**Geliştirme sürümü olarak bağımsız denetime hazır; yayına hazır değil.** Kalanlar: D-408'in denetimi, kapı kararı (Q-402, TD-4005 ile birlikte), kapı açılırsa onun fark denetimi ve kabul. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.
+**Geliştirme sürümü olarak bağımsız denetime hazır; yayına hazır değil.** Kalan kararlar ürün sahibinindir: M19 kabulü ve kapı (Q-402). Denetçinin kapı önerisi: uv, pip, Composer, Yarn 1 ve SwiftPM, O-5 testiyle; bu beşi hiç gerçek önbellekte çalıştırılmadı. npm ayrıca O-6 uyarısını ve gerçek önbellekte bir yineleme ister. Kapı bugün tek anahtardır; araç başına açmak küçük bir kod değişikliği ve fark denetimi gerektirir. "Hepsi bir arada" iddiası **henüz karşılanmıyor**: görünürlük geniş, ama yayımlanabilecek temizlik hâlâ yalnızca Xcode derleme çıktısı.

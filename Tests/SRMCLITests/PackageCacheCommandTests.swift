@@ -61,7 +61,7 @@ final class PackageCacheCommandTests: XCTestCase {
         var shown = ""
         let (code, data, _) = try await base.cli(["run", "npm"], confirm: { shown = $0; return true })
         XCTAssertEqual(code, .success, "\(data)")
-        XCTAssertTrue(shown.contains("npm 11.21.3") && shown.contains("cannot be undone") && shown.contains("~/.npm/_cacache"), shown)
+        XCTAssertTrue(shown.contains("npm 11.21.3") && shown.contains("cannot be undone") && shown.contains("Do not start an install with npm") && shown.contains("~/.npm/_cacache"), shown)
         let result = try XCTUnwrap(data["result"] as? [String: Any])
         XCTAssertEqual(result["outcome"] as? String, "deleted")
         XCTAssertEqual((result["removal"] as? [String: Any])?["logicalBytes"] as? Int, 1_000_000)
@@ -289,8 +289,19 @@ final class PackageCacheCommandTests: XCTestCase {
         var tested: [String] = []
         for tool in PackageTool.allCases where tool.support == .native {
             try fillRealistic(tool)
-            guard case .success = await base.system.observePackageCache(tool) else { continue }
+            try plantDecoys(besides: tool)
+            switch await base.system.observePackageCache(tool) {
+            case .success: break
+            // Not installed, or a version that was not checked. Everything else is a failure, not a skip.
+            case .failure(.toolMissing), .failure(.toolchainUnverified): continue
+            case .failure(let p): XCTFail("\(tool.rawValue): \(p)"); continue
+            }
+            let before = try outside(tool)
             let (code, data, error) = try await run(tool.rawValue)
+            let after = try outside(tool)
+            XCTAssertGreaterThan(before.count, 20)
+            XCTAssertEqual(Set(before.keys).symmetricDifference(after.keys).sorted(), [], "\(tool.rawValue) added or removed something else")
+            XCTAssertEqual(before.filter { after[$0.key] != $0.value }.keys.sorted(), [], "\(tool.rawValue) changed something else")
             let result = data["result"] as? [String: Any]
             XCTAssertEqual(code, .success, "\(tool.rawValue) \(data) \(error ?? "")")
             XCTAssertEqual(result?["outcome"] as? String, "deleted", tool.rawValue)
@@ -333,6 +344,40 @@ final class PackageCacheCommandTests: XCTestCase {
         XCTAssertEqual(base.journal.load(id)?.result?.outcome, .partiallyDeleted)
         XCTAssertFalse(fm.fileExists(atPath: folder))
         XCTAssertFalse(fm.fileExists(atPath: cache))
+    }
+
+    /// Files a tool could touch: what lies beside its cache, its settings, the other caches and a project (O-5).
+    private func plantDecoys(besides tool: PackageTool) throws {
+        let parent = (tool.relativePath as NSString).deletingLastPathComponent
+        var files = PackageTool.allCases.filter { $0 != tool }.map { $0.relativePath + "/decoy" }
+        files += (10..<25).map { ".npm/_logs/2026-01-01T00_00_\($0)_000Z-debug-0.log" }
+        files += [parent + "/decoy", parent + "/_npx/a/package.json", parent + "/logs/old.log", ".npmrc", ".yarnrc", ".composer/config.json", ".composer/auth.json",
+                  ".config/uv/uv.toml", ".config/pip/pip.conf", ".local/share/uv/tools/decoy", ".swiftpm/configuration/decoy",
+                  "Library/Logs/pip/old.log", "project/package.json", "project/package-lock.json", "project/node_modules/a/index.js"]
+        try fm.createDirectory(atPath: home + "/Library/Application Support", withIntermediateDirectories: true)
+        for f in files where !fm.fileExists(atPath: home + "/" + f) {
+            let path = home + "/" + f
+            try fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try "decoy".write(toFile: path, atomically: true, encoding: .utf8)
+            // Older than the quiet period, so that the other caches can still be cleaned.
+            for p in [path, (path as NSString).deletingLastPathComponent] {
+                try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30 * 86_400)], ofItemAtPath: p)
+            }
+        }
+    }
+
+    /// Everything in the synthetic home but the approved folder and Loadvian's own records: type, size, times and identity.
+    private func outside(_ tool: PackageTool) throws -> [String: String] {
+        let own = [tool.relativePath, "Library/Application Support/Loadvian", "state", "run"]
+        var found: [String: String] = [:]
+        for f in try fm.subpathsOfDirectory(atPath: home) where !own.contains(where: { f == $0 || f.hasPrefix($0 + "/") }) {
+            let a = try fm.attributesOfItem(atPath: home + "/" + f)
+            // The folder that holds the cache changes its time when the cache goes; its entries are compared by name.
+            let holds = own.contains { $0.hasPrefix(f + "/") }
+            let time = holds ? 0 : (a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            found[f] = "\(a[.type] ?? "") \(holds ? 0 : a[.size] ?? 0) \(time) \(a[.systemFileNumber] ?? 0)"
+        }
+        return found
     }
 
     private func fillRealistic(_ tool: PackageTool) throws {
