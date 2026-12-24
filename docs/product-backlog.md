@@ -529,7 +529,9 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | TD-3103 | Audit finding F1 (Medium): use of a project after the saved scan was not seen at approval or execution. Read again at confirmation, approval, preflight and under the build database lock (D-294), with regression tests | **Done**, M15-C (2026-12-24) |
 | TD-3104 | Audit finding F2 (Low): CLI texts offered a removal while the gate is closed | **Done**, M15-C (2026-12-24) |
 | S-3105 | Smart Optimize: `SpaceGoalPlanner` in `AdvisorKit`, Storage page, `loadvian cleanup goal` (D-295) | **Done**, M15-C (2026-12-24) |
-| V-3103 | Run a cleanup by hand from the Smart Optimize page in a test home: progress, cancel, goal reached, summary | P1, before M18 |
+| V-3103 | Run a cleanup by hand from the Smart Optimize page in a test home. **Passed 2026-12-24** (`storage-cleanup.md` §10.15). Cancelling during the deletion was not repeated here (V-2602) | Done |
+| TD-3105 | Smart Optimize result: when the goal was reached and the rest was left on purpose, the badge still says "not everything was finished" | P3 |
+| TD-3106 | A refused reservation shows "no cleanup reservation" without the service's reason (for example an app of another installation) | P3 |
 | S-3113 | The advisor's cleanup recommendation opens the list of all items, not Smart Optimize | P3 |
 | S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them (D-300) | **Done**, M16 (2026-12-24) |
 | S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones. Not in v1.4.0: the reference Mac has no unavailable simulator, and proving each category needs created and deleted devices. They stay read-only | P2, after v1.4.0 |

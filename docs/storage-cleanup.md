@@ -323,3 +323,16 @@ Development build, isolated service, macOS 27.3.1, Xcode 27.3 (27C47). The "user
 | V-2601, removal on a real folder | **Open**, needs the PO's approval of the folder |
 
 The screens were checked with synthetic data in EN and TR, light and dark, also in a small window. A run started from the Smart Optimize page of the app was not executed by hand (V-3103); its approval and execution code is the one of V-2602 and of the tests.
+
+### 10.15 Smart Optimize by hand (V-3103, 2026-12-24)
+
+App and service of one development bundle, marked test home, three synthetic projects, Xcode 27.3 (27C47). No file of the user was involved.
+
+| Check | Result |
+|---|---|
+| Projects without Xcode's own use date | Not suggested ("last use unknown") |
+| Goal 5 GB | Only the 5.53 GB project suggested; the 423 MB one "not needed for the goal"; the one used 5 days ago with a warning |
+| App and service of different installations | Both items refused, nothing deleted |
+| Run with a second project added by hand | First project removed: 15,008 entries, 5.53 GB; free space +5.54 GB; goal reached; the second one left untouched |
+| Everything outside `Build` | 13 of 13 files identical (checksums) |
+| Memory warning before the scan | Scan refused until the service's cooldown ended |
