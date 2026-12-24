@@ -7,15 +7,18 @@ import SRMCore
 /// is open; isolated test namespaces are never gated. Open since D-304 (Product Owner, 2026-12-24).
 public enum CleanupReleaseGate {
     public static let defaultNamespaceExecution = true
-    /// M19: running a package tool's own cache command on the user's own files. **Closed** until the Product Owner opens it.
-    public static let packageCaches = false
+    /// The package tools whose own cache command may run on the user's own files, one by one and by name (M20, D-410).
+    /// **Empty: every tool is closed.** A tool gets in by a recorded decision of the Product Owner after its command was checked
+    /// on a real cache; that says nothing about the others. It is no approval: each cleanup still needs the user's own.
+    public static let packageCaches: Set<String> = []
 
-    public static func grants(_ operation: CleanupReservationOperation, in namespace: AuthorityNamespaceKind,
-                              released: Bool = defaultNamespaceExecution) -> Bool {
+    /// - Parameter target: what the operation works on. A package cache is granted by the name of its tool, never without one.
+    public static func grants(_ operation: CleanupReservationOperation, target: String?, in namespace: AuthorityNamespaceKind,
+                              released: Bool = defaultNamespaceExecution, packageCaches: Set<String> = packageCaches) -> Bool {
         if namespace == .test { return true }
         return switch operation {
         case .deleteBuildProducts: released
-        case .cleanPackageCache: released && packageCaches
+        case .cleanPackageCache: released && target.map(packageCaches.contains) == true
         default: false
         }
     }

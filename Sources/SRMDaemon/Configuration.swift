@@ -93,6 +93,8 @@ public struct DaemonConfiguration: Sendable {
     public var optimizeInDefaultNamespace = OptimizationReleaseGate.defaultNamespaceExecution
     /// Whether the default namespace grants holds that delete build output (D-290).
     public var cleanupInDefaultNamespace = CleanupReleaseGate.defaultNamespaceExecution
+    /// Package tools by name; like the gate itself, changed only by tests with a service of their own.
+    public var packageCachesInDefaultNamespace = CleanupReleaseGate.packageCaches
 
     public init(stateDirectory: String, runtimeDirectory: String, namespaceKind: AuthorityNamespaceKind,
                 fixture: PoolFixture? = nil, ipcLimits: IPCLimits = .standard, leaseLimits: LeaseLimits = .standard,

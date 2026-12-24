@@ -37,8 +37,8 @@ extension AppModel {
     /// The one gate (D-290): a test home in a development build, otherwise the release gate (open since D-304).
     var cleanupExecutionEnabled: Bool { !isDemo && CleanupFeatureGate.mayExecute(testHome: Self.cleanupTestHome) }
 
-    /// M19: the same for the cache commands of package tools, which have a release gate of their own.
-    var packageCachesExecutable: Bool { !isDemo && CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: Self.cleanupTestHome) }
+    /// The same for the cache commands of package tools, each of which is released on its own (D-410).
+    var cleanableTools: Set<PackageTool> { isDemo ? [] : CleanupFeatureGate.cleanableTools(testHome: Self.cleanupTestHome) }
 
     /// M7-D (D-164): planning only while the release gate is closed (demo included) and in a
     /// development build without the development variable outside demo mode: the review shows estimates
@@ -122,7 +122,7 @@ extension AppModel {
         let facts = daemonObserved ? coordinationFacts : nil
         var c = CleanupReviewContext(pinnedDevices: pins.udids, leasedDevices: facts?.leasedDevices, managedDevices: facts?.managedDevices,
                                      runningWorkloads: facts?.activeWorkloads)
-        c.packageCachesExecutable = packageCachesExecutable
+        c.cleanableTools = cleanableTools
         return c
     }
 

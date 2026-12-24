@@ -87,6 +87,7 @@ public final class LeaseAuthority: @unchecked Sendable {
     let optimizeInDefaultNamespace: Bool
     /// Release gate for deleting build output in the default namespace (D-290). Fixed after construction.
     let cleanupInDefaultNamespace: Bool
+    let packageCachesInDefaultNamespace: Set<String>
     /// Last positive idle evidence per available real device (monotonic ns).
     var verifiedIdle: [String: UInt64] = [:]
     var lastVerifyCheck: [String: UInt64] = [:]
@@ -115,9 +116,11 @@ public final class LeaseAuthority: @unchecked Sendable {
                 legacyAuthorityCheck: (@Sendable () -> String?)? = nil, cleanup: CleanupReservationBook? = nil,
                 optimizeInDefaultNamespace: Bool = OptimizationReleaseGate.defaultNamespaceExecution,
                 cleanupInDefaultNamespace: Bool = CleanupReleaseGate.defaultNamespaceExecution,
+                packageCachesInDefaultNamespace: Set<String> = CleanupReleaseGate.packageCaches,
                 log: @escaping @Sendable (String) -> Void = { _ in }) {
         self.optimizeInDefaultNamespace = optimizeInDefaultNamespace
         self.cleanupInDefaultNamespace = cleanupInDefaultNamespace
+        self.packageCachesInDefaultNamespace = packageCachesInDefaultNamespace
         self.cleanup = cleanup
         self.legacyAuthorityCheck = legacyAuthorityCheck
         self.store = store

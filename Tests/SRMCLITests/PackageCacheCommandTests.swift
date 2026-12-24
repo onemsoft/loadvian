@@ -163,11 +163,61 @@ final class PackageCacheCommandTests: XCTestCase {
         }
     }
 
+    /// M20: memory pressure stops it before the start, a second run at the same time is refused, and a cancelled client does not
+    /// leave a half-recorded operation.
+    func testPressureASecondRunAndCancellation() async throws {
+        try fill(".npm/_cacache")
+        let count = home + "/count"
+        try useFakeNpm("echo x >> '\(count)'; while [ ! -e '\(home)/go' ]; do sleep 0.1; done; rm -rf \"$c/_cacache\"")
+        base.system.memory = .warning
+        let refused = try await run()
+        XCTAssertNotEqual(refused.0, .success)
+        XCTAssertFalse(fm.fileExists(atPath: count), "\(refused)")
+        base.system.memory = .normal
+
+        let c = try base.context(instance: "cli-first")
+        let first = Task { await CleanupCLI.run(["cleanup", "run", "npm", "--json"], c.deps, context: c, confirm: { _ in true }) }
+        for _ in 0..<150 where !fm.fileExists(atPath: count) { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(fm.fileExists(atPath: count))
+        let second = try await base.cli(["run", "npm"], base.context(instance: "cli-second"))
+        XCTAssertNotEqual(second.0, .success, "\(second)")
+        first.cancel()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(fm.createFile(atPath: home + "/go", contents: nil))
+        _ = await first.value
+        XCTAssertEqual(try String(contentsOfFile: count, encoding: .utf8), "x\n", "the command ran once")
+        XCTAssertFalse(fm.fileExists(atPath: cache))
+        _ = try await base.cli(["recover"])
+        let open = try await base.holds()
+        XCTAssertEqual(open.count, 0)
+        XCTAssertEqual(base.journal.all().records.filter { $0.result?.outcome == .deleted }.count, 1)
+    }
+
     /// The gate of the user's own files.
-    func testTheReleaseGateIsClosedForPackageCaches() {
-        XCTAssertFalse(CleanupReleaseGate.grants(.cleanPackageCache, in: .default, released: true))
-        XCTAssertTrue(CleanupReleaseGate.grants(.deleteBuildProducts, in: .default, released: true))
-        XCTAssertFalse(CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: nil, released: true))
+    func testTheReleaseGateIsClosedForEveryPackageTool() {
+        XCTAssertEqual(CleanupReleaseGate.packageCaches, [], "a tool is released only by a recorded decision of the Product Owner (D-409, D-410)")
+        XCTAssertTrue(CleanupReleaseGate.grants(.deleteBuildProducts, target: nil, in: .default, released: true))
+        XCTAssertEqual(CleanupFeatureGate.cleanableTools(testHome: nil), [])
+        XCTAssertFalse(CleanupReleaseGate.grants(.cleanPackageCache, target: nil, in: .default, released: true, packageCaches: ["npm"]))
+        for t in PackageTool.allCases {
+            XCTAssertFalse(CleanupReleaseGate.grants(.cleanPackageCache, target: t.rawValue, in: .default, released: true), t.rawValue)
+            // One tool in the list: only this one, only with the general gate, and only if Loadvian runs its command at all.
+            let open = PackageTool.allCases.filter { CleanupFeatureGate.mayClean($0, testHome: nil, released: true, packageCaches: [t.rawValue]) }
+            XCTAssertEqual(open, t.support == .native ? [t] : [], t.rawValue)
+            XCTAssertFalse(CleanupFeatureGate.mayClean(t, testHome: nil, released: false, packageCaches: [t.rawValue]), t.rawValue)
+        }
+    }
+
+    /// The adapter follows the constant on its own, without the service and without a plan: approval and identity do not open it.
+    func testAnApprovalDoesNotOpenAClosedTool() async throws {
+        try fill(".npm/_cacache")
+        try useFakeNpm("rm -rf \"$c/_cacache\"")
+        let approved = try await base.system.live.observePackageCache(.npm).get()
+        var live = LiveCleanupSystem(toolchain: { nil })
+        live.toolOverrides = base.system.live.toolOverrides
+        let r = await live.cleanPackageCache(.npm, approved: approved, commit: { _ in XCTFail("started"); return false })
+        XCTAssertEqual(r, .refused("production_execution_locked"))
+        XCTAssertTrue(fm.fileExists(atPath: cache + "/content/0/data"))
     }
 
     /// D-407: one named cache of another home, here a synthetic one; everything else of it is refused.

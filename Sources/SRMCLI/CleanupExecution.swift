@@ -71,10 +71,17 @@ public enum CleanupFeatureGate {
         testHome != nil ? developmentBuild : released
     }
 
-    /// The same for one operation: on the user's own files only what the release gate names.
-    public static func mayExecute(_ operation: CleanupOperation, testHome: CleanupTestHome?,
-                                  released: Bool = CleanupReleaseGate.defaultNamespaceExecution) -> Bool {
-        testHome != nil ? developmentBuild : CleanupReleaseGate.grants(DaemonCleanupCoordination.operation(operation), in: .default, released: released)
+    /// The same for the cache command of one package tool (D-410): on the user's own files only the tools the release gate names.
+    public static func mayClean(_ tool: PackageTool, testHome: CleanupTestHome?, released: Bool = CleanupReleaseGate.defaultNamespaceExecution,
+                                packageCaches: Set<String> = CleanupReleaseGate.packageCaches) -> Bool {
+        guard tool.support == .native else { return false }
+        return testHome != nil ? developmentBuild
+            : CleanupReleaseGate.grants(.cleanPackageCache, target: tool.rawValue, in: .default, released: released, packageCaches: packageCaches)
+    }
+
+    /// Every tool `mayClean` allows: what the app, the CLI and the recommendations show as possible.
+    public static func cleanableTools(testHome: CleanupTestHome?, released: Bool = CleanupReleaseGate.defaultNamespaceExecution) -> Set<PackageTool> {
+        Set(PackageTool.allCases.filter { mayClean($0, testHome: testHome, released: released) })
     }
 
     /// The service must belong to the files: the isolated one to a test home, the production one, which says itself that it
@@ -1011,7 +1018,7 @@ public struct LiveCleanupSystem: CleanupSystem {
 
     public func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: (String) -> Bool) async -> PackageCacheCleanResult {
         if let pilot { guard testHome != nil, pilot.tool == tool, standstill?.isCurrent == true else { return .refused("production_execution_locked") } }
-        guard CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: testHome) else { return .refused("production_execution_locked") }
+        guard CleanupFeatureGate.mayClean(tool, testHome: testHome) else { return .refused("production_execution_locked") }
         return await packageCaches.clean(tool, approved: approved, busy: {
             if pilot != nil, standstill?.isCurrent != true { return ProductionStandstill.Problem.unknown.rawValue }
             guard tool == .swiftpm else { return nil }

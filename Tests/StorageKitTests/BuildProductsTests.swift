@@ -299,6 +299,21 @@ final class BuildProductsTests: XCTestCase {
         XCTAssertEqual(try observe().get(), id)
     }
 
+    /// D-411: the faster way to list mapped files must find what the complete one finds, also without an open descriptor.
+    func testMappedFilesAreFoundWithoutAnOpenFile() throws {
+        let path = build + "/Products/Debug/App.app/App"
+        let fd = open(path, O_RDONLY)
+        let p = try XCTUnwrap(mmap(nil, 4_096, PROT_READ, MAP_PRIVATE, fd, 0))
+        XCTAssertNotEqual(p, MAP_FAILED)
+        defer { munmap(p, 4_096) }
+        close(fd)
+        for flavor in [PROC_PIDREGIONPATHINFO, OpenHandleScanner.regionFlavor] {
+            XCTAssertTrue(OpenHandleScanner.mappedFiles(getpid(), flavor: flavor).contains { $0.hasSuffix("/Products/Debug/App.app/App") }, "\(flavor)")
+        }
+        XCTAssertEqual(OpenHandleScanner.mappedFiles(getpid(), flavor: 99), [], "a flavor the system does not know finds nothing, so it fails the self-check")
+        XCTAssertEqual(OpenHandleScanner.regionFlavor, OpenHandleScanner.fileRegions, "slow but complete on this system otherwise")
+    }
+
     func testTheScannerSeesARealProcess() throws {
         XCTAssertNotEqual(OpenHandleScanner.scan(under: build), .inUse)
         let p = Process()

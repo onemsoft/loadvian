@@ -400,16 +400,44 @@ public enum OpenHandleScanner {
             guard proc_pidfdinfo(pid, f.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, Int32(MemoryLayout<vnode_fdinfowithpath>.size)) > 0 else { continue }
             if below(&info.pvip.vip_path) { return .inUse }
         }
-        // Mapped files, which include the executable and every loaded library that is not in the shared cache.
+        return mapped(pid, flavor: regionFlavor, match) ? .inUse : .none
+    }
+
+    // MARK: Mapped files, which include the executable and every loaded library that is not in the shared cache
+
+    /// `PROC_PIDREGIONPATHINFO2`: like `PROC_PIDREGIONPATHINFO`, but the kernel skips regions without a file, which are about 99 of
+    /// 100 (D-411). It is in Apple's published kernel source, not in the SDK, so it is used only while it proves itself.
+    static let fileRegions: Int32 = 22
+
+    /// Checked once per run of the program: on Loadvian itself both flavors must name the same files. Otherwise, such as on a
+    /// system without the faster one, every region is read as before. The answer never becomes less complete to be faster.
+    static let regionFlavor: Int32 = {
+        // Another thread may map a file in between: a second look settles that, and doubt means the slow way.
+        for _ in 0..<2 {
+            let slow = mappedFiles(getpid(), flavor: PROC_PIDREGIONPATHINFO)
+            if !slow.isEmpty, mappedFiles(getpid(), flavor: fileRegions).isSuperset(of: slow) { return fileRegions }
+        }
+        return PROC_PIDREGIONPATHINFO
+    }()
+
+    static func mappedFiles(_ pid: pid_t, flavor: Int32) -> Set<String> {
+        var out: Set<String> = []
+        _ = mapped(pid, flavor: flavor) { raw in
+            out.insert(String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self))
+            return false
+        }
+        return out
+    }
+
+    private static func mapped(_ pid: pid_t, flavor: Int32, _ match: (UnsafeRawBufferPointer) -> Bool) -> Bool {
         var address: UInt64 = 0
         while true {
             var region = proc_regionwithpathinfo()
-            guard proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, address, &region, Int32(MemoryLayout<proc_regionwithpathinfo>.size)) > 0 else { break }
-            if region.prp_vip.vip_vi.vi_stat.vst_ino != 0, below(&region.prp_vip.vip_path) { return .inUse }
+            guard proc_pidinfo(pid, flavor, address, &region, Int32(MemoryLayout<proc_regionwithpathinfo>.size)) > 0 else { return false }
+            if region.prp_vip.vip_vi.vi_stat.vst_ino != 0, withUnsafeBytes(of: &region.prp_vip.vip_path, match) { return true }
             let next = region.prp_prinfo.pri_address &+ region.prp_prinfo.pri_size
-            guard next > address else { break }
+            guard next > address else { return false }
             address = next
         }
-        return .none
     }
 }

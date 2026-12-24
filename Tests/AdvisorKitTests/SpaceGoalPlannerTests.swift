@@ -49,6 +49,7 @@ final class SpaceGoalPlannerTests: XCTestCase {
             (build("protected", 5) { $0.cleanupClass = .protected; $0.blockers = [.pinned] }, .protected),
             (build("evidence", 5) { $0.cleanupClass = .insufficientEvidence }, .insufficientEvidence),
             (build("review", 5) { $0.cleanupClass = .requiresReview }, .requiresReview),
+            (build("closed", 5) { $0.cleanupClass = .requiresReview; $0.blockers = [.awaitingValidation] }, .awaitingValidation),
             (build("blocker", 5) { $0.blockers = [.activityUnknown] }, .notSupported),
             (build("no-op", 5) { $0.operation = nil }, .notSupported),
             (build("trash", 5) { $0.target = .derivedData(directory: "trash"); $0.operation = .trashDerivedData }, .notSupported),
@@ -66,7 +67,7 @@ final class SpaceGoalPlannerTests: XCTestCase {
             (build("future", 5) { $0.measuredAt = self.now + 60 }, .staleEvidence),
         ]
         for (c, reason) in cases { XCTAssertEqual(one(c), reason, c.label) }
-        XCTAssertEqual(plan([cases[16].0]).status, .staleEvidence)
+        XCTAssertEqual(plan([cases[17].0]).status, .staleEvidence)
         XCTAssertEqual(plan(cases.map(\.0), .bytes(1)).picks, [], "a goal never relaxes a rule")
         // The user may still take what only lacks a recommendation, never what is blocked or unsupported.
         XCTAssertEqual(Set(SpaceExclusion.allCases.filter(\.allowsManualChoice)), [.recentlyUsed, .useUnknown, .staleEvidence, .smallBenefit, .notNeeded])

@@ -901,7 +901,7 @@ private struct PackageCachesCard: View {
         switch f.tool.support {
         case .protected: "protected"
         case .command: "command"
-        case .native: !f.programFound ? "missing" : model.packageCachesExecutable ? "native" : "command"
+        case .native: !f.programFound ? "missing" : model.cleanableTools.contains(f.tool) ? "native" : "pending"
         }
     }
 }

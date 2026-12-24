@@ -273,7 +273,8 @@ enum CleanupCLI {
             if let refusal = collection.refusal { return Phase04CLI.failure(p4, name, deps, refusal, .tempFailure) }
             let facts = await c.coordination.facts(udid: nil)
             var context = CleanupReviewContext(leasedDevices: nil, managedDevices: nil, runningWorkloads: facts.runningWorkloads)
-            context.packageCachesExecutable = (c.pilot == nil || c.pilot?.tool != nil) && CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: c.testHome, released: c.released)
+            context.cleanableTools = CleanupFeatureGate.cleanableTools(testHome: c.testHome, released: c.released)
+            if let pilot = c.pilot { context.cleanableTools.formIntersection(pilot.tool.map { [$0] } ?? []) }
             let review = CleanupReviewBuilder.review(collection.inventory, context: context)
             let items = review.candidates.filter { DerivedDataLayout.categories.contains($0.category) || $0.category == .packageCache }
             if verb == .inventory || verb == .plan {
@@ -296,7 +297,7 @@ enum CleanupCLI {
             guard let candidate = items.first(where: { $0.target == wanted }) else {
                 return refuse("not_found", "No build output or package cache with this name (see 'cleanup plan').")
             }
-            let available: Bool = if case .packageCache = wanted { context.packageCachesExecutable } else { available }
+            let available: Bool = if case .packageCache(let t) = wanted { context.cleanableTools.contains(t) } else { available }
             if verb == .preview {
                 let observed = await c.system.evidence(candidate.target, journal: c.journal)
                 return Phase04CLI.success(p4, name, deps, PreviewData(candidate, observed, executionAvailable: available, standstill: c.standstill, at: deps.clock.now().wallClock), Text.preview)
@@ -597,7 +598,7 @@ enum CleanupCLI {
             let home = c.storage.resolver.homeDirectory
             return { $0.hasPrefix(home + "/") ? "~" + $0.dropFirst(home.count) : $0 }
         }
-        static func blocker(_ b: CleanupBlocker) -> String { b.rawValue.replacingOccurrences(of: "_", with: " ") }
+        static func blocker(_ b: CleanupBlocker) -> String { b == .awaitingValidation ? "not released yet" : b.rawValue.replacingOccurrences(of: "_", with: " ") }
 
         static func inventory(_ d: PlanData) -> String {
             guard !d.items.isEmpty else { return "No DerivedData and no package cache found.\n" }
@@ -673,6 +674,7 @@ enum CleanupCLI {
             case .insufficientEvidence: "not enough evidence"
             case .requiresReview: "needs a review"
             case .notSupported: "Loadvian cannot clean this"
+            case .awaitingValidation: "not released yet"
             case .losesData: "could not be brought back"
             case .sizeUnknown: "size unknown"
             case .recentlyUsed: "used in the last 14 days"
@@ -759,7 +761,7 @@ enum CleanupCLI {
         }
 
         static func guide(_ all: [GuidedCleanup]) -> String {
-            "Caches of other tools. Loadvian does not measure or run these; you run the command yourself.\n\n" + all.map { g in
+            "Caches of other tools. You run these commands yourself; Loadvian does not run them here.\n\n" + all.map { g in
                 "\(g.name)\n" + (g.previewCommand.map { "  look first:  \($0)\n" } ?? "") + (g.command.map { "  clean:       \($0)\n" } ?? "") + "  \(g.effect)\n"
             }.joined(separator: "\n")
         }

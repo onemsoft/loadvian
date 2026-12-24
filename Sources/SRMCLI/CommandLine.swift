@@ -188,7 +188,7 @@ public enum SRMCommandLine {
                                --lease-id <id> --fence <token> --session-file <path>] [--wait-seconds <s>]
                                [--timeout-seconds <s>] (managed DerivedData, -jobs 2, argv only)
 
-        SIMULATOR OPTIMIZATION (M9; optional SimSlim tool and a running service, see docs/simslim-integration.md):
+        SIMULATOR OPTIMIZATION (M9; needs a running service, see docs/simslim-integration.md):
           optimize profiles    Profiles and what each one turns off
           optimize eligibility Which simulators could be optimized and why others cannot (reads only)
           optimize status <UDID>

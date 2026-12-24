@@ -114,9 +114,10 @@ enum RecommendationsCLI {
             let summary = await SRMCommandLine.observeStorageSummary(env, deps).inventory
             input.runtimes = RuntimeFacts.make(summary.runtimes, at: summary.collectedAt.wallClock)
             if let saved = StorageScanCache.load(cache) {
-                input.storage = StorageFacts.make(saved, review: CleanupReviewBuilder.review(saved, context: CleanupReviewContext(
-                    leasedDevices: coordination?.leasedDevices, managedDevices: coordination?.managedDevices,
-                    runningWorkloads: coordination?.activeWorkloads)))
+                var context = CleanupReviewContext(leasedDevices: coordination?.leasedDevices, managedDevices: coordination?.managedDevices,
+                                                   runningWorkloads: coordination?.activeWorkloads)
+                context.cleanableTools = CleanupFeatureGate.cleanableTools(testHome: nil)
+                input.storage = StorageFacts.make(saved, review: CleanupReviewBuilder.review(saved, context: context))
             }
             let found = AIWorkspaceService.discover(env, families: [], now: input.now)
             // Saved measurements come from the service only; without it nothing else is opened.

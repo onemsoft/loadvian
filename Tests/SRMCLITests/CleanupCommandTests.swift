@@ -76,7 +76,8 @@ final class CleanupCommandTests: XCTestCase {
             ActivityObservation(observedAt: t, xcodeRunning: busy != nil, xcodebuildRunning: false, xctestRunning: false, simulatorAppRunning: false,
                                 bootedDeviceCount: 0, source: "fixture")
         }
-        func pressure() -> MemoryPressureState { .normal }
+        var memory = MemoryPressureState.normal
+        func pressure() -> MemoryPressureState { memory }
         func now() -> MeasurementTimestamp { live.now() }
     }
 

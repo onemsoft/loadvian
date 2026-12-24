@@ -123,6 +123,66 @@ final class PackageCacheTests: XCTestCase {
         }
     }
 
+    /// M20: how a command ends decides nothing, and what is in the way right before the start does.
+    func testTimeoutsLinksAndLateChanges() async throws {
+        struct Runner: CommandRunner {
+            let body: @Sendable (CommandSpec) throws -> Void
+            func run(_ spec: CommandSpec) async throws -> CommandResult {
+                try body(spec)
+                return CommandResult(label: spec.label, termination: .exited(0), stdout: Data(), stderr: Data())
+            }
+        }
+        let cache = home + "/.npm/_cacache"
+        try write("npm.sh")
+        try write("private/keep", 7_000)
+        func fresh() throws {
+            try? fm.removeItem(atPath: cache)
+            for f in ["a", "b"] { try write(".npm/_cacache/" + f) }
+            for p in [cache + "/a", cache + "/b", cache] { try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: p) }
+        }
+        func cleaner(_ body: @escaping @Sendable (CommandSpec) throws -> Void) -> PackageCacheCleaner {
+            PackageCacheCleaner(home: home, runner: Runner(body: body),
+                                locator: PackageToolLocator(home: home, overrides: [.npm: .init(files: ["/bin/sh", home + "/npm.sh"], version: "11.21.3")]),
+                                toolchain: { nil }, openUse: { _ in .none })
+        }
+        let late = CommandError.timedOut(label: "npm", timeoutMilliseconds: 1)
+        // Out of time: what is really gone is read from the folder.
+        try fresh()
+        var c = cleaner { _ in unlink(cache + "/a"); throw late }
+        var approved = try await c.observe(.npm).get()
+        guard case .partial(let s, "tool_timeout") = await c.clean(.npm, approved: approved, busy: { nil }, commit: { _ in true }) else { return XCTFail("timeout") }
+        XCTAssertEqual([s.deleted, Int(s.logicalBytes)], [1, 1_000])
+        try fresh()
+        c = cleaner { _ in throw late }
+        approved = try await c.observe(.npm).get()
+        var r = await c.clean(.npm, approved: approved, busy: { nil }, commit: { _ in true })
+        XCTAssertEqual(r, .unchanged("tool_timeout"))
+
+        // From here on the command must never start.
+        c = cleaner { _ in XCTFail("started") }
+        r = await c.clean(.npm, approved: approved, busy: { "active_build_or_test" }, commit: { _ in true })
+        XCTAssertEqual(r, .refused("active_build_or_test"))
+        r = await c.clean(.npm, approved: approved, busy: { nil }, commit: { _ in false })
+        XCTAssertEqual(r, .refused("journal_failed"), "nothing runs without its record")
+        r = await c.clean(.pip, approved: approved, busy: { nil }, commit: { _ in true })
+        XCTAssertEqual(r, .refused("identity_changed"), "an approval belongs to one tool")
+        // The folder was replaced: by an equal one, by a link, and through its parent.
+        try fresh()
+        r = await c.clean(.npm, approved: approved, busy: { nil }, commit: { _ in true })
+        XCTAssertEqual(r, .refused("content_changed"), "same names and sizes, another folder")
+        try fm.removeItem(atPath: cache)
+        try fm.createSymbolicLink(atPath: cache, withDestinationPath: home + "/private")
+        r = await c.clean(.npm, approved: approved, busy: { nil }, commit: { _ in true })
+        XCTAssertEqual(r, .refused("content_changed"))
+        try fm.removeItem(atPath: cache)
+        try fm.moveItem(atPath: home + "/.npm", toPath: home + "/moved")
+        try write("elsewhere/_cacache/a")
+        try fm.createSymbolicLink(atPath: home + "/.npm", withDestinationPath: home + "/elsewhere")
+        r = await c.clean(.npm, approved: approved, busy: { nil }, commit: { _ in true })
+        XCTAssertEqual(r, .refused("content_changed"))
+        XCTAssertTrue(fm.fileExists(atPath: home + "/private/keep") && fm.fileExists(atPath: home + "/elsewhere/_cacache/a"))
+    }
+
     func testOnlyAPrivateFolderOfLoadvianIsAccepted() {
         let tmp = (home as NSString).deletingLastPathComponent
         XCTAssertTrue(PackageCacheCleaner.isPrivateFolder(tmp + "/loadvian-tool.abc123"))
@@ -148,8 +208,13 @@ final class PackageCacheTests: XCTestCase {
             try XCTUnwrap(CleanupReviewBuilder.review(DemoStorageFixture.inventory(at: now), context: context).candidates.first { $0.target == .packageCache(tool: t) })
         }
         XCTAssertNil(try candidate(.npm).operation, "the gate is closed")
-        XCTAssertEqual(try candidate(.npm).blockers, [.notExecutable])
-        context.packageCachesExecutable = true
+        XCTAssertEqual(try candidate(.npm).blockers, [.awaitingValidation], "possible, but not released")
+        XCTAssertEqual(try candidate(.npm).cleanupClass, .requiresReview)
+        XCTAssertEqual(try candidate(.pnpm).blockers, [.notExecutable], "Loadvian has no way at all")
+        context.cleanableTools = [.composer]
+        XCTAssertEqual(try candidate(.composer).operation, .cleanPackageCache)
+        XCTAssertNil(try candidate(.npm).operation, "another tool opens nothing")
+        context.cleanableTools = [.npm, .pnpm, .yarnBerry]
         XCTAssertEqual(try candidate(.npm).operation, .cleanPackageCache)
         XCTAssertEqual(try candidate(.npm).cleanupClass, .potentiallyEligible)
         XCTAssertNil(try candidate(.pnpm).operation)

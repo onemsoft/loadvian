@@ -38811,6 +38811,159 @@
           }
         }
       }
+    },
+    "cleanup.blocker.awaiting_validation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not released yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz kullanıma açılmadı"
+          }
+        }
+      }
+    },
+    "smart.reason.awaiting_validation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not released yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz kullanıma açılmadı"
+          }
+        }
+      }
+    },
+    "smart.reason.awaiting_validation.why": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian can do this, but it has not been proven on real data yet. Until then you can run the tool's own command yourself (Storage page)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian bunu yapabilir, ancak gerçek veride henüz kanıtlanmadı. O zamana kadar aracın kendi komutunu siz çalıştırabilirsiniz (Depolama sayfası)."
+          }
+        }
+      }
+    },
+    "packages.action.pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not released yet"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz kullanıma açılmadı"
+          }
+        }
+      }
+    },
+    "packages.action.pending.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian can empty this cache with the tool's own command, but this has not been proven on a real cache yet. You can run the command yourself."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian bu önbelleği aracın kendi komutuyla boşaltabilir, ancak bu gerçek bir önbellekte henüz kanıtlanmadı. Komutu siz çalıştırabilirsiniz."
+          }
+        }
+      }
+    },
+    "guide.pip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pip"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pip"
+          }
+        }
+      }
+    },
+    "guide.pip.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes downloaded and built packages of this Python. Installed packages stay; they are downloaded again when a project needs them."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Python'un indirilmiş ve derlenmiş paketlerini siler. Kurulu paketler kalır; bir proje gereksindiğinde yeniden indirilirler."
+          }
+        }
+      }
+    },
+    "guide.uv": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "uv"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "uv"
+          }
+        }
+      }
+    },
+    "guide.uv.effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes entries that are not used any more, and environments that uv keeps in its cache. uv creates those again when a project needs them."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artık kullanılmayan kayıtları ve uv'nin önbelleğinde tuttuğu ortamları siler. uv bunları bir proje gereksindiğinde yeniden oluşturur."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

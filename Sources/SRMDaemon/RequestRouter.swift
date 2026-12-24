@@ -360,7 +360,8 @@ public final class RequestRouter: @unchecked Sendable {
             let book = try requireCleanup()
             // D-158, D-290: the default (production) namespace follows the release gate. A development build cannot hold
             // production work even when it is open: the surface above belongs to the installation of this service.
-            guard CleanupReleaseGate.grants(p.operation, in: authority.namespaceKind, released: authority.cleanupInDefaultNamespace) else {
+            guard CleanupReleaseGate.grants(p.operation, target: p.target, in: authority.namespaceKind, released: authority.cleanupInDefaultNamespace,
+                                            packageCaches: authority.packageCachesInDefaultNamespace) else {
                 throw LeaseFailure(.cleanupNamespaceRefused)
             }
             try CleanupReservationBook.validate(p)
@@ -403,7 +404,7 @@ public final class RequestRouter: @unchecked Sendable {
         case .cleanupList:
             try requireCleanupSurface(context.peer, claimed: nil)
             var list = try requireCleanup().listResult()
-            list.executionAvailable = CleanupReleaseGate.grants(.deleteBuildProducts, in: authority.namespaceKind,
+            list.executionAvailable = CleanupReleaseGate.grants(.deleteBuildProducts, target: nil, in: authority.namespaceKind,
                                                                 released: authority.cleanupInDefaultNamespace)
             return ok(id, list)
         case .aiHistorySave, .aiHistoryList, .aiHistoryReset, .aiProjectsList, .aiProjectRegister, .aiProjectUnregister:

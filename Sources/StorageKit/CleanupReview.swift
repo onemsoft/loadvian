@@ -117,6 +117,8 @@ public enum CleanupBlocker: String, Sendable, Hashable, Codable, CaseIterable, C
     case userData = "user_data"
     case availableDevice = "available_device"
     case notExecutable = "not_executable"
+    /// Loadvian has the operation, but it is not released for the user's own files yet (D-410).
+    case awaitingValidation = "awaiting_validation"
     case reserved
 
     public static func < (a: CleanupBlocker, b: CleanupBlocker) -> Bool { a.rawValue < b.rawValue }
@@ -222,8 +224,8 @@ public struct CleanupReviewContext: Sendable, Hashable {
     public var runningWorkloads: Int?
     /// Current cleanup reservations (target keys).
     public var reservedTargets: Set<String>
-    /// M19: this client may run the cache command of a package tool (`CleanupFeatureGate`).
-    public var packageCachesExecutable = false
+    /// The package tools whose cache command this client may run (`CleanupFeatureGate`, D-410).
+    public var cleanableTools: Set<PackageTool> = []
 
     public init(pinnedDevices: Set<String> = [], leasedDevices: Set<String>?, managedDevices: Set<String>?,
                 runningWorkloads: Int?, reservedTargets: Set<String> = []) {
@@ -321,8 +323,11 @@ public enum CleanupReviewBuilder {
                 if builds.contains(true) { b.append(.possibleActiveBuild) } else if builds.contains(nil) { b.append(.activityUnknown) }
             }
         }
-        let runs = tool.support == .native && f.programFound && context.packageCachesExecutable
-        if tool.support == .protected { b.append(.protectedCategory) } else if !runs { b.append(.notExecutable) }
+        switch tool.support {
+        case .protected: b.append(.protectedCategory)
+        case .native where f.programFound: if !context.cleanableTools.contains(tool) { b.append(.awaitingValidation) }
+        case .native, .command: b.append(.notExecutable)
+        }
         b = Array(Set(b)).sorted()
         let cls: CleanupClass = if tool.support == .protected { .protected }
             else if b.contains(where: activeWork.contains) { .blockedByActiveWork }

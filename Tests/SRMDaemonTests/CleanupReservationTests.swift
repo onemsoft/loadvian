@@ -3,6 +3,7 @@ import IPCKit
 import LeaseKit
 import PolicyKit
 import SRMCore
+import StorageKit
 import StateStore
 @testable import SRMDaemon
 import XCTest
@@ -440,9 +441,10 @@ final class CleanupReservationTests: XCTestCase {
 
     func router(trusted: TrustedSurfacePolicy, book: CleanupReservationBook,
                 coordinator: WorkloadCoordinator? = nil, namespace: AuthorityNamespaceKind = .test,
-                released: Bool = CleanupReleaseGate.defaultNamespaceExecution) -> RequestRouter {
+                released: Bool = CleanupReleaseGate.defaultNamespaceExecution, tools: Set<String> = CleanupReleaseGate.packageCaches) -> RequestRouter {
         let authority = LeaseAuthority(store: nil, recovery: nil, clock: ManualClock(), timing: .standard, namespaceKind: namespace,
-                                       probe: FixtureWorkloadProbe(), instanceId: "ins_t", restart: nil, cleanupInDefaultNamespace: released)
+                                       probe: FixtureWorkloadProbe(), instanceId: "ins_t", restart: nil, cleanupInDefaultNamespace: released,
+                                       packageCachesInDefaultNamespace: tools)
         let c = coordinator ?? WorkloadCoordinator(authority: authority, clock: ManualClock(), observe: { ObservationBox.signals() },
                                                    cleanup: book)
         return RequestRouter(authority: authority, snapshots: SnapshotCache(sources: .none, clock: ManualClock()),
@@ -460,8 +462,8 @@ final class CleanupReservationTests: XCTestCase {
     let peer = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(),
                                pidStartMicroseconds: DarwinProcessObserver.startMicroseconds(pid: getpid()))
 
-    func reserveRequest(surface: String = "app", v: Int = 5, operation: String = "trash_derived_data") -> Data {
-        Data(#"{"v":\#(v),"id":"r1","method":"cleanup.reserve","params":{"kind":"derived_data","target":"\#(Self.dd)","planId":"plan-1","operation":"\#(operation)","appInstanceId":"app-1","surface":"\#(surface)"}}"#.utf8)
+    func reserveRequest(surface: String = "app", v: Int = 5, operation: String = "trash_derived_data", target: String = CleanupReservationTests.dd) -> Data {
+        Data(#"{"v":\#(v),"id":"r1","method":"cleanup.reserve","params":{"kind":"derived_data","target":"\#(target)","planId":"plan-1","operation":"\#(operation)","appInstanceId":"app-1","surface":"\#(surface)"}}"#.utf8)
     }
 
     func testOnlyTheVerifiedAppCanReserveAndOlderClientsGetACodeTheyKnow() throws {
@@ -555,11 +557,36 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertEqual(try available(open), true)
         XCTAssertEqual(code(open.handle(reserveRequest(), context: &ctx).payload), "cleanup_namespace_refused")
         for o in [CleanupReservationOperation.trashDerivedData, .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator] {
-            XCTAssertFalse(CleanupReleaseGate.grants(o, in: .default, released: true), o.rawValue)
+            XCTAssertFalse(CleanupReleaseGate.grants(o, target: Self.dd, in: .default, released: true), o.rawValue)
         }
         XCTAssertEqual(book.count, 0)
         XCTAssertNil(code(open.handle(build, context: &ctx).payload))
         XCTAssertEqual(book.count, 1)
+    }
+
+    /// D-410: the service itself decides tool by tool. One released tool opens nothing else, and without the general gate it
+    /// opens nothing at all.
+    func testEachPackageToolIsReleasedOnItsOwn() throws {
+        XCTAssertEqual(DaemonConfiguration(stateDirectory: "/x", runtimeDirectory: "/x", namespaceKind: .default).packageCachesInDefaultNamespace, [])
+        let trusted = TrustedSurfacePolicy { _ in .trusted(.app) }
+        var ctx = ConnectionContext(id: 1, peer: peer)
+        func ask(_ target: String, tools: Set<String>, released: Bool = true) -> String? {
+            let book = CleanupReservationBook(clock: ManualClock(), generation: "ins_t", persistence: MemoryCleanupPersistence())
+            let r = router(trusted: trusted, book: book, namespace: .default, released: released, tools: tools)
+            let answer = code(r.handle(reserveRequest(operation: "clean_package_cache", target: target), context: &ctx).payload)
+            XCTAssertEqual(book.count, answer == nil ? 1 : 0)
+            return answer
+        }
+        let native = PackageTool.allCases.filter { $0.support == .native }.map(\.rawValue)
+        XCTAssertEqual(native.count, 6)
+        for t in native {
+            XCTAssertEqual(ask(t, tools: CleanupReleaseGate.packageCaches), "cleanup_namespace_refused", "closed as shipped")
+            XCTAssertNil(ask(t, tools: [t]), t)
+            XCTAssertEqual(ask(t, tools: [t], released: false), "cleanup_namespace_refused", t)
+            for other in native where other != t { XCTAssertEqual(ask(other, tools: [t]), "cleanup_namespace_refused", "\(t) must not open \(other)") }
+        }
+        // A name in the list is not enough for a tool that Loadvian does not run, a path or a project folder.
+        for t in ["homebrew", "pnpm", "yarn-berry", "NPM", "npm/..", "", Self.dd] { XCTAssertNotNil(ask(t, tools: [t]), t) }
     }
 
     func testCompatibilityMappingCoversEveryV5OnlyCode() {
