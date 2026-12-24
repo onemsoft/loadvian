@@ -1,6 +1,6 @@
 # Loadvian 1.4.0 — release candidate manifest (M18, 2026-12-24)
 
-Not published and not accepted. Installed on the reference Mac on 2026-12-24 on the Product Owner's instruction (see "Installation record").
+**Accepted at `df54aed` and published on 2026-12-24 (D-305).** Installed on the reference Mac on 2026-12-24 on the Product Owner's instruction (see "Installation record").
 
 | Item | rc-e975e70 |
 |---|---|
