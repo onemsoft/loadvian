@@ -36,6 +36,7 @@ enum CleanupCLI {
         var socket: String?
         var testHome: String?
         var pilot: String?
+        var pilotCache: String?
         var all = false
     }
 
@@ -89,6 +90,10 @@ enum CleanupCLI {
                 guard i + 1 < arguments.count, !arguments[i + 1].hasPrefix("-") else { return .failure(usage("\(a) needs a DerivedData folder name")) }
                 i += 1
                 p.pilot = arguments[i]
+            case "--pilot-cache":
+                guard i + 1 < arguments.count, !arguments[i + 1].hasPrefix("-") else { return .failure(usage("\(a) needs the name of a package tool")) }
+                i += 1
+                p.pilotCache = arguments[i]
             case "--socket", "--test-home":
                 guard i + 1 < arguments.count, arguments[i + 1].hasPrefix("/") else { return .failure(usage("\(a) needs an absolute path")) }
                 i += 1
@@ -114,13 +119,18 @@ enum CleanupCLI {
             }
         }
         var pilot: CleanupPilot?
-        if let name = p.pilot {
+        if p.pilot != nil, p.pilotCache != nil { return .failure(usage("use --pilot-folder or --pilot-cache, not both")) }
+        if let name = p.pilot ?? p.pilotCache {
+            let option = p.pilot == nil ? "--pilot-cache" : "--pilot-folder"
             guard CleanupFeatureGate.developmentBuild else {
                 return .failure(DiagnosticError(code: .unrecognized("feature_disabled"), message: "Trial folders are for development builds only."))
             }
-            guard home != nil else { return .failure(usage("--pilot-folder needs --test-home for the isolated service and the records")) }
-            pilot = CleanupPilot(folder: name)
-            guard pilot != nil else { return .failure(usage("--pilot-folder needs the name of one DerivedData project folder")) }
+            guard home != nil else { return .failure(usage("\(option) needs --test-home for the isolated service and the records")) }
+            pilot = p.pilot == nil ? CleanupPilot(cache: name) : CleanupPilot(folder: name)
+            guard pilot != nil else {
+                return .failure(usage(p.pilot == nil ? "--pilot-cache needs one of \(PackageTool.allCases.filter { $0.support == .native }.map(\.rawValue).joined(separator: ", "))"
+                                          : "--pilot-folder needs the name of one DerivedData project folder"))
+            }
         }
         let records = home?.path
         if let home {
@@ -254,12 +264,16 @@ enum CleanupCLI {
         switch verb {
         case .guide: return Phase04CLI.success(p4, name, deps, GuidedCleanup.all, Text.guide)
         case .inventory, .plan, .goal, .preview, .run:
-            let collection = await SRMCommandLine.collectStorage(c.storage, c.deps, detailed: true, categories: DerivedDataLayout.categories.union(c.pilot == nil ? [.packageCache] : []),
+            // A trial of one cache reads this cache only.
+            var storage = c.storage
+            storage.onlyPackageTool = c.pilot?.tool
+            let categories: Set<StorageCategory> = c.pilot == nil ? DerivedDataLayout.categories.union([.packageCache]) : c.pilot?.tool == nil ? DerivedDataLayout.categories : [.packageCache]
+            let collection = await SRMCommandLine.collectStorage(storage, c.deps, detailed: true, categories: categories,
                                                                  budget: .standard, interactive: false)
             if let refusal = collection.refusal { return Phase04CLI.failure(p4, name, deps, refusal, .tempFailure) }
             let facts = await c.coordination.facts(udid: nil)
             var context = CleanupReviewContext(leasedDevices: nil, managedDevices: nil, runningWorkloads: facts.runningWorkloads)
-            context.packageCachesExecutable = c.pilot == nil && CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: c.testHome, released: c.released)
+            context.packageCachesExecutable = (c.pilot == nil || c.pilot?.tool != nil) && CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: c.testHome, released: c.released)
             let review = CleanupReviewBuilder.review(collection.inventory, context: context)
             let items = review.candidates.filter { DerivedDataLayout.categories.contains($0.category) || $0.category == .packageCache }
             if verb == .inventory || verb == .plan {

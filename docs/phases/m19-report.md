@@ -1,6 +1,6 @@
 # M19 — Hepsi bir arada geliştirici optimizasyonu
 
-Tarih: 2026-12-24 · Başlangıç: v1.4.0 kaynağı `e975e70` · Kararlar: D-401 – D-406 · Plan: `docs/m19-all-in-one-plan.md`
+Tarih: 2026-12-24 · Başlangıç: v1.4.0 kaynağı `e975e70` · Kararlar: D-401 – D-407 · Plan: `docs/m19-all-in-one-plan.md`
 
 Durum: **uygulandı, kabul edilmedi, yayımlanmadı.** Paket önbelleği temizleme kapısı kapalı. Hiçbir gerçek kullanıcı dosyası silinmedi, simülatör kullanılmadı, kurulu uygulamaya dokunulmadı.
 
@@ -79,6 +79,8 @@ Yapılmadı: düzeltmelerden sonra hız ölçümü (V-4004), gerçek bir klasör
 | D-7 Sınıf adı | O-1 ve O-4 ile karşılandı |
 
 Fark denetimi `cec296a`: **koşullu olumlu**, yalnızca okuma ile; testler bağımsız çalıştırılmadı. Kalan tek madde (O-2: özel klasör belirsiz durumda siliniyordu) düzeltildi ve test edildi; ilgili 30 test geçti, tam test yinelenmedi.
+
+Sonradan eklendi: tek bir gerçek önbellek için deneme yolu (`--pilot-cache`, D-407). Yalnızca geliştirme derlemesinde vardır, yapay klasörlerde test edildi, gerçek önbellekte çalıştırılmadı ve henüz denetlenmedi.
 
 ## Değerlendirme
 

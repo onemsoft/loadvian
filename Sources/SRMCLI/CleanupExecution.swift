@@ -18,8 +18,12 @@ import StorageKit
 /// One real DerivedData folder that a development build may clean while the release gate is closed (D-289 item 7, D-296). The
 /// service, the records and the marker come from a marked test home; every other folder of the user is refused by the adapter
 /// itself. It opens nothing: without a marked test home, or in a release build, nothing runs.
+///
+/// The same for one package cache (M19, D-407): then `folder` is the tool's name and no DerivedData folder can be changed.
 public struct CleanupPilot: Sendable, Hashable {
     public let folder: String
+    /// Set: the trial covers this tool's cache and nothing else.
+    public let tool: PackageTool?
     let resolver: StorageRootResolver
 
     /// Nil when the name is not one plain DerivedData project folder.
@@ -31,10 +35,20 @@ public struct CleanupPilot: Sendable, Hashable {
         let hash = folder[folder.index(after: dash)...]
         guard hash.count == 28, hash.allSatisfy({ $0 >= "a" && $0 <= "z" }) else { return nil }
         self.folder = folder
+        tool = nil
         self.resolver = resolver
     }
 
-    public static func == (a: CleanupPilot, b: CleanupPilot) -> Bool { a.folder == b.folder && a.resolver.homeDirectory == b.resolver.homeDirectory }
+    /// Nil when Loadvian does not run this tool's command.
+    public init?(cache name: String) { self.init(cache: name, resolver: StorageRootResolver()) }
+
+    init?(cache name: String, resolver: StorageRootResolver) {
+        guard CleanupFeatureGate.developmentBuild, let t = PackageTool(rawValue: name), t.support == .native else { return nil }
+        (folder, tool) = (name, t)
+        self.resolver = resolver
+    }
+
+    public static func == (a: CleanupPilot, b: CleanupPilot) -> Bool { a.folder == b.folder && a.tool == b.tool && a.resolver.homeDirectory == b.resolver.homeDirectory }
     public func hash(into h: inout Hasher) { h.combine(folder) }
 }
 
@@ -910,7 +924,7 @@ public struct LiveCleanupSystem: CleanupSystem {
 
     /// - Parameter busy: only asked by a first removal, while it holds the build database.
     func remover(_ directory: String?, busy: @escaping @Sendable () -> String? = { "activity_unknown" }) -> BuildProductsRemover? {
-        if let pilot { guard testHome != nil, directory == pilot.folder, standstill?.isCurrent == true else { return nil } }
+        if let pilot { guard testHome != nil, pilot.tool == nil, directory == pilot.folder, standstill?.isCurrent == true else { return nil } }
         guard CleanupFeatureGate.mayExecute(testHome: testHome), case .success(let root) = resolver.resolve(.derivedData) else { return nil }
         return BuildProductsRemover(rootPath: root, busy: busy)
     }
@@ -996,8 +1010,10 @@ public struct LiveCleanupSystem: CleanupSystem {
     }
 
     public func cleanPackageCache(_ tool: PackageTool, approved: CleanupIdentity, commit: (String) -> Bool) async -> PackageCacheCleanResult {
-        guard pilot == nil, CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: testHome) else { return .refused("production_execution_locked") }
+        if let pilot { guard testHome != nil, pilot.tool == tool, standstill?.isCurrent == true else { return .refused("production_execution_locked") } }
+        guard CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: testHome) else { return .refused("production_execution_locked") }
         return await packageCaches.clean(tool, approved: approved, busy: {
+            if pilot != nil, standstill?.isCurrent != true { return ProductionStandstill.Problem.unknown.rawValue }
             guard tool == .swiftpm else { return nil }
             let a = activityOverride ?? activity(at: clock.now())
             let builds = [a.xcodeRunning, a.xcodebuildRunning, a.xctestRunning]

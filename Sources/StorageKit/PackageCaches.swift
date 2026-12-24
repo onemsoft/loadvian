@@ -155,8 +155,8 @@ public enum PackageCacheInspector {
     }
 
     /// Every cache that exists, one after the other.
-    public static func measureAll(home: String, locator: PackageToolLocator, at now: Date, isCancelled: () -> Bool = { false }) -> [PackageCacheFinding] {
-        PackageTool.allCases.compactMap { tool in
+    public static func measureAll(home: String, locator: PackageToolLocator, tools: [PackageTool] = PackageTool.allCases, at now: Date, isCancelled: () -> Bool = { false }) -> [PackageCacheFinding] {
+        tools.compactMap { tool in
             let found = tool.support == .native && locator.locate(tool) != nil
             switch observe(tool, home: home, isCancelled: isCancelled) {
             case .success(let o): return PackageCacheFinding(tool: tool, content: o.content, newest: o.newest, problem: nil, measuredAt: now, programFound: found)

@@ -170,6 +170,68 @@ final class PackageCacheCommandTests: XCTestCase {
         XCTAssertFalse(CleanupFeatureGate.mayExecute(.cleanPackageCache, testHome: nil, released: true))
     }
 
+    /// D-407: one named cache of another home, here a synthetic one; everything else of it is refused.
+    func testATrialCacheIsTheOnlyOneThatCanBeCleaned() async throws {
+        let user = home + "/user", mine = user + "/.npm/_cacache", other = user + "/Library/Caches/pip"
+        try fill("user/.npm/_cacache")
+        try fill("user/.npm/_npx")
+        try fill("user/Library/Caches/pip/http")
+        try fill(".npm/_cacache")
+        try useFakeNpm("rm -rf \"$c/_cacache\"")
+        let resolver = StorageRootResolver(homeDirectory: user), service = home + "/service"
+        let pilot = try XCTUnwrap(CleanupPilot(cache: "npm", resolver: resolver))
+        for n in ["pnpm", "yarn-berry", "homebrew", "x", CleanupCommandTests.dd] { XCTAssertNil(CleanupPilot(cache: n), n) }
+        try fm.createDirectory(atPath: service, withIntermediateDirectories: true)
+        XCTAssertTrue(fm.createFile(atPath: service + "/loadviand.lock", contents: nil, attributes: [.posixPermissions: 0o600]))
+        let still = ProductionStandstill.acquire(stateDirectory: service, socketPath: home + "/none.sock", legacyRunning: { false })
+        let tools = base.system.live.toolOverrides
+        func live(_ test: CleanupTestHome?, _ s: ProductionStandstill?) -> LiveCleanupSystem {
+            var l = LiveCleanupSystem(testHome: test, pilot: pilot, standstill: s, toolchain: { BuildToolchain(version: "27.3", build: "27C47") })
+            l.toolOverrides = tools
+            return l
+        }
+        let test = try CleanupTestHome(home), trial = live(test, try still.get())
+        base.system = CleanupCommandTests.System(trial, root: base.system.root)
+        var c = try base.context()
+        c.storage.resolver = resolver
+        c.pilot = pilot
+        // Not while the user's own service runs or may run.
+        for problem in [nil, .running, .unknown] as [ProductionStandstill.Problem?] {
+            c.standstill = problem.map { .failure($0) }
+            let r = try await base.cli(["run", "npm"], c, confirm: { _ in XCTFail("asked"); return true })
+            XCTAssertEqual(r.2, (problem ?? .unknown).rawValue)
+        }
+        c.standstill = still
+        for w in [["run", "pip"], ["preview", "pip"], ["run", CleanupCommandTests.dd], ["plan"], ["prune"], ["goal", "recommended"]] {
+            let r = try await base.cli(w, c, confirm: { _ in XCTFail("asked"); return true })
+            XCTAssertEqual(r.2, "pilot_folder_only", "\(w)")
+        }
+        // The adapter refuses on its own: another tool, no test home, no standstill, and every DerivedData folder.
+        let approved = try await trial.observePackageCache(.npm).get()
+        let locked = PackageCacheCleanResult.refused("production_execution_locked")
+        var r = await trial.cleanPackageCache(.pip, approved: approved, commit: { _ in XCTFail("started"); return false })
+        XCTAssertEqual(r, locked)
+        r = await live(nil, try still.get()).cleanPackageCache(.npm, approved: approved, commit: { _ in XCTFail("started"); return false })
+        XCTAssertEqual(r, locked)
+        r = await live(test, nil).cleanPackageCache(.npm, approved: approved, commit: { _ in XCTFail("started"); return false })
+        XCTAssertEqual(r, locked)
+        XCTAssertNil(trial.remover("npm"))
+        XCTAssertNil(trial.remover(CleanupCommandTests.dd))
+        XCTAssertTrue(fm.fileExists(atPath: mine + "/content/0/data"))
+
+        let preview = try await base.cli(["preview", "npm"], c)
+        XCTAssertEqual(preview.0, .success, "\(preview)")
+        let (code, data, _) = try await base.cli(["run", "npm"], c)
+        XCTAssertEqual(code, .success, "\(data)")
+        XCTAssertFalse(fm.fileExists(atPath: mine))
+        for kept in [user + "/.npm/_npx/content/0/data", other + "/http/content/0/data", cache + "/content/0/data"] { XCTAssertTrue(fm.fileExists(atPath: kept), kept) }
+        let id = try XCTUnwrap((data["result"] as? [String: Any])?["operationID"] as? String)
+        XCTAssertNotNil(base.journal.load(id), "the record is in the test home")
+        XCTAssertTrue(FileCleanupJournal(homeDirectory: user).all().records.isEmpty)
+        let verified = try await base.cli(["verify", id], c)
+        XCTAssertEqual(verified.0, .success)
+    }
+
     /// Runs every command in a sandbox that ends it as soon as it touches the real home folder outside its own installation.
     struct GuardedRunner: CommandRunner {
         let inner = ProcessCommandRunner()

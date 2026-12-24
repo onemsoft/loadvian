@@ -26,6 +26,8 @@ public struct StorageEnvironment: Sendable {
     public var standaloneCodexLocations: [String]?
     /// Test seam: programs of package tools to use instead of the installed ones.
     var packageTools: [PackageTool: PackageToolProgram] = [:]
+    /// Measure the cache of this tool only; nil: all.
+    var onlyPackageTool: PackageTool?
 
     public init(resolver: StorageRootResolver,
                 volume: @escaping @Sendable (MeasurementTimestamp) -> StorageVolume?,
