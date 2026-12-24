@@ -295,7 +295,12 @@ public struct BuildProductsRemover: Sendable {
             return .refused(code)
         }
         guard envelope.seal() else { return refuse("staging_unavailable") }
-        guard let path = Self.path(of: fd), openUse(path) == .none else { return refuse("open_files") }
+        guard let path = Self.path(of: fd) else { return refuse("open_files_unknown") }
+        switch openUse(path) {
+        case .none: break
+        case .inUse: return refuse("open_files")
+        case .unknown: return refuse("open_files_unknown")
+        }
         let entries: [BuildTreeEntry]
         switch BuildTreeInspector.entries(fd, checkLayout: false, approved: original.manifest, isCancelled: isCancelled) {
         case .success(let now):
