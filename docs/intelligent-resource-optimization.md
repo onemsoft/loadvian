@@ -159,7 +159,7 @@ Rule D-169 stands: no candidate without per-version evidence that it can be rege
 |---|---|---|---|
 | Claude Code | `~/.claude`, `~/.local/share/claude/versions` | Layout documented by the vendor. The tool removes old transcripts itself (`cleanupPeriodDays`, default 30) | Protected; explain the vendor setting |
 | Claude Desktop | `Application Support/Claude`, `Logs/Claude` | `vm_bundles` undocumented (Q-056) | Protected |
-| Cursor / Grok Build | `~/.cursor`, `Application Support/Cursor` | Renamed on 2026-11-30. The vendor's forum says `~/.cursor` is still read unchanged [C]; other projects report transcripts moving to `~/.grok` [C]; the macOS folder after the rename is unknown [O] | Protected. Check bundle identifier, process name and roots before naming the tool in the app (S-3108) |
+| Cursor / Grok Build | `~/.cursor`, `Application Support/Cursor` | Renamed on 2026-11-30. The vendor's forum says `~/.cursor` is still read unchanged [C]; other projects report transcripts moving to `~/.grok` [C]; macOS keeps the bundle identifier and folders, new installs are named `Grok Build.app` (Homebrew cask, D-301) | Protected. Both names are recognized |
 | Codex CLI and Desktop | `~/.codex`, `Application Support/Codex`, `Caches/Codex`, `Logs/com.openai.codex` | Databases and sessions protected; caches without vendor evidence | Protected |
 | Old tool versions | Claude Code version folders | Already found by M8-D. A session can still run an old version; CLI and Desktop use different builds | Spike, P2: executable not running **and** not the target of the launcher **and** the vendor's updater still works afterwards |
 

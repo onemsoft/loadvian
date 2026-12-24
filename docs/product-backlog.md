@@ -447,7 +447,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 | V-2505 | Session optimization on iOS 27.x and on an iPad (Q-058). Part of the M14 release acceptance (PO, 2026-12-23); each passed combination becomes a row of `OptimizationCompatibility` | P0, M14 |
 | V-2506 | One start of the simulator on a real device. **Passed on iOS 26.5 (2026-12-23)**, `docs/simslim-integration.md` §11.3 | Done |
 | V-2507 | Binding of a stop command to one start with `simctl spawn -w`. **Implemented and passed on a disposable iOS 26.5 iPhone (2026-12-23, D-284)**, `docs/simslim-integration.md` §11.5 | Done |
-| TD-M9-01 | Verify a newer SimSlim build (digests, catalog, behaviour) and add it to `SimSlimTrust.releases`. After a Homebrew upgrade only restoring works. Raised in v1.4.0 M15-A: upstream is at 0.19.0 (2026-12-23), only 0.16.0 is trusted, so new installations cannot optimize | P0, M17 or earlier |
+| TD-M9-01 | Optimization depended on one exact SimSlim build. The reviewed service list is built in now (D-299) | **Done**, M17 (2026-12-24) |
 | TD-M9-02 | The hold cannot stop work started outside Loadvian after `begin` | P2 |
 | S-2222 | Recommend optimization from the Overview when memory is short (Recommend step of the product model) | P1, not started |
 | S-2223 | Session optimization for normal simulators (D-231): **implemented**, pending Codex verification and PO acceptance | Done |
@@ -531,12 +531,12 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | S-3105 | Smart Optimize: `SpaceGoalPlanner` in `AdvisorKit`, Storage page, `loadvian cleanup goal` (D-295) | **Done**, M15-C (2026-12-24) |
 | V-3103 | Run a cleanup by hand from the Smart Optimize page in a test home: progress, cancel, goal reached, summary | P1, before M18 |
 | S-3113 | The advisor's cleanup recommendation opens the list of all items, not Smart Optimize | P3 |
-| S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them | P1, M16 |
-| S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones | P1, M16 |
-| S-3108 | Cursor is now Grok Build: check bundle identifier, process name and roots on macOS, then the names in the app. Everything stays protected | P1, M16 |
-| S-3109 | "Seems idle" for booted simulators, with evidence; before/after memory measurement | P1, M17 |
-| S-3110 | Shut down an idle simulator. Needs a PO decision (D-238) and a spike on a disposable iOS 26.5 iPhone | P1, M17, PO decision |
-| S-3111 | Ask a normal app to quit, never forced. Needs a PO decision (D-022, D-035) | P1, M17, PO decision |
+| S-3106 | Guided official commands for runtimes and package managers; Loadvian does not run them (D-300) | **Done**, M16 (2026-12-24) |
+| S-3107 | Spikes: unavailable simulators (Q-051), preview devices, XCTest clones. Not in v1.4.0: the reference Mac has no unavailable simulator, and proving each category needs created and deleted devices. They stay read-only | P2, after v1.4.0 |
+| S-3108 | Grok Build recognized as the renamed Cursor; everything stays protected (D-301) | **Done**, M16 (2026-12-24) |
+| S-3109 | "Seems idle" for running simulators, with evidence (`resource-advisor.md`). The before/after measurement of an ended target belongs to S-3110 and S-3111; optimization already has its own | **Done** (advice), M17 (2026-12-24) |
+| S-3110 | Shut down an idle simulator. Allowed by D-289 with one disposable iOS 26.5 iPhone for the check. Not in v1.4.0: a new command that ends something needs its own physical proof and audit | P1, after v1.4.0 |
+| S-3111 | Ask a normal app to quit, never forced (allowed by D-289). Not in v1.4.0: "takes no part in development work" cannot be proven yet | P1, after v1.4.0 |
 | V-3101 | Upgrade of a real 1.0.0 installation and `brew upgrade` to the new version | P0, M18 |
 | V-3102 | Observed free space with a local Time Machine snapshot present | P2 |
 | V-2603 | Repeat for the Xcode build that is current at release | P0, M18 |

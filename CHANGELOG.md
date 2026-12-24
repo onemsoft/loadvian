@@ -2,7 +2,24 @@
 
 All notable changes to Loadvian are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [1.3.0] — not published (release candidate in preparation)
+## [1.4.0] — in development, not accepted
+
+Draft notes: [release/v1.4.0/RELEASE_NOTES.md](release/v1.4.0/RELEASE_NOTES.md).
+
+### Added
+
+- Smart Optimize: what to clean for a wanted amount of space, and why the rest stays (Storage page, `loadvian cleanup goal`).
+- Deleting one project's build output after approval. **Closed in this source**; whether 1.4.0 opens it is a release decision.
+- A running simulator that hardly uses the processor is named as "seems idle".
+- Official cleanup commands of Homebrew, npm, pnpm, Composer, SwiftPM and simulator runtimes, to copy (`loadvian cleanup guide`). Loadvian does not run them.
+- Cleanup records can be removed on request.
+
+### Changed
+
+- Simulator optimization no longer needs SimSlim. JSON: the refusal codes `provider_not_installed` and `provider_incompatible` and the recommendation rule `compatibility.optimizer` no longer occur.
+- Grok Build is recognized as the renamed Cursor.
+
+## [1.3.0] — 2026-12-23
 
 Versions 1.1.0 and 1.2.0 were never published; 1.3.0 contains their features. Full notes: [release/v1.3.0/RELEASE_NOTES.md](release/v1.3.0/RELEASE_NOTES.md).
 

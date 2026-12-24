@@ -27,10 +27,10 @@ MCP serves the same report as `get_recommendations` (M12, D-270). Saved AI stora
 |---|---|
 | memory, cpu | pressure warning/critical; lasting swap-out; lasting CPU load |
 | workloads | service recovery, waiting work with its reason, open approvals, locked devices |
-| simulators | several running, optimization possible (verified runtime, not reserved, tool available), interrupted optimization, unavailable, not started for 90 days, runtime without a simulator |
+| simulators | several running, seems idle, optimization possible (verified runtime, not reserved), interrupted optimization, unavailable, not started for 90 days, runtime without a simulator |
 | storage, cleanup | low disk, large DerivedData, old items, cleanup candidates (`potentiallyEligible` of the existing review only), unfinished cleanup |
 | ai_storage | size, project share, growth between comparable measurements, old artifacts. Never a cleanup action |
-| compatibility | AI tool versions, optimization tool, runtimes of running simulators |
+| compatibility | AI tool versions, runtimes of running simulators (only when SimSlim is installed) |
 
 Pressure, swap, CPU and free-disk limits are those of `PolicyConfiguration`. The others (10 GB large, 1 GB notable, 90 days, 3 readings over 10 s) only decide what is worth mentioning; they are chosen, not calibrated.
 
@@ -43,6 +43,10 @@ Pressure, swap, CPU and free-disk limits are those of `PolicyConfiguration`. The
 - One recommendation per cause (memory, CPU, disk, AI size): the most urgent stays, takes over the evidence and limits of the others and names them in `includes`.
 - At most 20 recommendations; the rest is counted in `omitted`.
 - The app evaluates at most every 5 s and only while the Overview or Recommendations page is visible. Scan results are reduced once per scan.
+
+## Seems idle (S-3109)
+
+`simulators.seems_idle` names a running simulator only when all of this is known and true: no reservation, no running work, not managed, not pinned, at least 3 gap-free process readings of the same start over at least 2 minutes, each below 5 % of one core. The readings come from the process list that the Resources and Recommendations pages take anyway; a gap above 90 s, a restart or a reading without a value starts over. An open app that waits for the user looks the same, so the text never says "unused", and Loadvian does not shut anything down. The limits are chosen, not calibrated. The CLI takes too few readings and never shows it.
 
 ## Known limits
 

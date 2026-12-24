@@ -827,7 +827,8 @@ struct ResultsCard: View {
 
 /// Caches of other tools: their own command to copy, never run by Loadvian (D-300).
 private struct GuidedCleanupCard: View {
-    @State private var expanded = false
+    /// Open in design reviews only.
+    @State private var expanded = Showcase.isActive
 
     var body: some View {
         Card {

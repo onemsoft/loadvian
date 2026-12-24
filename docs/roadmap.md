@@ -27,6 +27,9 @@ Phases keep their identifiers and are grouped into milestones. This is a plannin
 | M14 | Independent Acceptance & Release | M14 | 1.3.0 | **Closed 2026-12-23 (D-287): local production acceptance GO at `0510304`.** Review of `e1a286b` (D-279), stop commands bound to one start (D-284), optimization gate open for iOS 26.5 (23F73) iPhone (D-285), targeted audit in a separate session (D-286), signed and notarized candidate installed on the reference Mac. Report `docs/phases/m14-report.md`. Published 2026-12-23 as 1.3.0 (M15, D-288) |
 | v1.4.0 M15-B | Production cleanup preparation | v1.4.0 | 1.4.0 | **Conditionally accepted 2026-12-24 at `f2aae05` (D-293), not a release acceptance.** Audit CONDITIONAL GO; report `docs/phases/v1.4.0-m15-b-report.md`. The production cleanup gate stays closed |
 | v1.4.0 M15-C | Smart Optimize & first verified real-world cleanup | v1.4.0 | 1.4.0 | **Implemented 2026-12-24 (D-294–D-298), not complete:** V-2601, the first cleanup of a real project folder, waits for the PO's approval of the folder. TD-3103 and TD-3104 closed. Report `docs/phases/v1.4.0-m15-c-report.md`. The production cleanup gate stays closed |
+| v1.4.0 M16 | Guided cleanup, tool names | v1.4.0 | 1.4.0 | **Implemented 2026-12-24 (D-300, D-301), not accepted.** S-3107 moved behind v1.4.0. Report `docs/phases/v1.4.0-m16-m17-report.md` |
+| v1.4.0 M17 | Memory | v1.4.0 | 1.4.0 | **Implemented 2026-12-24 (D-299, S-3109), not accepted.** S-3110 and S-3111 moved behind v1.4.0. Same report |
+| v1.4.0 M18 | Acceptance and release | v1.4.0 | 1.4.0 | **Preparation started.** Open: V-2601, gate decision, V-2603, V-3101, V-3103, Codex audit (`docs/reviews/v1.4.0-m18-codex-audit-brief.md`), PO acceptance |
 
 ## M8 milestones and acceptance criteria (D-167; M8-B restricted by D-171/D-172)
 

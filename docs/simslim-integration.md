@@ -74,7 +74,7 @@ protocol OptimizationProvider {
 
 ## 5. Licensing and distribution
 
-- MIT: we can invoke it as an external CLI with no obligations; we can also vendor code with attribution — **not planned** (external provider keeps boundaries and avoids Go toolchain in our build).
+- MIT: we can invoke it as an external CLI with no obligations; we can also vendor code with attribution. No program code is included; since D-299 the reviewed **service list** is, with the notice in `THIRD_PARTY_NOTICES.md`.
 - SimSlim's README promotes MobAI (commercial). No license impact; note for brand neutrality.
 - Dependency risks: single-maintainer-org project, rapid release cadence (v0.16.0, last commit same day), CLI output may change → version gate and JSON contract tests.
 
@@ -149,7 +149,7 @@ Loadvian stops an explicit list of background services in a **running** simulato
 | Stop | `/usr/bin/xcrun simctl spawn <UDID> launchctl bootout system/<label>`, one fixed argv per service, at most four at a time |
 | Way back | The user restarts the simulator (Simulator app: Device > Restart, or `simctl`). Loadvian runs no command for it; it holds the simulator, waits up to 10 minutes and verifies the new start (D-238) |
 | Never | `launchctl disable`/`enable`, `unload -w`, `simctl --disabledJob`, a written or replaced override file, a shell |
-| SimSlim | Supplies the reviewed service groups (`profiles --json`) and is asked nothing else. It never changes a simulator for Loadvian |
+| SimSlim | Not needed and not run (D-299). The service list derived from it is built in |
 
 The method of M9 to M9-R2 (SimSlim's persistent overrides) was removed: SimSlim cannot delete an override, so a simulator without stored overrides had no exact way back (Q-057). Writing CoreSimulator's private override file was rejected by the PO.
 
@@ -157,7 +157,7 @@ The method of M9 to M9-R2 (SimSlim's persistent overrides) was removed: SimSlim 
 
 | Gate | Value |
 |---|---|
-| Service list | Exactly the verified SimSlim 0.16.0 build: SHA-256 of the executable and of its `profiles --json` output (`SimSlimTrust.releases`), run from a private copy (`~/Library/Application Support/Loadvian/tools`, 0700/0500, hashed before every use). Needed to optimize, not to restore |
+| Service list | Built in (`BuiltInServiceCatalog`, D-299) and pinned by its SHA-256 in a test. Until 1.3.0: the output of exactly the verified SimSlim 0.16.0 build |
 | Runtime | Exact match of system version, build and device family with a row of `OptimizationCompatibility` (D-236). Only row: **iOS 26.5 (23F73), iPhone**. Checked in the preview and again under the hold, before the first command. Every other iOS runtime can be read (`status`, memory), recovered and restored, not optimized |
 | Start of the simulator | The approved one, compared by the service at `reserve` and `begin` and by the client before each command (D-235, §10.4) |
 | Boot state | Booted; otherwise `not_running` |
