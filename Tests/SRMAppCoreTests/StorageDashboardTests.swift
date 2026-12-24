@@ -74,7 +74,7 @@ final class StorageDashboardTests: XCTestCase {
         keys += CleanupBlocker.allCases.map { "cleanup.blocker.\($0.rawValue)" }
         keys += CleanupOperation.allCases.map { "cleanup.op.\($0.rawValue)" }
         keys += CleanupPreflightFailure.allCases.map { "cleanup.preflight.\($0.rawValue)" }
-        keys += ["moved_to_trash", "deleted", "refused", "failed", "cancelled", "uncertain"].map { "cleanup.outcome.\($0)" }
+        keys += ["moved_to_trash", "deleted", "refused", "failed", "cancelled", "uncertain", "preserved", "partially_deleted", "nothing_removed"].map { "cleanup.outcome.\($0)" }
         keys += ["regenerated_on_demand", "cold_build", "reindex", "redownload", "recreate_device", "user_data_loss",
                  "symbolication_loss", "diagnostics_loss", "unknown"].map { "cleanup.cost.\($0)" }
         keys += ["recoverable_from_trash", "irreversible", "not_executable"].map { "cleanup.rev.\($0)" }
@@ -85,6 +85,7 @@ final class StorageDashboardTests: XCTestCase {
         keys += ProjectActivityProblem.allCases.map { "cleanup.code.\($0.rawValue)" }
         // M19
         keys += [CleanupPathProblem.toolMissing, .toolUnverified, .alreadyEmpty, .recentlyChanged].map { "cleanup.code.\($0.rawValue)" }
+        keys += ["cleanup.code.rest_left", "cleanup.code.nothing_removed", "cleanup.result.left", "cleanup.result.kept", "cleanup.result.added"]
         keys += DiscoveryClass.allCases.map { "discover.class.\($0.rawValue)" } + DiscoveryReason.allCases.map { "discover.reason.\($0.rawValue)" }
         keys += ["entry_budget", "duration_budget", "pressure_unsafe", "cancelled", "unreadable"].map { "discover.stop.\($0)" }
         keys += QuitRefusal.allCases.map { "quit.refusal.\($0.rawValue)" }

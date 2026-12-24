@@ -338,7 +338,7 @@ public enum CleanupReviewBuilder {
             target: .packageCache(tool: tool), category: .packageCache, label: tool.name, location: tool.displayLocation, cleanupClass: cls,
             operation: cls == .potentiallyEligible ? .cleanPackageCache : nil, blockers: b,
             reasons: [StorageReason(.categoryBaseline, ["category": StorageCategory.packageCache.rawValue])],
-            risk: tool.support == .protected ? .protected : .medium, allocatedBytes: bytes, reclaimableUpperBytes: bytes,
+            risk: tool.support == .protected ? .protected : .medium, allocatedBytes: bytes, reclaimableUpperBytes: f.removableBytes ?? bytes,
             recreationCosts: [.redownload], dataLoss: false, reversibility: cls == .potentiallyEligible ? .irreversible : .notExecutable,
             measuredAt: bytes == nil ? nil : f.measuredAt)
         c.lastUsed = f.newest

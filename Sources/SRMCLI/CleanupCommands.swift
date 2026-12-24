@@ -742,7 +742,14 @@ enum CleanupCLI {
         static func removal(_ s: CleanupRemovalStats?) -> String {
             guard let s else { return "  removed:   unknown (the operation was interrupted)\n" }
             return "  removed:   \(s.deleted) entries, failed \(s.failed), skipped \(s.skipped)\n"
-                + "  size:      \(size(s.logicalBytes)) logical, \(size(s.allocatedBytes)) on disk\n"
+                + "  size:      \(size(s.logicalBytes)) logical, \(size(s.allocatedBytes)) on disk\n" + (s.rest.map(rest) ?? "")
+        }
+
+        static func rest(_ r: CleanupRemovalStats.Rest) -> String {
+            var s = "  left over: \(r.left) files, \(size(r.leftBytes)) on disk\n"
+            if r.kept > 0 { s += "  kept:      \(r.kept) files, \(size(r.keptBytes)) on disk, which the tool keeps by design\n" }
+            if r.added > 0 { s += "  new:       \(r.added) files, written since the approval\n" }
+            return s
         }
 
         static func outcome(_ o: CleanupOutcome?, _ code: String?) -> String {
@@ -752,6 +759,7 @@ enum CleanupCLI {
             case .movedToTrash: "Moved to the Trash; no space is freed until you empty it"
             case .refused: "Refused; nothing was deleted"
             case .cancelled: "Cancelled; nothing was deleted"
+            case .failed where code == "nothing_removed": "Nothing was removed"
             case .failed: "Failed"
             case .uncertain: "The result could not be established"
             case .preserved: "Nothing was deleted; the folder is kept in Loadvian's staging folder because a new one has its name"

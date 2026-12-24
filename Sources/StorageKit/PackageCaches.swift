@@ -81,6 +81,29 @@ public enum PackageTool: String, Sendable, Hashable, Codable, CaseIterable {
     }
 }
 
+extension PackageTool {
+    /// What the tool's own command leaves by design (D-414): its state, no packages. Such a file neither counts as left over nor
+    /// makes an otherwise empty cache worth cleaning. Everything that is not named here and stays makes the result partial.
+    func isExpectedRest(_ path: String) -> Bool {
+        switch self {
+        // `purge-cache` removes packages, downloads and `manifest.db`. It keeps notes of the last manifest builds, the side files of
+        // that database and the list of package collections.
+        case .swiftpm:
+            path.hasPrefix("manifests/ManifestLoading/") || ["manifests/manifest.db-shm", "manifests/manifest.db-wal"].contains(path)
+                || ["package-collection.db", "package-collection.db-shm", "package-collection.db-wal"].contains(path)
+        // When pip last looked for a newer version of itself.
+        case .pip: path.hasPrefix("selfcheck/")
+        // uv keeps its lock so that waiting processes find the same one.
+        case .uv: path == ".lock"
+        case .npm, .yarn, .composer, .pnpm, .yarnBerry, .homebrew: false
+        }
+    }
+
+    /// Written by a newer version of the tool, and unknown to the versions whose command was checked: they would leave it.
+    /// pip 23.3 and later write `http-v2`; `pip cache purge` of 21.2 removes `http` and wheels only (TD-4011).
+    func isNewerFormat(_ path: String) -> Bool { self == .pip && path.hasPrefix("http-v2/") }
+}
+
 /// The program that would run, as it was when the user reviewed it. An update or a replaced file needs a new approval.
 public struct PackageToolIdentity: Sendable, Hashable, Codable {
     public var version: String
@@ -109,9 +132,12 @@ public struct PackageCacheFinding: Sendable, Hashable, Codable, Identifiable {
     public var measuredAt: Date
     /// Loadvian found the program that would clean it.
     public var programFound: Bool
+    /// On disk, without what the tool keeps by design: the most its command can free (D-414).
+    public var removableBytes: UInt64?
 
-    public init(tool: PackageTool, content: BuildTreeSummary?, newest: Date?, problem: CleanupPathProblem?, measuredAt: Date, programFound: Bool) {
+    public init(tool: PackageTool, content: BuildTreeSummary?, newest: Date?, problem: CleanupPathProblem?, measuredAt: Date, programFound: Bool, removableBytes: UInt64? = nil) {
         self.programFound = programFound
+        self.removableBytes = removableBytes
         self.tool = tool
         self.content = content
         self.newest = newest
@@ -132,9 +158,30 @@ public enum PackageCacheInspector {
         public var parent: FileIdentity
         public var content: BuildTreeSummary
         public var newest: Date
+        /// Files and links that the tool's command is expected to remove.
+        public var removable: Int
+        public var removableBytes: UInt64
+        /// Something in it is in a format that the checked versions of the tool do not know.
+        public var newerFormat: Bool
+    }
+
+    /// One file, link or folder of a listing, by its file number: APFS never gives a number to another file, so a file that was
+    /// only moved inside the cache is not taken for a removed one.
+    struct Item {
+        /// Several names of one file.
+        var names = 1
+        var folder: Bool
+        var expected: Bool
+        var logical: UInt64
+        var allocated: UInt64
     }
 
     public static func observe(_ tool: PackageTool, home: String, isCancelled: () -> Bool = { false }) -> Result<Observation, CleanupPathProblem> {
+        list(tool, home: home, record: false, isCancelled: isCancelled).map(\.0)
+    }
+
+    /// - Parameter record: also returns every entry, to compare two listings.
+    static func list(_ tool: PackageTool, home: String, record: Bool, isCancelled: () -> Bool = { false }) -> Result<(Observation, [UInt64: Item]), CleanupPathProblem> {
         let path = home + "/" + tool.relativePath
         let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
         guard fd >= 0 else {
@@ -146,12 +193,12 @@ public enum PackageCacheInspector {
         guard fstat(fd, &st) == 0, fstatat(fd, "..", &up, AT_SYMLINK_NOFOLLOW) == 0 else { return .failure(.unreadable) }
         guard st.st_uid == getuid() else { return .failure(.notOwned) }
         guard st.st_dev == up.st_dev else { return .failure(.differentVolume) }
-        var walk = Walk(device: st.st_dev)
+        var walk = Walk(tool: tool, device: st.st_dev, record: record)
         walk.note(st)
         if let p = walk.directory(fd, path: "", depth: 0, isCancelled: isCancelled) { return .failure(p) }
         walk.summary.digest = walk.hash.finalize().map { String(format: "%02x", $0) }.joined()
-        return .success(Observation(path: path, cache: StagingArea.identity(st), parent: StagingArea.identity(up), content: walk.summary,
-                                    newest: Date(timeIntervalSince1970: walk.newest)))
+        return .success((Observation(path: path, cache: StagingArea.identity(st), parent: StagingArea.identity(up), content: walk.summary,
+                                    newest: Date(timeIntervalSince1970: walk.newest), removable: walk.removable, removableBytes: walk.removableBytes, newerFormat: walk.newerFormat), walk.items))
     }
 
     /// Every cache that exists, one after the other.
@@ -159,7 +206,7 @@ public enum PackageCacheInspector {
         tools.compactMap { tool in
             let found = tool.support == .native && locator.locate(tool) != nil
             switch observe(tool, home: home, isCancelled: isCancelled) {
-            case .success(let o): return PackageCacheFinding(tool: tool, content: o.content, newest: o.newest, problem: nil, measuredAt: now, programFound: found)
+            case .success(let o): return PackageCacheFinding(tool: tool, content: o.content, newest: o.newest, problem: nil, measuredAt: now, programFound: found, removableBytes: o.removableBytes)
             case .failure(.missing): return nil
             case .failure(let p): return PackageCacheFinding(tool: tool, content: nil, newest: nil, problem: p, measuredAt: now, programFound: found)
             }
@@ -167,12 +214,22 @@ public enum PackageCacheInspector {
     }
 
     private struct Walk {
+        let tool: PackageTool
         let device: dev_t
+        let record: Bool
+        var items: [UInt64: Item] = [:]
+        var removable = 0
+        var removableBytes: UInt64 = 0
+        var newerFormat = false
         var summary = BuildTreeSummary()
         var hash = SHA256()
         var newest: Double = 0
 
-        init(device: dev_t) { self.device = device }
+        init(tool: PackageTool, device: dev_t, record: Bool) {
+            self.tool = tool
+            self.device = device
+            self.record = record
+        }
 
         mutating func note(_ st: stat) { newest = max(newest, Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9) }
 
@@ -187,6 +244,17 @@ public enum PackageCacheInspector {
                 let relative = path.isEmpty ? name : path + "/" + name
                 hash.update(data: BuildManifest.line(relative, st))
                 note(st)
+                let type = st.st_mode & S_IFMT, expected = tool.isExpectedRest(relative)
+                if type != S_IFDIR {
+                    if !expected { removable += 1 }
+                    if tool.isNewerFormat(relative) { newerFormat = true }
+                }
+                if record {
+                    let single = type == S_IFREG && st.st_nlink == 1
+                    items[UInt64(st.st_ino), default: Item(names: 0, folder: type == S_IFDIR, expected: expected,
+                                                          logical: single ? UInt64(max(st.st_size, 0)) : 0,
+                                                          allocated: single ? UInt64(max(st.st_blocks, 0)) * 512 : 0)].names += 1
+                }
                 switch st.st_mode & S_IFMT {
                 case S_IFDIR:
                     summary.directories += 1
@@ -201,6 +269,7 @@ public enum PackageCacheInspector {
                     } else {
                         summary.logicalBytes &+= UInt64(max(st.st_size, 0))
                         summary.allocatedBytes &+= UInt64(max(st.st_blocks, 0)) * 512
+                        if !expected { removableBytes &+= UInt64(max(st.st_blocks, 0)) * 512 }
                     }
                 case S_IFLNK: summary.symbolicLinks += 1
                 default: return .unexpectedContent
@@ -317,10 +386,11 @@ public struct PackageToolLocator: Sendable {
 public enum PackageCacheCleanResult: Sendable, Hashable {
     /// Nothing was started.
     case refused(String)
-    /// The tool ran and the folder is as before.
+    /// The tool ran and every approved file is still there.
     case unchanged(String)
-    case cleaned(CleanupRemovalStats)
-    /// The tool stopped early; the rest is still a working cache.
+    /// Nothing of what was approved is left, except what the tool keeps by design. `code`: what the tool said nevertheless.
+    case cleaned(CleanupRemovalStats, code: String? = nil)
+    /// Approved files are left, whatever the tool said; the rest is still a working cache.
     case partial(CleanupRemovalStats, String)
     case uncertain(String)
 }
@@ -410,7 +480,9 @@ public struct PackageCacheCleaner: Sendable {
         case .success(let v): o = v
         case .failure(let p): return .failure(p)
         }
-        guard o.content.files > 0 else { return .failure(.alreadyEmpty) }
+        guard o.removable > 0 else { return .failure(.alreadyEmpty) }
+        // The command would leave most of it and still report success.
+        guard !o.newerFormat else { return .failure(.toolUnverified) }
         if now().timeIntervalSince(o.newest) < PackageCacheInspector.quietPeriod { return .failure(.recentlyChanged) }
         return .success(.packageCache(tool: tool, canonicalPath: o.path, cache: o.cache, root: o.parent, content: o.content, program: id))
     }
@@ -465,7 +537,7 @@ public struct PackageCacheCleaner: Sendable {
             case .unknown: return .refused("open_files_unknown")
             }
             if let b = busy() { return .refused(b) }
-            guard case .success(let o) = PackageCacheInspector.observe(tool, home: home), o.path == path, o.cache == cache, o.content == before else {
+            guard case .success(let (o, listed)) = PackageCacheInspector.list(tool, home: home, record: true), o.path == path, o.cache == cache, o.content == before else {
                 return .refused("content_changed")
             }
             guard commit(dir) else { return .refused("journal_failed") }
@@ -482,25 +554,44 @@ public struct PackageCacheCleaner: Sendable {
             }.value
             // Something the tool started can outlive it. As long as it runs nobody can say what is gone.
             if isRunning(in: dir, sure: code == nil) { return .uncertain("tool_running") }
-            return judge(tool, before: before, code: code)
+            return judge(tool, before: listed, code: code)
         }
         return result ?? .refused("private_folder_failed")
     }
 
-    private func judge(_ tool: PackageTool, before: BuildTreeSummary, code: String?) -> PackageCacheCleanResult {
-        let after: BuildTreeSummary
-        switch PackageCacheInspector.observe(tool, home: home) {
-        case .success(let o): after = o.content
-        case .failure(.missing): after = BuildTreeSummary()
+    /// Compares two complete listings, entry by entry (D-414). What the tool said and how it ended decide nothing here.
+    private func judge(_ tool: PackageTool, before: [UInt64: PackageCacheInspector.Item], code: String?) -> PackageCacheCleanResult {
+        let after: [UInt64: PackageCacheInspector.Item]
+        switch PackageCacheInspector.list(tool, home: home, record: true) {
+        case .success(let (_, items)): after = items
+        case .failure(.missing): after = [:]
         case .failure: return .uncertain("unreadable")
         }
-        // Two complete listings are compared. Something added meanwhile makes the difference smaller, never larger.
         var s = CleanupRemovalStats()
-        s.deleted = max(before.entries - after.entries, 0)
-        s.logicalBytes = before.logicalBytes - min(before.logicalBytes, after.logicalBytes)
-        s.allocatedBytes = before.allocatedBytes - min(before.allocatedBytes, after.allocatedBytes)
-        if s.deleted == 0 { return .unchanged(code ?? "nothing_removed") }
-        return code.map { .partial(s, $0) } ?? .cleaned(s)
+        var (files, left, kept, added) = (0, 0, 0, 0)
+        var (leftBytes, keptBytes) = (UInt64(0), UInt64(0))
+        for (id, old) in before {
+            let still = min(after[id]?.names ?? 0, old.names)
+            let gone = old.names - still
+            s.deleted += gone
+            if old.folder { continue }
+            files += gone
+            if still == 0 {
+                s.logicalBytes &+= old.logical
+                s.allocatedBytes &+= old.allocated
+            } else if old.expected {
+                kept += still
+                keptBytes &+= old.allocated
+            } else {
+                left += still
+                leftBytes &+= old.allocated
+            }
+        }
+        // Written meanwhile, by the tool itself or by an install next to it: never approved, so neither removed nor left over.
+        for (id, new) in after where !new.folder { added += max(new.names - (before[id]?.names ?? 0), 0) }
+        s.rest = CleanupRemovalStats.Rest(left: left, leftBytes: leftBytes, kept: kept, keptBytes: keptBytes, added: added)
+        if left == 0 { return .cleaned(s, code: code) }
+        return files == 0 ? .unchanged(code ?? "nothing_removed") : .partial(s, code ?? "rest_left")
     }
 
     /// Whether a process works in the private folder: the tool starts there, and what it starts inherits it.

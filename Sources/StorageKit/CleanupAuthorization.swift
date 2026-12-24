@@ -449,6 +449,28 @@ public struct CleanupRemovalStats: Sendable, Hashable, Codable {
     /// Sizes of the removed files with one hard link. `allocatedBytes` is an upper bound of what the volume gets back.
     public var logicalBytes: UInt64 = 0
     public var allocatedBytes: UInt64 = 0
+    /// M20-R1, caches of package tools only: what is still there.
+    public var rest: Rest?
+
+    /// Files and links after a tool's command, compared with the approved list. Sizes are on disk.
+    public struct Rest: Sendable, Hashable, Codable {
+        /// Approved, and the tool should have removed them.
+        public var left: Int
+        public var leftBytes: UInt64
+        /// The tool keeps these by design.
+        public var kept: Int
+        public var keptBytes: UInt64
+        /// New since the approval.
+        public var added: Int
+
+        public init(left: Int, leftBytes: UInt64, kept: Int, keptBytes: UInt64, added: Int) {
+            self.left = left
+            self.leftBytes = leftBytes
+            self.kept = kept
+            self.keptBytes = keptBytes
+            self.added = added
+        }
+    }
 
     public init() {}
 }
@@ -498,6 +520,21 @@ public struct CleanupItemResult: Sendable, Hashable, Codable, Identifiable {
         self.removal = removal
         self.operationID = operationID
         self.recordSaved = recordSaved
+    }
+
+    /// How the result is named to the user: complete, partly, nothing removed, failed or not established. "Nothing removed" is
+    /// a failure whose code says so; the stored outcomes stay the ones older versions can read.
+    public var verdict: String {
+        outcome == .failed && errorCode == "nothing_removed" ? "nothing_removed" : outcome.rawValue
+    }
+
+    /// A rest in Loadvian's staging folder, or an outcome nobody knows. What a package tool left is an ordinary cache.
+    public var needsRecovery: Bool {
+        switch outcome {
+        case .uncertain, .preserved: true
+        case .partiallyDeleted, .failed: operation != .cleanPackageCache
+        case .deleted, .movedToTrash, .refused, .cancelled: false
+        }
     }
 
     public var observedFreeDelta: Int64? {

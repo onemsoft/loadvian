@@ -91,6 +91,20 @@ final class PackageCacheCommandTests: XCTestCase {
         let result = try XCTUnwrap(r.1["result"] as? [String: Any])
         XCTAssertEqual(result["outcome"] as? String, "partially_deleted")
         XCTAssertEqual((result["removal"] as? [String: Any])?["logicalBytes"] as? Int, 200_000)
+        // The same with a success of the tool: exit code, data, record, history and text all say "partly" (F-2).
+        try fill(".npm/_cacache")
+        try useFakeNpm("rm -rf \"$c/_cacache/content/0\"")
+        r = try await run()
+        XCTAssertEqual(r.0, .partial)
+        let rest = try XCTUnwrap(r.1["result"] as? [String: Any]), id = try XCTUnwrap(rest["operationID"] as? String)
+        XCTAssertEqual([rest["outcome"] as? String, rest["errorCode"] as? String], ["partially_deleted", "rest_left"])
+        let stored = try XCTUnwrap(base.journal.load(id)?.result)
+        XCTAssertEqual(stored.outcome, .partiallyDeleted)
+        XCTAssertEqual([stored.removal?.rest?.left, stored.removal?.rest?.kept, stored.removal?.rest?.added], [4, 0, 0])
+        let shown = CleanupCLI.Text.run(.init(result: stored, endConfirmed: true))
+        XCTAssertTrue(shown.contains("Only a part was deleted (rest_left)") && shown.contains("left over: 4 files"), shown)
+        let past = try await base.cli(["history"])
+        XCTAssertEqual((past.1["operations"] as? [[String: Any]])?.first { $0["id"] as? String == id }?["outcome"] as? String, "partially_deleted")
         XCTAssertTrue(base.journal.all().records.allSatisfy { !$0.hasLeftover }, "the rest is a working cache, not a leftover")
         let open = try await base.holds()
         XCTAssertEqual(open.count, 0)
@@ -337,9 +351,19 @@ final class PackageCacheCommandTests: XCTestCase {
         }
         base.system = CleanupCommandTests.System(live, root: base.system.root)
         var tested: [String] = []
-        for tool in PackageTool.allCases where tool.support == .native {
+        // pip a second time with a file that it does not know: it ends well and leaves it (TD-4011).
+        let runs = PackageTool.allCases.filter { $0.support == .native }.map { ($0, false) } + [(.pip, true)]
+        for (tool, foreign) in runs {
             try fillRealistic(tool)
             try plantDecoys(besides: tool)
+            let unknown = home + "/" + tool.relativePath + "/decoy"
+            if tool == .pip {
+                try? fm.removeItem(atPath: unknown)
+                if foreign { try "decoy".write(toFile: unknown, atomically: true, encoding: .utf8) }
+                for p in [unknown, home + "/" + tool.relativePath] where fm.fileExists(atPath: p) {
+                    try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: p)
+                }
+            }
             switch await base.system.observePackageCache(tool) {
             case .success: break
             // Not installed, or a version that was not checked. Everything else is a failure, not a skip.
@@ -353,8 +377,11 @@ final class PackageCacheCommandTests: XCTestCase {
             XCTAssertEqual(Set(before.keys).symmetricDifference(after.keys).sorted(), [], "\(tool.rawValue) added or removed something else")
             XCTAssertEqual(before.filter { after[$0.key] != $0.value }.keys.sorted(), [], "\(tool.rawValue) changed something else")
             let result = data["result"] as? [String: Any]
-            XCTAssertEqual(code, .success, "\(tool.rawValue) \(data) \(error ?? "")")
-            XCTAssertEqual(result?["outcome"] as? String, "deleted", tool.rawValue)
+            XCTAssertEqual(code, foreign ? .partial : .success, "\(tool.rawValue) \(data) \(error ?? "")")
+            XCTAssertEqual(result?["outcome"] as? String, foreign ? "partially_deleted" : "deleted", tool.rawValue)
+            let rest = (result?["removal"] as? [String: Any])?["rest"] as? [String: Any]
+            XCTAssertEqual(rest?["left"] as? Int, foreign ? 1 : 0, tool.rawValue)
+            XCTAssertEqual(fm.fileExists(atPath: unknown), foreign, tool.rawValue)
             let record = base.journal.load(result?["operationID"] as? String ?? "")
             XCTAssertEqual(record?.phase, .finished, tool.rawValue)
             let folder = try XCTUnwrap(record?.toolFolder)

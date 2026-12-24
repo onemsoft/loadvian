@@ -20322,13 +20322,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uncertain"
+            "value": "Result not verified"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Belirsiz"
+            "value": "Sonuç doğrulanamadı"
           }
         }
       }
@@ -39352,6 +39352,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bilinmiyor"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.nothing_removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing removed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir şey silinmedi"
+          }
+        }
+      }
+    },
+    "cleanup.code.rest_left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tool left a part of its cache. It goes on using what is left"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç, önbelleğinin bir bölümünü bıraktı. Kalanı kullanmayı sürdürür"
+          }
+        }
+      }
+    },
+    "cleanup.result.left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "left over: %@ files, %@ on disk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geride kalan: %@ dosya, diskte %@"
+          }
+        }
+      }
+    },
+    "cleanup.result.kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kept by the tool on purpose: %@ files, %@ on disk"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "aracın bilerek tuttuğu: %@ dosya, diskte %@"
+          }
+        }
+      }
+    },
+    "cleanup.result.added": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new since the approval: %@ files"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "onaydan sonra eklenen: %@ dosya"
           }
         }
       }

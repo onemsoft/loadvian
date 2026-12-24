@@ -429,6 +429,25 @@ final class CleanupRunSummaryTests: XCTestCase {
         XCTAssertTrue(s.needsRecovery)
     }
 
+    /// D-414: what a package tool left is an ordinary cache; nothing has to be recovered, and it is never counted as complete.
+    func testAPartlyEmptiedCacheIsNeitherCompleteNorInNeedOfRecovery() {
+        func cache(_ o: CleanupOutcome, _ code: String?, removed: UInt64? = nil) -> CleanupItemResult {
+            var r = result(o, removed: removed, code: code)
+            (r.operation, r.target) = (.cleanPackageCache, .packageCache(tool: .pip))
+            return r
+        }
+        let partial = CleanupRunSummary([cache(.partiallyDeleted, "rest_left", removed: 10)])
+        XCTAssertEqual([partial.items, partial.deleted, partial.partial], [1, 0, 1])
+        XCTAssertEqual(partial.reasons, ["rest_left"])
+        XCTAssertFalse(partial.needsRecovery)
+        XCTAssertFalse(CleanupRunSummary([cache(.failed, "nothing_removed")]).needsRecovery)
+        XCTAssertTrue(CleanupRunSummary([cache(.uncertain, "unreadable")]).needsRecovery)
+        XCTAssertTrue(CleanupRunSummary([result(.failed)]).needsRecovery)
+        XCTAssertEqual(CleanupRunSummary([cache(.deleted, "tool_timeout", removed: 1)]).reasons, [])
+        XCTAssertEqual([cache(.failed, "nothing_removed"), cache(.failed, "tool_failed"), cache(.partiallyDeleted, "rest_left"), cache(.uncertain, "unreadable"), cache(.deleted, nil)].map(\.verdict),
+                       ["nothing_removed", "failed", "partially_deleted", "uncertain", "deleted"])
+    }
+
     func testAGainIsNeverInvented() {
         XCTAssertEqual(CleanupRunSummary([result(.refused)], goalBytes: 1).gain, .nothingRemoved)
         let unmeasured = CleanupRunSummary([result(.deleted, removed: 500, before: 1, after: 501), result(.deleted, removed: 500)], goalBytes: 1)

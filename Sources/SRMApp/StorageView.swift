@@ -820,9 +820,9 @@ struct ResultsCard: View {
                     HStack {
                         Text(r.label).lineLimit(1)
                         Spacer()
-                        StatusPill(level: level(r.outcome), text: L("cleanup.outcome.\(r.outcome.rawValue)"), showsSymbol: false)
+                        StatusPill(level: level(r.outcome), text: L("cleanup.outcome.\(r.verdict)"), showsSymbol: false)
                     }
-                    Text(detail(r)).font(DS.Font.caption).foregroundStyle(.secondary).lineLimit(3)
+                    Text(detail(r)).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, 2)
             }
@@ -849,6 +849,11 @@ struct ResultsCard: View {
         if let s = r.removal {
             parts.append(L("cleanup.result.removed", Fmt.count(s.deleted), Fmt.count(s.failed), Fmt.count(s.skipped)))
             parts.append(L("cleanup.result.removedSize", Fmt.diskBytes(s.logicalBytes), Fmt.diskBytes(s.allocatedBytes)))
+            if let t = s.rest {
+                if t.left > 0 { parts.append(L("cleanup.result.left", Fmt.count(t.left), Fmt.diskBytes(t.leftBytes))) }
+                if t.kept > 0 { parts.append(L("cleanup.result.kept", Fmt.count(t.kept), Fmt.diskBytes(t.keptBytes))) }
+                if t.added > 0 { parts.append(L("cleanup.result.added", Fmt.count(t.added))) }
+            }
         } else if let e = r.estimatedBytes { parts.append(L("cleanup.result.estimate", Fmt.diskBytes(e))) }
         if let d = r.observedFreeDelta { parts.append(L("cleanup.result.observed", Fmt.bytes(d))) }
         if !r.failures.isEmpty { parts.append(r.failures.map { L("cleanup.preflight.\($0.rawValue)") }.joined(separator: ", ")) }

@@ -75,8 +75,8 @@ public struct CleanupRunSummary: Sendable, Hashable, Codable {
         partial = results.filter { $0.outcome == .partiallyDeleted }.count
         untouched = results.filter { [.refused, .cancelled].contains($0.outcome) }.count
         unsettled = results.filter { [.failed, .uncertain, .preserved].contains($0.outcome) }.count
-        reasons = Array(Set(results.flatMap { r in r.failures.isEmpty ? [r.errorCode].compactMap { $0 } : r.failures.map(\.rawValue) })).sorted()
-        needsRecovery = partial > 0 || unsettled > 0
+        reasons = Array(Set(results.filter { $0.outcome != .deleted }.flatMap { r in r.failures.isEmpty ? [r.errorCode].compactMap { $0 } : r.failures.map(\.rawValue) })).sorted()
+        needsRecovery = results.contains(where: \.needsRecovery)
         gain = if removed.isEmpty { .nothingRemoved } else if let d = observedFreeDelta {
             // A tenth of difference is ordinary bookkeeping of the file system.
             switch Double(d) - Double(removedBytes) {

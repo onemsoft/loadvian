@@ -608,7 +608,7 @@ public struct CleanupExecutor: Sendable {
         switch r {
         case .refused(let c): (.refused, .notStarted, c, nil)
         case .unchanged(let c): (.failed, .completed, c, nil)
-        case .cleaned(let s): (.deleted, .completed, nil, s)
+        case .cleaned(let s, let c): (.deleted, .completed, c, s)
         case .partial(let s, let c): (.partiallyDeleted, .completed, c, s)
         case .uncertain(let c): (.uncertain, .uncertain, c, nil)
         }

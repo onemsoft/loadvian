@@ -123,15 +123,108 @@ final class PackageCacheTests: XCTestCase {
         }
     }
 
+    /// Runs a closure in place of the tool.
+    struct Runner: CommandRunner {
+        let body: @Sendable (CommandSpec) throws -> Void
+        func run(_ spec: CommandSpec) async throws -> CommandResult {
+            try body(spec)
+            return CommandResult(label: spec.label, termination: .exited(0), stdout: Data(), stderr: Data())
+        }
+    }
+
+    static let versions: [PackageTool: String] = [.npm: "11.21.3", .composer: "2.11.3", .pip: "21.2.4", .uv: "0.14.0", .yarn: "1.22.22"]
+
+    /// Empties the synthetic cache of `tool` after `files` were put there; `body` gets the folder of the cache.
+    func clean(_ tool: PackageTool, _ files: [String], _ body: @escaping @Sendable (String) throws -> Void) async throws -> PackageCacheCleanResult {
+        let cache = home + "/" + tool.relativePath
+        try? fm.removeItem(atPath: cache)
+        for f in files { try write(tool.relativePath + "/" + f, 5_000) }
+        for f in try fm.subpathsOfDirectory(atPath: cache) + [""] {
+            try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: cache + "/" + f)
+        }
+        try write("tool.sh")
+        let program = PackageToolProgram(files: ["/bin/sh", home + "/tool.sh"], version: Self.versions[tool])
+        let c = PackageCacheCleaner(home: home, runner: Runner { _ in try body(cache) }, locator: PackageToolLocator(home: home, overrides: [tool: program]),
+                                    toolchain: { BuildToolchain(version: "27.3", build: "27C47") }, openUse: { _ in .none })
+        return await c.clean(tool, approved: try await c.observe(tool).get(), busy: { nil }, commit: { _ in true })
+    }
+
+    /// M20-R1, F-2 (D-414): a tool that reports success has cleaned its cache only when nothing approved is left.
+    func testSuccessIsJudgedByWhatIsLeft() async throws {
+        let rests: [PackageTool: [String]] = [
+            .swiftpm: ["manifests/ManifestLoading/a.dia", "manifests/manifest.db-shm", "manifests/manifest.db-wal", "package-collection.db"],
+            .pip: ["selfcheck/x"], .uv: [".lock"], .npm: [], .composer: [], .yarn: [],
+        ]
+        for tool in PackageTool.allCases where tool.support == .native {
+            let kept = try XCTUnwrap(rests[tool]), files = ["packages/a", "packages/b", "packages/c"]
+            var r = try await clean(tool, files + kept) { try FileManager.default.removeItem(atPath: $0 + "/packages") }
+            guard case .cleaned(let s, nil) = r else { return XCTFail("\(tool) \(r)") }
+            XCTAssertEqual([s.deleted, Int(s.logicalBytes), s.rest!.left, s.rest!.kept, s.rest!.added], [4, 15_000, 0, kept.count, 0], tool.rawValue)
+
+            // The command ends well and leaves one package.
+            r = try await clean(tool, files + kept) { for f in ["a", "b"] { unlink($0 + "/packages/" + f) } }
+            guard case .partial(let p, "rest_left") = r else { return XCTFail("\(tool) \(r)") }
+            XCTAssertEqual([p.deleted, Int(p.logicalBytes), p.rest!.left, p.rest!.kept], [2, 10_000, 1, kept.count], tool.rawValue)
+            XCTAssertEqual(p.allocatedBytes, 2 * p.rest!.leftBytes)
+
+            r = try await clean(tool, files + kept) { _ in }
+            XCTAssertEqual(r, .unchanged("nothing_removed"), tool.rawValue)
+        }
+    }
+
+    func testOtherChangesDoNotHideWhatIsLeft() async throws {
+        let files = ["x/a", "x/b"]
+        // New files, more than were removed: counting alone would say that nothing happened.
+        var r = try await clean(.npm, files) { c in
+            unlink(c + "/x/a")
+            for i in 0..<5 { FileManager.default.createFile(atPath: c + "/new\(i)", contents: Data(count: 90_000)) }
+        }
+        guard case .partial(let s, "rest_left") = r else { return XCTFail("\(r)") }
+        XCTAssertEqual([s.deleted, Int(s.logicalBytes), s.rest!.left, s.rest!.added], [1, 5_000, 1, 5])
+        // Everything approved is gone and an install filled it again.
+        r = try await clean(.npm, files) { c in
+            try FileManager.default.removeItem(atPath: c + "/x")
+            try FileManager.default.createDirectory(atPath: c + "/x", withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: c + "/x/a", contents: Data(count: 5_000))
+        }
+        guard case .cleaned(let t, nil) = r else { return XCTFail("\(r)") }
+        XCTAssertEqual([t.deleted, t.rest!.left, t.rest!.added], [3, 0, 1])
+        // Moved or rewritten is not removed.
+        r = try await clean(.npm, files) { c in
+            rename(c + "/x", c + "/old")
+            try Data(count: 1).write(to: URL(fileURLWithPath: c + "/old/a"))
+        }
+        guard case .partial(let u, _) = r else { return XCTAssertEqual(r, .unchanged("nothing_removed")) }
+        XCTAssertGreaterThan(u.rest!.left, 0)
+    }
+
+    func testAnUnreadableResultIsNeverASuccess() async throws {
+        let r = try await clean(.npm, ["x/a", "y/b"]) { c in
+            try FileManager.default.removeItem(atPath: c + "/x")
+            chmod(c + "/y", 0)
+        }
+        chmod(home + "/.npm/_cacache/y", 0o755)
+        XCTAssertEqual(r, .uncertain("unreadable"))
+        // Everything is gone although the tool ended badly: the folder counts, and what the tool said is kept.
+        let late = CommandError.timedOut(label: "npm", timeoutMilliseconds: 1)
+        guard case .cleaned(_, "tool_timeout") = try await clean(.npm, ["a"], { unlink($0 + "/a"); throw late }) else { return XCTFail("gone") }
+    }
+
+    /// TD-4011: pip 21.2 leaves the format of newer versions. Nothing is started and no other deletion takes its place.
+    func testANewerPipCacheIsRefusedAndOnlyARestIsEmpty() async throws {
+        for (files, problem) in [(["http/a", "http-v2/b"], CleanupPathProblem.toolUnverified), (["selfcheck/x"], .alreadyEmpty)] {
+            do {
+                let r = try await clean(.pip, files) { _ in XCTFail("started") }
+                XCTFail("\(r)")
+            } catch { XCTAssertEqual(error as? CleanupPathProblem, problem) }
+        }
+        let f = PackageCacheInspector.measureAll(home: home, locator: PackageToolLocator(home: home), tools: [.pip], at: Date())
+        XCTAssertEqual(f.first?.removableBytes, 0)
+        XCTAssertGreaterThan(f.first?.content?.allocatedBytes ?? 0, 0)
+    }
+
     /// M20: how a command ends decides nothing, and what is in the way right before the start does.
     func testTimeoutsLinksAndLateChanges() async throws {
-        struct Runner: CommandRunner {
-            let body: @Sendable (CommandSpec) throws -> Void
-            func run(_ spec: CommandSpec) async throws -> CommandResult {
-                try body(spec)
-                return CommandResult(label: spec.label, termination: .exited(0), stdout: Data(), stderr: Data())
-            }
-        }
         let cache = home + "/.npm/_cacache"
         try write("npm.sh")
         try write("private/keep", 7_000)
