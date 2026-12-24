@@ -1,6 +1,6 @@
 # M19 All-in-One Developer Optimization Core: plan
 
-Status: **plan accepted by the Product Owner on 2026-12-24, together with the isolated tool check (§4.1).** Nothing here is implemented yet; new production rights and cleaning real user files stay separate decisions. Requested by the Product Owner on 2026-12-24 (M19 brief with "Intelligent Storage Discovery"). Written against `1c089d8`; the implementation starts from the final v1.4.0 source.
+Status: **plan accepted by the Product Owner on 2026-12-24, together with the isolated tool check (§4.1).** Implemented and not accepted: steps A, B, C, E and F (without the simulator part). Moved out: D, G and the simulator shutdown (D-405). Result: `docs/phases/m19-report.md`. New production rights and cleaning real user files stay separate decisions. Requested by the Product Owner on 2026-12-24 (M19 brief with "Intelligent Storage Discovery"). Written against `1c089d8`; the implementation starts from the final v1.4.0 source.
 Labels: [V] verified in source, on this Mac or in vendor documentation, [A] assumption, [P] proposal, [O] open.
 IDs of this milestone start at D-401, S-4001, TD-4001, V-4001 and Q-401, so that they cannot collide with v1.4.0.
 

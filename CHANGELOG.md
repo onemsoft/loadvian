@@ -2,6 +2,15 @@
 
 All notable changes to Loadvian are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Package caches of SwiftPM, npm, pnpm, Yarn, Composer, pip, uv and Homebrew are measured. Emptying them from Loadvian is not enabled.
+- Folders and projects: dependency folders, large files, old packages, files with the same content and build data without a project, in folders you add (`loadvian discover`). Nothing is deleted.
+- What grew since an earlier storage scan.
+- Open apps with their memory; an app can be asked to quit, the ordinary way.
+
 ## [1.4.0] — unreleased
 
 Full notes: [release/v1.4.0/RELEASE_NOTES.md](release/v1.4.0/RELEASE_NOTES.md).

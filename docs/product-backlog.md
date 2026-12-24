@@ -553,3 +553,10 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | V-3102 | Observed free space with a local Time Machine snapshot present | P2 |
 | V-2603 | Repeat for the Xcode build that is current at release. The installed Xcode on 2026-12-24 is the verified 27.3 (27C47), also used in V-2601; repeat only if Xcode is updated before the release | Done for 27C47 |
 | S-3112 | Spikes: project index, module, SDK, symbol and compilation caches, old Claude Code versions | P2 |
+| S-4001 | Delete a dependency folder that can be installed again (own operation, sealed staging like build output). M19 shows it only | P1, after M19 |
+| S-4002 | Clean the Claude Code folders that the vendor lists as safe to delete. Not started | P2, after M19 |
+| S-4003 | Package caches in folders that a tool's configuration names | P3 |
+| V-4001 | The package cache path through the engine with real tools on synthetic folders: npm, Composer and pip in a marked test home; SwiftPM, Yarn 1 and uv only through the cleaner, not through approval and service. **Passed 2026-12-24** with that limit | Done, partly |
+| V-4002 | The first cleanup of a real package cache. Needs the PO's approval for that folder and an open gate | P0 before opening the gate |
+| V-4003 | Discovery by hand on a real folder; quitting a real app from the app, with and without unsaved work | P0 before a release |
+| Q-402 | Which M19 gates are opened? `CleanupReleaseGate.packageCaches` is closed | PO |
