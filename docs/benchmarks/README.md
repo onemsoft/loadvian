@@ -1,6 +1,6 @@
 # Benchmarks
 
-Loadvian publishes only measurements it has actually taken, with their conditions and limits. Current evidence: [m5-c-overhead.md](m5-c-overhead.md) (v1.0.0 release candidate, 2026-12-10).
+Loadvian publishes only measurements it has actually taken, with their conditions and limits. Current evidence: [m5-c-overhead.md](m5-c-overhead.md) (v1.0.0 release candidate, 2026-12-10). Newer development measurements, not of a release build: [m20-performance.md](m20-performance.md) (2026-12-24).
 
 ## Summary (verified, single run per state)
 
