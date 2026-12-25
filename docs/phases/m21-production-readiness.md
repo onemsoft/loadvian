@@ -1,92 +1,60 @@
 # M21 — Production Readiness planı
 
-Tarih: 2026-12-25 · Kabul edilen kaynak: `4d922f92367b3f4c5e062c2775998a39e250186d` (D-435) · Durum: **plan; hiçbir adımı başlatılmadı.**
+Tarih: 2026-12-25 · Kabul edilen geliştirme tabanı: `4d922f92367b3f4c5e062c2775998a39e250186d` (D-435) · Ürün sahibi kararı: D-436 · Hedef sürüm: 1.6.0
 
-Bu plan bir izin değildir. "Onay" sütunundaki her adım, başlamadan önce ürün sahibinin o nesne için ayrı onayını ister. Üç üretim yetkisi (`simulatorReset`, `runtimeRemoval`, `developerArtifacts`) kapalıdır. Kontrollerin ayrıntılı koşulları `docs/phases/m21-validation-plans.md` belgesindedir; burada sıra ve bağımlılık vardır.
+Ürün sahibi planı 2026-12-25'te şu değişikliklerle onayladı: Yol A ve Yol B aynı M21 kapsamında tamamlanır, Yol B sonraki sürüme kalmaz; önce kod paketi gelir; tek tam regresyon ve tek fark denetimi nihai adayda yapılır; ara sürüm imzalanmaz ve kurulmaz.
 
-## 1. Özet
+Bu belge bir silme, indirme, imza, kurulum veya yayın izni değildir. Üç yetki (`simulatorReset`, `runtimeRemoval`, `developerArtifacts`) kapalıdır. Kontrollerin nesneleri ve geçme koşulları `docs/phases/m21-validation-plans.md` belgesindedir.
 
-Açık işler iki yola ayrılır ve birbirini beklemez:
+## 1. Sıra
 
-- **Yol A, 1.6.0 yetkiler kapalı:** V-2901, V-4012, V-4011. Kaynak değişikliği gerekmez. Kontroller hata bulursa değişir.
-- **Yol B, üç yetkinin açılması:** önce tek bir kod paketi (TD-4021, TD-4022, N-1 ve Git index bütünlüğü), sonra V-4013, V-4010, V-4009.
+| Sıra | İş | Kim | Onay | Durum |
+|---|---|---|---|---|
+| 1 | Kod paketi: TD-4021, TD-4022, TD-4028 (N-1 ve Git index), V-4009 ve V-4010 için deneme yolu | Claude | verildi (D-436) | geliştirildi, hedefli testler geçti; bağımsız incelemesi 7. adımda |
+| 2 | V-4013: iki geçici iOS 27.2 simülatörü (iPhone, iPad) | Claude; kodu ürün sahibi yazar | ayrı | bekliyor |
+| 3 | V-4010: SwiftPM, sonra Xcode, sonra Next.js | Claude; kodu ürün sahibi yazar | her biri ayrı | bekliyor |
+| 4 | V-4009: ayrı geçici runtime | Claude; kodu ürün sahibi yazar | indirme ve kaldırma ayrı ayrı | bekliyor |
+| 5 | Yetki kararları: her sağlayıcı kendi kanıtıyla | Ürün sahibi | her yetki ayrı | bekliyor |
+| 6 | Nihai aday SHA | Claude | – | bekliyor |
+| 7 | Tek tam regresyon ve bağımsız fark denetimi (`4d922f9` ile nihai aday arası) | Claude ve ayrı oturum | – | bekliyor |
+| 8 | V-2901 ve V-4012: elle arayüz ve erişilebilirlik, nihai adayda | Ürün sahibi | – | bekliyor |
+| 9 | İmza, notarization, yerel kurulum | Claude | ayrı ayrı | bekliyor |
+| 10 | V-4011: imzalı ve kurulu nihai adayla uzun kullanım | Ürün sahibi kullanır, Claude ölçer | – | bekliyor |
 
-**Öneri:** önce Yol A. Depolama haritası, kurtarma planı ve iOS 27.2 desteği hiçbir yetki açılmadan kullanılabilir. Yol B daha sonraki bir sürüme kalabilir.
+Güvenlik için önemli bir bulgu çıkmadıkça tam denetim tekrarlanmaz. 8. adımda bir hata bulunursa yalnızca o fark incelenir.
 
-## 2. Sıra
+## 2. Kod paketi
 
-| Sıra | İş | Yol | Kim | Önce gereken | Onay | Neyi engeller |
-|---|---|---|---|---|---|---|
-| 1 | V-4012 ve V-2901: elle arayüz ve erişilebilirlik | A | Ürün sahibi | – | – | 1.6.0 yayını |
-| 2 | İmzalı 1.6.0 adayı ve yerel kurulum | A | Claude | 1 | imza ve kurulum, ayrı ayrı | 3 |
-| 3 | V-4011: uzun kullanım performansı | A | Ürün sahibi kullanır, Claude ölçer | 2 | – | 1.6.0 yayını |
-| 4 | Kod paketi: TD-4021, TD-4022, N-1, Git index bütünlüğü | B | Claude | – | geliştirmenin başlaması | 5, 6, 7 ve üç yetki |
-| 5 | V-4013: etkileşimli simülatör sıfırlama, kalan iOS 27.2 adımları | B | Claude; kodu ürün sahibi yazar | 4 | iki geçici simülatör | `simulatorReset` |
-| 6 | V-4010: proje çıktısı | B | Claude | 4 | her proje ayrı | `developerArtifacts`, her tür ayrı |
-| 7 | V-4009: runtime | B | Claude | 4, 5 | indirme ve kaldırma, ayrı ayrı | `runtimeRemoval` |
-
-## 3. Yol A
-
-### Adım 1 — V-4012 ve V-2901, tek oturumda
-
-- **Ne ile:** `4d922f9` kaynağından geliştirme derlemesi, yalıtılmış servis ve sentetik veri. Kurulu 1.5.0'a dokunulmaz. Onay pencereleri gerçek bir önizleme ister; bunun için işaretli deneme klasörü kullanılır.
-- **Pencere (V-4012):** ⌘W ve kırmızı düğmeyle kapatma; menü çubuğu paneli, Dock ve Window menüsünden açma. Aynı sayfa gelir, boş veya ikinci pencere açılmaz.
-- **Erişilebilirlik (V-2901):** VoiceOver sırası, yalnızca klavye, odak halkası, Reduce Motion, Increase Contrast. Kapsam: depolama haritası, kurtarma planı, runtime kartı, nedenli açık uygulamalar, temizlik onay penceresi. İngilizce ve Türkçe.
-- **Ayrıca:** onay kutusu işaretlenmeden kırmızı düğmenin etkin görünmesi (2026-12-25 tarihli günlük kullanım kaydı).
-- **Geçer:** her madde görüldü ve sonucu yazıldı. Hata bulunursa kaynak düzeltilir, yalnızca o fark incelenir ve yeni SHA için kabul istenir.
-
-### Adım 2 — İmza ve kurulum
-
-Bu planın parçası değildir, V-4011'in ön koşuludur. Kabul edilen SHA ve kapalı yetkilerle, iki ayrı onayla.
-
-### Adım 3 — V-4011
-
-- **Ne ile:** kurulu imzalı sürüm, birkaç saatlik olağan kullanım, sonra pencere kapalı.
-- **Ölçüm:** uygulama ve servisin CPU'su ve belleği (`phys_footprint`); 1.5.0 ölçümüyle aynı yöntem.
-- **Karşılaştırma:** 1.5.0'da pencere kapalıyken yaklaşık %1 CPU ve 102 MiB ölçülmüştü (TD-4020). Yeni başlatılmış uygulama 0,26–0,39 % ve 81 MiB idi.
-- **Geçer:** saatler sonra değerler yeni başlatılmış uygulamanınkine yakın kalır ve kapalı pencere için yerleşim işi görülmez.
-
-## 4. Yol B
-
-### Adım 4 — Tek kod paketi
-
-Bir kez geliştirilir, bir tam test koşusu ve yalnızca farkı kapsayan bir inceleme yapılır.
-
-| İş | Bitti sayılması için |
-|---|---|
-| **TD-4021** | Sıfırlama, runtime kaldırma ve proje çıktısı için onay yüzeyi. Yarıda kalan işlem uygulamada ve CLI'da görünür ve sonuçlandırılır; `recover` işlevlerinin çağıranı vardır. Testler her aşamada kesintiyi kapsar |
-| **TD-4022** | Son kontrol ile silme arasında başlayan bir Next.js derlemesi ya fark edilip işlem geri alınır ya da kalan risk ölçülüp yazılır. İkinci durumda karar ürün sahibinindir |
-| **N-1 (a)** | Reddedilen onay sorusu hiçbir komut ve rezervasyon başlatmaz: test |
-| **N-1 (b)** | Adı UTF-8 olmayan index girdisi "bilinmiyor" sonucu verir ve ret olur: test |
-| **Git index bütünlüğü** | Dosya sonundaki SHA-1 doğrulanır; uymayan index "bilinmiyor" olur. Git'in `index.skipHash` ayarı bu alanı sıfır bırakır; böyle bir index de "bilinmiyor" sayılır |
-| **V-4009 için deneme yolu** | Geliştirme derlemesi bugün runtime kaldırmayı her durumda reddeder. Yalnızca adı verilen geçici runtime için, yalıtılmış serviste çalışan yol |
-
-### Adım 5 — V-4013
-
-- **Nesne:** iki yeni geçici iOS 27.2 simülatörü (iPhone ve iPad), sonunda silinir. Kişisel simülatörler kullanılmaz.
-- **Kalan adımlar:** iPad'de kullanıcı yeniden başlattıktan sonra kurtarma (H); iki cihazda art arda üç tur (I); terminalde kod yazılarak gerçek `maintenance reset`.
-- **Ret denemeleri:** yanlış kod, 120 saniyeden geç yazılan kod, yanlış UDID, cihazda aktif kiralama. Kesinti ve kurtarma, TD-4021 ile birlikte.
-- H ve I adımlarının silme yetkileriyle ilgisi yoktur. Tek simülatör çifti yetsin diye buraya alındı.
-
-### Adım 6 — V-4010
-
-- **Nesne:** Xcode, SwiftPM ve Next.js için birer gerçek proje, ürün sahibi seçer. Temiz Git durumu ve tekrarlanabilir derleme gerekir.
-- **Sıra:** SwiftPM, Xcode, Next.js. Next.js, TD-4022 kapanmadan denenmez.
-- **Geçer:** yalnızca o klasör gitti, dışındaki dosyaların özetleri aynı, boş alan ölçüldü, sonraki derleme çalışıyor.
-- Her tür kendi yetkisini alır; birinin geçmesi diğerini açmaz.
-
-### Adım 7 — V-4009
-
-- **Nesne:** yalnızca bu deneme için indirilen bir runtime (yaklaşık 8 GB). **iOS 26.5 ve 27.2 asla.**
-- **Önce tek başına:** `simctl runtime delete --dry-run` çıktısı. Ayrıştırıcı reddederse durulur ve raporlanır.
-- **Neden en sonda:** en büyük indirme ve geri dönüşü en pahalı adım budur.
-
-## 5. Yetkilerin açılma koşulları
-
-| Yetki | Kod | Fiziksel kontrol |
+| İş | Ne yapıldı | Kanıt |
 |---|---|---|
-| `simulatorReset` | TD-4021, N-1 (a) | V-4013 |
-| `runtimeRemoval` | TD-4021, N-1 (a) | V-4009 |
-| `developerArtifacts` (her tür) | TD-4021, N-1 (b), Git index bütünlüğü; Next.js için ayrıca TD-4022 | V-4010, o tür |
+| **TD-4021, onay** | Uygulamada tek nesne için tek onay penceresi (simülatör, runtime, klasör, kalan bölüm); CLI'da `artifacts --remove`, `--finish`, `--leftovers`. Yetki kapalıyken düğme görünmez, CLI `not_released` ile reddeder | `ArtifactCleanupTests`, `SimulatorMaintenanceTests`, sentetik verili ekran görüntüleri |
+| **TD-4021, kurtarma** | Yarıda kalan işlem, mevcut `CleanupReconciler` içinde kendi kaydından sonuçlandırılır; ikinci bir kurtarma motoru yoktur. Tam klasör yerine döner, yarım silinen klasör gösterilir ve yalnızca yeni bir onayla bitirilir. Runtime için sonuç listeden okunur. Sıfırlamanın olup olmadığı dışarıdan bilinemez: kullanıcı bakar ve bırakır | Her aşamada kesinti testi; gerçek yalıtılmış servisle rezervasyon testi |
+| **TD-4022** | Kilit yerine atomik taşıma: klasör taşındıktan sonra Next.js'in kendi kilidi, çalışan programlar ve açık dosyalar mühürlü klasörde yeniden denetlenir. Kilidi olmayan Next.js sürümü reddedilir | Sentetik testler; gerçek Next.js 16.4.6 ile 28 zamanlama: hiçbir derleme bozulmadı (§3) |
+| **N-1 (a)** | Reddedilen onay sorusu hiçbir komut ve rezervasyon başlatmaz | `testADeclinedQuestionStartsNothing` |
+| **N-1 (b)** | Metin olmayan index girdisi "bilinmiyor" ve ret olur | `testANameThatIsNoTextIsNoAnswer` |
+| **Git index** | Sondaki SHA-1 zorunlu; bozuk, eksik, kısa, sıfır (`index.skipHash`) veya bilinmeyen uzantılı index reddedilir. Onaya bağlıdır: sonradan değişirse `git_index_changed` | `DeveloperArtifactTests` |
+| **V-4009 yolu** | `maintenance remove-runtime <id> --trial-runtime <id>:<build> --socket <yalıtılmış>`: yalnızca geliştirme derlemesi, tek görüntü ve tek build, kurulu servis çalışmıyorken; iOS 26.5 ve 27.2 hiçbir zaman | `testARuntimeTrialIsExactlyOneImage` |
+| **V-4010 yolu** | İşaretli deneme klasörünün içindeki projeler (`--test-home`) | `testTheCommandRemovesOnlyInATestHome` |
 
-Ürün sahibinin D-435 kararı gereği N-1'in iki testi ve index bütünlüğü ilgili yetkilerden önce tamamlanır. Her açılış ayrıca fark incelemesi ve ürün sahibinin ayrı kararını ister.
+**Aday:** `f308b960fa40355b2189053b9ae53323a5847794`. Sonraki commit'ler yalnızca belgedir. Etkilenen modüllerin hedefli testleri (StorageKit, SRMAppCore, SRMCLI, SRMMCP ve servisin temizlik testleri): 637 geçti, 14 atlandı, 0 başarısız. Yayın derlemesi (release) hatasız. Bu bir tam regresyon değildir; o, nihai adayda bir kez yapılacak.
+
+## 3. Next.js: ne korunur, ne korunmaz
+
+Gerçek Next.js 16.4.6 ile, bu iş için oluşturulmuş geçici bir projede ölçüldü. Bu, V-4010'un yerine geçen bir fiziksel doğrulama değildir.
+
+- 28 derleme, silmenin 0 ile 1.490 ms sonrasında başlatıldı: 22 ret, 3 silme, 3 "korundu". Bütün derlemeler başarılı bitti, kaynak dosyalar aynı kaldı.
+- Çalışan `next dev` ve `next start`, proje klasöründen veya başka yerden başlatılmış olsa da bulundu.
+- **Kalan sınır:** projeyi argümanlarında, çalışma klasöründe ve açık dosyalarında göstermeyen özel bir sunucu görülmez. Zararı: yeniden üretilebilir çıktı gider, sunucu yeniden başlatılır.
+- **Geri alma sözü yoktur.** Silme başlamadan önceki her şüphede klasör geri konur; silme başladıktan sonra klasör geri getirilemez. Onay penceresi bunu söyler.
+
+## 4. Yetkilerin açılma koşulları
+
+Bir sağlayıcının başarısı diğerini açmaz. Başarısız olan kapalı kalır ve diğerlerinin yayınını engellemez.
+
+| Yetki | Fiziksel kontrol | Sonra |
+|---|---|---|
+| `simulatorReset` | V-4013 | kanıt, fark denetimi, ürün sahibinin ayrı kararı |
+| `developerArtifacts`: `swiftpm_build` | V-4010, SwiftPM | aynı |
+| `developerArtifacts`: `xcode_build` | V-4010, Xcode | aynı |
+| `developerArtifacts`: `next_build` | V-4010, Next.js | aynı |
+| `runtimeRemoval` | V-4009 | aynı |

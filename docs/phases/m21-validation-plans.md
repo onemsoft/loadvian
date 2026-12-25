@@ -1,6 +1,6 @@
 # M21: plans for the physical checks
 
-Status: **V-2505 and V-4008 were run on 2026-12-25 with the PO's approval (results below). V-4009 to V-4012 are plans; none of them was run.** V-4013 is described with the order of all open checks in `docs/phases/m21-production-readiness.md`. Synthetic tests are no physical evidence. Each run needs the Product Owner's approval for the exact object named in it.
+Status: **V-2505 and V-4008 were run on 2026-12-25 with the PO's approval (results below). V-4009, V-4010, V-4012 and V-4013 are prepared; none of them was run.** The order is in `docs/phases/m21-production-readiness.md`. Synthetic tests are no physical evidence. Each run needs the Product Owner's approval for the exact object named in it.
 
 Common rules: development build, isolated service (`--test-namespace --state-dir --runtime-dir`), normal memory pressure, no other build, evidence written once into a new folder below `build/validation/`, stop at the first unexpected result, no repetition of a failed step without a new approval.
 
@@ -24,21 +24,39 @@ Common rules: development build, isolated service (`--test-namespace --state-dir
 - **Two runs before were refused** by the service, because its list of simulators was old; fixed (D-433).
 - **Not covered:** the typed code in a terminal (the test confirmed instead); "nothing builds or tests" was given by the test after the real refusal had been seen, because the test is itself a test run; wrong UDID, expired approval and a lease only with synthetic data. The gate stays closed.
 
-## V-4009: removal of one runtime
+## V-4013: reset through the real command, and the open steps on iOS 27.2
 
-- **Object:** a runtime downloaded only for this check, no simulator uses it. **Never iOS 26.5 (23F73) or 27.2.** Needs a separate approval for the download (about 8 GB) and for the removal.
-- **First step alone:** the dry run, to see its real output. If the parser refuses it, stop and report.
-- **Refusals first:** any booted simulator; a simulator that uses the runtime; iOS 26.5 (`required_by_loadvian`).
-- **Passed when:** exactly this image is gone, all others are there, free space measured.
-- The development gate refuses runtimes today; the trial path must be added and reviewed before.
+- **Object:** two new simulators, iOS 27.2 (24B8117), deleted afterwards: `Loadvian-M21-iPhone` (iPhone 17 Pro) and `Loadvian-M21-iPad` (iPad Pro 11-inch M5). The three personal simulators (`D6C71C2A…`, `BBB91217…`, `96AF3309…`) are no objects; the gate of the development build allows only names that begin with `Loadvian-M21-`.
+- **Optimization:** on the iPad recovery after a restart by hand (H); on both three rounds in a row (I).
+- **Reset:** a value is written into each simulator, then `loadvian maintenance reset <UDID> --execute --socket <isolated>`. The Product Owner types the code.
+- **Refusals first:** booted; wrong code; code after 120 s; wrong UDID; a lease on the device.
+- **Interruption:** the command is ended while it waits for `simctl erase`; `loadvian cleanup recover` must leave the operation open, and only the user's own release ends the hold.
+- **Passed when:** the same UDID is Shutdown and empty, every other simulator is there with its size, free space measured.
 
 ## V-4010: build output of real projects
 
-- **Object:** one project per kind, chosen by the PO; a clean git state and a build that can be repeated.
-- **Prepare:** `loadvian artifacts <project>` shows it as "can be rebuilt". Checksums of everything outside the folder.
-- **Refusals first:** during a running build; with a dev server running; after a changed file.
-- **Passed when:** only the folder is gone, checksums outside are equal, free space measured, the next build of the project works.
-- Needs TD-4021 first.
+**Objects are fresh local clones, not the working copies.** Each repository is cloned at its present commit into a marked test home, built there with the real tool, and only the build output of the clone is removed. So the evidence comes from real code and real tools, and no existing project folder is touched. The clones lie in `build/validation-m21/v4010/home/` and are deleted at the end with a separate approval.
+
+| Order | Kind | Repository and commit | Folder to remove (below the test home) | Build |
+|---|---|---|---|---|
+| 1 | `swiftpm_build` | `hayirmatik` at `e59ff91` | `hayirmatik/research/prayer-times/poc-main/.build/out` | `swift build -j 2` |
+| 2 | `xcode_build` | `butambenlik` at `18d5db0` | `butambenlik/ios/DerivedData/Build` | `xcodebuild build`, generic simulator destination, `-jobs 2`, no signing; no simulator is started |
+| 3 | `next_build` | `giyimvemoda-react` at `ecbf0c1` (Next.js 16.4.6) | `giyimvemoda-react/.next` | `next build` with a copy of the installed `node_modules`; no `.env` file is copied. If the build needs one, stop and choose another project |
+
+- **Before:** memory pressure normal; one hour without a change in the clone, because the guard asks for it; `loadvian artifacts <project>` says "can be rebuilt"; SHA-256 of every file outside the folder.
+- **Refusals first:** while the build runs; Next.js also with `next dev` running; after one changed file; wrong code.
+- **Interruption, once per kind:** the command is ended with SIGKILL during the deletion, then `cleanup recover`, `artifacts --leftovers` and `artifacts --finish` with a new code.
+- **Command:** `loadvian artifacts --remove <folder> --test-home <home>`. The Product Owner types the code.
+- **Passed when:** only the folder is gone, every other file is identical, free space measured, the next build works.
+
+## V-4009: removal of one runtime
+
+- **Object:** iOS 26.0 (23A343), arm64, 7.99 GB, offered by Apple on 2026-12-25; downloaded only for this check. No simulator is created for it. Its image id exists only after the download, so the removal is a second approval for exactly that id. **Never iOS 26.5 (23F73, `ABC3BBA2…`) or 27.2 (24B8117, `5E0A055B…`);** the trial option refuses both builds.
+- **Download (first approval):** `xcodebuild -downloadPlatform iOS -buildVersion 23A343 -architectureVariant arm64`. Needs about 17 GB free while it is installed.
+- **First step alone:** `simctl runtime delete <id> --dry-run`. If the parser refuses its output, stop and report.
+- **Refusals first:** a booted disposable simulator (with V-4013); the id of iOS 26.5; another build for the same id; wrong code.
+- **Command (second approval):** `loadvian maintenance remove-runtime <id> --trial-runtime <id>:23A343 --execute --socket <isolated>`. The installed Loadvian service must not run during it; stopping and starting it is part of that approval.
+- **Passed when:** exactly this image is gone, both others are Ready, all simulators are there, free space measured.
 
 ## V-4012: by hand
 

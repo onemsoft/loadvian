@@ -365,19 +365,33 @@ Observations:
 
 ## 11. Build output inside projects (M21-F, D-430)
 
-**Closed for every kind.** `CleanupReleaseGate.developerArtifacts` is empty: `loadvian artifacts` lists, nothing removes. The engine was exercised on synthetic projects only.
+**Closed for every kind.** `CleanupReleaseGate.developerArtifacts` is empty: `loadvian artifacts` lists; `--remove` and `--finish` answer `not_released`, and the app shows no button. The engine was exercised on synthetic projects only.
 
 | Kind | Recognized by (all of it) | Removed folder | Keeps the tool out |
 |---|---|---|---|
 | `xcode_build` | an Xcode project or package; a folder in it with an `info.plist` whose `WorkspacePath` lies in the project, and `Build/Intermediates.noindex/XCBuildData/build.db` | its `Build` | the lock of the build database, as in §10.2 |
 | `swiftpm_build` | `Package.swift`, `.build/workspace-state.json` of SwiftPM | `.build/out` or `.build/<triple>`, never `.build` | `flock` on the lock file SwiftPM keeps for this `.build` in the user's temporary folder (never created by Loadvian), and a process number in `.build/.lock` must be of no living process. Proved on 2026-12-25: a real `swift build` waited while the lock was held |
-| `next_build` | `package.json` that depends on `next`; `.next` with `server`, `static` and a `build-manifest.json` of Next.js | `.next` | nothing: Next.js has no lock. Only the check for open files and running programs, repeated on the sealed folder |
+| `next_build` | `package.json` that depends on `next`; `.next` with `server`, `static` and a `build-manifest.json` of Next.js | `.next` | the atomic move, see "Next.js" below. A version of Next.js without its own lock file is refused (`interlock_unavailable`) |
 | `build_copy` | the marker of `docs/milestone-closing.md` §5 | shown only | – |
 
 A name, or a line in `.gitignore`, proves nothing.
 
-**What refuses:** a file or folder on the first level that the tool does not write; anywhere inside: repositories, Xcode projects, archives and test results, `.env` files, SSH keys, and files ending in `.p12 .p8 .pem .key .pfx .p7b .jks .keystore .keychain-db .mobileprovision .provisionprofile .ppk .gpg .asc .kdbx` (keys), `.sqlite .sqlite3 .sql .dump .bak .backup .patch .diff` (data), `.pages .numbers .key .doc .docx .xls .xlsx .ppt .pptx .rtf .rtfd .odt .ods .psd .sketch .fig` (documents). **Other names do not refuse, also not `.txt`, `.md` or `.pdf`:** build tools write or copy them. Installers, `standalone` output and debug symbols refuse; replaceable are only symbols of a simulator build (Xcode) and of a debug build (SwiftPM); tracked by git, or git unreadable; a change within the last hour; a program with a file open in the project or working in it; an unknown process state; another volume, a link, another owner; more entries than the limit.
+**What refuses:** a file or folder on the first level that the tool does not write; anywhere inside: repositories, Xcode projects, archives and test results, `.env` files, SSH keys, and files ending in `.p12 .p8 .pem .key .pfx .p7b .jks .keystore .keychain-db .mobileprovision .provisionprofile .ppk .gpg .asc .kdbx` (keys), `.sqlite .sqlite3 .sql .dump .bak .backup .patch .diff` (data), `.pages .numbers .key .doc .docx .xls .xlsx .ppt .pptx .rtf .rtfd .odt .ods .psd .sketch .fig` (documents). **Other names do not refuse, also not `.txt`, `.md` or `.pdf`:** build tools write or copy them. Installers, `standalone` output and debug symbols refuse; replaceable are only symbols of a simulator build (Xcode) and of a debug build (SwiftPM); tracked by git, or git not provably read (missing, locked or split index, wrong or absent SHA-1, unknown extension, a name that is no text); a git index that changed after the approval; a change within the last hour; a program with a file open in the project or working in it; an unknown process state; another volume, a link, another owner; more entries than the limit.
 
-**Sequence:** review → single-use approval bound to the digest of path, identities, project file and complete contents → hold of the daemon (`delete_developer_artifact`; excludes builds) → record → the whole review again → sealed move into `.loadvian-cleanup` beside the folder → second check of contents and use → deletion from the approved list → read back → free space before and after. An interruption is settled from Loadvian's own record; without it nothing is touched.
+**Sequence:** review → single-use approval bound to the digest of path, identities, project file and complete contents → hold of the daemon (`delete_developer_artifact`; excludes builds) → record → the whole review again → sealed move into `.loadvian-cleanup` beside the folder → second check of contents and use → deletion from the approved list → read back → free space before and after. An interruption is settled from Loadvian's own record; without it nothing is touched. Memory pressure must be normal.
 
-**Before a kind can be opened:** V-4010 (one real project per kind, PO approval each), an approval surface in the app, a way to finish a partly deleted folder (TD-4021), and the independent review.
+**Next.js (D-436).** Next.js 16 locks `.next/lock` or `.next/dev/lock` with `flock` while it builds or serves for development, and deletes the file afterwards. Loadvian reads whether the installed version does so (`next.config.*` must not mention `lockDistDir`), and never creates such a file. The folder is moved away in one atomic step and sealed. Then Next's locks, running programs of this project and open files are checked there. A build that began before the move is found and the folder goes back; one that begins after it makes its own `.next`, which Loadvian never touches (`preserved` when the old one cannot go back). Not seen: a custom server that shows the project neither in its arguments nor in its working folder nor in open files; it loses output that can be built again.
+
+**Interruption (D-436).** `loadvian cleanup recover` and the app settle these operations in the same pass as every other cleanup (`CleanupReconciler`):
+
+| Ended | Result |
+|---|---|
+| before the move | nothing happened, the hold ends |
+| after the move, before the point of no return | the complete folder goes back; if a build made a new one meanwhile, it stays in `.loadvian-cleanup` and is shown |
+| during the deletion | the rest is shown (`artifacts --leftovers`, Storage page); it is deleted only with a new approval, and only entries of the first one |
+| after the last file | deleted, the hold ends |
+| no record, another folder, or not readable | stays open; the user looks and releases it |
+
+After the deletion has begun there is no way back.
+
+**Before a kind can be opened:** V-4010 for this kind, the review of the difference, and the Product Owner's decision for this kind alone.

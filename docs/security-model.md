@@ -161,5 +161,8 @@ docs/production-activation.md §2–5.
 | `simctl runtime delete` shuts down a simulator in use | any booted simulator, lease or build refuses; the daemon counts again after the hold | another program boots one in that moment |
 | An agent or script triggers a removal | gates closed; interactive terminal and typed code; the operations do not exist in `loadvian mcp` | as §7.7 |
 | A project's folder is taken for build output | recognition by the tool's own files, first level against a list, protected content, git, one hour of rest | a file that a person put deep into build output under a name that is not in the list of `docs/storage-cleanup.md` §11, for example `notes.txt` |
-| A build starts during the removal | lock of the build database (Xcode), SwiftPM's own lock file; open file check twice | Next.js has no lock (TD-4022) |
+| A build starts during the removal | lock of the build database (Xcode), SwiftPM's own lock file; open file check twice | Next.js: atomic move, then its own lock, programs and open files are checked in the sealed folder; a custom server that shows the project nowhere is not seen |
+| The git index is damaged or replaced so that a tracked folder looks untracked | SHA-1 mandatory, unknown parts refuse, the checksum is bound to the approval (D-436) | someone with the same user rights can write a valid index |
+| An interruption leaves a hold or a half-deleted folder | settled from the durable record by the one reconciler; the rest only with a new approval | – |
+| The trial options are misused | not in release builds; one exact object; never beside the installed service or inside a user's home as test home | – |
 | A browser helper is wrongly taken for idle | signature and path only give a name; `work_below` still refuses | – |

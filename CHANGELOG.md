@@ -24,7 +24,7 @@ Development of 1.6.0 (M21). Accepted as a development version (D-435), not relea
 
 ### Not enabled
 
-- Resetting simulators, removing runtimes and deleting build output inside projects are built, but switched off.
+- Resetting simulators, removing runtimes and deleting build output inside projects are built, with their approval screens and the recovery after an interruption, but switched off. No button for them is shown.
 
 ## [1.5.0] — release candidate 1, not released
 

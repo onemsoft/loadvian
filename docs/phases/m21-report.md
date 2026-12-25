@@ -93,7 +93,7 @@ Gerçek kullanıcı verisi silinmedi. Onaylanan iki geçici simülatör dışın
 
 ## 9. Açık borç
 
-TD-4021 (onay ekranı ve yarım kalanı bitirme), TD-4022 (Next.js kilidi yok), TD-4023 (haritanın sınırı), TD-4024 (`artifacts` 37 saniye), TD-4025 (yarıda ölen işlemden sonra kurtarma, simülatör yeniden başlatılana kadar bekler), TD-4026 (Apple'ın servis durdurma komutu için uyarısı), TD-4027 (yeni simülatörün ilk dakikaları), TD-4018'in ağır yükte kalan kısmı.
+TD-4021, TD-4022 ve TD-4028 kabulden sonra kaynakta kapatıldı, incelemesi nihai adayda (§11). Açık: TD-4023 (haritanın sınırı), TD-4024 (`artifacts` 37 saniye), TD-4025 (yarıda ölen işlemden sonra kurtarma, simülatör yeniden başlatılana kadar bekler), TD-4026 (Apple'ın servis durdurma komutu için uyarısı), TD-4027 (yeni simülatörün ilk dakikaları), TD-4018'in ağır yükte kalan kısmı.
 
 ## 10. İnceleme ve yayın
 
@@ -107,3 +107,7 @@ TD-4021 (onay ekranı ve yarım kalanı bitirme), TD-4022 (Next.js kilidi yok), 
 - **Açık kontrollerin sırası:** `docs/phases/m21-production-readiness.md`.
 - **Yayını engelleyenler:** elle kontroller (V-2901, V-4012), uzun kullanım ölçümü, sonra imza ve kurulum için ayrı onay.
 - iOS 27.2 desteği incelemeye dahildi (D-433).
+
+## 11. Kabulden sonra: Production Readiness kod paketi (D-436)
+
+Kabul edilen `4d922f9` değişmedi; bunun üzerine onay ekranları, kesintiden kurtarma, Next.js güvenliği, Git index bütünlüğü ve deneme yolları geldi. Ayrıntı ve sıra: `docs/phases/m21-production-readiness.md`. Üç yetki kapalıdır, bu paket henüz bağımsız incelenmedi ve üzerinde tam regresyon koşulmadı; ikisi de nihai adayda bir kez yapılacak.
