@@ -278,3 +278,13 @@ Not tried: the app's windows in a mixed installation, and whether coordinated bu
 ## 14. v1.6.0 (IPC 8, schema 6, unchanged; in development)
 
 M21 adds three operations to the existing cleanup hold: `reset_simulator`, `delete_simulator_runtime`, `delete_developer_artifact`. Since D-438 the default namespace grants them. **Before going back to 1.5.0, settle every open operation** (`loadvian cleanup recover`, or the Storage page): an older service does not know the names, as for `delete_build_products` in §12.
+
+**Mixed versions, tried on 2026-12-25** with release binaries of `30d2f11` and the helpers of the installed signed 1.5.0, on a synthetic home:
+
+| Situation | Result |
+|---|---|
+| Unfinished removal of 1.6.0, then the 1.5.0 service | Starts, refuses every cleanup with `store_unavailable`; back in 1.6.0 `cleanup recover` settles it and the rest is finished after a new approval |
+| 1.6.0 CLI → 1.5.0 service | Removal inside a project refused (`cleanup_namespace_refused`), folder unchanged; DerivedData cleanup works |
+| 1.5.0 CLI → 1.6.0 service | DerivedData cleanup works |
+
+Not tried: the app's windows in a mixed installation; an open reset or runtime removal read by 1.5.0 (same ledger, other operation name).

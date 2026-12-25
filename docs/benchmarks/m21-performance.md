@@ -51,6 +51,22 @@ No false "in use". "Unknown" still refuses.
 | No project in use | 1.19 to 1.46 s | **1.20 to 1.22 s** | ≤ 2 s, met |
 | Every project in use | 0.58 s | 0.57 s | |
 
+## Final candidate of 1.6.0 (`30d2f11`)
+
+Same method, three runs after each other (window visible in all), memory pressure 1. Not a signed build.
+
+| | Three runs | Target |
+|---|---|---|
+| Open: app CPU | 0.97 / 1.00 / 1.00 % (+ 0.28 % `simctl`) | ≤ 1 %, **at** the limit |
+| Open: app footprint | 126.6 / 126.3 / 127.5 MiB | ≤ 150 MiB, met |
+| Closed: app CPU | 0.08 / 0.08 / 0.07 % | ≤ 0.5 %, met |
+| Closed: app footprint | 68.4 / 67.9 / 68.3 MiB | ≤ 85 MiB, met |
+| Service CPU | 0.37 / 0.22 / 0.37 / 0.22 / 0.37 / 0.21 % (open, closed, …) | ≤ 0.5 %, met |
+| Service footprint | 6.0 / 6.0 / 5.8 / 5.9 / 5.9 / 6.0 MiB | ≤ 50 MiB, met |
+| Discovery, 105,600 entries, no project in use | 1.58 / 1.32 / 1.35 s | ≤ 2 s, met |
+
+`simctl` runs as a program of its own and is not in the 1 %; with it the open window costs about 1.3 %. These short runs do not replace long use: TD-4018 and TD-4020 stay open until V-4011 on the signed, installed build.
+
 ## Not measured
 
 The signed build, hours of use, the app during a map or many simulators running, energy.

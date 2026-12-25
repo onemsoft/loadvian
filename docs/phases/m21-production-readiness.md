@@ -16,7 +16,7 @@ Bu belge bir silme, indirme, imza, kurulum veya yayın izni değildir. Yetkiler 
 | 4 | V-4009: ayrı geçici runtime | Claude; kodu ürün sahibi yazar | indirme ve kaldırma ayrı ayrı, verildi | **geçti** (2026-12-25); kaldırma sırasında kesinti fiziksel olarak denenmedi |
 | 5 | Yetki kararları: her sağlayıcı kendi kanıtıyla | Ürün sahibi | verildi | **beşi de açıldı** (D-438), denetim şartıyla |
 | 6 | Nihai aday SHA | Claude | – | §5 |
-| 7 | Tek tam regresyon ve bağımsız fark denetimi (`4d922f9` ile nihai aday arası, D-437 servis düzeltmesi dahil) | Claude ve ayrı oturum | – | bekliyor |
+| 7 | Tek tam regresyon ve bağımsız fark denetimi (`4d922f9` ile nihai aday arası, D-437 servis düzeltmesi dahil) | Claude ve ayrı oturum | – | regresyon geçti (§5); denetim bekliyor |
 | 8 | V-2901 ve V-4012: elle arayüz ve erişilebilirlik, nihai adayda | Ürün sahibi | – | bekliyor |
 | 9 | İmza, notarization, yerel kurulum | Claude | ayrı ayrı | bekliyor |
 | 10 | V-4011: imzalı ve kurulu nihai adayla uzun kullanım | Ürün sahibi kullanır, Claude ölçer | – | bekliyor |
@@ -58,3 +58,20 @@ Bir sağlayıcının başarısı diğerini açmaz. Başarısız olan kapalı kal
 | `developerArtifacts`: `xcode_build` | V-4010, Xcode | aynı |
 | `developerArtifacts`: `next_build` | V-4010, Next.js | aynı |
 | `runtimeRemoval` | V-4009 | aynı |
+
+## 5. Nihai aday
+
+**Kaynak SHA: `30d2f117d7e986f78291dbde5574de850d12ea43`** (yerel, gönderilmedi). Sonraki commit'ler yalnızca belgedir; denetimden önce `git diff 30d2f11 HEAD -- Sources Tests Package.swift scripts benchmarks` boş olmalıdır. Kanıtlar: `build/validation-m21/final-30d2f11/` (yerel).
+
+| Kontrol | Sonuç |
+|---|---|
+| Tam regresyon, tek koşu, bellek baskısı normal | 1.063 test, 0 başarısız. Fiziksel simülatör ve ölçüm testleri bu koşuda bilerek atlanır; paralel koşu atlananları saymaz |
+| Benchmark betikleri, push koruması, deneme betiği testleri | 75, 19 ve 6 kontrol geçti |
+| Yayın derlemesi (app, CLI, servis) | hatasız |
+| Yayın programları, sentetik klasörler | 39 kontrolün 39'u geçti: retler (terminal yok, yanlış metin, başka kurulumun CLI'ı, açık dosya), deneme seçenekleri kapalı, üç tür silindi, kapsam dışı aynı, runtime'lar korunuyor, yalıtılmış servisle sıfırlama ve kaldırma yok, MCP'de silen araç yok |
+| İmzalı 1.5.0 ile karışık sürümler | yarım işlem varken 1.5.0 servisi temizliği `store_unavailable` ile reddeder, 1.6.0'a dönünce `recover` sonuçlandırır; 1.6.0 CLI + 1.5.0 servisi: proje çıktısı silme reddedilir, klasör aynı kalır; DerivedData temizliği iki yönde çalışır |
+| Performans | hedeflerin hepsi karşılandı; açık pencerede işlemci %1,00 ile **tam sınırda** (`docs/benchmarks/m21-performance.md`) |
+
+**Bu kontrollerin düzelttiği:** açılan sıfırlama ve runtime yetkileri, başka bir servisle (`--socket`) de geçerli olacaktı; o servis bu Mac'in kiralamalarını bilmez. Artık yalnızca üretim servisinin yanında geçerlidir (D-438). Bir test gerçek kullanıcı klasörüne iki kayıt dosyası yazmıştı; dosyalar silindi, test kendi klasörünü kullanıyor.
+
+**Açık:** bağımsız fark denetimi (Next.js için açık hüküm gerekir), V-2901 ve V-4012 (elle), V-4011 (imzalı ve kurulu adayla), TD-4018 ve TD-4020 (uzun kullanım).
