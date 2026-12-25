@@ -4,9 +4,14 @@ All notable changes to Loadvian are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [1.5.0] — release candidate 1, not released
+
+Full notes: [release/v1.5.0/RELEASE_NOTES.md](release/v1.5.0/RELEASE_NOTES.md).
+
 ### Added
 
-- Package caches of SwiftPM, npm, pnpm, Yarn, Composer, pip, uv and Homebrew are measured. Emptying them from Loadvian is not enabled.
+- Emptying the download cache of **Composer** or **SwiftPM** after your approval, in the app or with `loadvian cleanup run composer|swiftpm`. The tool's own command does it, on that one folder. Checked with Composer 2.11 and later 2.x, and with the SwiftPM of Xcode 27.3 (27C47); other versions are refused.
+- Package caches of npm, pnpm, Yarn, pip, uv and Homebrew are measured only. Loadvian does not empty them.
 - Folders and projects: dependency folders, large files, old packages, files with the same content and build data without a project, in folders you add (`loadvian discover`). Nothing is deleted.
 - What grew since an earlier storage scan.
 - Open apps with their memory; an app can be asked to quit, the ordinary way.
@@ -14,6 +19,14 @@ All notable changes to Loadvian are documented here. The format follows [Keep a 
 ### Changed
 
 - Before a deletion Loadvian reads the open and mapped files of every process of the user to the end, with documented system calls only, and refuses when an answer is incomplete.
+- The result of a cleanup names what the tool left, and "Deleted" is shown only when nothing of what you approved is left.
+- `loadvian cleanup plan`: the sum "Recoverable" now covers build output and the package caches Loadvian can empty. JSON fields are unchanged.
+
+### Not included
+
+- Emptying the caches of npm, pip, uv and Yarn 1: measured, not enabled.
+- Deleting dependency folders, AI tool data, simulators, runtimes or whole DerivedData folders. Automatic cleanup.
+- Simulator optimization on iOS 27.x and on iPad simulators.
 
 ## [1.4.0] — 2026-12-24
 

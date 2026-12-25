@@ -126,13 +126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deletes only the build output of a project, and only after you approved it. Nothing is deleted automatically."
+            "value": "Deletes only the build output of a project and the download caches of Composer and Swift packages, and only after you approved it. Nothing is deleted automatically."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca bir projenin derleme çıktısını, o da siz onayladıktan sonra siler. Hiçbir şey kendiliğinden silinmez."
+            "value": "Yalnızca bir projenin derleme çıktısını ve Composer ile Swift paketlerinin indirme önbelleğini, o da siz onayladıktan sonra siler. Hiçbir şey kendiliğinden silinmez."
           }
         }
       }
@@ -35061,13 +35061,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recommended takes every project that was not used for 14 days and frees at least 100 MB. With an amount, Loadvian picks no more than it needs to reach it. A goal never relaxes a safety rule."
+            "value": "Recommended takes every project that was not used for 14 days, and every cache Loadvian can empty without a download for 14 days, if it frees at least 100 MB. With an amount, Loadvian picks no more than it needs to reach it. A goal never relaxes a safety rule."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Önerilen, 14 gündür kullanılmayan ve en az 100 MB yer açan her projeyi alır. Bir miktar seçerseniz Loadvian ona ulaşmak için gerekenden fazlasını seçmez. Hedef, hiçbir güvenlik kuralını gevşetmez."
+            "value": "Önerilen, 14 gündür kullanılmayan her projeyi ve Loadvian'ın boşaltabildiği, 14 gündür indirme yapılmamış her önbelleği en az 100 MB yer açıyorsa alır. Bir miktar seçerseniz Loadvian ona ulaşmak için gerekenden fazlasını seçmez. Hedef, hiçbir güvenlik kuralını gevşetmez."
           }
         }
       }
@@ -35367,13 +35367,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Build output of projects without recent use. Xcode creates it again; the next build takes longer. Clear a check mark to keep an item."
+            "value": "Build output of projects without recent use, and caches of Composer and Swift packages without a recent download. Xcode builds again, which takes longer; packages are downloaded again. Clear a check mark to keep an item."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yakın zamanda kullanılmayan projelerin derleme çıktısı. Xcode yeniden oluşturur; sonraki derleme daha uzun sürer. Bir öğeyi tutmak için işaretini kaldırın."
+            "value": "Yakın zamanda kullanılmayan projelerin derleme çıktısı ve yakın zamanda indirme yapılmamış Composer ve Swift paketi önbellekleri. Xcode yeniden derler, bu daha uzun sürer; paketler yeniden indirilir. Bir öğeyi tutmak için işaretini kaldırın."
           }
         }
       }
@@ -36387,13 +36387,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian does not run these. Each tool cleans its own cache; copy its command and run it in Terminal yourself."
+            "value": "Loadvian does not run the commands shown here. Each tool cleans its own cache; copy its command and run it in Terminal yourself."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian bunları çalıştırmaz. Her araç kendi önbelleğini temizler; komutunu kopyalayıp Terminal'de kendiniz çalıştırın."
+            "value": "Loadvian burada gösterilen komutları çalıştırmaz. Her araç kendi önbelleğini temizler; komutunu kopyalayıp Terminal'de kendiniz çalıştırın."
           }
         }
       }

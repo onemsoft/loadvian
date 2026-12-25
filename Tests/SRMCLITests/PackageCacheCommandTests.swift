@@ -207,19 +207,77 @@ final class PackageCacheCommandTests: XCTestCase {
         XCTAssertEqual(base.journal.all().records.filter { $0.result?.outcome == .deleted }.count, 1)
     }
 
-    /// The gate of the user's own files.
-    func testTheReleaseGateIsClosedForEveryPackageTool() {
-        XCTAssertEqual(CleanupReleaseGate.packageCaches, [], "a tool is released only by a recorded decision of the Product Owner (D-409, D-410)")
+    /// The gate of the user's own files, as shipped.
+    func testTheReleaseGateOpensComposerAndSwiftPMOnly() {
+        XCTAssertEqual(CleanupReleaseGate.packageCaches, ["composer", "swiftpm"], "a tool is released only by a recorded decision of the Product Owner (D-410, D-417)")
         XCTAssertTrue(CleanupReleaseGate.grants(.deleteBuildProducts, target: nil, in: .default, released: true))
-        XCTAssertEqual(CleanupFeatureGate.cleanableTools(testHome: nil), [])
+        XCTAssertEqual(CleanupFeatureGate.cleanableTools(testHome: nil), [.composer, .swiftpm])
+        XCTAssertEqual(CleanupFeatureGate.cleanableTools(testHome: nil, released: false), [], "not without the general gate")
         XCTAssertFalse(CleanupReleaseGate.grants(.cleanPackageCache, target: nil, in: .default, released: true, packageCaches: ["npm"]))
         for t in PackageTool.allCases {
-            XCTAssertFalse(CleanupReleaseGate.grants(.cleanPackageCache, target: t.rawValue, in: .default, released: true), t.rawValue)
+            XCTAssertEqual(CleanupReleaseGate.grants(.cleanPackageCache, target: t.rawValue, in: .default, released: true), [.composer, .swiftpm].contains(t), t.rawValue)
             // One tool in the list: only this one, only with the general gate, and only if Loadvian runs its command at all.
             let open = PackageTool.allCases.filter { CleanupFeatureGate.mayClean($0, testHome: nil, released: true, packageCaches: [t.rawValue]) }
             XCTAssertEqual(open, t.support == .native ? [t] : [], t.rawValue)
             XCTAssertFalse(CleanupFeatureGate.mayClean(t, testHome: nil, released: false, packageCaches: [t.rawValue]), t.rawValue)
         }
+    }
+
+    /// D-417, end to end with the list as shipped: the user's own way (no test home, a production service of its own in a
+    /// disposable home) empties Composer's and SwiftPM's cache after the approval. No other tool gets through the plan, the command,
+    /// the service or recovery. Only this test's adapter deletes; every program is a script here.
+    func testAsShippedOnlyComposerAndSwiftPMAreEmptied() async throws {
+        let native = PackageTool.allCases.filter { $0.support == .native }, open: Set<PackageTool> = [.composer, .swiftpm]
+        let versions: [PackageTool: String] = [.npm: "11.21.3", .yarn: "1.22.22", .composer: "2.11.3", .pip: "21.2.4", .uv: "0.14.0", .swiftpm: "x"]
+        var live = LiveCleanupSystem(testHome: try CleanupTestHome(home), toolchain: { BuildToolchain(version: "27.3", build: "27C47") })
+        for t in native {
+            try fillRealistic(t)
+            let script = home + "/fake-\(t.rawValue).sh", path = home + "/" + t.relativePath
+            try "echo ran >> '\(home)/ran-\(t.rawValue)'; rm -rf '\(path)'\n".write(toFile: script, atomically: true, encoding: .utf8)
+            live.toolOverrides[t] = PackageToolProgram(files: ["/bin/sh", script], version: versions[t])
+        }
+        // A test run is a running build itself.
+        live.activityOverride = ActivityObservation(observedAt: live.now(), xcodeRunning: false, xcodebuildRunning: false, xctestRunning: false,
+                                                    simulatorAppRunning: false, bootedDeviceCount: 0, source: "fixture")
+        base.system = CleanupCommandTests.System(live, root: base.system.root)
+        base.server?.stop()
+        try? fm.removeItem(atPath: home + "/state")
+        try base.startDaemon(.default, released: true)
+        var c = try base.context()
+        c.testHome = nil
+        XCTAssertTrue(c.released)
+
+        let (_, plan, _) = try await base.cli(["plan"], c)
+        let offered = (plan["items"] as? [[String: Any]] ?? []).filter { $0["scope"] as? String == "package_cache" && $0["loadvianCanRun"] as? Bool == true }
+        XCTAssertEqual(Set(offered.compactMap { $0["folder"] as? String }), Set(open.map(\.rawValue)))
+
+        for t in native where !open.contains(t) {
+            let r = try await base.cli(["run", t.rawValue], c, confirm: { _ in XCTFail("asked for \(t.rawValue)"); return true })
+            XCTAssertEqual(r.2, "not_eligible", t.rawValue)
+            guard case .failure(let refusal) = await c.coordination.reserve(.cleanPackageCache, target: t.rawValue, planID: "p") else { XCTFail(t.rawValue); continue }
+            XCTAssertEqual(refusal.code, .cleanupNamespaceRefused, t.rawValue)
+            // A record that claims an approved, started cleanup opens nothing either.
+            let identity = try await base.system.observePackageCache(t).get(), id = "clr_" + String(repeating: "a", count: 32)
+            var record = CleanupJournalRecord(id: id, operation: .cleanPackageCache, target: .packageCache(tool: t), directory: t.rawValue, label: t.name,
+                                              location: t.displayLocation, planID: "p", approvalID: "a", surface: .terminalConfirmation, identity: identity, startedAt: Date())
+            record.phase = .removing
+            try base.journal.save(record)
+            _ = try await base.cli(["recover"], c)
+            let finish = try await base.cli(["finish", id], c, confirm: { _ in XCTFail("asked"); return true })
+            XCTAssertEqual(finish.2, "nothing_left", t.rawValue)
+            XCTAssertFalse(fm.fileExists(atPath: home + "/ran-" + t.rawValue), t.rawValue)
+        }
+        for t in open {
+            let no = try await base.cli(["run", t.rawValue], c, confirm: { _ in false })
+            XCTAssertNotEqual(no.0, .success)
+            XCTAssertFalse(fm.fileExists(atPath: home + "/ran-" + t.rawValue), "not without the user's approval")
+            let (code, data, _) = try await base.cli(["run", t.rawValue], c)
+            XCTAssertEqual(code, .success, "\(t.rawValue) \(data)")
+            XCTAssertEqual((data["result"] as? [String: Any])?["outcome"] as? String, "deleted", t.rawValue)
+            XCTAssertEqual(try String(contentsOfFile: home + "/ran-" + t.rawValue, encoding: .utf8), "ran\n")
+        }
+        for t in native { XCTAssertEqual(fm.fileExists(atPath: home + "/" + t.relativePath), !open.contains(t), t.rawValue) }
+        XCTAssertTrue(fm.fileExists(atPath: base.build), "build output stays")
     }
 
     /// The adapter follows the constant on its own, without the service and without a plan: approval and identity do not open it.

@@ -183,9 +183,9 @@ There is no rollback after the point of no return, and none is claimed.
 
 ### 10.5 Gate
 
-One constant, `CleanupReleaseGate.defaultNamespaceExecution` in `IPCKit`, is the release gate for service, app and CLI (D-290). It was opened by the Product Owner for 1.4.0 (D-304). Open means:
+One constant, `CleanupReleaseGate.defaultNamespaceExecution` in `IPCKit`, is the release gate for service, app and CLI (D-290). It was opened by the Product Owner for 1.4.0 (D-304). Package caches have a list of their own, `CleanupReleaseGate.packageCaches`: Composer and SwiftPM are in it since D-417 (1.5.0), npm, pip, uv and Yarn 1 are not. Open means:
 
-- the service grants `delete_build_products` in the default namespace and refuses every other cleanup operation there;
+- the service grants `delete_build_products` in the default namespace, and `clean_package_cache` for the tools in the list, and refuses every other cleanup operation there;
 - it does so only for the app and the CLI of its own installation (verified executable path and process), so a development build can never hold or delete production work;
 - the client uses the service that belongs to the files: the default service, which says that it grants cleanup (`executionAvailable` in `cleanup.list`), for the user's own files, and the isolated one for a test home. Never crosswise.
 
@@ -202,7 +202,8 @@ Tests do not use it. They need a development build and a **marked test home**: a
 | Index, module, compilation and SDK caches | Read-only | Shared between projects or used by running tools; no proof of inactivity |
 | Simulator caches | Protected | Removing the shared system cache multiplies the memory of simulators (`storage-safety.md` §5) |
 | SwiftUI preview devices, XCTest clones | Read-only | They are simulators; deletion is deferred (D-154) |
-| Package caches of SwiftPM, npm, Yarn 1, Composer, pip, uv | **Implemented, not released**: one switch per tool, all closed (D-401, D-410) | Emptied by the tool's own command on one approved folder. Released only with evidence on a real cache, a review and the PO's approval for that tool |
+| Package caches of Composer and SwiftPM | **Executable** (own switch each, D-410, open since D-417) | Emptied by the tool's own command on one approved folder; passed on real caches with kept evidence (V-4007) |
+| Package caches of npm, Yarn 1, pip, uv | **Implemented, not released**: switches closed | npm: V-4007 blocked, no lock (TD-4005, TD-4017). pip: TD-4011. uv: TD-4009, never run on a real cache. Yarn 1: never run on a real cache. Released only with evidence, a review and the PO's approval for that tool |
 | Caches of Homebrew and pnpm | Measured, command to copy | No exact preview (D-402) |
 | Cache of Yarn 2 and later | Protected | Projects can read packages from it |
 | Xcode and CoreSimulator logs, device support, test results | Read-only | Not regenerable, or a download, or evidence |

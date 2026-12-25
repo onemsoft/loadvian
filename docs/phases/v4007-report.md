@@ -77,6 +77,8 @@ Yeniden oluşma: `build/validation/regeneration-composer-20261225/` ve `regenera
 
 Bu öneri hiçbir yetkiyi açmaz.
 
+**Karar (Ürün sahibi, 2026-12-25, D-417):** Composer ve SwiftPM 1.5.0 için üretimde yetkilendirildi. npm yetkilendirilmedi; sonucu BLOCKED olarak kalır. Bu raporun sonuçları ve kanıt klasörleri değişmedi.
+
 ## 7. Açık riskler
 
 - npm kilidi (TD-4005) ve npm denemesinin sonucu Ürün sahibi npm için ayrıca karar verecek; o zamana kadar sonuç BLOCKED.

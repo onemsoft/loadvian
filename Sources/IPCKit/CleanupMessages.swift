@@ -8,9 +8,10 @@ import SRMCore
 public enum CleanupReleaseGate {
     public static let defaultNamespaceExecution = true
     /// The package tools whose own cache command may run on the user's own files, one by one and by name (M20, D-410).
-    /// **Empty: every tool is closed.** A tool gets in by a recorded decision of the Product Owner after its command was checked
-    /// on a real cache; that says nothing about the others. It is no approval: each cleanup still needs the user's own.
-    public static let packageCaches: Set<String> = []
+    /// Open since D-417 (Product Owner, 2026-12-25): Composer and SwiftPM. **Every other tool is closed.** A tool gets in by a
+    /// recorded decision of the Product Owner after its command was checked on a real cache; that says nothing about the others.
+    /// It is no approval: each cleanup still needs the user's own.
+    public static let packageCaches: Set<String> = ["composer", "swiftpm"]
 
     /// - Parameter target: what the operation works on. A package cache is granted by the name of its tool, never without one.
     public static func grants(_ operation: CleanupReservationOperation, target: String?, in namespace: AuthorityNamespaceKind,

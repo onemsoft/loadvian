@@ -567,7 +567,8 @@ final class CleanupReservationTests: XCTestCase {
     /// D-410: the service itself decides tool by tool. One released tool opens nothing else, and without the general gate it
     /// opens nothing at all.
     func testEachPackageToolIsReleasedOnItsOwn() throws {
-        XCTAssertEqual(DaemonConfiguration(stateDirectory: "/x", runtimeDirectory: "/x", namespaceKind: .default).packageCachesInDefaultNamespace, [])
+        XCTAssertEqual(DaemonConfiguration(stateDirectory: "/x", runtimeDirectory: "/x", namespaceKind: .default).packageCachesInDefaultNamespace,
+                       ["composer", "swiftpm"], "D-417, a recorded Product Owner decision")
         let trusted = TrustedSurfacePolicy { _ in .trusted(.app) }
         var ctx = ConnectionContext(id: 1, peer: peer)
         func ask(_ target: String, tools: Set<String>, released: Bool = true) -> String? {
@@ -580,7 +581,7 @@ final class CleanupReservationTests: XCTestCase {
         let native = PackageTool.allCases.filter { $0.support == .native }.map(\.rawValue)
         XCTAssertEqual(native.count, 6)
         for t in native {
-            XCTAssertEqual(ask(t, tools: CleanupReleaseGate.packageCaches), "cleanup_namespace_refused", "closed as shipped")
+            XCTAssertEqual(ask(t, tools: CleanupReleaseGate.packageCaches), ["composer", "swiftpm"].contains(t) ? nil : "cleanup_namespace_refused", "\(t) as shipped")
             XCTAssertNil(ask(t, tools: [t]), t)
             XCTAssertEqual(ask(t, tools: [t], released: false), "cleanup_namespace_refused", t)
             for other in native where other != t { XCTAssertEqual(ask(other, tools: [t]), "cleanup_namespace_refused", "\(t) must not open \(other)") }

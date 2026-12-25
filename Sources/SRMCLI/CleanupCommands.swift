@@ -406,7 +406,7 @@ enum CleanupCLI {
         var planId: String
         var createdAt: Date
         var serviceObserved: Bool
-        /// Build output only; an upper bound, not a promise.
+        /// Build output and the package caches this version may empty; an upper bound, not a promise.
         var recoverableUpperBytes: UInt64
         var executionAvailable: Bool
         var items: [Item]
@@ -627,9 +627,9 @@ enum CleanupCLI {
             }
             if d.items.isEmpty { s += "No DerivedData found.\n" }
             if !d.serviceObserved { s += "The Loadvian service was not reached, so running builds are unknown and nothing can be offered.\n" }
-            s += "Recoverable from build output: up to \(size(d.recoverableUpperBytes)). An estimate: clones, snapshots and other activity change the real gain.\n"
+            s += "Recoverable: up to \(size(d.recoverableUpperBytes)). An estimate: clones, snapshots and other activity change the real gain.\n"
             if !d.executionAvailable { s += planningOnly }
-            return s + "Nothing is selected and nothing was changed. Next: \(SRMIdentity.cliName) cleanup preview <folder>\n"
+            return s + "Nothing is selected and nothing was changed. Next: \(SRMIdentity.cliName) cleanup preview <folder or package tool>\n"
         }
 
         static func goal(_ d: GoalData) -> String {
@@ -659,7 +659,7 @@ enum CleanupCLI {
             }
             if !d.serviceObserved { s += "The Loadvian service was not reached, so running builds are unknown and nothing can be offered.\n" }
             s += "Sizes are upper bounds, not a promise of free space. Nothing was changed.\n"
-            return s + (d.executionAvailable ? "Next, one by one: \(SRMIdentity.cliName) cleanup run <folder>\n" : planningOnly)
+            return s + (d.executionAvailable ? "Next, one by one: \(SRMIdentity.cliName) cleanup run <folder or package tool>\n" : planningOnly)
         }
 
         static func why(_ i: GoalData.Item) -> String {

@@ -202,17 +202,19 @@ public enum SRMCommandLine {
           optimize recover <UDID>
                                After an interruption: read the real state and release the simulator
 
-        STORAGE CLEANUP (build output of one Xcode project at a time, only after your approval):
-          cleanup inventory    DerivedData folders and the build output in them (read-only)
+        STORAGE CLEANUP (build output of one Xcode project, or the download cache of Composer or SwiftPM; one at a
+        time, only after your approval):
+          cleanup inventory    DerivedData folders, the build output in them, package caches (read-only)
           cleanup plan         What could be removed, what needs review, what is protected (read-only)
           cleanup goal <size>|recommended
                                Smart Optimize: what to clean for e.g. 10GB of space, and why the rest stays
                                (read-only plan)
           cleanup guide        Official commands for caches of other tools (Homebrew, npm, …); nothing is run
-          cleanup preview <folder>
+          cleanup preview <folder>|composer|swiftpm
                                Exact contents and consequences; changes nothing
-          cleanup run <folder>
-                               Permanently delete one project's build output after a typed confirmation
+          cleanup run <folder>|composer|swiftpm
+                               Permanently delete one project's build output, or empty one package cache with
+                               the tool's own command, after a typed confirmation
                                (interactive terminal only, needs the Loadvian service)
           cleanup history      Past operations with what was really deleted
           cleanup verify <id>  Compare an operation's record with the disk (read-only)
@@ -260,7 +262,8 @@ public enum SRMCommandLine {
           which the service accepts only after you activate production or in an isolated test namespace,
           `optimize apply|restore`, which change one simulator after you type a confirmation code (iOS 26.5
           (23F73) iPhone simulators only), and `cleanup run|finish`, which permanently delete the
-          build output of one Xcode project after you type a confirmation code.
+          build output of one Xcode project or empty the cache of Composer or SwiftPM after you type a
+          confirmation code. The caches of npm, pip, uv and Yarn 1 are measured only.
           Storage commands never delete, move, trash or modify files; plans are previews only.
           No command terminates, suspends or signals other processes. `optimize apply` resumes or ends only the
           stop commands it created itself inside the approved simulator.

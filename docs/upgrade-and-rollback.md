@@ -247,3 +247,17 @@ The fence covers unresolved operations only. A simulator that is optimized and r
 
 **Not verified:** the upgrade of an installed app on the default state directory (needs the PO's approval for the reference Mac; `StateStore.defaultNamespaceUpgradeAuthorized` covers it in this source) and `brew upgrade`, which is only possible after publication. The 1.0.0 app with a 1.4.0 service was not tested; upgrade app and service together.
 
+## 13. v1.5.0 (IPC 8, schema 6, unchanged)
+
+1.4.0 → 1.5.0 migrates nothing: protocol, store schema and `StateStore` are those of 1.4.0. Replace the app as a whole, so that app, CLI and service are of one version.
+
+One operation is new on the wire and in the ledger: `clean_package_cache` (M19). No version was raised, because an older side refuses what it does not know:
+
+| Combination | Result (from the source of `v1.4.0`, **not run with real 1.4.0 binaries**) |
+|---|---|
+| 1.5.0 app or CLI → 1.4.0 service | The service cannot read the operation and refuses the hold; no cache is touched. Build output works as in 1.4.0 |
+| 1.4.0 app or CLI → 1.5.0 service | Works as in 1.4.0; it knows no package caches |
+| 1.4.0 service on a store with an **unresolved** cache cleanup | It cannot read the entry (`unsupported_schema` for the cleanup ledger) and holds back all coordinated builds and simulators until 1.5.0 has settled it. Nothing is deleted and the entry stays |
+| 1.4.0 app or CLI reading records of finished cache cleanups | Counted as unreadable records. Cleanup works; `cleanup prune` refuses while they are there |
+
+**Before going back to 1.4.0:** run `loadvian cleanup recover` in 1.5.0 until nothing is open, and `loadvian cleanup prune --all` if the history is not needed.
