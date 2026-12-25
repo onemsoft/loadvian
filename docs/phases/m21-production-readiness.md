@@ -56,7 +56,7 @@ Bir sağlayıcının başarısı diğerini açmaz. Başarısız olan kapalı kal
 | `simulatorReset` | V-4013 | kanıt, fark denetimi, ürün sahibinin ayrı kararı |
 | `developerArtifacts`: `swiftpm_build` | V-4010, SwiftPM | aynı |
 | `developerArtifacts`: `xcode_build` | V-4010, Xcode | aynı |
-| `developerArtifacts`: `next_build` | V-4010, Next.js | aynı |
+| `developerArtifacts`: `next_build` | V-4010, Next.js | **kapatıldı (D-439)**: bağımsız denetim NO-GO, bulgu F-1; yalnızca gösterilir (TD-4029) |
 | `runtimeRemoval` | V-4009 | aynı |
 
 ## 5. Nihai aday
@@ -74,4 +74,20 @@ Bir sağlayıcının başarısı diğerini açmaz. Başarısız olan kapalı kal
 
 **Bu kontrollerin düzelttiği:** açılan sıfırlama ve runtime yetkileri, başka bir servisle (`--socket`) de geçerli olacaktı; o servis bu Mac'in kiralamalarını bilmez. Artık yalnızca üretim servisinin yanında geçerlidir (D-438). Bir test gerçek kullanıcı klasörüne iki kayıt dosyası yazmıştı; dosyalar silindi, test kendi klasörünü kullanıyor.
 
-**Açık:** bağımsız fark denetimi (Next.js için açık hüküm gerekir), V-2901 ve V-4012 (elle), V-4011 (imzalı ve kurulu adayla), TD-4018 ve TD-4020 (uzun kullanım).
+### Bağımsız denetim ve yanıtlar (D-439)
+
+`docs/reviews/v1.6.0-final-independent-review.md` (`30d2f11`): kritik ve yüksek bulgu yok, 2 orta, 4 düşük. SwiftPM ve Xcode GO; sıfırlama, runtime kaldırma, teknik kabul ve imza hazırlığı CONDITIONAL GO; Next.js NO-GO.
+
+| Koşul | Durum |
+|---|---|
+| `next_build` kapalı, metinler ve testler uyarlandı | yapıldı, `0fae368` |
+| Onay penceresi gerçek servisle: sentetik derleme çıktısı ve kalan bölüm | açık |
+| Onay penceresiyle bir geçici simülatörün sıfırlanması | açık, ürün sahibinin onayı gerekir |
+| Sürüm notlarında sıfırlama ve runtime kaldırmanın nasıl denendiği | yapıldı, `0fae368` |
+| F-3, F-4, F-6 kayıtlı | TD-4030, TD-4031, TD-4032 |
+
+`0fae368` ile yapılanlar: değişen parçaların 97 testi geçti; yayın derlemesinin 36 uçtan uca kontrolü geçti (Next.js reddedilir ve klasörü durur; 1.5.0 ile karışık sürümler dahil; `build/validation-m21/final-0fae368/`). Tam regresyon yinelenmedi.
+
+Pencere denemesi kaynak değişikliği gerektirmezse yeni aday `0fae368` olur; yalnızca `30d2f11..0fae368` farkı incelenir.
+
+**Açık:** V-2901 ve V-4012 (elle), V-4011 (imzalı ve kurulu adayla), TD-4018 ve TD-4020 (uzun kullanım).
