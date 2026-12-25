@@ -2,7 +2,7 @@
 
 Tarih: 2026-12-25 · Dal: `claude/project-thread-94axk2` (yerel, gönderilmedi) · Kararlar: D-423 – D-434 · Hedef sürüm: 1.6.0
 
-Bu raporu geliştiren oturum yazdı. **M21 kabul edilmedi.** Bağımsız inceleme `31bd428` için koşullu onay verdi; düzeltmelerin farkı henüz incelenmedi. Kabul ürün sahibinindir.
+Bu raporu geliştiren oturum yazdı. **M21 kabul edilmedi.** Bağımsız inceleme `31bd428` için koşullu onay verdi; düzeltmelerin farkı için `4d922f9` üzerinde GO verdi. Kabul ürün sahibinindir.
 
 ## 1. Kaynak
 
@@ -100,6 +100,6 @@ TD-4021 (onay ekranı ve yarım kalanı bitirme), TD-4022 (Next.js kilidi yok), 
 - **İnceleme yapıldı:** Claude Fable 5.2, ayrı oturum, `31bd428`: CONDITIONAL GO, 1 orta ve 7 düşük bulgu (`docs/reviews/m21-independent-review.md`). Üç yeni yetki için NO-GO, kapalı kalıyorlar.
 - **Orta bulgu düzeltildi:** Git'e eklenmiş bir derleme klasörü, yolunda ü, ş, İ gibi bir harf varsa eklenmemiş sayılabiliyordu. Okuyucu 37 gerçek depoda `git` ile karşılaştırıldı, fark çıkmadı.
 - **Düşük bulgular:** Altısı düzeltildi. Biri ertelendi: yarım kalan sıfırlama veya silmeyi kurtaracak bir ekran yok (TD-4021). Bu işlemler kapalı olduğu için bugün oluşamaz; yetki açılmadan önce yapılmalı.
-- **Kalan inceleme:** yalnızca fark, `docs/reviews/m21-r1-audit-brief.md`.
-- **Yayını engelleyenler:** fark incelemesi, ürün sahibinin kabulü, elle kontroller (V-2901, V-4012), uzun kullanım ölçümü, sonra imza ve kurulum için ayrı onay.
+- **Fark incelemesi yapıldı:** aynı inceleyen, `4d922f9`: teknik kabul GO (`docs/reviews/m21-r1-independent-review.md`). Yeni düşük bulgu: iki doğru koruma testle tutulmuyor (TD-4028).
+- **Yayını engelleyenler:** ürün sahibinin kabulü, elle kontroller (V-2901, V-4012), uzun kullanım ölçümü, sonra imza ve kurulum için ayrı onay.
 - iOS 27.2 desteği eklendi; inceleme bu farkı da kapsamalı (D-433).
