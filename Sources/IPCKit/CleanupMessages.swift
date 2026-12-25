@@ -17,7 +17,8 @@ public enum CleanupReleaseGate {
     public static let simulatorReset = true
     public static let runtimeRemoval = true
     /// M21: build output inside project folders, by the name of its `ArtifactProvider`. Open since D-438, each on its own evidence.
-    public static let developerArtifacts: Set<String> = ["swiftpm_build", "xcode_build", "next_build"]
+    /// `next_build` is closed (D-439): a running server of the project is not found in every ordinary case (TD-4029).
+    public static let developerArtifacts: Set<String> = ["swiftpm_build", "xcode_build"]
 
     /// - Parameter target: what the operation works on. A package cache is granted by the name of its tool, never without one.
     public static func grants(_ operation: CleanupReservationOperation, target: String?, in namespace: AuthorityNamespaceKind,

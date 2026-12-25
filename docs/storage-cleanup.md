@@ -365,7 +365,7 @@ Observations:
 
 ## 11. Build output inside projects (M21-F, D-430)
 
-**Open for the candidate of 1.6.0 (D-438).** `CleanupReleaseGate.developerArtifacts` names `swiftpm_build`, `xcode_build` and `next_build`, each on its own evidence from one real project (V-4010, `docs/phases/m21-validation-plans.md`). A kind that is not named is only listed: `--remove` and `--finish` answer `not_released`, and the app shows no button.
+**Open for the candidate of 1.6.0 (D-438).** `CleanupReleaseGate.developerArtifacts` names `swiftpm_build` and `xcode_build`, each on its own evidence from one real project (V-4010, `docs/phases/m21-validation-plans.md`). A kind that is not named is only listed: `--remove` and `--finish` answer `not_released`, and the app shows no button.
 
 | Kind | Recognized by (all of it) | Removed folder | Keeps the tool out |
 |---|---|---|---|
@@ -394,4 +394,4 @@ A name, or a line in `.gitignore`, proves nothing.
 
 After the deletion has begun there is no way back.
 
-**A kind stays open for the release only when** the independent review of the final difference accepts it. For Next.js that needs an explicit verdict on concurrent processes.
+**`next_build` is closed (D-439):** the independent review of 1.6.0 (F-1) removed `.next` under a server written by hand that was started from another folder with a relative path, or through a symbolic link. The real trial V-4010 did not show this. The kind is shown only, until the arguments are compared as real paths and that change is reviewed (TD-4029).

@@ -12,7 +12,7 @@ Candidate of 1.6.0 (M21), not released. Full notes: [release/v1.6.0/RELEASE_NOTE
 - Recovery plan for a wanted amount of free space: what Loadvian can clean, what you can do by hand and where, what needs a look and what is protected. It says when the goal cannot be reached safely.
 - Every simulator runtime says why it stays: which simulators need it, whether Loadvian needs it, or that nothing uses it, with the way in Xcode.
 - Large open apps that Loadvian does not ask to quit are shown with their reason. Known helpers of Claude and ChatGPT in browsers are named.
-- Build output inside projects, git worktrees and marked build copies are listed with what speaks against removing them (`loadvian artifacts`, Storage page). One folder of a SwiftPM, Xcode or Next.js project can be deleted after your approval.
+- Build output inside projects, git worktrees and marked build copies are listed with what speaks against removing them (`loadvian artifacts`, Storage page). One folder of a SwiftPM or Xcode project can be deleted after your approval.
 - One simulator that is shut down can be erased, and one runtime that nothing uses can be removed, each after your approval (app, `loadvian maintenance`).
 - An interrupted removal is shown and finished only after a new approval.
 - Optimizing a running simulator also works on iOS 27.2 (24B8117), iPhone and iPad.

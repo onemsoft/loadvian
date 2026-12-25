@@ -155,7 +155,7 @@ struct ApprovalSheet: View {
         case .done(let before, let after):
             // Free space of the disk, read before and after; other programs change it too.
             let space = before.flatMap { b in after.map { $0 >= b ? L("approve.result.freed", Fmt.diskBytes($0 - b)) : L("approve.result.notFreed") } }
-            NoticeView(level: .normal, title: L("approve.result.done"), message: space ?? L("approve.result.notFreed"))
+            NoticeView(level: .normal, title: L("approve.result.done"), message: space ?? L("approve.result.spaceUnknown"))
         case .refused(let c): NoticeView(level: .warning, title: L("approve.result.refused"), message: Self.reason(c))
         case .left(_, let location): NoticeView(level: .warning, title: L("approve.result.left"), message: L("approve.result.left.message", location))
         case .uncertain: NoticeView(level: .critical, title: L("approve.result.uncertain"), message: L("approve.result.uncertain.message"))

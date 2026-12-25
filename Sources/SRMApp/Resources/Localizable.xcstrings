@@ -41770,6 +41770,23 @@
         }
       }
     },
+    "approve.result.spaceUnknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The free space could not be compared."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boş alan karşılaştırılamadı."
+          }
+        }
+      }
+    },
     "approve.result.notFreed": {
       "extractionState": "manual",
       "localizations": {
@@ -42235,13 +42252,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A program is using it."
+            "value": "A program is using it or was opened in the project, for example a terminal or an editor."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bir program bunu kullanıyor."
+            "value": "Bir program bunu kullanıyor veya projede açık, örneğin bir terminal ya da düzenleyici."
           }
         }
       }
@@ -42412,6 +42429,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loadvian bu türü yalnızca gösterir."
+          }
+        }
+      }
+    },
+    "approve.reason.next_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next.js or a server of this project is running."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next.js veya bu projenin bir sunucusu çalışıyor."
           }
         }
       }

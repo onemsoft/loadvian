@@ -58,6 +58,20 @@ final class ArtifactCleanupTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(atPath: root) }
 
+    /// Build output of Xcode in a second project; its path.
+    func xcode() throws -> String {
+        var db = Data("SQLite format 3\0".utf8) + Data(count: 84)
+        (db[18], db[19]) = (1, 1)
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["WorkspacePath": root + "/ios/App.xcodeproj"], format: .xml, options: 0)
+        for (p, d) in [("App.xcodeproj/project.pbxproj", Data("x".utf8)), ("dd/info.plist", plist), ("dd/Build/Products/Debug/App.app/App", Data("x".utf8)),
+                       ("dd/Build/Intermediates.noindex/XCBuildData/build.db", db)] {
+            let u = URL(fileURLWithPath: root + "/ios/" + p)
+            try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try d.write(to: u)
+        }
+        return root + "/ios/dd/Build"
+    }
+
     func guardian(_ use: OpenUse = .none) -> ArtifactGuard {
         let later = Date().addingTimeInterval(7_200)
         return ArtifactGuard(openUse: { _ in use }, busy: { _ in nil }, now: { later }, lockFolder: nil, next: NextProject { _ in nil })
@@ -70,9 +84,9 @@ final class ArtifactCleanupTests: XCTestCase {
     var exists: Bool { FileManager.default.fileExists(atPath: target.path + "/server/a.js") }
 
     func testEachKindHasItsOwnGate() async throws {
-        XCTAssertEqual(CleanupReleaseGate.developerArtifacts, ["swiftpm_build", "xcode_build", "next_build"], "opened by D-438")
+        XCTAssertEqual(CleanupReleaseGate.developerArtifacts, ["swiftpm_build", "xcode_build"], "D-438, D-439")
         for p in ArtifactProvider.allCases {
-            XCTAssertEqual(p != .buildCopy, CleanupReleaseGate.grants(.deleteDeveloperArtifact, target: p.rawValue + ":" + String(repeating: "a", count: 64), in: .default))
+            XCTAssertEqual(p == .swiftPM || p == .xcodeBuild, CleanupReleaseGate.grants(.deleteDeveloperArtifact, target: p.rawValue + ":" + String(repeating: "a", count: 64), in: .default))
         }
         let f = Fake(), a = SingleUseApprovals(), r = guardian().review(target)
         let s = ArtifactCleanup(guardian: guardian(), coordination: f, journal: journal, gate: ArtifactGate(released: ["xcode_build"]), calm: { true })
@@ -322,15 +336,22 @@ final class ArtifactCleanupTests: XCTestCase {
 
     /// D-438: a released kind outside a test home, as a user runs it.
     func testTheCommandRemovesAReleasedKindAfterTheQuestion() async throws {
+        let closed = Fake()
+        let refused = await command(["--remove", target.path], closed) { _ in XCTFail("asked although closed"); return true }
+        XCTAssertTrue((refused.stdout + refused.stderr).contains("not_released"), "Next.js is only shown (D-439)")
+        XCTAssertEqual(closed.calls.withLock { $0 }, [])
+        XCTAssertTrue(exists)
+
+        let build = try xcode()
         let no = Fake()
-        let declined = await command(["--remove", target.path], no) { _ in false }
+        let declined = await command(["--remove", build], no) { _ in false }
         XCTAssertNotEqual(declined.exitCode, .success)
         XCTAssertEqual(no.calls.withLock { $0 }, [])
-        XCTAssertTrue(exists)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: build))
         let yes = Fake()
-        let done = await command(["--remove", target.path], yes) { $0.contains(self.target.path) }
+        let done = await command(["--remove", build], yes) { $0.contains(build) }
         XCTAssertEqual(done.exitCode, .success, done.stdout + done.stderr)
-        XCTAssertFalse(exists)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: build))
         XCTAssertTrue(FileManager.default.fileExists(atPath: root + "/home/Library/Application Support/Loadvian/artifact-operations"), "the record belongs to this home")
     }
 
