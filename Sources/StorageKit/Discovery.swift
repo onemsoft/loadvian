@@ -501,15 +501,19 @@ public struct Discovery: Sendable {
 
     /// Whether git tracks `path`, something below it, or a folder around it as one entry. Nil: cannot be told.
     static func isTracked(_ path: String, in repository: String) -> Bool? {
-        guard path.hasPrefix(repository + "/") else { return nil }
-        guard let index = PrivateFile.read(URL(fileURLWithPath: repository + "/.git/index"), maxBytes: 64 * 1_048_576) else {
-            var st = stat()
-            // A new repository without an index tracks nothing. A `.git` file points to another place.
-            return lstat(repository + "/.git/HEAD", &st) == 0 && access(repository + "/.git/index", F_OK) != 0 && errno == ENOENT ? false : nil
-        }
-        // A split index keeps most paths in another file.
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: repository + "/.git"), !names.contains(where: { $0.hasPrefix("sharedindex.") }) else { return nil }
-        return GitIndex.tracks(String(path.dropFirst(repository.count + 1)), index: [UInt8](index))
+        tracking(path, in: repository)?.tracked
+    }
+
+    /// The same with the checksum of the index that was read. A missing index is no answer: a repository that has files and lost
+    /// its index looks like a new one (D-436). A `.git` file points to another place.
+    static func tracking(_ path: String, in repository: String) -> (tracked: Bool, checksum: String)? {
+        guard path.hasPrefix(repository + "/"), let data = PrivateFile.read(URL(fileURLWithPath: repository + "/.git/index"), maxBytes: 64 * 1_048_576) else { return nil }
+        // A split index keeps most paths in another file; a lock file says that git is writing a new index now.
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: repository + "/.git"),
+              !names.contains(where: { $0.hasPrefix("sharedindex.") || $0 == "index.lock" }) else { return nil }
+        let index = [UInt8](data)
+        guard let sum = GitIndex.checksum(index), let tracked = GitIndex.tracks(String(path.dropFirst(repository.count + 1)), index: index) else { return nil }
+        return (tracked, sum)
     }
 
     // MARK: Files

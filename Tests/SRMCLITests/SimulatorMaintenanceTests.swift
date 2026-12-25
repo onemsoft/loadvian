@@ -27,6 +27,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
         var free: UInt64 = 100
         var dryRun = MaintenanceCommandResult.succeeded("Would delete: " + SimulatorMaintenanceTests.image)
         var command = MaintenanceCommandResult.succeeded("")
+        var commandRunning: Bool? = false
         var effect: @Sendable (inout Mac) -> Void = { _ in }
         var calls: [String] = []
     }
@@ -57,6 +58,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
         func removeRuntime(_ id: String, dryRun: Bool) async -> MaintenanceCommandResult {
             dryRun ? mac.withLock { $0.calls.append("trial " + id); return $0.dryRun } : change("remove " + id)
         }
+        func commandRunning(_ target: String) -> Bool? { mac.withLock { $0.commandRunning } }
         func pause() async {}
         private func change(_ call: String) -> MaintenanceCommandResult {
             mac.withLock { m in
@@ -99,10 +101,6 @@ final class SimulatorMaintenanceTests: XCTestCase {
             return .acknowledged
         }
         func facts(udid: String?) async -> CoordinationFacts { state.withLock { $0.facts } }
-        func reconcile(_ id: String, resolution: CleanupResolution) async -> Result<Void, CleanupReservationRefusal> {
-            state.withLock { $0.log.append("settled " + resolution.rawValue) }
-            return .success(())
-        }
         var log: [String] { state.withLock { $0.log } }
     }
 
@@ -195,6 +193,24 @@ final class SimulatorMaintenanceTests: XCTestCase {
                 XCTAssertEqual(system.changes, [])
                 XCTAssertEqual(holds.log, [])
             }
+        }
+    }
+
+    /// N-1 (a): no is no. Also with everything open and a plan that is ready.
+    func testADeclinedQuestionStartsNothing() async {
+        let gate = MaintenanceGate(reset: true, runtimeRemoval: true)
+        for words in [["reset", Self.udid], ["remove-runtime", Self.image]] {
+            let (system, holds) = (System(mac, clock), Service())
+            let asked = Mutex(0)
+            let out = await MaintenanceCLI.run(["maintenance"] + words + ["--execute", "--json"], .live(), system: system, coordination: holds, gate: gate,
+                                               approvals: SingleUseApprovals(clock: clock)) { _ in
+                asked.withLock { $0 += 1 }
+                return false
+            }
+            XCTAssertEqual(asked.withLock { $0 }, 1, "the plan was ready and the question was asked")
+            XCTAssertNotEqual(out.exitCode, .success)
+            XCTAssertEqual(system.changes, [])
+            XCTAssertEqual(holds.log, [])
         }
     }
 
@@ -347,22 +363,67 @@ final class SimulatorMaintenanceTests: XCTestCase {
         XCTAssertEqual(both, .uncertain("something_else_missing"))
     }
 
-    func testRecoveryReadsAndNeverRepeats() async {
-        func hold(_ o: MaintenanceOperation, _ s: CleanupReservationState = .uncertain) -> CleanupReservation {
-            CleanupReservation(id: "c1", kind: .simulator, target: o.target, planId: "p", operation: o.hold, state: s, generation: "g", appInstanceId: "a", createdAt: Date(), expiresAt: nil)
-        }
+    func testRecoveryReadsAndNeverRepeats() async throws {
         let system = System(mac, clock)
-        let there = await service(system).recover(hold(removal))
-        XCTAssertEqual(there, .settled(.notApplied))
-        let erased = await service(system).recover(hold(reset))
-        XCTAssertEqual(erased, .needsUser("reset_outcome_unknown"))
+        func reconcile(_ o: MaintenanceOperation) async throws -> (CleanupReconciler.Summary, [CleanupResolution]) {
+            let c = CleanupExecutorTests.MockCoordination()
+            c.stored = [CleanupReservation(id: "c1", kind: .simulator, target: o.target, planId: "p", operation: o.hold, state: .uncertain, generation: "g", appInstanceId: c.appInstanceID, createdAt: Date(), expiresAt: nil)]
+            let (s, _) = await CleanupReconciler.run(system: CleanupExecutorTests.MockSystem(clock: clock), coordination: c, pending: [],
+                                                     settlers: CleanupSettlers(maintenance: service(system, gate: .init(reset: false, runtimeRemoval: false))))
+            return (try XCTUnwrap(s), c.reconciled.map(\.1))
+        }
+        var (s, told) = try await reconcile(removal)
+        XCTAssertEqual(told, [.notApplied])
+        (s, told) = try await reconcile(reset)
+        XCTAssertEqual(s.attention, ["c1": "simulator_operation_unknown"], "nobody can tell whether it was erased: the user decides")
+        XCTAssertEqual(told, [])
+        for state in ["Deleting", nil] {
+            system.mac.withLock { $0.images?[0].state = state }
+            (s, told) = try await reconcile(removal)
+            XCTAssertEqual(s.attention, ["c1": "operation_running"])
+        }
         system.mac.withLock { $0.images?.removeFirst() }
-        let gone = await service(system).recover(hold(removal))
-        XCTAssertEqual(gone, .settled(.completed))
-        system.mac.withLock { $0.images = nil }
-        let unknown = await service(system).recover(hold(removal))
-        XCTAssertEqual(unknown, .needsUser("state_incomplete"))
+        (s, told) = try await reconcile(removal)
+        XCTAssertEqual(told, [.completed])
+        // The command of a caller that died may still work.
+        for (running, o) in [(true, removal), (nil, removal), (true, reset)] as [(Bool?, MaintenanceOperation)] {
+            system.mac.withLock { $0.commandRunning = running }
+            (s, told) = try await reconcile(o)
+            XCTAssertEqual(s.attention, ["c1": "operation_running"])
+            XCTAssertEqual(told, [])
+        }
+        system.mac.withLock { ($0.commandRunning, $0.images) = (false, nil) }
+        (s, told) = try await reconcile(removal)
+        XCTAssertEqual(s.attention, ["c1": "simulator_state_unknown"])
         XCTAssertEqual(system.changes, [])
+    }
+
+    /// V-4009: one image with one build, never one that is needed, and never beside the installed service.
+    func testARuntimeTrialIsExactlyOneImage() async throws {
+        let id = "5E0A055B-67F6-4E97-832E-2A9C7AA8C233"
+        for bad in ["", id, id + ":", id + ":24B8117", id + ":23F73", "all:23A343", id + ":23A343:x", id + ":x"] { XCTAssertNil(MaintenanceGate.RuntimeTrial(bad), bad) }
+        let trial = try XCTUnwrap(MaintenanceGate.RuntimeTrial(Self.image + ":23A343"))
+        let gate = MaintenanceGate(reset: false, runtimeRemoval: false, trialRuntime: trial)
+        func permitted(_ image: String, _ build: String) async -> Bool {
+            var m = mac
+            m.images = [Self.runtime(image, Self.oldRuntime, build), Self.runtime(Self.image2, Self.newRuntime, "B")]
+            return gate.permits(await service(System(m, clock)).plan(.removeRuntime(imageID: image)))
+        }
+        let right = await permitted(Self.image, "23A343"), build = await permitted(Self.image, "23A344"), other = await permitted(id, "23A343")
+        XCTAssertEqual([right, build, other], [true, false, false])
+        let resetToo = gate.permits(await service(System(mac, clock)).plan(reset))
+        XCTAssertFalse(resetToo)
+        XCTAssertNil(MaintenanceGate.current(service: .init(namespace: .default, executionAvailable: true), trialRuntime: trial).trialRuntime)
+        XCTAssertNil(MaintenanceGate.current(service: nil, trialRuntime: trial).trialRuntime)
+
+        for (words, code) in [([Self.image], ExitCode.usage), ([id, "--socket", "/tmp/x.sock"], .usage), ([Self.image, "--socket", "/tmp/x.sock"], .refused)] {
+            let (system, holds) = (System(mac, clock), Service())
+            let out = await MaintenanceCLI.run(["maintenance", "remove-runtime"] + words + ["--trial-runtime", Self.image + ":23A343", "--execute"], .live(), system: system, coordination: holds,
+                                               standstill: { .failure(.running) }) { _ in XCTFail("asked"); return true }
+            XCTAssertEqual(out.exitCode, code)
+            XCTAssertEqual(system.changes, [])
+            XCTAssertEqual(holds.log, [])
+        }
     }
 
     func testTheCommandsNameOneExactTarget() {

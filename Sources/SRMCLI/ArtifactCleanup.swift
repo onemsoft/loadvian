@@ -8,11 +8,55 @@ import StorageKit
 
 /// What is on the disk before a removal changes anything, so that an interruption can be settled.
 public struct ArtifactRecord: Sendable, Codable, Hashable {
-    public enum Phase: String, Sendable, Codable { case prepared, committed, finished }
+    public enum Phase: String, Sendable, Codable {
+        case prepared, committed, finished
+        /// Settled, no hold any more, and something is left in Loadvian's folder. The user may approve its removal.
+        case left
+    }
     public var version = 1
     public var id: String
     public var identity: ArtifactIdentity
     public var phase: Phase
+    /// The hold of a removal of what was left.
+    public var finishing: String?
+}
+
+/// What an interrupted removal left, as it is now.
+public struct ArtifactLeftover: Sendable, Hashable, Identifiable {
+    public var id: String
+    public var target: ArtifactTarget
+    /// Nil when it cannot be continued safely; the user looks at the folder.
+    public var now: CleanupIdentity?
+    public var location: String
+
+    var digest: String? {
+        guard case .buildLeftover(let path, let build, let root, let content)? = now else { return nil }
+        return "left:\(id):\(path):\(build.device):\(build.inode):\(root.device):\(root.inode):\(content.digest):\(content.kept ?? 0)"
+    }
+}
+
+/// Which folders may be removed at all.
+public struct ArtifactGate: Sendable, Hashable {
+    public var released: Set<String>
+    /// Trials of a development build with an isolated service: exactly this project (V-4010).
+    public var trialProject: String?
+    /// The same for synthetic projects inside a marked test home.
+    public var testHome: String?
+
+    public init(released: Set<String> = CleanupReleaseGate.developerArtifacts, trialProject: String? = nil, testHome: String? = nil) {
+        (self.released, self.trialProject, self.testHome) = (released, trialProject, testHome)
+    }
+
+    /// The release gate never opens anything for a test home, and a test home nothing outside it.
+    public static func current(testHome: CleanupTestHome?, trialProject: String? = nil) -> ArtifactGate {
+        guard let testHome else { return ArtifactGate() }
+        guard CleanupFeatureGate.developmentBuild else { return ArtifactGate(released: []) }
+        return ArtifactGate(released: [], trialProject: trialProject, testHome: testHome.path)
+    }
+
+    public func permits(_ t: ArtifactTarget) -> Bool {
+        t.provider.hasEngine && (released.contains(t.provider.rawValue) || t.project == trialProject || testHome.map { t.project.hasPrefix($0 + "/") } == true)
+    }
 }
 
 public struct ArtifactJournal: Sendable {
@@ -39,13 +83,22 @@ public struct ArtifactJournal: Sendable {
         guard let u = url(id, ".json"), let d = PrivateFile.read(u, maxBytes: 1_048_576), let r = try? JSONDecoder().decode(ArtifactRecord.self, from: d), r.version == 1, r.id == id else { return nil }
         return r
     }
+
+    func manifest(_ r: ArtifactRecord) -> BuildManifest? {
+        url(r.id, ".list").flatMap { PrivateFile.read($0, maxBytes: BuildManifest.maxBytes) }.flatMap { BuildManifest($0, digest: r.identity.content.digest) }
+    }
+
+    /// Records that are not finished.
+    func open() -> [ArtifactRecord] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasSuffix(".json") }.sorted()
+            .compactMap { load(String($0.dropLast(5))) }.filter { $0.phase != .finished }
+    }
 }
 
 public protocol ArtifactCoordination: Sendable {
     func reserve(_ target: ArtifactTarget, planID: String) async -> Result<CleanupReservation, CleanupReservationRefusal>
     func begin(_ reservation: CleanupReservation, identity: CleanupIdentityRecord?) async -> Result<CleanupReservation, CleanupReservationRefusal>
     func finish(_ reservationID: String, outcome: CleanupFinishOutcome, reason: String?) async -> CleanupReportAck
-    func reconcile(_ reservationID: String, resolution: CleanupResolution) async -> Result<Void, CleanupReservationRefusal>
 }
 
 extension DaemonCleanupCoordination: ArtifactCoordination {
@@ -67,19 +120,18 @@ public struct ArtifactCleanup: Sendable {
     let guardian: ArtifactGuard
     let coordination: any ArtifactCoordination
     let journal: ArtifactJournal
-    /// The kinds that may be removed at all.
-    let released: Set<String>
+    let gate: ArtifactGate
     let freeBytes: @Sendable (String) -> UInt64?
 
-    public init(guardian: ArtifactGuard, coordination: any ArtifactCoordination, journal: ArtifactJournal, released: Set<String> = CleanupReleaseGate.developerArtifacts,
+    public init(guardian: ArtifactGuard, coordination: any ArtifactCoordination, journal: ArtifactJournal, gate: ArtifactGate = ArtifactGate(),
                 freeBytes: @escaping @Sendable (String) -> UInt64? = { VolumeSpace.read($0)?.availableBytes }) {
-        (self.guardian, self.coordination, self.journal, self.released, self.freeBytes) = (guardian, coordination, journal, released, freeBytes)
+        (self.guardian, self.coordination, self.journal, self.gate, self.freeBytes) = (guardian, coordination, journal, gate, freeBytes)
     }
 
     public func run(_ approved: ArtifactIdentity, approval: SingleUseApprovals.Approval, in approvals: SingleUseApprovals) async -> ArtifactOutcome {
         let valid = approvals.consume(approval, digest: approved.digest)
         let t = approved.target
-        guard released.contains(t.provider.rawValue), t.provider.hasEngine else { return .refused("not_released") }
+        guard gate.permits(t) else { return .refused("not_released") }
         guard valid else { return .refused("approval_invalid") }
         let hold: CleanupReservation
         switch await coordination.reserve(t, planID: "art-" + String(approved.digest.prefix(32))) {
@@ -93,6 +145,8 @@ public struct ArtifactCleanup: Sendable {
         }
         let ids = CleanupIdentityRecord(rootDevice: approved.container.device, rootInode: approved.container.inode, targetDevice: approved.folder.device, targetInode: approved.folder.inode)
         if case .failure(let r) = await coordination.begin(hold, identity: ids) {
+            record.phase = .finished
+            _ = journal.save(record)
             _ = await coordination.finish(hold.id, outcome: .notStarted, reason: "begin_refused")
             return .refused(r.code?.rawValue ?? "service_unavailable")
         }
@@ -101,34 +155,129 @@ public struct ArtifactCleanup: Sendable {
             record.phase = .committed
             return journal.save(record)
         }, isCancelled: { Task.isCancelled })
-        func end(_ outcome: CleanupFinishOutcome, _ reason: String?, _ r: ArtifactOutcome) async -> ArtifactOutcome {
-            if outcome != .uncertain {
-                record.phase = .finished
-                _ = journal.save(record)
+        return await end(result, &record, hold: hold.id, before: before)
+    }
+
+    /// Writes down how it ended, then tells the service. What is left lies in Loadvian's own folder, in the way of nothing, so the
+    /// hold ends; only an unknown end keeps it.
+    private func end(_ result: BuildRemovalResult, _ record: inout ArtifactRecord, hold: String, before: UInt64?) async -> ArtifactOutcome {
+        func close(_ phase: ArtifactRecord.Phase, _ outcome: CleanupFinishOutcome, _ reason: String?, _ r: ArtifactOutcome) async -> ArtifactOutcome {
+            (record.phase, record.finishing) = (phase, nil)
+            guard journal.save(record) else {
+                _ = await coordination.finish(hold, outcome: .uncertain, reason: "journal_failed")
+                return .uncertain("journal_failed")
             }
-            _ = await coordination.finish(hold.id, outcome: outcome, reason: reason)
+            _ = await coordination.finish(hold, outcome: outcome, reason: reason)
             return r
         }
+        let continues = record.finishing != nil
         switch result {
-        case .removed(let s): return await end(.completed, nil, .removed(s, freeBefore: before, freeAfter: freeBytes(t.container)))
-        case .refused(let c), .restored(let c): return await end(.notStarted, c, .refused(c))
-        case .preserved(let c, let l): return await end(.uncertain, c, .partial(c, location: l))
-        case .partial(_, let c, let l): return await end(.uncertain, c, .partial(c, location: l))
-        case .uncertain(let c): return await end(.uncertain, c, .uncertain(c))
+        case .removed(let s): return await close(.finished, .completed, nil, .removed(s, freeBefore: before, freeAfter: freeBytes(record.identity.target.container)))
+        case .refused(let c), .restored(let c): return await close(continues ? .left : .finished, .notStarted, c, .refused(c))
+        case .preserved(let c, let l): return await close(.left, .notStarted, c, .partial(c, location: l))
+        case .partial(_, let c, let l): return await close(.left, .completed, c, .partial(c, location: l))
+        case .uncertain(let c):
+            _ = await coordination.finish(hold, outcome: .uncertain, reason: c)
+            return .uncertain(c)
         }
     }
 
-    /// Settles an interrupted removal from its own record. Without the record nothing is touched.
-    public func recover(_ op: CleanupReservation) async -> Result<BuildReconcileResult, CleanupReservationRefusal> {
-        guard op.operation == .deleteDeveloperArtifact, op.state == .uncertain, let r = journal.load(op.id), r.identity.target.holdTarget == op.target else { return .success(.unknown("record_missing")) }
-        let found = ArtifactRemover(guardian).reconcile(r.identity, token: op.id, committed: r.phase != .prepared)
-        let resolution: CleanupResolution? = switch found {
-        case .completed: .completed
-        case .notApplied, .restored: .notApplied
-        case .preserved, .partial: .preserved
-        case .unknown: nil
+    // MARK: - After an interruption
+
+    /// Everything earlier removals left, read now.
+    public func leftovers() -> [ArtifactLeftover] {
+        journal.open().filter { $0.phase == .left }.map { r in
+            let now = journal.manifest(r).flatMap { try? ArtifactRemover(guardian).leftover(r.identity, token: r.id, manifest: $0).get() }
+            return ArtifactLeftover(id: r.id, target: r.identity.target, now: now, location: ArtifactRemover.staging(of: r.identity.target))
         }
-        if let resolution, case .failure(let e) = await coordination.reconcile(op.id, resolution: resolution) { return .failure(e) }
-        return .success(found)
+    }
+
+    /// Deletes what is left of one removal, after an approval of its own.
+    public func finish(_ reviewed: ArtifactLeftover, approval: SingleUseApprovals.Approval, in approvals: SingleUseApprovals) async -> ArtifactOutcome {
+        let valid = approvals.consume(approval, digest: reviewed.digest ?? "")
+        guard gate.permits(reviewed.target) else { return .refused("not_released") }
+        guard valid, let left = reviewed.now else { return .refused("approval_invalid") }
+        guard var record = journal.load(reviewed.id), record.phase == .left, record.identity.target == reviewed.target, let list = journal.manifest(record) else { return .refused("record_missing") }
+        let t = record.identity.target
+        let hold: CleanupReservation
+        switch await coordination.reserve(t, planID: "art-finish-" + record.id) {
+        case .success(let r): hold = r
+        case .failure(let r): return .refused(r.code?.rawValue ?? "service_unavailable")
+        }
+        record.finishing = hold.id
+        guard journal.save(record) else {
+            _ = await coordination.finish(hold.id, outcome: .notStarted, reason: "journal_failed")
+            return .refused("journal_failed")
+        }
+        let (c, f) = (record.identity.container, record.identity.folder)
+        if case .failure(let r) = await coordination.begin(hold, identity: CleanupIdentityRecord(rootDevice: c.device, rootInode: c.inode, targetDevice: f.device, targetInode: f.inode)) {
+            return await end(.refused(r.code?.rawValue ?? "service_unavailable"), &record, hold: hold.id, before: nil)
+        }
+        let before = freeBytes(t.container)
+        let result = ArtifactRemover(guardian).finish(record.identity, token: record.id, manifest: list, reviewed: left, commit: {
+            record.phase = .committed
+            return journal.save(record)
+        }, isCancelled: { Task.isCancelled })
+        return await end(result, &record, hold: hold.id, before: before)
+    }
+
+    /// Records that are not settled. Read before the list of holds: a record of a running operation is then always held.
+    func unsettled() -> [ArtifactRecord] { journal.open().filter { $0.phase != .left || $0.finishing != nil } }
+
+    /// Establishes how an interrupted removal ended, from its own record. A complete folder goes back; nothing is deleted.
+    /// Called by `CleanupReconciler` only, which then tells the service.
+    func settle(_ op: CleanupReservation) -> CleanupSettlement {
+        guard let r = journal.load(op.id) ?? journal.open().first(where: { $0.finishing == op.id }), r.identity.target.holdTarget == op.target else { return .open("identity_missing") }
+        return settle(r)
+    }
+
+    func settle(_ old: ArtifactRecord) -> CleanupSettlement {
+        // Read again: the owner may have finished it meanwhile.
+        guard var r = journal.load(old.id) else { return .open("identity_missing") }
+        func close(_ phase: ArtifactRecord.Phase, _ resolution: CleanupResolution, kept: String? = nil) -> CleanupSettlement {
+            (r.phase, r.finishing) = (phase, nil)
+            return journal.save(r) ? .settled(resolution, kept: kept) : .open("journal_failed")
+        }
+        switch ArtifactRemover(guardian).reconcile(r.identity, token: r.id, committed: r.phase != .prepared) {
+        case .completed: return close(.finished, .completed)
+        case .notApplied, .restored: return close(.finished, .notApplied)
+        case .partial(let l): return close(.left, .completed, kept: l)
+        case .preserved(let l): return close(.left, .preserved, kept: l)
+        case .unknown(let c): return .open(c)
+        }
+    }
+}
+
+/// How `CleanupReconciler` settles the operations of M21 in the same pass as every other one.
+public enum CleanupSettlement: Sendable, Hashable {
+    case settled(CleanupResolution, kept: String?)
+    /// Stable code: the operation stays open and the user sees why.
+    case open(String)
+}
+
+public struct CleanupSettlers: Sendable {
+    var maintenance: SimulatorMaintenance?
+    var artifacts: ArtifactCleanup?
+
+    public init(maintenance: SimulatorMaintenance? = nil, artifacts: ArtifactCleanup? = nil) { (self.maintenance, self.artifacts) = (maintenance, artifacts) }
+
+    func settle(_ op: CleanupReservation) async -> CleanupSettlement {
+        if op.operation == .deleteDeveloperArtifact { return artifacts?.settle(op) ?? .open("artifact_operation_open") }
+        return await maintenance?.settle(op) ?? .open("simulator_operation_unknown")
+    }
+
+    func settle(_ op: CleanupReservation, into resolution: inout CleanupResolution?, _ preserved: inout [String]) async -> CleanupSettlement {
+        let s = await settle(op)
+        if case .settled(let r, let kept) = s {
+            resolution = r
+            if let kept { preserved.append(kept) }
+        }
+        return s
+    }
+
+    /// Reads and settles only: no gate is needed, and none is opened.
+    public static func live(coordination: DaemonCleanupCoordination, storage: StorageEnvironment, home: String, runner: any CommandRunner = ProcessCommandRunner()) -> CleanupSettlers {
+        CleanupSettlers(maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: runner, storage: storage), coordination: coordination, gate: MaintenanceGate(reset: false, runtimeRemoval: false)),
+                        artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: coordination, journal: ArtifactJournal(home: home), gate: ArtifactGate(released: [])))
     }
 }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import SRMCore
@@ -129,14 +130,30 @@ func completeMeasurement(_ bytes: UInt64, privateBytes: UInt64? = nil) -> Storag
 }
 
 /// A git index with these paths, byte for byte as git writes version 2 and 3 (without extensions; the checksum is not read).
-func gitIndex(_ paths: [String], version: UInt8 = 2, hashBytes: Int = 20, mode: [UInt8] = [0, 0, 0x81, 0xA4]) -> Data {
+func gitIndex(_ paths: [String], version: UInt8 = 2, hashBytes: Int = 20, mode: [UInt8] = [0, 0, 0x81, 0xA4], extensions: [UInt8] = []) -> Data {
+    gitIndex(names: paths.map { Array($0.utf8) }, version: version, hashBytes: hashBytes, mode: mode, extensions: extensions)
+}
+
+func gitIndex(names paths: [[UInt8]], version: UInt8 = 2, hashBytes: Int = 20, mode: [UInt8] = [0, 0, 0x81, 0xA4], extensions: [UInt8] = []) -> Data {
     var d = Data("DIRC".utf8) + [0, 0, 0, version, 0, 0, UInt8(paths.count >> 8), UInt8(paths.count & 0xFF)]
     for p in paths {
-        let name = Array(p.utf8), length = min(name.count, 0xFFF)
+        let name = p, length = min(name.count, 0xFFF)
         var e = [UInt8](repeating: 7, count: 24) + mode + [UInt8](repeating: 0, count: 12) + [UInt8](repeating: 9, count: hashBytes)
         e += [UInt8(length >> 8) | (version == 3 ? 0x40 : 0), UInt8(length & 0xFF)] + (version == 3 ? [0x20, 0] : []) + name
         e += [UInt8](repeating: 0, count: 8 - e.count % 8)
         d += Data(e)
     }
-    return d + Data(repeating: 5, count: hashBytes)
+    d += extensions
+    return d + (hashBytes == 32 ? Data(SHA256.hash(data: d)) : Data(Insecure.SHA1.hash(data: d)))
+}
+
+/// What `NextProject.takesLocks` looks for in an installed Next.js, below a folder.
+func installNext(in folder: String, config: String = "lockDistDir: true,") throws {
+    let n = folder + "/node_modules/"
+    for (p, t) in [("next/package.json", "{}"), ("next/dist/build/lockfile.js", "bindings.lockfileTryAcquireSync(path)"), ("next/dist/server/config-shared.js", config),
+                   ("next/dist/build/index.js", "acquireWithRetriesOrExit"), ("next/dist/server/lib/router-utils/setup-dev-bundler.js", "acquireWithRetriesOrExit"),
+                   ("@next/swc-darwin-arm64/next-swc.darwin-arm64.node", "x")] {
+        try FileManager.default.createDirectory(atPath: (n + p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try Data(t.utf8).write(to: URL(fileURLWithPath: n + p))
+    }
 }

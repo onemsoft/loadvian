@@ -56,6 +56,7 @@ enum CleanupCLI {
         var standstill: Result<ProductionStandstill, ProductionStandstill.Problem>?
         /// The release gate. The live adapter follows the constant whatever stands here.
         var released = CleanupReleaseGate.defaultNamespaceExecution
+        var settlers = CleanupSettlers()
     }
 
     /// What the user types for an item.
@@ -149,7 +150,8 @@ enum CleanupCLI {
                 return BuildToolchain(version: v, build: b)
             }),
             coordination: coordination, service: { await coordination.service() },
-            journal: FileCleanupJournal(homeDirectory: records ?? storage.resolver.homeDirectory), storage: storage, deps: deps, testHome: home, pilot: pilot, standstill: standstill))
+            journal: FileCleanupJournal(homeDirectory: records ?? storage.resolver.homeDirectory), storage: storage, deps: deps, testHome: home, pilot: pilot, standstill: standstill,
+            settlers: .live(coordination: coordination, storage: deps.storage ?? storage, home: records ?? storage.resolver.homeDirectory, runner: deps.commandRunner)))
     }
 
     static func run(_ arguments: [String], _ deps: CLIDependencies, context injected: Context? = nil,
@@ -338,7 +340,7 @@ enum CleanupCLI {
             guard CleanupFeatureGate.matches(await c.service(), testHome: c.testHome) else {
                 return refuse("cleanup_namespace_refused", "The Loadvian service that belongs to these files did not answer.")
             }
-            let (summary, _) = await CleanupReconciler.run(system: c.system, coordination: c.coordination, pending: [], journal: c.journal)
+            let (summary, _) = await CleanupReconciler.run(system: c.system, coordination: c.coordination, pending: [], journal: c.journal, settlers: c.settlers)
             guard let summary else { return refuse("service_unavailable", "The Loadvian service did not answer.", [:], .unavailable) }
             let data = RecoverData(settled: summary.resolved, kept: summary.preservedLocations.map(Text.home(c)),
                                    open: summary.remaining.map { .init(id: $0.id, folder: $0.target, reason: summary.attention[$0.id] ?? $0.state.rawValue) }

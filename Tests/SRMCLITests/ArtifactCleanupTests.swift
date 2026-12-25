@@ -33,10 +33,6 @@ final class ArtifactCleanupTests: XCTestCase {
             log("finish \(outcome.rawValue)")
             return .acknowledged
         }
-        func reconcile(_ id: String, resolution: CleanupResolution) async -> Result<Void, CleanupReservationRefusal> {
-            log("reconcile \(resolution.rawValue)")
-            return .success(())
-        }
     }
 
     var root = ""
@@ -49,7 +45,10 @@ final class ArtifactCleanupTests: XCTestCase {
         let r = try XCTUnwrap(realpath(d.path, nil))
         root = String(cString: r)
         free(r)
-        for (p, t) in [("package.json", #"{"dependencies": {"next": "16"}}"#), (".next/build-manifest.json", #"{"pages": {}}"#), (".next/server/a.js", "a"), (".next/static/b.js", "b")] {
+        for (p, t) in [("package.json", #"{"dependencies": {"next": "16"}}"#), (".next/build-manifest.json", #"{"pages": {}}"#), (".next/server/a.js", "a"), (".next/static/b.js", "b"),
+                       ("node_modules/next/package.json", "{}"), ("node_modules/next/dist/build/lockfile.js", "lockfileTryAcquireSync"), ("node_modules/next/dist/server/config-shared.js", "lockDistDir: true"),
+                       ("node_modules/next/dist/build/index.js", "acquireWithRetriesOrExit"), ("node_modules/next/dist/server/lib/router-utils/setup-dev-bundler.js", "acquireWithRetriesOrExit"),
+                       ("node_modules/@next/swc-darwin-arm64/next-swc.darwin-arm64.node", "x")] {
             let u = URL(fileURLWithPath: root + "/web/" + p)
             try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(t.utf8).write(to: u)
@@ -60,11 +59,11 @@ final class ArtifactCleanupTests: XCTestCase {
 
     func guardian(_ use: OpenUse = .none) -> ArtifactGuard {
         let later = Date().addingTimeInterval(7_200)
-        return ArtifactGuard(openUse: { _ in use }, busy: { _ in nil }, now: { later })
+        return ArtifactGuard(openUse: { _ in use }, busy: { _ in nil }, now: { later }, lockFolder: nil, next: NextProject { _ in nil })
     }
 
     func service(_ f: Fake, released: Set<String> = ["next_build"], _ g: ArtifactGuard? = nil) -> ArtifactCleanup {
-        ArtifactCleanup(guardian: g ?? guardian(), coordination: f, journal: journal, released: released, freeBytes: { _ in 1_000 })
+        ArtifactCleanup(guardian: g ?? guardian(), coordination: f, journal: journal, gate: ArtifactGate(released: released), freeBytes: { _ in 1_000 })
     }
 
     var exists: Bool { FileManager.default.fileExists(atPath: target.path + "/server/a.js") }
@@ -123,16 +122,193 @@ final class ArtifactCleanupTests: XCTestCase {
         XCTAssertEqual(f.calls.withLock { $0 }.last, "finish not_started")
     }
 
-    func testAnInterruptionIsSettledFromTheRecordOnly() async throws {
-        let id = try XCTUnwrap(guardian().review(target).identity), f = Fake(), op = Fake.op(target.holdTarget, .uncertain)
-        let without = await service(f).recover(op)
-        XCTAssertEqual(try without.get(), .unknown("record_missing"))
-        XCTAssertTrue(journal.save(ArtifactRecord(id: "cln_1", identity: id, phase: .prepared)))
-        let foreign = await service(f).recover(Fake.op("next_build:" + String(repeating: "0", count: 64), .uncertain))
-        XCTAssertEqual(try foreign.get(), .unknown("record_missing"), "the record is of another folder")
-        let same = await service(f).recover(op)
-        XCTAssertEqual(try same.get(), .notApplied)
-        XCTAssertEqual(f.calls.withLock { $0 }, ["reconcile not_applied"])
+    // MARK: - Interruptions, settled by the reconciler of every other operation
+
+    var staging: String { root + "/web/" + StagingArea.name }
+
+    /// The disk and the record as a removal leaves them that ended at this point.
+    @discardableResult
+    func interrupt(_ phase: ArtifactRecord.Phase, staged: String? = nil, without: [String] = []) throws -> ArtifactIdentity {
+        let id = try XCTUnwrap(guardian().review(target).identity), j = journal
+        // The real list of the approval; the refused commit puts everything back.
+        XCTAssertEqual(ArtifactRemover(guardian()).remove(id, token: "cln_1", saveManifest: { j.saveManifest("cln_1", $0) }, commit: { false }), .restored("journal_failed"))
+        XCTAssertTrue(j.save(ArtifactRecord(id: "cln_1", identity: id, phase: phase)))
+        guard let staged else { return id }
+        for d in [staging, staging + "/" + staged] { try FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]) }
+        try FileManager.default.moveItem(atPath: target.path, toPath: staging + "/" + staged + "/.next")
+        for f in without { try FileManager.default.removeItem(atPath: staging + "/" + staged + "/.next/" + f) }
+        return id
+    }
+
+    func newBuild() throws {
+        try FileManager.default.createDirectory(atPath: target.path, withIntermediateDirectories: false)
+        try Data("new".utf8).write(to: URL(fileURLWithPath: target.path + "/new.js"))
+    }
+
+    func reconcile(held: Bool = true, _ target: String? = nil) async throws -> (CleanupReconciler.Summary, [CleanupResolution]) {
+        let c = CleanupExecutorTests.MockCoordination()
+        var op = Fake.op(target ?? self.target.holdTarget, .uncertain)
+        op.appInstanceId = c.appInstanceID
+        c.stored = held ? [op] : []
+        let (s, _) = await CleanupReconciler.run(system: CleanupExecutorTests.MockSystem(clock: ManualClock()), coordination: c, pending: [],
+                                                 settlers: CleanupSettlers(artifacts: service(Fake(), released: [])))
+        return (try XCTUnwrap(s), c.reconciled.map(\.1))
+    }
+
+    func testAnInterruptionIsSettledAtEveryStage() async throws {
+        // Before the move: nothing happened.
+        try interrupt(.prepared)
+        var (s, told) = try await reconcile()
+        XCTAssertEqual(told, [.notApplied])
+        XCTAssertTrue(exists)
+        XCTAssertEqual(journal.load("cln_1")?.phase, .finished)
+
+        // After the move and before the point of no return: the folder goes back.
+        for phase in [ArtifactRecord.Phase.prepared, .committed] {
+            try interrupt(phase, staged: "cln_1")
+            XCTAssertFalse(exists)
+            (s, told) = try await reconcile()
+            XCTAssertEqual(told, [.notApplied])
+            XCTAssertTrue(exists)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: staging))
+        }
+
+        // During the deletion: the rest is reported, the hold ends, nothing more is deleted.
+        try interrupt(.committed, staged: "cln_1.removing", without: ["server/a.js"])
+        (s, told) = try await reconcile()
+        XCTAssertEqual(told, [.completed])
+        XCTAssertEqual(s.preservedLocations.count, 1)
+        XCTAssertEqual(journal.load("cln_1")?.phase, .left)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: staging + "/cln_1.removing/.next/static/b.js"))
+        // Once more changes nothing.
+        (s, told) = try await reconcile(held: false)
+        XCTAssertEqual(s.resolved, 0)
+
+        // After the last file and before the report.
+        try FileManager.default.removeItem(atPath: staging)
+        XCTAssertTrue(journal.save(ArtifactRecord(id: "cln_1", identity: try XCTUnwrap(journal.load("cln_1")).identity, phase: .committed)))
+        (s, told) = try await reconcile()
+        XCTAssertEqual(told, [.completed])
+        XCTAssertEqual(journal.load("cln_1")?.phase, .finished)
+    }
+
+    func testARecordWithoutAHoldIsSettledToo() async throws {
+        try interrupt(.prepared, staged: "cln_1")
+        let (s, told) = try await reconcile(held: false)
+        XCTAssertEqual(s.resolved, 1)
+        XCTAssertEqual(told, [])
+        XCTAssertTrue(exists)
+    }
+
+    func testWithoutItsRecordAnOperationStaysOpen() async throws {
+        let (s, told) = try await reconcile()
+        XCTAssertEqual(s.attention, ["cln_1": "identity_missing"])
+        XCTAssertEqual(told, [])
+        try interrupt(.prepared)
+        let (foreign, none) = try await reconcile("next_build:" + String(repeating: "0", count: 64))
+        XCTAssertEqual(foreign.attention, ["cln_1": "identity_missing"], "the record is of another folder")
+        XCTAssertEqual(none, [])
+        XCTAssertTrue(exists)
+    }
+
+    func testWhatIsLeftNeedsItsOwnApproval() async throws {
+        try interrupt(.left, staged: "cln_1.removing", without: ["server/a.js"])
+        try newBuild()
+        let f = Fake(), a = SingleUseApprovals(), left = try XCTUnwrap(service(f).leftovers().first)
+        XCTAssertEqual(left.now?.content?.kept, 0)
+        let closed = await service(f, released: []).finish(left, approval: try XCTUnwrap(a.grant(left)), in: a)
+        XCTAssertEqual(closed, .refused("not_released"))
+        // Something else came into the folder: the approval does not cover it.
+        let ok = try XCTUnwrap(a.grant(left)), foreign = staging + "/cln_1.removing/.next/mine.txt"
+        try Data("x".utf8).write(to: URL(fileURLWithPath: foreign))
+        let changed = await service(f).finish(left, approval: ok, in: a)
+        XCTAssertEqual(changed, .refused("content_changed"))
+        try FileManager.default.removeItem(atPath: foreign)
+        let used = await service(f).finish(left, approval: ok, in: a)
+        XCTAssertEqual(used, .refused("approval_invalid"))
+        XCTAssertEqual(service(f).leftovers(), [left])
+        guard case .removed = await service(f).finish(left, approval: try XCTUnwrap(a.grant(left)), in: a) else { return XCTFail("not finished") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.path + "/new.js"), "the new build is not touched")
+        XCTAssertEqual(service(f).leftovers(), [])
+        XCTAssertEqual(f.calls.withLock { $0 }, ["reserve", "begin", "finish not_started", "reserve", "begin", "finish completed"])
+    }
+
+    /// A build made a new folder before the old one could go back: the old one is complete, and can still be approved.
+    func testACompleteFolderThatCouldNotGoBackCanBeRemoved() async throws {
+        try interrupt(.prepared, staged: "cln_1")
+        try newBuild()
+        let (_, told) = try await reconcile()
+        XCTAssertEqual(told, [.preserved])
+        let f = Fake(), a = SingleUseApprovals(), left = try XCTUnwrap(service(f).leftovers().first)
+        guard case .removed = await service(f).finish(left, approval: try XCTUnwrap(a.grant(left)), in: a) else { return XCTFail("not finished") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target.path + "/new.js"))
+    }
+
+    func testAnInterruptedContinuationIsSettledToo() async throws {
+        try interrupt(.left, staged: "cln_1.removing", without: ["server/a.js"])
+        var r = try XCTUnwrap(journal.load("cln_1"))
+        (r.id, r.finishing) = ("cln_0", "cln_1")
+        XCTAssertTrue(journal.save(r))
+        try FileManager.default.removeItem(atPath: root + "/Library/Application Support/Loadvian/artifact-operations/cln_1.json")
+        try FileManager.default.moveItem(atPath: staging + "/cln_1.removing", toPath: staging + "/cln_0.removing")
+        let (_, told) = try await reconcile()
+        XCTAssertEqual(told, [.completed])
+        XCTAssertEqual(journal.load("cln_0")?.phase, .left)
+        XCTAssertNil(journal.load("cln_0")?.finishing)
+    }
+
+    // MARK: - The command
+
+    func command(_ words: [String], _ f: Fake = Fake(), standstill: Result<ProductionStandstill, ProductionStandstill.Problem> = .failure(.running), _ answer: @escaping (String) -> Bool = { _ in true }) async -> CLIOutput {
+        await ArtifactCLI.run(["artifacts", "--json"] + words, .live(), guardian: guardian(), temporary: root, coordination: f, standstill: { standstill }, confirm: answer)
+    }
+
+    func testTheCommandRemovesOnlyInATestHome() async throws {
+        let closed = Fake()
+        let refused = await command(["--remove", target.path], closed) { _ in XCTFail("asked although closed"); return true }
+        XCTAssertTrue((refused.stdout + refused.stderr).contains("not_released"), refused.stdout + refused.stderr)
+        XCTAssertEqual(closed.calls.withLock { $0 }, [])
+        XCTAssertTrue(exists)
+
+        FileManager.default.createFile(atPath: root + "/" + CleanupTestHome.markerName, contents: nil)
+        let no = Fake()
+        let declined = await command(["--remove", target.path, "--test-home", root], no) { _ in false }
+        XCTAssertNotEqual(declined.exitCode, .success)
+        XCTAssertEqual(no.calls.withLock { $0 }, [])
+        XCTAssertTrue(exists)
+
+        let yes = Fake()
+        let done = await command(["--remove", target.path, "--test-home", root], yes) { $0.contains(self.target.path) }
+        XCTAssertEqual(done.exitCode, .success, done.stdout + done.stderr)
+        XCTAssertEqual(yes.calls.withLock { $0 }, ["reserve", "begin", "finish completed"])
+        XCTAssertFalse(exists)
+    }
+
+    func testTheCommandFinishesWhatIsLeft() async throws {
+        FileManager.default.createFile(atPath: root + "/" + CleanupTestHome.markerName, contents: nil)
+        try interrupt(.left, staged: "cln_1.removing", without: ["server/a.js"])
+        let list = await command(["--leftovers", "--test-home", root])
+        XCTAssertTrue(list.stdout.contains("cln_1"), list.stdout)
+        let done = await command(["--finish", "cln_1", "--test-home", root])
+        XCTAssertEqual(done.exitCode, .success, done.stdout + done.stderr)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging))
+    }
+
+    /// V-4010: one named project, and never beside the installed service.
+    func testATrialProjectIsExactlyOne() async throws {
+        let gate = ArtifactGate(released: [], trialProject: root + "/web")
+        XCTAssertTrue(gate.permits(target))
+        XCTAssertFalse(gate.permits(.init(provider: .nextJS, project: root + "/web2", container: root + "/web2", name: ".next")))
+        XCTAssertFalse(ArtifactGate(released: [], testHome: root + "/we").permits(target))
+        FileManager.default.createFile(atPath: root + "/" + CleanupTestHome.markerName, contents: nil)
+        let f = Fake()
+        let out = await command(["--remove", target.path, "--test-home", root, "--trial-project", root + "/web"], f)
+        XCTAssertTrue((out.stdout + out.stderr).contains("production_service_running"), out.stdout + out.stderr)
+        let alone = await command(["--remove", target.path, "--trial-project", root + "/web"], f)
+        XCTAssertEqual(alone.exitCode, .usage)
+        XCTAssertEqual(f.calls.withLock { $0 }, [])
         XCTAssertTrue(exists)
     }
 

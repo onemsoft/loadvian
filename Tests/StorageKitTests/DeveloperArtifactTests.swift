@@ -42,6 +42,7 @@ final class DeveloperArtifactTests: XCTestCase {
         try write(p + "/.next/package.json", "{}")
         try write(p + "/.next/server/a.js", String(repeating: "j", count: 9_000))
         try write(p + "/.next/static/b.js")
+        try installNext(in: root + "/" + p)
         return .init(provider: .nextJS, project: root + "/" + p, container: root + "/" + p, name: ".next")
     }
 
@@ -58,9 +59,9 @@ final class DeveloperArtifactTests: XCTestCase {
         return .init(provider: .xcodeBuild, project: root + "/" + p, container: root + "/" + p + "/dd", name: "Build")
     }
 
-    func guardian(_ use: OpenUse = .none, busy: String? = nil, now: Date? = nil) -> ArtifactGuard {
+    func guardian(_ use: OpenUse = .none, busy: String? = nil, now: Date? = nil, next: @escaping @Sendable (String) -> String? = { _ in nil }) -> ArtifactGuard {
         let t = now ?? later
-        return ArtifactGuard(openUse: { _ in use }, busy: { _ in busy }, now: { t }, lockFolder: root + "/locks")
+        return ArtifactGuard(openUse: { _ in use }, busy: { _ in busy }, now: { t }, lockFolder: root + "/locks", next: NextProject(running: next))
     }
 
     func all() throws -> [ArtifactTarget] { try [swift(), next(), xcode()] }
@@ -131,13 +132,193 @@ final class DeveloperArtifactTests: XCTestCase {
     func testTrackedOrUnclearGitStops() throws {
         let t = try next()
         try write("web/.git/HEAD", "ref: refs/heads/main")
-        XCTAssertTrue(guardian().review(t).isEligible, "a repository without an index tracks nothing")
+        XCTAssertEqual(guardian().review(t).blockers, [.gitUnknown], "a repository without an index proves nothing")
         try gitIndex(["package.json"]).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
         XCTAssertTrue(guardian().review(t).isEligible)
         try gitIndex([".next/server/a.js", "package.json"]).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
         XCTAssertEqual(guardian().review(t).blockers, [.trackedByGit])
         try Data("DIRC".utf8).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
         XCTAssertEqual(guardian().review(t).blockers, [.gitUnknown])
+        for (name, damage) in [("one bit", { $0[70] ^= 1 }), ("the checksum", { $0[$0.count - 1] ^= 1 }), ("no checksum (index.skipHash)", { d in d.replaceSubrange(d.count - 20..<d.count, with: Data(count: 20)) }),
+                               ("cut", { $0.removeLast(8) }), ("more behind it", { $0.append(0) })] as [(String, (inout Data) -> Void)] {
+            var d = gitIndex(["package.json"])
+            damage(&d)
+            try d.write(to: URL(fileURLWithPath: root + "/web/.git/index"))
+            XCTAssertEqual(guardian().review(t).blockers, [.gitUnknown], name)
+        }
+        try gitIndex(["package.json"]).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
+        XCTAssertTrue(guardian().review(t).isEligible)
+        for name in ["index.lock", "sharedindex.0"] {
+            try write("web/.git/" + name)
+            XCTAssertEqual(guardian().review(t).blockers, [.gitUnknown], name)
+            try FileManager.default.removeItem(atPath: root + "/web/.git/" + name)
+        }
+        try FileManager.default.removeItem(atPath: root + "/web/.git")
+        try write("web/.git", "gitdir: /elsewhere")
+        XCTAssertEqual(guardian().review(t).blockers, [.gitUnknown], "a linked worktree")
+    }
+
+    /// N-1 (b): git stores the bytes of a name; one that is no text is no answer, wherever it stands before the end.
+    func testANameThatIsNoTextIsNoAnswer() throws {
+        for bad in [[0xFF], [0x61, 0x2F, 0xC3, 0x28], [0xED, 0xA0, 0x80], [0xC0, 0xAF]] as [[UInt8]] {
+            let d = gitIndex(names: [bad, Array("b".utf8)])
+            XCTAssertNotNil(GitIndex.checksum([UInt8](d)))
+            XCTAssertNil(GitIndex.tracks("a/.next", index: [UInt8](d)))
+        }
+        let t = try next()
+        try write("web/.git/HEAD", "ref: refs/heads/main")
+        try gitIndex(names: [Array("package.json".utf8), [0x73, 0xFF, 0x2E, 0x6A, 0x73]]).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
+        let r = guardian().review(t)
+        XCTAssertEqual(r.blockers, [.gitUnknown])
+        XCTAssertFalse(r.isEligible)
+    }
+
+    func testAChangeOfTheIndexEndsTheApproval() throws {
+        let index = URL(fileURLWithPath: root + "/web/.git/index")
+        let t = try next()
+        try write("web/.git/HEAD", "ref: refs/heads/main")
+        try gitIndex(["package.json"]).write(to: index)
+        let id = try approved(t)
+        XCTAssertNotNil(id.gitIndex)
+        // Before the removal, also when the folder itself is not concerned, and when the index or the repository is gone.
+        for change in [{ try gitIndex(["package.json", "src/a.js"]).write(to: index) }, { try FileManager.default.removeItem(at: index) },
+                       { try FileManager.default.removeItem(atPath: self.root + "/web/.git") }] as [() throws -> Void] {
+            try change()
+            guard case .refused = ArtifactRemover(guardian()).remove(id, token: "cln_1", saveManifest: { _ in true }, commit: { XCTFail("committed"); return true }) else { return XCTFail() }
+            XCTAssertTrue(exists("web/.next/server/a.js"))
+        }
+        // While the folder is already in staging: it goes back.
+        for (n, d) in [gitIndex(["package.json", "z"]), gitIndex([".next/server/a.js"]), Data("DIRC".utf8)].enumerated() {
+            try write("web/.git/HEAD", "ref: refs/heads/main")
+            try gitIndex(["package.json"]).write(to: index)
+            let time = later
+            let g = ArtifactGuard(openUse: {
+                if $0.contains(StagingArea.name) { try? d.write(to: index) }
+                return .none
+            }, busy: { _ in nil }, now: { time }, lockFolder: nil, next: NextProject { _ in nil })
+            XCTAssertEqual(ArtifactRemover(g).remove(try approved(t), token: "cln_x\(n)", saveManifest: { _ in true }, commit: { XCTFail("committed"); return true }), .restored("git_index_changed"))
+            XCTAssertTrue(exists("web/.next/server/a.js"))
+        }
+    }
+
+    // MARK: - Next.js (TD-4022)
+
+    func testABuildOrServerOfNextStops() throws {
+        let t = try next()
+        for lock in NextProject.locks {
+            try write("web/.next/" + lock)
+            XCTAssertTrue(guardian().review(t).isEligible, "left by a build that was killed: nobody holds it")
+            let fd = open(t.path + "/" + lock, O_RDONLY)
+            XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0)
+            XCTAssertEqual(guardian().review(t).blockers, [.toolRunning], lock)
+            close(fd)
+        }
+        XCTAssertEqual(guardian(next: { _ in NextProcesses.running }).review(t).blockers, [.toolRunning])
+        XCTAssertEqual(guardian(next: { _ in NextProcesses.unknown }).review(t).blockers, [.useUnknown])
+    }
+
+    func testANextThatTakesNoLockIsRefused() throws {
+        let t = try next()
+        let n = "web/node_modules/"
+        for gone in ["next/dist/build/lockfile.js", "@next/swc-darwin-arm64/next-swc.darwin-arm64.node", "next/dist/server/lib/router-utils/setup-dev-bundler.js", "next/dist/build/index.js", "next"] {
+            try FileManager.default.removeItem(atPath: root + "/" + n + gone)
+            XCTAssertEqual(guardian().review(t).blockers, [.interlockUnavailable], gone)
+            try installNext(in: root + "/web")
+        }
+        try installNext(in: root + "/web", config: "lockDistDir: false,")
+        XCTAssertEqual(guardian().review(t).blockers, [.interlockUnavailable])
+        try installNext(in: root + "/web")
+        try write("web/next.config.ts", "export default { experimental: { lockDistDir: false } }")
+        XCTAssertEqual(guardian().review(t).blockers, [.interlockUnavailable])
+        try write("web/next.config.ts", "export default {}")
+        XCTAssertTrue(guardian().review(t).isEligible)
+        // Installed at the root of a monorepo.
+        try FileManager.default.moveItem(atPath: root + "/web/node_modules", toPath: root + "/node_modules")
+        XCTAssertTrue(guardian().review(t).isEligible)
+    }
+
+    /// Everything that can begin between the review and the move, seen after the move.
+    func testABuildThatBeganJustBeforeTheMovePutsTheFolderBack() throws {
+        let time = later
+        // A build that has its lock: the file is made and taken after the contents were compared, so the comparison finds it too.
+        let t = try next()
+        try write("web/.next/lock")
+        let id = try approved(t)
+        final class Box: @unchecked Sendable { var fd: Int32 = -1; var moved = false }
+        let box = Box(), path = t.path
+        func g(_ late: @escaping @Sendable () -> Void = {}, next: @escaping @Sendable (Bool) -> String? = { _ in nil }, project: @escaping @Sendable (Bool) -> OpenUse = { _ in .none }) -> ArtifactGuard {
+            ArtifactGuard(openUse: {
+                if $0.contains(StagingArea.name) {
+                    box.moved = true
+                    late()
+                    return .none
+                }
+                return project(box.moved)
+            }, busy: { _ in nil }, now: { time }, lockFolder: nil, next: NextProject { _ in next(box.moved) })
+        }
+        func attempt(_ g: ArtifactGuard, _ token: String) -> BuildRemovalResult {
+            box.moved = false
+            return ArtifactRemover(g).remove(id, token: token, saveManifest: { _ in true }, commit: { XCTFail("committed"); return true })
+        }
+        // The descriptor was opened before the move and the lock is taken after it, as a build does that is just between the two.
+        box.fd = open(path + "/lock", O_RDONLY)
+        XCTAssertEqual(attempt(g({ _ = flock(box.fd, LOCK_EX | LOCK_NB) }), "cln_a"), .restored("build_lock_busy"))
+        close(box.fd)
+        XCTAssertEqual(attempt(g(next: { $0 ? NextProcesses.running : nil }), "cln_b"), .restored("next_running"))
+        XCTAssertEqual(attempt(g(next: { $0 ? NextProcesses.unknown : nil }), "cln_c"), .restored("use_unknown"))
+        XCTAssertEqual(attempt(g(project: { $0 ? .inUse : .none }), "cln_d"), .restored("in_use"))
+        XCTAssertEqual(attempt(g(project: { $0 ? .unknown : .none }), "cln_e"), .restored("use_unknown"))
+        XCTAssertTrue(exists("web/.next/server/a.js"))
+        XCTAssertFalse(exists("web/" + StagingArea.name))
+        // One that began after the move made its own folder. Nothing is overwritten and nothing is deleted.
+        let r = attempt(g({ try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false) }, next: { $0 ? NextProcesses.running : nil }), "cln_f")
+        guard case .preserved("next_running", let location) = r else { return XCTFail("\(r)") }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root + "/web/.loadvian-cleanup/cln_f/.next/server/a.js"), location)
+        XCTAssertTrue(exists("web/.next"))
+        // The lock file of a build that was killed is no obstacle.
+        try FileManager.default.removeItem(atPath: root + "/web/.next")
+        try FileManager.default.moveItem(atPath: root + "/web/.loadvian-cleanup/cln_f/.next", toPath: path)
+        try FileManager.default.removeItem(atPath: root + "/web/" + StagingArea.name)
+        box.moved = false
+        guard case .removed = ArtifactRemover(g()).remove(id, token: "cln_g", saveManifest: { _ in true }, commit: { true }) else { return XCTFail("not removed") }
+        XCTAssertFalse(exists("web/.next"))
+    }
+
+    func testNextIsFoundAmongRunningPrograms() {
+        struct P { var program: String?, args: [String]?, cwd = "/elsewhere" }
+        func problem(_ p: P) -> String? {
+            let calls = ProcessCalls(pids: { b, _ in
+                b.storeBytes(of: 4_242, as: pid_t.self)
+                return 4
+            }, info: { _, flavor, _, buffer, size in
+                if flavor == PROC_PIDVNODEPATHINFO {
+                    var v = proc_vnodepathinfo()
+                    withUnsafeMutableBytes(of: &v.pvi_cdir.vip_path) { $0.copyBytes(from: p.cwd.utf8) }
+                    withUnsafeBytes(of: &v) { buffer!.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+                }
+                return size
+            }, descriptor: { _, _, _, _ in 0 }, program: { _ in p.program })
+            return NextProcesses(calls: calls, home: "/Users/me", arguments: { _ in p.args }).problem("/Users/me/Sites/mono/web")
+        }
+        let node = "/opt/homebrew/bin/node"
+        let cases: [(String, P, String?)] = [
+            ("its own title", P(program: node, args: ["next-server (v16.4.6)", "", ""]), "next_running"), ("a build", P(program: node, args: ["next-build (v16.4.6)"]), "next_running"),
+            ("the command", P(program: node, args: ["node", "/x/node_modules/.bin/next", "dev"]), "next_running"), ("a worker", P(program: "/Applications/E.app/Contents/MacOS/E", args: ["E", "/x/node_modules/next/dist/compiled/jest-worker/processChild.js"]), "next_running"),
+            ("a server of the project", P(program: node, args: ["node", "/Users/me/Sites/mono/web/server.js"]), "next_running"), ("started in the project", P(program: node, args: ["node", "s.js"], cwd: "/Users/me/Sites/mono/web"), "next_running"),
+            ("started in the monorepo", P(program: "/x/bun", args: ["bun", "s.js"], cwd: "/Users/me/Sites/mono"), "next_running"),
+            ("another project", P(program: node, args: ["node", "s.js"], cwd: "/Users/me/Sites/mono/webshop"), nil), ("started at home", P(program: node, args: ["node", "s.js"], cwd: "/Users/me"), nil),
+            ("started at the root", P(program: node, args: ["node", "s.js"], cwd: "/"), nil), ("a branch with that name", P(program: "/usr/bin/git", args: ["git", "checkout", "next"]), nil),
+            ("a script that mentions it", P(program: "/bin/zsh", args: ["zsh", "-c", "ls /x/node_modules/next/dist/"]), nil),
+            ("no arguments", P(program: node, args: nil), "use_unknown"), ("no program", P(program: nil, args: []), "use_unknown"),
+        ]
+        for (name, p, expected) in cases { XCTAssertEqual(problem(p), expected, name) }
+    }
+
+    func testArgumentsEndBeforeTheEnvironment() {
+        let bytes = withUnsafeBytes(of: Int32(2)) { Array($0) } + Array("/bin/node\0\0\0node\0a b\0SECRET=1\0".utf8)
+        XCTAssertEqual(NextProcesses.parse(bytes), ["node", "a b"])
+        XCTAssertNil(NextProcesses.parse(Array(bytes.prefix(18))))
+        XCTAssertNotNil(NextProcesses.arguments(getpid()))
     }
 
     /// Review finding F-1: git stores `Büro` composed, a folder made by the Finder is stored decomposed.
@@ -167,6 +348,10 @@ final class DeveloperArtifactTests: XCTestCase {
         XCTAssertNil(tracks(gitIndex(["b", "c"], hashBytes: 32)))
         XCTAssertNil(tracks(gitIndex(["b", "c"]).prefix(100)))
         XCTAssertNil(tracks(gitIndex(["b"], mode: [1, 2, 3, 4])))
+        let some = [0, 0, 0, 2, 1, 1] as [UInt8]
+        XCTAssertEqual(tracks(gitIndex(["b"], extensions: Array("TREE".utf8) + some + Array("sdir".utf8) + [0, 0, 0, 0])), false)
+        for e in ["link", "zzzz"] { XCTAssertNil(tracks(gitIndex(["b"], extensions: Array(e.utf8) + some)), e) }
+        XCTAssertNil(tracks(gitIndex(["b"], extensions: Array("TREE".utf8) + [0, 0, 0, 9, 1])), "an extension that ends too early")
     }
 
     /// F-3: exactly the kinds that `docs/storage-cleanup.md` §11 names.
@@ -273,7 +458,7 @@ final class DeveloperArtifactTests: XCTestCase {
         let id = try approved(t)
         // Quiet for the project, in use once the folder is sealed in staging.
         let time = later
-        let g = ArtifactGuard(openUse: { $0.contains(StagingArea.name) ? .inUse : .none }, busy: { _ in nil }, now: { time })
+        let g = ArtifactGuard(openUse: { $0.contains(StagingArea.name) ? .inUse : .none }, busy: { _ in nil }, now: { time }, lockFolder: nil, next: NextProject { _ in nil })
         XCTAssertEqual(ArtifactRemover(g).remove(id, token: "cln_1", saveManifest: { _ in true }, commit: { true }), .restored("open_files"))
         XCTAssertTrue(exists("web/.next/server/a.js"))
         XCTAssertFalse(exists("web/" + StagingArea.name))

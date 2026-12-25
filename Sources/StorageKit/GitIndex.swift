@@ -1,13 +1,23 @@
+import CryptoKit
 import Foundation
 
 /// The paths in git's own index file, versions 2 and 3 with SHA-1. Git is never run: a repository's configuration can start programs.
 enum GitIndex {
-    /// Nil when any entry is not understood: version 4 shortens the paths, a SHA-256 repository has longer entries.
+    /// The SHA-1 that git writes at the end, when it belongs to what stands before it. Nil for a damaged or cut file, and for one
+    /// written without it (`index.skipHash` leaves zeros): nothing then shows that the file is whole (D-436).
+    static func checksum(_ b: [UInt8]) -> String? {
+        guard b.count >= 32, b.suffix(20).elementsEqual(Insecure.SHA1.hash(data: b.dropLast(20))) else { return nil }
+        return b.suffix(20).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Nil when the checksum does not match or any entry is not understood: version 4 shortens the paths, a SHA-256 repository has longer entries.
     ///
     /// Git stores names composed (NFC), the file system keeps them as they were made, and APFS ignores case. So names are compared
     /// in one form; a pair that differs only in this counts as the same.
-    static func tracks(_ relative: String, index b: [UInt8]) -> Bool? {
-        guard b.count >= 12, b[0..<4].elementsEqual("DIRC".utf8), b[4] == 0, b[5] == 0, b[6] == 0, b[7] == 2 || b[7] == 3 else { return nil }
+    static func tracks(_ relative: String, index: [UInt8]) -> Bool? {
+        guard checksum(index) != nil else { return nil }
+        let b = Array(index.dropLast(20))
+        guard b[0..<4].elementsEqual("DIRC".utf8), b[4] == 0, b[5] == 0, b[6] == 0, b[7] == 2 || b[7] == 3 else { return nil }
         let count = b[8..<12].reduce(0) { $0 << 8 | Int($1) }
         let wanted = folded(relative)
         guard !wanted.isEmpty else { return nil }
@@ -34,7 +44,22 @@ enum GitIndex {
             if same { return true }
             at = next
         }
-        return false
+        return extensionsAreKnown(b[at...]) ? false : nil
+    }
+
+    /// What follows the entries: a name of four letters, a length, the data. Git ignores one it does not know when the name begins
+    /// with a capital letter; any other changes the meaning of the entries. Of these only `sdir` (sparse index) is understood here;
+    /// `link` (split index) says that most entries are in another file.
+    private static func extensionsAreKnown(_ rest: ArraySlice<UInt8>) -> Bool {
+        var r = rest
+        while !r.isEmpty {
+            guard r.count >= 8, let first = r.first else { return false }
+            guard UInt8(ascii: "A")...UInt8(ascii: "Z") ~= first || r.prefix(4).elementsEqual("sdir".utf8) else { return false }
+            let length = r.dropFirst(4).prefix(4).reduce(0) { $0 << 8 | Int($1) }
+            guard length <= r.count - 8 else { return false }
+            r = r.dropFirst(8 + length)
+        }
+        return true
     }
 
     /// One is the other or lies in it. A tracked folder is an entry of its own only as a submodule or in a sparse index.

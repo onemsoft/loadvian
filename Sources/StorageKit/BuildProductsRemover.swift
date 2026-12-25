@@ -153,6 +153,8 @@ public struct BuildProductsRemover: Sendable {
     /// rules, checked by `ArtifactGuard`).
     var name = BuildProductsLayout.directoryName
     var checkLayout = true
+    /// Also continue with a complete folder that could not go back because a build made a new one (M21).
+    var acceptsWhole = false
     var isDistribution: @Sendable (String) -> Bool = { BuildProductsLayout.isDistributionSymbols($0) }
     #if LOADVIAN_CLEANUP_DEVELOPMENT
     // Deterministic interleaving points for tests.
@@ -198,8 +200,10 @@ public struct BuildProductsRemover: Sendable {
     ///   - directory: the folder below the root that holds it, or empty when the root itself does.
     ///   - interlock: takes what keeps the build tool out and returns it; it is held until the end. Gets the descriptors of the
     ///     holding folder and of the folder itself.
+    ///   - recheck: asked with the descriptor of the folder directly before it is moved (false) and again when it is sealed in
+    ///     staging, directly before `commit` (true); a failure refuses or puts the folder back. The second answer is held until the end.
     func remove(directory: String, project: FileIdentity, build: FileIdentity, root: FileIdentity, content: BuildTreeSummary, token: String,
-                interlock: (Int32, Int32) -> Result<AnyObject?, Refusal>, saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
+                interlock: (Int32, Int32) -> Result<AnyObject?, Refusal>, recheck: (Int32, Bool) -> Result<AnyObject?, Refusal> = { _, _ in .success(nil) }, saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
         guard StagingArea.isComponent(token) else { return .refused("invalid_name") }
         let rootFD: Int32
         switch area.openRoot(pinned: root) {
@@ -239,6 +243,10 @@ public struct BuildProductsRemover: Sendable {
             _ = unlinkat(stagingFD, token, AT_REMOVEDIR)
             return .refused("staging_unavailable")
         }
+        if case .failure(let e) = recheck(buildFD, false) {
+            _ = unlinkat(stagingFD, token, AT_REMOVEDIR)
+            return .refused(e.code)
+        }
         #if LOADVIAN_CLEANUP_DEVELOPMENT
         beforeStage?()
         #endif
@@ -275,6 +283,12 @@ public struct BuildProductsRemover: Sendable {
         case .failure(let p): return putBack(p.rawValue)
         }
         if isCancelled() { return putBack("cancelled") }
+        let second: AnyObject?
+        switch recheck(buildFD, true) {
+        case .success(let l): second = l
+        case .failure(let e): return putBack(e.code)
+        }
+        defer { withExtendedLifetime(second) {} }
         guard commit() else { return putBack("journal_failed") }
         let removing = token + Self.removingSuffix
         guard renameatx_np(stagingFD, token, stagingFD, removing, UInt32(RENAME_EXCL)) == 0 else { return putBack("commit_failed") }
@@ -301,7 +315,8 @@ public struct BuildProductsRemover: Sendable {
         defer { close(rootFD) }
         guard case .success(let stagingFD) = area.openStaging(rootFD, create: false) else { return .refused("staging_unavailable") }
         defer { close(stagingFD) }
-        let name = token + Self.removingSuffix
+        let removing = token + Self.removingSuffix
+        let name = leftoverName(stagingFD, token)
         let envelope: StagingEnvelope
         switch StagingEnvelope.open(stagingFD, name) {
         case .success(let e): envelope = e
@@ -329,7 +344,8 @@ public struct BuildProductsRemover: Sendable {
         case .failure(let p): return refuse(p.rawValue)
         }
         guard commit() else { return refuse("journal_failed") }
-        return delete(stagingFD, envelope, fd, name, build, entries, keeps: content.kept != 0, isCancelled)
+        if name != removing, renameatx_np(stagingFD, name, stagingFD, removing, UInt32(RENAME_EXCL)) != 0 { return refuse("commit_failed") }
+        return delete(stagingFD, envelope, fd, removing, build, entries, keeps: content.kept != 0, isCancelled)
     }
 
     /// Describes what an interrupted removal left, for a new approval. Only the folder that the first operation recorded, and
@@ -344,7 +360,7 @@ public struct BuildProductsRemover: Sendable {
         defer { close(rootFD) }
         guard case .success(let stagingFD) = area.openStaging(rootFD, create: false) else { return .failure(.missing) }
         defer { close(stagingFD) }
-        let name = token + Self.removingSuffix
+        let name = leftoverName(stagingFD, token)
         let found = StagingArea.lookup(stagingFD, name)
         guard found.known else { return .failure(.unreadable) }
         guard found.st != nil else { return .failure(.missing) }
@@ -424,6 +440,10 @@ public struct BuildProductsRemover: Sendable {
         if StagingArea.isApproved(original.st, approved) { return .notApplied }
         // Gone from both places: only the durable record says that Loadvian deleted it.
         return committed ? .completed : .unknown("object_not_found")
+    }
+
+    private func leftoverName(_ stagingFD: Int32, _ token: String) -> String {
+        acceptsWhole && StagingArea.lookup(stagingFD, token).st != nil ? token : token + Self.removingSuffix
     }
 
     // MARK: - Descriptor helpers

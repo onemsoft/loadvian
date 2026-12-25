@@ -99,6 +99,8 @@ public final class SingleUseApprovals: Sendable {
     public func grant(_ plan: MaintenancePlan) -> Approval? { plan.isReady ? grant(digest: plan.digest) : nil }
     public func grant(_ review: ArtifactReview) -> Approval? { review.isEligible ? review.identity.map { grant(digest: $0.digest) } : nil }
 
+    public func grant(_ leftover: ArtifactLeftover) -> Approval? { leftover.digest.map { grant(digest: $0) } }
+
     private func grant(digest: String) -> Approval {
         let a = Approval(id: UUID())
         open.withLock { $0[a.id] = (digest, clock.now().monotonicNanoseconds) }
@@ -132,6 +134,8 @@ public protocol MaintenanceSystem: Sendable {
     func freeBytes() -> UInt64?
     func erase(_ udid: String) async -> MaintenanceCommandResult
     func removeRuntime(_ imageID: String, dryRun: Bool) async -> MaintenanceCommandResult
+    /// Whether a command that names this simulator or image still runs, such as one whose caller has died. Nil: not known.
+    func commandRunning(_ target: String) -> Bool?
     func pause() async
 }
 
@@ -141,7 +145,6 @@ public protocol MaintenanceCoordination: Sendable {
     func begin(_ reservation: CleanupReservation, identity: CleanupIdentityRecord?) async -> Result<CleanupReservation, CleanupReservationRefusal>
     func finish(_ reservationID: String, outcome: CleanupFinishOutcome, reason: String?) async -> CleanupReportAck
     func facts(udid: String?) async -> CoordinationFacts
-    func reconcile(_ reservationID: String, resolution: CleanupResolution) async -> Result<Void, CleanupReservationRefusal>
 }
 
 public enum MaintenanceOutcome: Sendable, Hashable {
@@ -159,24 +162,43 @@ public enum MaintenanceOutcome: Sendable, Hashable {
 public struct MaintenanceGate: Sendable, Hashable {
     public var reset: Bool
     public var runtimeRemoval: Bool
-    /// Trials of a development build: only simulators with this prefix in their name (disposable ones), never a runtime.
+    /// Trials of a development build: only simulators with this prefix in their name (disposable ones).
     public var trialPrefix: String?
+    /// The one runtime image of a trial (V-4009), by its identifier and its build. Both must be the ones of the plan.
+    public var trialRuntime: RuntimeTrial?
 
-    public init(reset: Bool = CleanupReleaseGate.simulatorReset, runtimeRemoval: Bool = CleanupReleaseGate.runtimeRemoval, trialPrefix: String? = nil) {
-        (self.reset, self.runtimeRemoval, self.trialPrefix) = (reset, runtimeRemoval, trialPrefix)
+    public struct RuntimeTrial: Sendable, Hashable {
+        public var imageID: String
+        public var build: String
+
+        /// `<image-id>:<build>`. Nil for anything else, and for a build that Loadvian or the projects of this Mac need.
+        public init?(_ s: String) {
+            let p = s.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard p.count == 2, let id = UUID(uuidString: p[0])?.uuidString, p[1].wholeMatch(of: /[0-9]{2}[A-Z][0-9]{1,5}[a-z]?/) != nil,
+                  !OptimizationCompatibility.requiredBuilds.contains(p[1]) else { return nil }
+            (imageID, build) = (id, p[1])
+        }
+    }
+
+    public init(reset: Bool = CleanupReleaseGate.simulatorReset, runtimeRemoval: Bool = CleanupReleaseGate.runtimeRemoval, trialPrefix: String? = nil, trialRuntime: RuntimeTrial? = nil) {
+        (self.reset, self.runtimeRemoval, self.trialPrefix, self.trialRuntime) = (reset, runtimeRemoval, trialPrefix, trialRuntime)
     }
 
     public static let trialName = "Loadvian-M21-"
 
     /// A development build with an isolated service may reset disposable simulators. Any other build follows the release gates.
-    public static func current(service: CleanupServiceState?) -> MaintenanceGate {
-        MaintenanceGate(trialPrefix: CleanupFeatureGate.developmentBuild && service?.namespace == .test ? trialName : nil)
+    public static func current(service: CleanupServiceState?, trialRuntime: RuntimeTrial? = nil) -> MaintenanceGate {
+        guard CleanupFeatureGate.developmentBuild, service?.namespace == .test else { return MaintenanceGate() }
+        return MaintenanceGate(trialPrefix: trialName, trialRuntime: trialRuntime)
     }
 
-    func permits(_ plan: MaintenancePlan) -> Bool {
+    public func permits(_ plan: MaintenancePlan) -> Bool {
         switch plan.operation {
         case .reset: reset || trialPrefix.map { p in plan.device?.name.hasPrefix(p) == true } == true
-        case .removeRuntime: runtimeRemoval
+        case .removeRuntime(let id):
+            runtimeRemoval || trialRuntime.map { t in
+                t.imageID == id.uppercased() && t.imageID == plan.runtime?.imageID.uppercased() && t.build == plan.runtime?.build
+            } == true
         }
     }
 }
@@ -348,25 +370,20 @@ public struct SimulatorMaintenance: Sendable {
 
     // MARK: - After an interruption
 
-    public enum Recovery: Sendable, Hashable {
-        case settled(CleanupResolution)
-        /// Nobody can tell from outside whether the simulator was erased. The user decides; repeating the reset is safe.
-        case needsUser(String)
-    }
-
-    /// Settles an operation that ended without a result. Reads the state and ends the hold; it never repeats a command.
-    public func recover(_ op: CleanupReservation) async -> Recovery {
-        guard op.state == .uncertain, op.operation.needsQuietSimulators else { return .needsUser("not_uncertain") }
-        guard op.operation == .deleteSimulatorRuntime else { return .needsUser("reset_outcome_unknown") }
-        guard let images = await system.images(), let i = await system.inventory(), !i.isPartial else { return .needsUser("state_incomplete") }
-        let resolution: CleanupResolution
-        switch images.first(where: { $0.imageID == op.target }) {
-        case nil: resolution = .completed
-        case let image? where image.state == "Ready": resolution = .notApplied
-        default: return .needsUser("still_listed")
+    /// Establishes how an operation without a result ended. Reads only; it never repeats a command. Called by
+    /// `CleanupReconciler`, which then tells the service.
+    ///
+    /// Nobody can tell from outside whether a simulator was erased, so a reset stays open until the user has looked and ends the
+    /// hold. Doing it again is safe.
+    func settle(_ op: CleanupReservation) async -> CleanupSettlement {
+        guard system.commandRunning(op.target) == false else { return .open("operation_running") }
+        guard op.operation == .deleteSimulatorRuntime else { return .open("simulator_operation_unknown") }
+        guard let images = await system.images(), let i = await system.inventory(), !i.isPartial else { return .open("simulator_state_unknown") }
+        return switch images.first(where: { $0.imageID.caseInsensitiveCompare(op.target) == .orderedSame }) {
+        case nil: .settled(.completed, kept: nil)
+        case let image? where image.state == "Ready": .settled(.notApplied, kept: nil)
+        default: .open("operation_running")
         }
-        if case .failure(let r) = await coordination.reconcile(op.id, resolution: resolution) { return .needsUser(r.code?.rawValue ?? "service_unavailable") }
-        return .settled(resolution)
     }
 }
 
@@ -418,6 +435,7 @@ public struct LiveMaintenanceSystem: MaintenanceSystem {
 
     public func erase(_ udid: String) async -> MaintenanceCommandResult { await run(MaintenanceCommand.erase(udid)) }
     public func removeRuntime(_ imageID: String, dryRun: Bool) async -> MaintenanceCommandResult { await run(MaintenanceCommand.removeRuntime(imageID, dryRun: dryRun)) }
+    public func commandRunning(_ target: String) -> Bool? { NextProcesses.anyMentions(target) }
     public func pause() async { try? await Task.sleep(for: .seconds(2)) }
 
     private func run(_ spec: CommandSpec?) async -> MaintenanceCommandResult {

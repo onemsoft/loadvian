@@ -18,8 +18,9 @@ enum MaintenanceCLI {
     }
 
     static func run(_ arguments: [String], _ deps: CLIDependencies, system injected: (any MaintenanceSystem)? = nil, coordination injectedCoordination: (any MaintenanceCoordination)? = nil,
-                    gate injectedGate: MaintenanceGate? = nil, approvals: SingleUseApprovals = SingleUseApprovals(), confirm: (String) -> Bool = { ProductionCLI.confirm($0, approve: true) }) async -> CLIOutput {
+                    gate injectedGate: MaintenanceGate? = nil, standstill: () -> Result<ProductionStandstill, ProductionStandstill.Problem> = { ProductionStandstill.acquire() }, approvals: SingleUseApprovals = SingleUseApprovals(), confirm: (String) -> Bool = { ProductionCLI.confirm($0, approve: true) }) async -> CLIOutput {
         var execute = false
+        var trial: MaintenanceGate.RuntimeTrial?
         var words: [String] = []
         var p = Phase04CLI.Parsed()
         var rest = arguments[...]
@@ -30,6 +31,10 @@ enum MaintenanceCLI {
             case "--socket":
                 guard let v = rest.popFirst(), v.hasPrefix("/") else { return usage("--socket must be an absolute path") }
                 p.socket = v
+            case "--trial-runtime":
+                guard CleanupFeatureGate.developmentBuild else { return usage("--trial-runtime is for development builds only") }
+                guard let v = rest.popFirst().flatMap(MaintenanceGate.RuntimeTrial.init) else { return usage("--trial-runtime needs <image-id>:<build> of a disposable runtime, never one that Loadvian needs") }
+                trial = v
             default:
                 if a.hasPrefix("-") { return usage("unknown option '\(a)'") }
                 words.append(a)
@@ -45,8 +50,20 @@ enum MaintenanceCLI {
         }
         guard let storage = deps.storage else { return usage("storage observation unavailable") }
         let live = DaemonCleanupCoordination(socketPath: p.socket ?? deps.socketPath(), surface: .cli, appInstanceID: "cli-" + UUID().uuidString.lowercased())
+        // A trial belongs to one image, a service of its own, and no other Loadvian beside it that could lend a simulator meanwhile.
+        var alone: ProductionStandstill?
+        defer { withExtendedLifetime(alone) {} }
+        if let trial {
+            guard operation == .removeRuntime(imageID: words[2]), trial.imageID == id, let socket = p.socket, socket != SRMPaths.defaultSocketPath() else {
+                return usage("--trial-runtime names the image of 'remove-runtime' and needs --socket of an isolated service")
+            }
+            switch standstill() {
+            case .success(let s): alone = s
+            case .failure(let e): return Phase04CLI.failure(p, "maintenance remove-runtime", deps, DiagnosticError(code: .unrecognized(e.rawValue), message: "A trial runs only while the installed Loadvian service does not run."), .refused)
+            }
+        }
         let gate: MaintenanceGate
-        if let injectedGate { gate = injectedGate } else { gate = .current(service: await live.service()) }
+        if let injectedGate { gate = injectedGate } else { gate = .current(service: await live.service(), trialRuntime: trial) }
         let service = SimulatorMaintenance(system: injected ?? LiveMaintenanceSystem(runner: deps.commandRunner, storage: storage), coordination: injectedCoordination ?? live, gate: gate)
         let name = "maintenance " + words[1]
         let plan = await service.plan(operation)
@@ -69,7 +86,7 @@ enum MaintenanceCLI {
         case .refused("approval_invalid"): return refuse("approval_invalid", "The approval is older than \(Int(SingleUseApprovals.seconds)) seconds. Nothing was started. Run the command again.")
         case .refused(let c): return refuse(c, "Nothing was started.")
         case .notChanged(let c): return refuse(c, "The command failed. Xcode still lists the same.")
-        case .uncertain(let c): return refuse("uncertain", "The result is not known (\(c)). Loadvian keeps the simulator reserved until this is settled: loadvian cleanup acknowledge <id>.")
+        case .uncertain(let c): return refuse("uncertain", "The result is not known (\(c)). Loadvian keeps the simulator reserved until this is settled: loadvian cleanup recover.")
         }
     }
 

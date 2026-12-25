@@ -755,7 +755,7 @@ public enum CleanupReconciler {
     }
 
     public static func run(system: any CleanupSystem, coordination: any CleanupCoordination, pending: [CleanupPendingFinish],
-                           journal: (any CleanupJournal)? = nil) async -> (Summary?, [CleanupPendingFinish]) {
+                           journal: (any CleanupJournal)? = nil, settlers: CleanupSettlers = CleanupSettlers()) async -> (Summary?, [CleanupPendingFinish]) {
         // It writes records too. Without a records folder there is nothing to protect.
         var use: CleanupJournalLock?
         defer { withExtendedLifetime(use) {} }
@@ -768,6 +768,7 @@ public enum CleanupReconciler {
         }
         // Read before the ledger: a record written for a running operation is then always listed in it.
         let unfinished = journal?.all().records.filter { $0.phase != .finished } ?? []
+        let artifacts = settlers.artifacts?.unsettled() ?? []
         // Retried reports: only "no answer" stays pending. An applied, already resolved or refused report is
         // dropped, so a pending report can never keep an operation from being reconciled (M7-B.2).
         var stillPending: [CleanupPendingFinish] = []
@@ -790,15 +791,16 @@ public enum CleanupReconciler {
                 continue
             }
             var resolution: CleanupResolution?
-            // M21: whether a simulator was erased cannot be told from its presence. `SimulatorMaintenance.recover` or the user settles it.
-            // A project's build output has its own record and is settled by `ArtifactCleanup.recover`.
-            if op.operation.needsQuietSimulators || op.operation == .deleteDeveloperArtifact {
-                attention[op.id] = op.operation == .deleteDeveloperArtifact ? "artifact_operation_open" : "simulator_operation_unknown"
+            // M21: these have their own evidence. An operation that stays open waits for the user (`acknowledge`).
+            let own = op.operation.needsQuietSimulators || op.operation == .deleteDeveloperArtifact
+            if own, case .open(let code) = await settlers.settle(op, into: &resolution, &preserved) {
+                attention[op.id] = code
                 remaining.append(op)
                 continue
             }
             await endOwn(op, coordination)
             switch op.kind {
+            case _ where own: break
             case .derivedData:
                 // H4: recovery acts only against the identity persisted at begin.
                 guard let recorded = op.identity else {
@@ -852,6 +854,15 @@ public enum CleanupReconciler {
                 let r = resolve(record.id, directory: record.directory, recorded: CleanupIdentityRecord(ids), system, journal)
                 if let p = r.preserved { preserved.append(p) }
                 if let a = r.attention { attention[record.id] = a } else { resolved += 1 }
+            }
+            for record in artifacts where !held.contains(record.id) && record.finishing.map(held.contains) != true {
+                switch settlers.artifacts?.settle(record) {
+                case .settled(_, let kept):
+                    resolved += 1
+                    if let kept { preserved.append(kept) }
+                case .open(let code): attention[record.id] = code
+                case nil: break
+                }
             }
         }
         return (Summary(resolved: resolved, remaining: remaining, preservedLocations: preserved, attention: attention,

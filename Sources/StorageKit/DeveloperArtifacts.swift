@@ -78,11 +78,14 @@ public struct ArtifactIdentity: Sendable, Hashable, Codable {
     public var folder: FileIdentity
     /// The file that makes the project a project (`Package.swift`, `package.json`, the Xcode project): identity and change time.
     public var manifest: String
+    /// The repository around it and the checksum of its index; nil when it lies in none. Any change of the index, also one that
+    /// does not touch this folder, ends the approval (D-436).
+    public var gitIndex: String?
     public var content: BuildTreeSummary
 
     public var digest: String {
         var h = SHA256()
-        for f in [target.provider.rawValue, target.path, target.project, "\(container.device):\(container.inode)", "\(folder.device):\(folder.inode)", manifest, content.digest] {
+        for f in [target.provider.rawValue, target.path, target.project, "\(container.device):\(container.inode)", "\(folder.device):\(folder.inode)", manifest, gitIndex ?? "-", content.digest] {
             h.update(data: Data("\(f.utf8.count):".utf8))
             h.update(data: Data(f.utf8))
         }
@@ -127,6 +130,12 @@ public enum ArtifactRecognizer {
             }
         }
         return out
+    }
+
+    /// The recognized folder with exactly this path.
+    public static func target(at path: String) -> ArtifactTarget? {
+        let one = (path as NSString).deletingLastPathComponent
+        return [one, (one as NSString).deletingLastPathComponent].lazy.flatMap(targets).first { $0.path == path }
     }
 
     static func openFolder(_ path: String) -> Int32? {
@@ -194,13 +203,14 @@ public struct ArtifactGuard: Sendable {
     let now: @Sendable () -> Date
     /// Where SwiftPM keeps its lock files: the user's temporary folder.
     let lockFolder: String?
+    let next: NextProject
 
     public init(openUse: @escaping @Sendable (String) -> OpenUse = OpenHandleScanner.scan, busy: @escaping @Sendable (ArtifactProvider) -> String?, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.init(openUse: openUse, busy: busy, now: now, lockFolder: SwiftBuildLock.folder())
+        self.init(openUse: openUse, busy: busy, now: now, lockFolder: SwiftBuildLock.folder(), next: .live)
     }
 
-    init(openUse: @escaping @Sendable (String) -> OpenUse, busy: @escaping @Sendable (ArtifactProvider) -> String?, now: @escaping @Sendable () -> Date, lockFolder: String?) {
-        (self.openUse, self.busy, self.now, self.lockFolder) = (openUse, busy, now, lockFolder)
+    init(openUse: @escaping @Sendable (String) -> OpenUse, busy: @escaping @Sendable (ArtifactProvider) -> String?, now: @escaping @Sendable () -> Date, lockFolder: String?, next: NextProject) {
+        (self.openUse, self.busy, self.now, self.lockFolder, self.next) = (openUse, busy, now, lockFolder, next)
     }
 
     public func review(_ t: ArtifactTarget, isCancelled: () -> Bool = { false }) -> ArtifactReview {
@@ -234,10 +244,11 @@ public struct ArtifactGuard: Sendable {
         var blockers = Set<ArtifactBlocker>()
         if c.st_dev != f.st_dev { blockers.insert(.otherVolume) }
         if c.st_uid != getuid() || f.st_uid != getuid() { blockers.insert(.notOwned) }
-        switch Self.git(t) {
-        case true?: blockers.insert(.trackedByGit)
-        case nil: blockers.insert(.gitUnknown)
-        case false?: break
+        let git = Self.git(t)
+        switch git {
+        case .tracked: blockers.insert(.trackedByGit)
+        case .unknown: blockers.insert(.gitUnknown)
+        case .untracked: break
         }
         if t.provider == .nextJS, let names = BuildTreeInspector.names(fd) {
             if !ArtifactRecognizer.nextNames.union([".DS_Store"]).isSuperset(of: names) { blockers.insert(.unexpectedContent) }
@@ -246,7 +257,7 @@ public struct ArtifactGuard: Sendable {
         if t.provider == .swiftPM, let names = BuildTreeInspector.names(fd), !Self.swiftNames(t.name).isSuperset(of: names) { blockers.insert(.unexpectedContent) }
         switch BuildTreeInspector.entries(fd, checkLayout: t.provider == .xcodeBuild, isDistribution: Self.isDistribution(t.provider), isCancelled: isCancelled) {
         case .success(let l):
-            r.identity = ArtifactIdentity(target: t, container: StagingArea.identity(c), folder: StagingArea.identity(f), manifest: manifest.digest, content: l.summary)
+            r.identity = ArtifactIdentity(target: t, container: StagingArea.identity(c), folder: StagingArea.identity(f), manifest: manifest.digest, gitIndex: git.index, content: l.summary)
             (r.allocatedBytes, r.logicalBytes) = (l.summary.allocatedBytes, l.summary.logicalBytes)
             if let b = Self.userContent(l.entries) { blockers.insert(b) }
             let newest = max(Self.newest(l.entries), Discovery.date(f.st_mtimespec), manifest.modified)
@@ -258,6 +269,7 @@ public struct ArtifactGuard: Sendable {
         case .success: break
         case .failure(let e): blockers.insert(e.code == "interlock_unavailable" ? .interlockUnavailable : .toolRunning)
         }
+        if t.provider == .nextJS, let code = next.running(t.project) { blockers.insert(code == NextProcesses.running ? .toolRunning : .useUnknown) }
         // The project as a whole: a server that runs from it reads the build now and then, without a file open all the time.
         if blockers.isEmpty {
             switch openUse(t.project) {
@@ -308,14 +320,48 @@ public struct ArtifactGuard: Sendable {
         entries.reduce(.distantPast) { max($0, Discovery.date($1.modified), newest($1.children)) }
     }
 
-    static func git(_ t: ArtifactTarget) -> Bool? {
+    enum Git: Equatable {
+        /// Nil: no repository around it.
+        case untracked(index: String?)
+        case tracked
+        /// No index, a damaged one, one without a checksum or one that is not understood.
+        case unknown
+
+        var index: String? { if case .untracked(let i) = self { i } else { nil } }
+    }
+
+    static func git(_ t: ArtifactTarget) -> Git {
         var p = t.container
         while p.count > 1 {
-            // The folder of the tool is a repository of its own: that is no build output.
-            if access(p + "/.git", F_OK) == 0 { return p == t.container && t.container != t.project ? nil : Discovery.isTracked(t.path, in: p) }
+            var st = stat()
+            if lstat(p + "/.git", &st) == 0 {
+                // The folder of the tool is a repository of its own: that is no build output.
+                guard p != t.container || t.container == t.project, let r = Discovery.tracking(t.path, in: p) else { return .unknown }
+                return r.tracked ? .tracked : .untracked(index: p + ":" + r.checksum)
+            }
+            guard errno == ENOENT else { return .unknown }
             p = (p as NSString).deletingLastPathComponent
         }
-        return false
+        return .untracked(index: nil)
+    }
+
+    /// Looks once more at what may have changed since the review: directly before the folder is moved, so that a build that runs is
+    /// not disturbed at all, and again when it is sealed in staging, directly before the deletion is recorded. Only the second one
+    /// decides (`NextProject`); what it returns is held until the end.
+    func recheck(_ approved: ArtifactIdentity, _ folder: Int32, sealed: Bool) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
+        let t = approved.target
+        let git = Self.git(t)
+        guard case .untracked = git, git.index == approved.gitIndex else { return .failure(.init(code: "git_index_changed")) }
+        guard t.provider == .nextJS else { return .success(nil) }
+        let locks = NextProject.take(folder)
+        guard case .success = locks else { return locks }
+        if let code = next.running(t.project) { return .failure(.init(code: code)) }
+        guard sealed else { return .success(nil) }
+        switch openUse(t.project) {
+        case .none: return locks
+        case .inUse: return .failure(.init(code: "in_use"))
+        case .unknown: return .failure(.init(code: "use_unknown"))
+        }
     }
 
     /// The file that makes the project, with everything that would show a change of it.
@@ -331,11 +377,11 @@ public struct ArtifactGuard: Sendable {
         return ("\(name):\(st.st_dev):\(st.st_ino):\(st.st_size):\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)", Discovery.date(st.st_mtimespec))
     }
 
-    /// Takes what the build tool itself takes before it writes. Next.js has nothing of the kind: there the check of open files
-    /// and running programs, repeated on the sealed folder, is all there is.
+    /// Takes what the build tool itself takes before it writes. For Next.js the deciding look is `recheck`, after the move.
     func interlock(_ t: ArtifactTarget, _ container: Int32, _ folder: Int32) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
         switch t.provider {
-        case .nextJS: return .success(nil)
+        // Looked at and given back at once: before the move a lock of ours would only stop the user's own build.
+        case .nextJS: return NextProject.takesLocks(t.project) ? NextProject.take(folder).map { _ in nil } : .failure(.init(code: "interlock_unavailable"))
         case .xcodeBuild:
             return switch BuildDatabaseLock.acquire(folder) {
             case .held(let l): .success(l)
@@ -412,12 +458,16 @@ public struct ArtifactRemover: Sendable {
 
     public init(_ g: ArtifactGuard) { guardian = g }
 
+    /// Loadvian's own folder beside the removed one; it exists only while something is in it.
+    public static func staging(of t: ArtifactTarget) -> String { t.container + "/" + StagingArea.name }
+
     private func remover(_ t: ArtifactTarget) -> BuildProductsRemover {
         let g = guardian
         var r = BuildProductsRemover(rootPath: t.container, busy: { g.busy(t.provider) }, openUse: guardian.openUse)
         r.name = t.name
         r.checkLayout = t.provider == .xcodeBuild
         r.isDistribution = ArtifactGuard.isDistribution(t.provider)
+        r.acceptsWhole = true
         return r
     }
 
@@ -429,7 +479,7 @@ public struct ArtifactRemover: Sendable {
         guard now.isEligible else { return .refused(now.blockers.first?.rawValue ?? "unreadable") }
         guard now.identity == approved else { return .refused("content_changed") }
         let r = remover(t).remove(directory: "", project: approved.container, build: approved.folder, root: approved.container, content: approved.content, token: token,
-                                  interlock: { guardian.interlock(t, $0, $1) }, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
+                                  interlock: { guardian.interlock(t, $0, $1) }, recheck: { guardian.recheck(approved, $0, sealed: $1) }, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
         removeEmptyStaging(t)
         return r
     }
@@ -437,6 +487,18 @@ public struct ArtifactRemover: Sendable {
     /// Settles an interrupted removal: a complete folder goes back, a started deletion is reported. Deletes nothing itself.
     public func reconcile(_ approved: ArtifactIdentity, token: String, committed: Bool) -> BuildReconcileResult {
         let r = remover(approved.target).reconcile(directory: "", approved: approved.folder, project: approved.container, root: approved.container, token: token, committed: committed)
+        removeEmptyStaging(approved.target)
+        return r
+    }
+
+    /// What an interrupted removal left beside the project's own files, for a new approval: only entries of the first approval.
+    public func leftover(_ approved: ArtifactIdentity, token: String, manifest: BuildManifest) -> Result<CleanupIdentity, CleanupPathProblem> {
+        remover(approved.target).observeLeftover(token: token, original: OriginalBuild(build: approved.folder, root: approved.container, manifest: manifest))
+    }
+
+    /// Deletes that rest after its own approval.
+    public func finish(_ approved: ArtifactIdentity, token: String, manifest: BuildManifest, reviewed: CleanupIdentity, commit: () -> Bool, isCancelled: () -> Bool = { false }) -> BuildRemovalResult {
+        let r = remover(approved.target).finishRemoving(token: token, approved: reviewed, original: OriginalBuild(build: approved.folder, root: approved.container, manifest: manifest), commit: commit, isCancelled: isCancelled)
         removeEmptyStaging(approved.target)
         return r
     }
