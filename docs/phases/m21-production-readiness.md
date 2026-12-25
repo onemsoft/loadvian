@@ -82,12 +82,12 @@ Bir sağlayıcının başarısı diğerini açmaz. Başarısız olan kapalı kal
 |---|---|
 | `next_build` kapalı, metinler ve testler uyarlandı | yapıldı, `0fae368` |
 | Onay penceresi gerçek servisle: sentetik derleme çıktısı ve kalan bölüm | **geçti** (2026-12-26, geliştirme derlemesi, işaretli test klasörü). İki hata bulundu ve düzeltildi: derleme çıktıları kartı hiç görünmüyordu; pencere sonucu göstermeden kapanıyordu. Düzeltmeden sonra: kalan bölüm silindi, okuma sırasında değişen klasör reddedildi, yeniden denetimden sonra silindi, sonuç göründü, kapsam dışındaki dosyalar aynı |
-| Onay penceresiyle bir geçici simülatörün sıfırlanması | açık, ürün sahibinin onayı gerekir |
+| Onay penceresiyle bir geçici simülatörün sıfırlanması | **geçti** (2026-12-26, ürün sahibinin onayıyla, `Loadvian-M21-Pencere`, iPhone 17 Pro, iOS 27.2): içine yazılan işaret kayboldu, veri klasörü 600 MB'tan 18 MB'a indi, sonuç göründü, boş alan 140,7 MB arttı; üç kişisel simülatör değişmedi; geçici simülatör silindi. Geliştirme derlemesi ve yalıtılmış servis |
 | Sürüm notlarında sıfırlama ve runtime kaldırmanın nasıl denendiği | yapıldı, `0fae368` |
 | F-3, F-4, F-6 kayıtlı | TD-4030, TD-4031, TD-4032 |
 
 `0fae368` ile yapılanlar: değişen parçaların 97 testi geçti; yayın derlemesinin 36 uçtan uca kontrolü geçti (Next.js reddedilir ve klasörü durur; 1.5.0 ile karışık sürümler dahil; `build/validation-m21/final-0fae368/`). Tam regresyon yinelenmedi.
 
-Yeni aday, sıfırlama denemesinden sonraki commit olacak; yalnızca `30d2f11` ile onun arasındaki fark incelenir. `0fae368` sonrasında yalnızca uygulama (`Sources/SRMApp`) değişti.
+**Yeni aday: `456f6c50505f69a770d6eed023c0842f8f95d53e`.** Sonraki commit'ler yalnızca belgedir; yalnızca `30d2f11..456f6c5` farkı incelenir. `0fae368` sonrasında yalnızca uygulama (`Sources/SRMApp`) değişti.
 
 **Açık:** V-2901 ve V-4012 (elle), V-4011 (imzalı ve kurulu adayla), TD-4018 ve TD-4020 (uzun kullanım).
