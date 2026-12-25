@@ -1,6 +1,6 @@
 # Loadvian 1.6.0 — release manifest (v1.6.0-rc.1, 2026-12-26)
 
-**Source accepted (D-440). Signed, notarized, stapled and verified. Not installed, not published.** The DMG below is final: it is installed and published as it is, never rebuilt or changed.
+**Source accepted (D-440). Signed, notarized, stapled and verified. Installed on the reference Mac on 2026-12-26. Not published.** The DMG below is final: it is installed and published as it is, never rebuilt or changed.
 
 | Item | Value |
 |---|---|
@@ -42,7 +42,8 @@ Every run needs the user's own approval.
 | Full regression | 1,063 tests, 0 failures, at `30d2f11`. The later difference (one gate constant, texts, app views) was covered by targeted tests, not by a second full run |
 | Independent review | Claude Fable 5.2, separate session, two looks ([record](../../docs/reviews/v1.6.0-final-independent-review.md)): GO for technical acceptance, reset, SwiftPM, Xcode, signing; runtime removal CONDITIONAL GO; Next.js NO-GO, closed. No audit by a model of another provider |
 | Physical trials | V-4009, V-4010, V-4013 and the approval window, with development builds and an isolated service (`docs/phases/m21-validation-plans.md`, `docs/phases/m21-production-readiness.md` §5) |
-| Installation, V-4011, V-4014 | open, on the Product Owner's instruction |
+| Installation on the reference Mac | done 2026-12-26 on the Product Owner's instruction (see "Installation record") |
+| V-4011, V-4014 | open |
 | Checks by hand (V-2901, V-4012) | open ([list, Turkish](../../docs/phases/v1.6.0-manual-checklist.md)) |
 | Publication | open, on the Product Owner's instruction. `loadvian.acceptedCommit` is set by the PO only |
 
@@ -51,3 +52,17 @@ Every run needs the user's own approval.
 - V-4014 (S-1): the window of the shipped build has not deleted anything beside the production service yet. Before the public release.
 - The window for a runtime removal was not tried with a real runtime.
 - TD-4018, TD-4020: long daily use. TD-4029 to TD-4032: open items of the review.
+
+## Installation record (2026-12-26)
+
+| Step | Result |
+|---|---|
+| Before | 1.5.0 running. Store: schema 6, `integrity_check` ok; 0 leases, sessions, workloads and open cleanup operations; activation off; no build, no booted simulator |
+| Backup | `~/Library/Application Support/Loadvian/authority-v1.5.0-pre-v1.6.0-20261226`, identical (`diff -r`), taken after the app and the service had ended. Older backups untouched |
+| 1.5.0 kept | Moved to `~/Applications/Loadvian-1.5.0.app`, signature valid |
+| Install | DMG checksum matched; the installed app is identical to the one in the DMG; `codesign` and `spctl` (Notarized Developer ID) passed |
+| Service | `loadviand 1.6.0 protocol 8`, default namespace, mode normal, schema v6, no migration |
+| Data | Row counts identical except the start itself (`daemon_instances` 25 → 26, `audit_events` 183 → 184); activation still off; settings unchanged |
+| Not checked | The pages of the app and the approval window of the installed build (V-4014, V-2901, V-4012), long use (V-4011) |
+
+Way back: quit, move 1.6.0 away, put 1.5.0 back. The store has the same schema, so the backup is not needed. First let `loadvian cleanup recover` show nothing open (`docs/upgrade-and-rollback.md` §14).
