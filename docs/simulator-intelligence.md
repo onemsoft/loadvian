@@ -138,10 +138,10 @@ Both are built and **closed** (`CleanupReleaseGate.simulatorReset`, `.runtimeRem
 | Command | `simctl erase <UDID>` | `simctl runtime delete <image id>` |
 | Lost | every app, data, accounts, settings, test data of this simulator | the runtime; it must be downloaded again |
 | Needs | exact UDID, state Shutdown, no lease, hold, build, test or optimization | no booted simulator at all, no simulator that uses it, not the last of its platform, not needed by a verified function, no lease, hold, build, test or optimization anywhere, complete and consistent lists, a dry run that names exactly this image |
-| Bound to | device, runtime, state, size and time of the review | image id, build number, bundle, the list of devices and images |
+| Bound to | UDID, name, runtime, device type and the list of all other simulators and images; not the size. The state is read again under the hold | image id, build number, bundle, the list of devices and images |
 | After | the same UDID is there and Shutdown; free space measured | the image is gone, every other one is there; free space measured |
 
-`simctl runtime delete` shuts booted simulators down by itself; that is why any booted simulator refuses. The approval is used once and lasts 120 s. If the command does not end clearly, the hold stays until the user has looked and confirms it.
+`simctl runtime delete` shuts booted simulators down by itself; that is why any booted simulator refuses. The approval is used once and lasts 120 s, counted from the moment the plan is shown for confirmation. If the command does not end clearly, the hold stays until the user has looked and confirms it.
 
 **Evidence:** synthetic tests (`SimulatorMaintenanceTests`, `CleanupReservationTests`); the reset also on two disposable simulators (V-4008, 2026-12-25, `docs/phases/m21-validation-plans.md`). The real output of `simctl runtime delete --dry-run` was not seen; the parser refuses anything but the one image id. Physical plans: V-4008, V-4009 in `docs/phases/m21-validation-plans.md`.
 

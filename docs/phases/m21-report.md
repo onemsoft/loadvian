@@ -1,17 +1,18 @@
 # M21 — Depolama kurtarma ve kaynak zekâsı
 
-Tarih: 2026-12-25 · Dal: `claude/project-thread-94axk2` (yerel, gönderilmedi) · Kararlar: D-423 – D-433 · Hedef sürüm: 1.6.0
+Tarih: 2026-12-25 · Dal: `claude/project-thread-94axk2` (yerel, gönderilmedi) · Kararlar: D-423 – D-434 · Hedef sürüm: 1.6.0
 
-Bu raporu geliştiren oturum yazdı. **M21 bağımsız incelenmedi ve kabul edilmedi.** Kabul, bağımsız incelemeden sonra ürün sahibinindir.
+Bu raporu geliştiren oturum yazdı. **M21 kabul edilmedi.** Bağımsız inceleme `31bd428` için koşullu onay verdi; düzeltmelerin farkı henüz incelenmedi. Kabul ürün sahibinindir.
 
 ## 1. Kaynak
 
 | | Commit |
 |---|---|
 | Başlangıç | `d5216aefe6eec44833f3b0ddc564cf1218c3570c` |
-| Aday | `31bd4280e76e850e3462e9656ab06b3d6b4bd9a7` |
+| İncelenen aday | `31bd4280e76e850e3462e9656ab06b3d6b4bd9a7` |
+| Yeni aday (inceleme düzeltmeleri) | `4d922f92367b3f4c5e062c2775998a39e250186d` |
 
-Tam test bu aday üzerinde koştu. Önceki aday `6c3c687` idi; iOS 27.2 denemesinden çıkan iki düzeltme ve iki yeni tablo satırı eklendi. Adaydan sonraki commit'ler yalnızca belgedir.
+Tam test yeni aday üzerinde koştu. iOS 27.2 denemeleri `31bd428` öncesindeki çalışma kopyasıyla yapıldı. Adaydan sonraki commit'ler yalnızca belgedir.
 
 ## 2. İş paketleri
 
@@ -59,7 +60,7 @@ Release derlemesinde `maintenance reset … --execute` `not_released` ile redded
 
 | | Sonuç |
 |---|---|
-| Swift testleri | 1029 test: 1012 geçti, 17 atlandı, 0 hata |
+| Swift testleri | 1037 test: 1020 geçti, 17 atlandı, 0 hata |
 | Atlananlar | 10 fiziksel simülatör testi (ayrıca koşuldu, bölüm 8), 5 isteğe bağlı hız ölçümü, 1 eski sürüm testi, 1 süreç denetimi ölçümü (ayrıca elle koşuldu) |
 | Ölçüm betikleri | 75 / 75 (ilk koşuda 1 hata: sözdizimi, düzeltildi) |
 | Push koruması | 19 / 19 |
@@ -86,7 +87,7 @@ Sıfırlama iki geçici simülatörde gerçekten denendi. Derleme çıktısı si
 - **iOS 27.2 denemesi (ürün sahibinin onayıyla):** iPhone 17 Pro ve iPad Pro 11 simülatörlerinde 104 servis durdu, bellek yaklaşık yarıya indi (iPhone'da 973 ve 1.286 MB, iPad'de 988 ve 1.539 MB azaldı), yeniden başlatınca bütün servisler geri geldi. İki geçici simülatör silindi.
 - **Denemenin bulduğu iki hata düzeltildi:** Loadvian yavaş kapanan bir servisi beklemeden sonucu "yarım" sayıyordu. Sıfırlama da servisin simülatör listesi eskidiği için hep reddediliyordu.
 - **Sıfırlama beklenenden az yer açtı:** Xcode 5,7 ve 4,8 GB gösterdi, diskte açılan yer yaklaşık 0,3 ve 0,2 GB oldu. Bu sayı kazanç olarak gösterilmemeli.
-- **Bekliyor:** V-4009, V-4010, V-4011, V-4012. Planlar: `docs/phases/m21-validation-plans.md`. `simctl runtime delete --dry-run` komutunun gerçek çıktısı görülmedi.
+- **Bekliyor:** V-4009, V-4010, V-4011, V-4012, V-4013. Planlar: `docs/phases/m21-validation-plans.md`. `simctl runtime delete --dry-run` komutunun gerçek çıktısı görülmedi.
 
 Gerçek kullanıcı verisi silinmedi. Onaylanan iki geçici simülatör dışında simülatör açılmadı ve değiştirilmedi; üç kişisel simülatörün kaydı önce ve sonra aynıdır. Kurulu 1.5.0 ve imzalı paket değişmedi. İmza, push, yayın yok.
 
@@ -96,6 +97,9 @@ TD-4021 (onay ekranı ve yarım kalanı bitirme), TD-4022 (Next.js kilidi yok), 
 
 ## 10. İnceleme ve yayın
 
-- **İnceleme:** hazır. Özet ve sorular: `docs/reviews/m21-audit-brief.md`. İnceleyen: Claude Fable 5.2 (ayrı oturum) veya Codex.
-- **Yayını engelleyenler:** bağımsız inceleme, ürün sahibinin kabulü, elle kontroller (V-2901, V-4012), uzun kullanım ölçümü, sonra imza ve kurulum için ayrı onay.
+- **İnceleme yapıldı:** Claude Fable 5.2, ayrı oturum, `31bd428`: CONDITIONAL GO, 1 orta ve 7 düşük bulgu (`docs/reviews/m21-independent-review.md`). Üç yeni yetki için NO-GO, kapalı kalıyorlar.
+- **Orta bulgu düzeltildi:** Git'e eklenmiş bir derleme klasörü, yolunda ü, ş, İ gibi bir harf varsa eklenmemiş sayılabiliyordu. Okuyucu 37 gerçek depoda `git` ile karşılaştırıldı, fark çıkmadı.
+- **Düşük bulgular:** Altısı düzeltildi. Biri ertelendi: yarım kalan sıfırlama veya silmeyi kurtaracak bir ekran yok (TD-4021). Bu işlemler kapalı olduğu için bugün oluşamaz; yetki açılmadan önce yapılmalı.
+- **Kalan inceleme:** yalnızca fark, `docs/reviews/m21-r1-audit-brief.md`.
+- **Yayını engelleyenler:** fark incelemesi, ürün sahibinin kabulü, elle kontroller (V-2901, V-4012), uzun kullanım ölçümü, sonra imza ve kurulum için ayrı onay.
 - iOS 27.2 desteği eklendi; inceleme bu farkı da kapsamalı (D-433).

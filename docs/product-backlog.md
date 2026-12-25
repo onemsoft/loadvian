@@ -596,7 +596,8 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | V-4010 | One real project per kind: Xcode, SwiftPM, Next.js. One PO approval each | Open, same plan |
 | V-4011 | Closed window after hours of ordinary use, signed build | Open |
 | V-4012 | Closing and opening the window by hand from the menu bar panel, the Dock and the Window menu; VoiceOver and keyboard on the map and the runtime card | Open, with V-2901 |
-| TD-4021 | Removal of project build output has no approval surface in app or CLI and no way to finish a partly deleted folder (only report and recovery). Needed before a kind is opened | P1, before the gate |
+| V-4013 | Optimization on iOS 27.2, steps not run: recovery after the user restarted the simulator (H) on the iPad, three rounds in a row (I) as a whole on both; `maintenance reset` through the interactive command with the typed code | Open; needs new disposable simulators and the PO's approval |
+| TD-4021 | Removal of project build output has no approval surface in app or CLI and no way to finish a partly deleted folder (only report and recovery). The same for a reset or a runtime removal that ended uncertain: `recover` exists in the code, no command or window calls it (review finding F-7); until then only `cleanup acknowledge` ends the hold. Needed before any of the three gates is opened | P1, before the gate |
 | TD-4022 | Next.js has no lock: a build that starts in the moments between the second check and the deletion meets a missing `.next` and has to be repeated. The project's sources are not touched | Before `next_build` is opened |
 | TD-4023 | The map does not see space that only root or Full Disk Access can read; it stays "not measured". Accepted limit | Limit |
 | TD-4024 | `loadvian artifacts ~/Sites/htdocs` took 37 s on the reference Mac (2026-12-25, debug build); most of it is the discovery | P3 |
