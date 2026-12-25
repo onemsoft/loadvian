@@ -1,13 +1,45 @@
-# Loadvian 1.5.0 — release candidate 1 manifest (2026-12-25)
+# Loadvian 1.5.0 — release manifest (v1.5.0-rc.1, 2026-12-25)
 
-**Not accepted, not signed, not notarized, not installed, not published.** No artifact exists yet.
+**Source accepted (D-421). Signed, notarized, stapled and verified. Not installed, not published.** The DMG below is final: it is installed and published as it is, never rebuilt or changed.
 
-| Item | v1.5.0-rc.1 |
+| Item | Value |
 |---|---|
-| Source | `3d01d10af71b1b8627f9c52e9bdf512c8d355e06`, branch `claude/project-thread-wrh08v`, local. Later commits change documents only |
-| Base | `735a406c1951333048627e919ab30e499fd2daf4` (D-416) |
-| Version | app, CLI and service 1.5.0; IPC 8; store schema 6 (no migration); arm64, macOS 26.0+ |
-| Artifact | None. Planned folder with `LOADVIAN_BUILD_LABEL=rc.1`: `build/release/v1.5.0/rc.1-<commit>` |
+| Version | app, CLI and service 1.5.0; IPC 8; store schema 6 (no migration) |
+| Accepted source | `3d01d10af71b1b8627f9c52e9bdf512c8d355e06` |
+| Packaging `HEAD` | `b9d11950c74876c20769418b17c85cec6a7e0be2` (documents only after the accepted source) |
+| Source equivalence | `git diff 3d01d10 b9d1195 -- Sources Tests Package.swift scripts assets THIRD_PARTY_NOTICES.md` is empty; the tree objects are identical |
+| Artifact | `build/release/v1.5.0/rc.1-b9d1195/Loadvian-1.5.0.dmg` |
+| Size | 22,004,489 bytes |
+| SHA-256, after stapling | `ab886bfc89107ce47b4bc3572aad51fb78198d0b3fc010a816a947b6cda7a81e` ([file](Loadvian-1.5.0.dmg.sha256)) |
+| Signature | Developer ID Application: Onur KIRICI (V8UM4MK8DB); Hardened Runtime on app, CLI and service; secure timestamps 2026-12-25; no entitlements |
+| Notarization | `fc44e6f8-51ae-4fa0-9cad-b8a0cfbf50a5`, **Accepted**, no issues; ticket stapled to the DMG |
+| Identity, platform | `com.onemsoft.labs.loadvian`, arm64, macOS 26.0 or later |
+| Build environment | macOS 27.3.1 (26C91), Xcode 27.3 (27C47), Swift 6.4.4, Apple silicon, normal memory pressure |
+
+SHA-256 of the signed programs: `SRMApp` `3c60c2591ea78ac21bbe680c7c55a71945c9fb7d448db70a39414588baf0f897`, `loadviand` `cc7aaae48bb3984ff5b7c0831891c964bcbe5da217842f906d8f1658bdb7139e`, `loadvian` `88f8578376ecd3ed31fb4a33384718f14121317eee8f7b42fc2a9d397aacd442`.
+
+## Verification of the artifact
+
+One run of `scripts/release/package-release.sh` (exit 0) built, signed, notarized and stapled. Then, on the DMG and on the app inside it (mounted read-only):
+
+| Command | Exit | Result |
+|---|---|---|
+| `hdiutil verify <dmg>` | 0 | checksum valid |
+| `codesign --verify --strict <dmg>` | 0 | valid, satisfies its requirement |
+| `xcrun stapler validate <dmg>` | 0 | ticket valid |
+| `spctl --assess --type open --context context:primary-signature <dmg>` | 0 | accepted, Notarized Developer ID |
+| `codesign --verify --strict --deep <app>` | 0 | valid; app, `loadviand` and `loadvian` also checked one by one |
+| `spctl --assess --type execute <app>` | 0 | accepted, Notarized Developer ID |
+| `codesign -dvvv`, `--entitlements -` on the three programs | 0 | team V8UM4MK8DB, `flags=runtime`, timestamp, no entitlements |
+| `lipo -archs`, `vtool -show-build` | 0 | arm64, minimum 26.0 |
+| `loadvian --version`, `loadviand --version` | 0 | 1.5.0; 1.5.0 protocol 8 |
+| `xcrun stapler validate <app>` | 65 | **expected:** the ticket is on the DMG, not on the app (S-1904). After copying, the first start asks Apple online |
+
+Full output: `build/validation/signed-rc.1-b9d1195/` (local).
+
+## Signed programs on synthetic folders
+
+31 of 31 checks with the programs copied from the DMG, own home, state directory and socket: Composer, SwiftPM and build output are cleaned only after the typed code, every other file identical by SHA-256; npm, pip, uv and Yarn 1 refused without a question; no terminal, wrong code, open file and the CLI of another installation refused; trial options unavailable; MCP names no tool that cleans. uv and Yarn 1 are not installed on this Mac and were refused for that reason; that they are closed is covered by the unit tests. The real caches, `DerivedData`, the store folder and the installed 1.4.0 were identical before and after (names, sizes and dates; the app by SHA-256).
 
 ## Gates in this source
 
@@ -28,15 +60,15 @@ Every run needs the user's own approval.
 | Independent difference audit | CONDITIONAL GO, 2026-12-25; no Critical, High or Medium finding ([record](../../docs/reviews/v1.5.0-rc1-independent-review.md)). second round: A CONDITIONAL GO, B GO, C and D CONDITIONAL GO, E NO-GO. L-2 accepted (D-419) |
 | Checks by hand | open ([list, Turkish](../../docs/phases/v1.5.0-rc1-report.md)) |
 | Mixed versions with real 1.4.0 binaries | 4 of 4 scenarios passed (auditor, `docs/upgrade-and-rollback.md` §13) |
-| Signing, notarization, installation, publication | open, each on the Product Owner's instruction; requirements in `docs/release-signing.md` §9 (D-420) |
-| Acceptance of a SHA (`loadvian.acceptedCommit`) | open (PO) |
+| Signing and notarization | done 2026-12-25 (D-421) |
+| Signed binaries from the DMG on synthetic folders | 31 of 31 checks |
+| Installation, publication | open, each on the Product Owner's instruction |
+| Source acceptance | **GO** for `3d01d10` (PO, D-421). `loadvian.acceptedCommit` is set by the PO only, before a push |
 
-## To be filled in when the candidate is packaged (D-420)
+## Known limitations
 
-| Item | Value |
-|---|---|
-| Accepted source | `3d01d10af71b1b8627f9c52e9bdf512c8d355e06` |
-| Packaging `HEAD` | — (documents only after the accepted source; the empty difference is recorded here) |
-| Artifact, size, SHA-256 | — |
-| Signature, notarization ID, staple | — |
-| Short check on the signed binaries | — |
+- TD-4018: needless refusals while many short processes start and end; judged in daily use before a public release.
+- Real caches were tried under 10 MB on one Mac, Composer 2.11.3 only. No amount of free space is promised.
+- App, CLI and service must be of one version (`docs/upgrade-and-rollback.md` §13).
+- The app's windows of the signed build, accessibility and performance were not checked (V-2901, V-2902).
+- Simulator optimization: iOS 26.5 (23F73) iPhone simulators only.

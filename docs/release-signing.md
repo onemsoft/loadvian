@@ -174,7 +174,9 @@ Status: signed, notarized and stapled; installed locally on the reference Mac; *
 
 The rc1 artifact remains at `build/release/v1.2.0/Loadvian-1.2.0.dmg` (SHA-256 `3b9e4346…5488c`) and in `rc1-c3dbe8c/`; it is no longer the release candidate.
 
-## 9. v1.5.0-rc.1: readiness, nothing signed (2026-12-25, D-420)
+## 9. v1.5.0-rc.1: readiness (2026-12-25, D-420)
+
+**Done on 2026-12-25 (D-421):** one run from `b9d1195`, notarization `fc44e6f8-51ae-4fa0-9cad-b8a0cfbf50a5` Accepted; results in `release/v1.5.0/RC_MANIFEST.md`. The text below is the state before that run.
 
 Accepted source: `3d01d10af71b1b8627f9c52e9bdf512c8d355e06`. Nothing below was signed, submitted or installed. Each step needs the Product Owner's instruction.
 
