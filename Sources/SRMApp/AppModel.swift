@@ -198,6 +198,9 @@ final class AppModel {
     @ObservationIgnored let singleApprovals = SingleUseApprovals()
     /// What interrupted removals of build output left in projects (M21).
     var artifactLeftovers: [ArtifactLeftover] = []
+    /// The open question of M21. The window shows it, not the row it came from: that row goes away with what is deleted, and the
+    /// result would go with it.
+    var approving: ApprovalTarget?
     /// M19: folders the user added, open apps, and totals of earlier scans.
     @ObservationIgnored let discovery = DiscoveryModel()
     @ObservationIgnored let storageMap = StorageMapModel()

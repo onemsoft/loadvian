@@ -32,6 +32,7 @@ struct RootView: View {
         .toolbar(removing: .title)
         .navigationTitle(L(model.selection.titleKey))
         .overlay { if model.paletteOpen { CommandPalette() } }
+        .sheet(item: $model.approving) { ApprovalSheet(target: $0).environment(model).tint(DS.Brand.accent) }
         .sheet(isPresented: $model.welcomeOpen) { WelcomeView().environment(model).tint(DS.Brand.accent) }
     }
 

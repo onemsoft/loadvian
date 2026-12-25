@@ -176,7 +176,6 @@ struct ApprovalSheet: View {
 struct ArtifactsCard: View {
     @Environment(AppModel.self) private var model
     let projects: [String]
-    @State private var asking: ApprovalTarget?
     @State private var targets: [ArtifactTarget] = []
 
     var body: some View {
@@ -188,14 +187,14 @@ struct ArtifactsCard: View {
                         HStack {
                             Text(t.path).font(DS.Font.body).lineLimit(1).truncationMode(.middle).help(t.path)
                             Spacer()
-                            Button(L("approve.artifact.ask")) { asking = .artifact(t) }.disabled(model.cleanupExecuting)
+                            Button(L("approve.artifact.ask")) { model.approving = .artifact(t) }.disabled(model.cleanupExecuting)
                                 .accessibilityLabel(L("approve.artifact.ask") + " " + t.path)
                         }
                     }
                 }
             }
         }
-        .sheet(item: $asking, onDismiss: { Task { await find() } }) { ApprovalSheet(target: $0) }
+        .onChange(of: model.approving == nil) { _, closed in if closed { Task { await find() } } }
         .task(id: projects) { await find() }
     }
 

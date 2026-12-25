@@ -175,7 +175,6 @@ struct CleanupGatePill: View {
 private struct LeftoverCard: View {
     @Environment(AppModel.self) private var model
     @State private var confirming: CleanupCandidate?
-    @State private var asking: ApprovalTarget?
 
     var body: some View {
         Card {
@@ -206,12 +205,11 @@ private struct LeftoverCard: View {
                     }
                     Spacer()
                     if l.now != nil, model.artifactOffer.permits(l.target) {
-                        Button(L("cleanup.leftover.finish")) { asking = .leftover(id: l.id) }.disabled(model.cleanupExecuting)
+                        Button(L("cleanup.leftover.finish")) { model.approving = .leftover(id: l.id) }.disabled(model.cleanupExecuting)
                     }
                 }
             }
         }
-        .sheet(item: $asking) { ApprovalSheet(target: $0) }
         .sheet(item: $confirming) { c in
             if case .buildLeftover(let id, _) = c.target {
                 ConfirmCleanupSheet(planID: CleanupCandidate.leftoverPlanID(id), selected: [c])
