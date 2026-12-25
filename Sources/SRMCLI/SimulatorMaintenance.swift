@@ -192,6 +192,9 @@ public struct MaintenanceGate: Sendable, Hashable {
         return MaintenanceGate(trialPrefix: trialName, trialRuntime: trialRuntime)
     }
 
+    /// Whether a reset of a simulator with this name can be offered at all.
+    public func offersReset(name: String) -> Bool { reset || trialPrefix.map(name.hasPrefix) == true }
+
     public func permits(_ plan: MaintenancePlan) -> Bool {
         switch plan.operation {
         case .reset: reset || trialPrefix.map { p in plan.device?.name.hasPrefix(p) == true } == true

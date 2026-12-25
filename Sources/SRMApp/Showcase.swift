@@ -485,7 +485,7 @@ enum ShowcaseDriver {
 
     /// The approval sheets on their own; their buttons stay disabled because the showcase has no execution.
     @ViewBuilder private static func sheet(_ kind: String, _ model: AppModel) -> some View {
-        if kind == "cleanup" { showcaseCleanupSheet(model) } else { showcaseOptimizationSheet(ShowcaseFactory.udid(1), restore: kind == "restore") }
+        if kind.hasPrefix("approve-") { showcaseApproval(kind) } else if kind == "cleanup" { showcaseCleanupSheet(model) } else { showcaseOptimizationSheet(ShowcaseFactory.udid(1), restore: kind == "restore") }
     }
 
     private static func showPanel(_ model: AppModel, _ view: AnyView = AnyView(MenuBarPanel())) {

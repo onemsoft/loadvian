@@ -3,6 +3,7 @@ import IPCKit
 import LeaseKit
 import ProviderKit
 import SRMAppCore
+import SRMCLI
 import SRMCore
 import StorageKit
 import SwiftUI
@@ -502,6 +503,7 @@ private struct DeviceInspector: View {
     @Environment(AppModel.self) private var model
     let row: SimulatorRow
     let close: () -> Void
+    @State private var asking: ApprovalTarget?
 
     var body: some View {
         ScrollView {
@@ -662,7 +664,11 @@ private struct DeviceInspector: View {
                 line(L("sim.cleanup.constraints"), c.constraints.map { L("sim.cleanup.constraint.\($0.rawValue)") })
             }
             line(L("sim.cleanup.unknowns"), c.unknowns.map { L("sim.cleanup.unknown.\($0.rawValue)") })
+            if model.maintenanceOffer.offersReset(name: row.name) {
+                Button(L("approve.reset.ask")) { asking = .reset(udid: row.udid) }.disabled(model.cleanupExecuting).padding(.top, DS.Space.xs)
+            }
         }
+        .sheet(item: $asking) { ApprovalSheet(target: $0) }
     }
 
     private func line(_ title: String, _ items: [String]) -> some View {
@@ -765,6 +771,8 @@ private struct RuntimesCard: View {
 }
 
 private struct RuntimeRow: View {
+    @Environment(AppModel.self) private var model
+    @State private var asking: ApprovalTarget?
     let runtime: RuntimeAssessment
     let info: SimulatorRuntime?
 
@@ -802,9 +810,14 @@ private struct RuntimeRow: View {
             Spacer(minLength: DS.Space.s)
             Text(runtime.reportedBytes.map { Fmt.diskBytes($0) } ?? L("state.unknown")).font(DS.Font.body).monospacedDigit().foregroundStyle(.secondary)
                 .help(L("sim.summary.runtimeStorage.help"))
+                .accessibilityElement(children: .combine)
+            if let image = runtime.image, runtime.use == .unused, model.maintenanceOffer.runtimeRemoval {
+                Button(L("approve.runtime.ask")) { asking = .removeRuntime(imageID: image.imageID) }.disabled(model.cleanupExecuting)
+            }
         }
         .padding(.vertical, DS.Space.s)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        .sheet(item: $asking) { ApprovalSheet(target: $0) }
     }
 }
 

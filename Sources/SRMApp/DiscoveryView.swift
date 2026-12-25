@@ -81,6 +81,7 @@ struct DiscoveryPage: View {
                     NoticeView(level: .warning, title: L("discover.incomplete"), message: L("discover.stop.\(r.report.stop?.rawValue ?? "unreadable")"))
                 }
                 dependencies(r.report)
+                ArtifactsCard(projects: r.report.projects.map(\.path))
                 if !r.report.largeFiles.isEmpty {
                     list(L("discover.large"), help: L("discover.large.help"), r.report.largeFiles) {
                         FindingRow(path: $0.path, bytes: $0.allocatedBytes, assessment: $0.assessment, reasons: $0.reasons,

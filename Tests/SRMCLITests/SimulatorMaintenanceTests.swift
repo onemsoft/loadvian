@@ -214,6 +214,31 @@ final class SimulatorMaintenanceTests: XCTestCase {
         }
     }
 
+    /// The app's question: the same plan, gate and approval as the command.
+    func testTheQuestionOfTheAppFollowsTheSameRules() async {
+        func desk(_ system: System, _ holds: Service, _ open: Bool) -> ApprovalDesk {
+            ApprovalDesk(maintenance: service(system, holds, gate: .init(reset: open, runtimeRemoval: open)),
+                         artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: ArtifactCleanupTests.Fake(), journal: ArtifactJournal(home: "/nonexistent"), gate: ArtifactGate(released: [])),
+                         approvals: SingleUseApprovals(clock: clock))
+        }
+        for t in [ApprovalTarget.reset(udid: Self.udid), .removeRuntime(imageID: Self.image)] {
+            let (system, holds) = (System(mac, clock), Service())
+            let closed = await desk(system, holds, false).read(t)
+            XCTAssertEqual(closed.blockers, ["not_released"])
+            let d = desk(system, holds, true), r = await d.read(t)
+            XCTAssertEqual(r.blockers, [])
+            system.mac.withLock { $0.build = true }
+            let refused = await d.run(r)
+            guard case .refused = refused else { return XCTFail("\(refused)") }
+            XCTAssertEqual(system.changes, [])
+            let busy = await d.read(t)
+            XCTAssertFalse(busy.canApprove)
+            system.mac.withLock { $0.build = false }
+            _ = await d.run(await d.read(t))
+            XCTAssertEqual(system.changes.count, 1)
+        }
+    }
+
     func testAChangeAfterTheApprovalStopsBeforeTheCommand() async throws {
         let changes: [@Sendable (inout Mac) -> Void] = [
             { $0.devices[0].state = .booted }, { $0.devices[0].name = "Renamed" }, { $0.devices[0].runtimeIdentifier = Self.oldRuntime }, { $0.devices.removeFirst() },
@@ -382,7 +407,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
             (s, told) = try await reconcile(removal)
             XCTAssertEqual(s.attention, ["c1": "operation_running"])
         }
-        system.mac.withLock { $0.images?.removeFirst() }
+        system.mac.withLock { _ = $0.images?.removeFirst() }
         (s, told) = try await reconcile(removal)
         XCTAssertEqual(told, [.completed])
         // The command of a caller that died may still work.

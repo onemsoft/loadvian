@@ -195,6 +195,9 @@ final class AppModel {
     var cleanupUnrecognized: [String] = []
     var cleanupProblem: String?
     @ObservationIgnored let cleanupApprovals = CleanupApprovalBook()
+    @ObservationIgnored let singleApprovals = SingleUseApprovals()
+    /// What interrupted removals of build output left in projects (M21).
+    var artifactLeftovers: [ArtifactLeftover] = []
     /// M19: folders the user added, open apps, and totals of earlier scans.
     @ObservationIgnored let discovery = DiscoveryModel()
     @ObservationIgnored let storageMap = StorageMapModel()

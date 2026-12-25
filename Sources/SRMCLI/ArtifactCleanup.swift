@@ -29,6 +29,10 @@ public struct ArtifactLeftover: Sendable, Hashable, Identifiable {
     public var now: CleanupIdentity?
     public var location: String
 
+    #if DEBUG
+    public static func sample(_ t: ArtifactTarget) -> ArtifactLeftover { ArtifactLeftover(id: "sample", target: t, now: nil, location: t.container + "/.loadvian-cleanup") }
+    #endif
+
     var digest: String? {
         guard case .buildLeftover(let path, let build, let root, let content)? = now else { return nil }
         return "left:\(id):\(path):\(build.device):\(build.inode):\(root.device):\(root.inode):\(content.digest):\(content.kept ?? 0)"
@@ -87,6 +91,9 @@ public struct ArtifactJournal: Sendable {
     func manifest(_ r: ArtifactRecord) -> BuildManifest? {
         url(r.id, ".list").flatMap { PrivateFile.read($0, maxBytes: BuildManifest.maxBytes) }.flatMap { BuildManifest($0, digest: r.identity.content.digest) }
     }
+
+    /// Settled operations that left something.
+    public var leftIDs: [String] { open().filter { $0.phase == .left }.map(\.id) }
 
     /// Records that are not finished.
     func open() -> [ArtifactRecord] {
@@ -185,7 +192,12 @@ public struct ArtifactCleanup: Sendable {
     // MARK: - After an interruption
 
     /// Everything earlier removals left, read now.
-    public func leftovers() -> [ArtifactLeftover] {
+    public func leftovers() -> [ArtifactLeftover] { Self.leftovers(journal, guardian) }
+
+    /// The same for showing it only.
+    public static func leftovers(home: String) -> [ArtifactLeftover] { leftovers(ArtifactJournal(home: home), ArtifactGuard(busy: { _ in nil })) }
+
+    private static func leftovers(_ journal: ArtifactJournal, _ guardian: ArtifactGuard) -> [ArtifactLeftover] {
         journal.open().filter { $0.phase == .left }.map { r in
             let now = journal.manifest(r).flatMap { try? ArtifactRemover(guardian).leftover(r.identity, token: r.id, manifest: $0).get() }
             return ArtifactLeftover(id: r.id, target: r.identity.target, now: now, location: ArtifactRemover.staging(of: r.identity.target))

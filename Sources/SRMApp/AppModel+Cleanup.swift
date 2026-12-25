@@ -30,7 +30,7 @@ extension AppModel {
                      journal: FileOptimizationJournal(directory: URL(fileURLWithPath: home.path + "/optimization")))
     }
 
-    private func cleanupCoordination() -> DaemonCleanupCoordination {
+    func cleanupCoordination() -> DaemonCleanupCoordination {
         DaemonCleanupCoordination(socketPath: socketPath, surface: .app, appInstanceID: cleanupAppInstanceID)
     }
 
@@ -239,8 +239,12 @@ extension AppModel {
             let pending = self.cleanupPendingFinishes
             defer { self.loadCleanupHistory() }
             guard self.daemonObserved else { return }
+            let deps = CLIDependencies.live()
+            let settlers = deps.storage.map {
+                CleanupSettlers.live(coordination: coordination, storage: $0, home: Self.cleanupResolver.homeDirectory, runner: deps.commandRunner)
+            } ?? CleanupSettlers()
             let (summary, stillPending) = await CleanupReconciler.run(system: Self.cleanupSystem(), coordination: coordination,
-                                                                       pending: pending, journal: Self.cleanupJournal)
+                                                                       pending: pending, journal: Self.cleanupJournal, settlers: settlers)
             self.cleanupPendingFinishes = stillPending
             guard let summary, !self.isDemo else { return }
             self.cleanupUnresolved = summary.remaining
@@ -248,6 +252,7 @@ extension AppModel {
             self.cleanupLedgerUnavailable = summary.ledgerUnavailable
             // What is left of a known deletion has its own card, with the control to delete it.
             let offered = Set(Self.cleanupJournal.all().records.filter(\.hasLeftover).map { $0.token + ".removing" })
+                .union(ArtifactJournal(home: Self.cleanupResolver.homeDirectory).leftIDs.flatMap { [$0, $0 + ".removing"] })
             let kept = summary.preservedLocations.filter { !offered.contains(($0 as NSString).lastPathComponent) }
             self.cleanupPreserved = Array(Set(self.cleanupPreserved + kept)).sorted()
         }
@@ -258,7 +263,7 @@ extension AppModel {
         guard !Showcase.isActive else { return }
         let journal = Self.cleanupJournal
         Task {
-            let (all, left, unrecognized) = await Task.detached(priority: .utility) {
+            let (all, left, unrecognized, artifacts) = await Task.detached(priority: .utility) {
                 let all = journal.all()
                 let system = Self.cleanupSystem()
                 var left: [CleanupCandidate] = []
@@ -272,12 +277,13 @@ extension AppModel {
                     case .failure: break
                     }
                 }
-                return (all, left, unrecognized)
+                return (all, left, unrecognized, ArtifactCleanup.leftovers(home: Self.cleanupResolver.homeDirectory))
             }.value
             self.cleanupHistory = all.records.compactMap(\.result)
             self.cleanupHistoryUnreadable = all.unreadable
             self.cleanupLeftovers = left
             self.cleanupUnrecognized = unrecognized
+            self.artifactLeftovers = artifacts
         }
     }
 

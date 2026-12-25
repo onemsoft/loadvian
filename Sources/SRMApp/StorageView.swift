@@ -1,5 +1,6 @@
 import AdvisorKit
 import SRMAppCore
+import SRMCLI
 import SRMCore
 import StorageKit
 import SwiftUI
@@ -52,7 +53,7 @@ struct StorageView: View {
                            symbol: "theatermasks")
             }
             // Anything unresolved comes first: it can hold work back.
-            if !model.isDemo && !(model.cleanupLeftovers.isEmpty && model.cleanupUnrecognized.isEmpty) { LeftoverCard() }
+            if !model.isDemo && !(model.cleanupLeftovers.isEmpty && model.cleanupUnrecognized.isEmpty && model.artifactLeftovers.isEmpty) { LeftoverCard() }
             if !model.isDemo && (!model.cleanupUnresolved.isEmpty || !model.cleanupPreserved.isEmpty
                                  || !model.cleanupAttention.isEmpty || model.cleanupLedgerUnavailable) {
                 UnresolvedCleanupCard()
@@ -174,6 +175,7 @@ struct CleanupGatePill: View {
 private struct LeftoverCard: View {
     @Environment(AppModel.self) private var model
     @State private var confirming: CleanupCandidate?
+    @State private var asking: ApprovalTarget?
 
     var body: some View {
         Card {
@@ -195,7 +197,21 @@ private struct LeftoverCard: View {
                         .disabled(!model.cleanupExecutionEnabled || model.cleanupExecuting)
                 }
             }
+            ForEach(model.artifactLeftovers) { l in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(l.target.path).font(DS.Font.body).lineLimit(1).truncationMode(.middle).help(l.target.path)
+                        Text(l.now == nil ? L("cleanup.leftover.unrecognized", l.location) : L("cleanup.unresolved.preserved", l.location))
+                            .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    if l.now != nil, model.artifactOffer.permits(l.target) {
+                        Button(L("cleanup.leftover.finish")) { asking = .leftover(id: l.id) }.disabled(model.cleanupExecuting)
+                    }
+                }
+            }
         }
+        .sheet(item: $asking) { ApprovalSheet(target: $0) }
         .sheet(item: $confirming) { c in
             if case .buildLeftover(let id, _) = c.target {
                 ConfirmCleanupSheet(planID: CleanupCandidate.leftoverPlanID(id), selected: [c])

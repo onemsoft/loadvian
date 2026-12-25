@@ -1,6 +1,7 @@
 import Foundation
 import IPCKit
 import SRMCore
+import SRMDaemon
 @testable import SRMCLI
 @testable import StorageKit
 import Synchronization
@@ -40,7 +41,7 @@ final class ArtifactCleanupTests: XCTestCase {
     var journal: ArtifactJournal { ArtifactJournal(home: root) }
 
     override func setUpWithError() throws {
-        let d = FileManager.default.temporaryDirectory.appendingPathComponent("artc-\(UUID().uuidString)")
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("artc-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         let r = try XCTUnwrap(realpath(d.path, nil))
         root = String(cString: r)
@@ -259,6 +260,44 @@ final class ArtifactCleanupTests: XCTestCase {
         XCTAssertNil(journal.load("cln_0")?.finishing)
     }
 
+    /// The real service, isolated: the hold of an interrupted removal survives, blocks, and ends with the recovery.
+    func testTheHoldOfTheRealServiceEndsWithTheRecovery() async throws {
+        let server = DaemonServer(configuration: DaemonConfiguration(stateDirectory: root + "/state", runtimeDirectory: root + "/run", namespaceKind: .test, fixture: nil, tickIntervalMilliseconds: 20),
+                                  trustedSurface: TrustedSurfacePolicy(check: { _ in .refused("x") }, cleanup: { _ in .trusted(.cli) }))
+        try server.start()
+        defer { server.stop() }
+        let c = DaemonCleanupCoordination(socketPath: root + "/run/" + SRMPaths.socketFileName, surface: .cli, appInstanceID: "cli-test")
+        func settle(_ s: ArtifactCleanup) async throws -> CleanupReconciler.Summary {
+            let (r, _) = await CleanupReconciler.run(system: CleanupExecutorTests.MockSystem(clock: ManualClock()), coordination: c, pending: [], settlers: CleanupSettlers(artifacts: s))
+            return try XCTUnwrap(r)
+        }
+        let s = ArtifactCleanup(guardian: guardian(), coordination: c, journal: journal, gate: ArtifactGate(released: ["next_build"]), freeBytes: { _ in 1_000 })
+
+        // The program ended between the move and the point of no return.
+        let id = try interrupt(.prepared, staged: "cln_1")
+        let hold = try await c.reserve(target, planID: "art-test").get()
+        _ = try await c.begin(hold, identity: CleanupIdentityRecord(rootDevice: id.container.device, rootInode: id.container.inode, targetDevice: id.folder.device, targetInode: id.folder.inode)).get()
+        XCTAssertTrue(journal.save(ArtifactRecord(id: hold.id, identity: id, phase: .prepared)))
+        try FileManager.default.moveItem(atPath: staging + "/cln_1", toPath: staging + "/" + hold.id)
+        try FileManager.default.removeItem(atPath: root + "/Library/Application Support/Loadvian/artifact-operations/cln_1.json")
+        _ = await c.finish(hold.id, outcome: .uncertain, reason: "test")
+        let open = await c.ledger()
+        XCTAssertEqual(open?.operations.map(\.state), [.uncertain])
+        if case .success = await c.reserve(target, planID: "art-second") { XCTFail("a second operation on the same folder") }
+        let r = try await settle(s)
+        XCTAssertEqual(r.remaining, [])
+        XCTAssertEqual(r.resolved, 1)
+        XCTAssertTrue(exists)
+        let none = await c.ledger()
+        XCTAssertEqual(none?.operations, [])
+
+        // The same folder can be approved again and is removed under a new hold.
+        let a = SingleUseApprovals(), review = guardian().review(target)
+        guard case .removed = await s.run(try XCTUnwrap(review.identity), approval: try XCTUnwrap(a.grant(review)), in: a) else { return XCTFail("not removed") }
+        let after = await c.ledger()
+        XCTAssertEqual(after?.operations, [])
+    }
+
     // MARK: - The command
 
     func command(_ words: [String], _ f: Fake = Fake(), standstill: Result<ProductionStandstill, ProductionStandstill.Problem> = .failure(.running), _ answer: @escaping (String) -> Bool = { _ in true }) async -> CLIOutput {
@@ -310,6 +349,46 @@ final class ArtifactCleanupTests: XCTestCase {
         XCTAssertEqual(alone.exitCode, .usage)
         XCTAssertEqual(f.calls.withLock { $0 }, [])
         XCTAssertTrue(exists)
+    }
+
+    // MARK: - The question of the app
+
+    func desk(_ f: Fake, _ released: Set<String> = ["next_build"], _ g: ArtifactGuard? = nil, clock: any SRMClock = SystemClock()) -> ApprovalDesk {
+        let sim = SimulatorMaintenance(system: SimulatorMaintenanceTests.System(.init(devices: [], images: []), ManualClock()), coordination: SimulatorMaintenanceTests.Service(), gate: .init(reset: false, runtimeRemoval: false))
+        return ApprovalDesk(maintenance: sim, artifacts: service(f, released: released, g), approvals: SingleUseApprovals(clock: clock))
+    }
+
+    func testTheQuestionCarriesTheApproval() async throws {
+        let f = Fake()
+        for (d, code) in [(desk(f, []), "not_released"), (desk(f, ["next_build"], guardian(.inUse)), "in_use")] {
+            let r = await d.read(.artifact(target))
+            XCTAssertEqual(r.blockers, [code])
+            XCTAssertFalse(r.canApprove)
+            let o = await d.run(r)
+            XCTAssertEqual(o, .refused("not_ready"))
+        }
+        let clock = ManualClock(), slow = desk(f, clock: clock), late = await slow.read(.artifact(target))
+        clock.advance(seconds: SingleUseApprovals.seconds + 1)
+        let expired = await slow.run(late)
+        XCTAssertEqual(expired, .refused("approval_invalid"))
+        XCTAssertEqual(f.calls.withLock { $0 }, [])
+        XCTAssertTrue(exists)
+
+        let d = desk(f), r = await d.read(.artifact(target))
+        XCTAssertTrue(r.canApprove)
+        let done = await d.run(r), again = await d.run(r)
+        XCTAssertEqual(done, .done(freeBefore: 1_000, freeAfter: 1_000))
+        XCTAssertEqual(again, .refused("approval_invalid"))
+        XCTAssertFalse(exists)
+    }
+
+    func testTheQuestionForWhatIsLeft() async throws {
+        try interrupt(.left, staged: "cln_1.removing", without: ["server/a.js"])
+        let d = desk(Fake()), gone = await d.read(.leftover(id: "cln_9")), r = await d.read(.leftover(id: "cln_1"))
+        XCTAssertEqual(gone.blockers, ["not_found"])
+        let done = await d.run(r)
+        XCTAssertEqual(done, .done(freeBefore: 1_000, freeAfter: 1_000))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staging))
     }
 
     func testTheCommandOnlyReads() async throws {

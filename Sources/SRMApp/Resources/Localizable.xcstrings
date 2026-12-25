@@ -29383,13 +29383,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The cleanup is still working on this folder."
+            "value": "The operation is still working on this."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temizlik bu klasörde hâlâ çalışıyor."
+            "value": "İşlem bunun üzerinde hâlâ çalışıyor."
           }
         }
       }
@@ -41205,6 +41205,1264 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bir projenin derleme çıktısını kaldırma işlemi tamamlanmadı. Kalanlar projenin içindeki “.loadvian-cleanup” klasöründe."
+          }
+        }
+      }
+    },
+    "approve.reset.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset this simulator?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu simülatör sıfırlansın mı?"
+          }
+        }
+      }
+    },
+    "approve.runtime.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this runtime?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu runtime kaldırılsın mı?"
+          }
+        }
+      }
+    },
+    "approve.artifact.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this build output?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu derleme çıktısı silinsin mi?"
+          }
+        }
+      }
+    },
+    "approve.leftover.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete what is left?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalan bölüm silinsin mi?"
+          }
+        }
+      }
+    },
+    "approve.reset.ask": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıfırla…"
+          }
+        }
+      }
+    },
+    "approve.runtime.ask": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldır…"
+          }
+        }
+      }
+    },
+    "approve.artifact.ask": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sil…"
+          }
+        }
+      }
+    },
+    "approve.reset.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Simulator"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatörü Sıfırla"
+          }
+        }
+      }
+    },
+    "approve.runtime.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Runtime"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime’ı Kaldır"
+          }
+        }
+      }
+    },
+    "approve.artifact.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalıcı Olarak Sil"
+          }
+        }
+      }
+    },
+    "approve.leftover.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalıcı Olarak Sil"
+          }
+        }
+      }
+    },
+    "approve.irreversible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This cannot be undone"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu işlem geri alınamaz"
+          }
+        }
+      }
+    },
+    "approve.reset.loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every app in this simulator is removed with its data, accounts, photos, settings and test data. The simulator itself stays. Other simulators are not touched."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu simülatördeki bütün uygulamalar verileri, hesapları, fotoğrafları, ayarları ve test verileriyle birlikte silinir. Simülatörün kendisi kalır. Diğer simülatörlere dokunulmaz."
+          }
+        }
+      }
+    },
+    "approve.runtime.loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulators of this version need the runtime. If you need it again, Xcode downloads it, which takes time and a network connection. Apple may no longer offer an old version."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sürümün simülatörleri bu runtime’a ihtiyaç duyar. Yeniden gerekirse Xcode indirir; bu zaman ve ağ bağlantısı ister. Apple eski bir sürümü artık sunmayabilir."
+          }
+        }
+      }
+    },
+    "approve.artifact.loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder does not go to the Trash and Loadvian cannot bring it back. The build tool makes it again; the next build takes longer. Do not start a build or a development server of this project meanwhile."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör Çöp Sepeti’ne gitmez ve Loadvian onu geri getiremez. Derleme aracı onu yeniden oluşturur; sonraki derleme daha uzun sürer. Bu sırada bu projede derleme veya geliştirme sunucusu başlatmayın."
+          }
+        }
+      }
+    },
+    "approve.leftover.loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the rest of a folder you already approved for deletion. Loadvian cannot bring it back."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu, silinmesini daha önce onayladığınız bir klasörün kalan bölümüdür. Loadvian onu geri getiremez."
+          }
+        }
+      }
+    },
+    "approve.race": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian checks everything again directly before it starts. If anything changed since you read this, it does nothing."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian başlamadan hemen önce her şeyi yeniden denetler. Siz bunu okuduktan sonra bir şey değiştiyse hiçbir şey yapmaz."
+          }
+        }
+      }
+    },
+    "approve.ack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I have read this and understand what is lost"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunu okudum ve neyin kaybolacağını anlıyorum"
+          }
+        }
+      }
+    },
+    "approve.reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denetleniyor…"
+          }
+        }
+      }
+    },
+    "approve.running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working. Do not quit Loadvian."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalışıyor. Loadvian’dan çıkmayın."
+          }
+        }
+      }
+    },
+    "approve.busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another cleanup is running. Try again when it has ended."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir temizlik sürüyor. Bitince yeniden deneyin."
+          }
+        }
+      }
+    },
+    "approve.again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Again"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden Denetle"
+          }
+        }
+      }
+    },
+    "approve.fact.simulator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör"
+          }
+        }
+      }
+    },
+    "approve.fact.runtime": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime"
+          }
+        }
+      }
+    },
+    "approve.fact.image": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk image"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk görüntüsü"
+          }
+        }
+      }
+    },
+    "approve.fact.reported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space according to Xcode"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode’a göre alan"
+          }
+        }
+      }
+    },
+    "approve.fact.folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör"
+          }
+        }
+      }
+    },
+    "approve.fact.location": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now in"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anki yeri"
+          }
+        }
+      }
+    },
+    "approve.fact.content": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contents"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçerik"
+          }
+        }
+      }
+    },
+    "approve.result.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done and checked"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamamlandı ve denetlendi"
+          }
+        }
+      }
+    },
+    "approve.result.freed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free space on the disk grew by %@. Other programs change it as well."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskteki boş alan %@ arttı. Başka programlar da bu değeri değiştirir."
+          }
+        }
+      }
+    },
+    "approve.result.notFreed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free space on the disk did not grow measurably yet. macOS can release it later."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diskteki boş alan henüz ölçülebilir biçimde artmadı. macOS alanı sonradan serbest bırakabilir."
+          }
+        }
+      }
+    },
+    "approve.result.refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not done"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapılmadı"
+          }
+        }
+      }
+    },
+    "approve.result.left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ended early"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erken sona erdi"
+          }
+        }
+      }
+    },
+    "approve.result.left.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something is left in %@. You find it on the Storage page and can approve deleting it there."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ içinde bir bölüm kaldı. Depolama sayfasında görebilir ve silinmesini orada onaylayabilirsiniz."
+          }
+        }
+      }
+    },
+    "approve.result.uncertain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result is not known"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç bilinmiyor"
+          }
+        }
+      }
+    },
+    "approve.result.uncertain.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not confirm what happened. Conflicting work waits until this is settled on the Storage page."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian ne olduğunu doğrulayamadı. Bu, Depolama sayfasında sonuçlandırılana kadar çakışan işler bekler."
+          }
+        }
+      }
+    },
+    "approve.artifacts.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build output in your projects"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projelerinizdeki derleme çıktıları"
+          }
+        }
+      }
+    },
+    "approve.artifacts.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders a build tool wrote and can write again. Each one is checked and approved on its own."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir derleme aracının yazdığı ve yeniden yazabileceği klasörler. Her biri tek tek denetlenir ve onaylanır."
+          }
+        }
+      }
+    },
+    "approve.reason.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian stopped for safety (%@)."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian güvenlik nedeniyle durdu (%@)."
+          }
+        }
+      }
+    },
+    "approve.reason.state_incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The needed information could not be read completely."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerekli bilgiler tam olarak okunamadı."
+          }
+        }
+      }
+    },
+    "approve.reason.not_found": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is no longer there."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artık yerinde değil."
+          }
+        }
+      }
+    },
+    "approve.reason.not_shut_down": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator is running. Shut it down first."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör çalışıyor. Önce kapatın."
+          }
+        }
+      }
+    },
+    "approve.reason.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The runtime of this simulator is missing."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu simülatörün runtime’ı eksik."
+          }
+        }
+      }
+    },
+    "approve.reason.managed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian lends this simulator to agents."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian bu simülatörü ajanlara ödünç veriyor."
+          }
+        }
+      }
+    },
+    "approve.reason.leased": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An agent is using this simulator."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir ajan bu simülatörü kullanıyor."
+          }
+        }
+      }
+    },
+    "approve.reason.build_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode, a build or a test is running."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode, bir derleme veya bir test çalışıyor."
+          }
+        }
+      }
+    },
+    "approve.reason.activity_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not establish whether a build or a test is running."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian bir derlemenin veya testin çalışıp çalışmadığını belirleyemedi."
+          }
+        }
+      }
+    },
+    "approve.reason.service_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Loadvian service did not answer."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian servisi yanıt vermedi."
+          }
+        }
+      }
+    },
+    "approve.reason.runtime_in_use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The runtime is in use or its use is unclear."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime kullanımda veya kullanımı belirsiz."
+          }
+        }
+      }
+    },
+    "approve.reason.dry_run_mismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple’s own trial run did not name exactly this runtime."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple’ın kendi deneme çalıştırması tam olarak bu runtime’ı göstermedi."
+          }
+        }
+      }
+    },
+    "approve.reason.unexpected_content": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It contains something the build tool did not write."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derleme aracının yazmadığı bir şey içeriyor."
+          }
+        }
+      }
+    },
+    "approve.reason.protected_content": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It contains repositories, archives, keys, databases or test results."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depo, arşiv, anahtar, veritabanı veya test sonucu içeriyor."
+          }
+        }
+      }
+    },
+    "approve.reason.distribution": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is made to be installed or contains debug symbols you may need."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulmak üzere hazırlanmış veya ihtiyaç duyabileceğiniz hata ayıklama sembolleri içeriyor."
+          }
+        }
+      }
+    },
+    "approve.reason.tracked_by_git": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git tracks files in it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git bu klasördeki dosyaları izliyor."
+          }
+        }
+      }
+    },
+    "approve.reason.git_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not establish whether Git tracks files in it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git’in bu klasördeki dosyaları izleyip izlemediği belirlenemedi."
+          }
+        }
+      }
+    },
+    "approve.reason.git_index_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Git repository changed meanwhile."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git deposu bu sırada değişti."
+          }
+        }
+      }
+    },
+    "approve.reason.recent_activity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project was changed within the last hour."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proje son bir saat içinde değişti."
+          }
+        }
+      }
+    },
+    "approve.reason.in_use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A program is using it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir program bunu kullanıyor."
+          }
+        }
+      }
+    },
+    "approve.reason.use_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not establish whether a program is using it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir programın bunu kullanıp kullanmadığı belirlenemedi."
+          }
+        }
+      }
+    },
+    "approve.reason.symbolic_link": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is a link to another place."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir yere giden bir bağlantı."
+          }
+        }
+      }
+    },
+    "approve.reason.other_volume": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is on another disk."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir diskte."
+          }
+        }
+      }
+    },
+    "approve.reason.not_owned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It belongs to another user."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir kullanıcıya ait."
+          }
+        }
+      }
+    },
+    "approve.reason.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It could not be read completely."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tam olarak okunamadı."
+          }
+        }
+      }
+    },
+    "approve.reason.too_large": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It has more files than Loadvian checks."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian’ın denetlediğinden fazla dosya içeriyor."
+          }
+        }
+      }
+    },
+    "approve.reason.tool_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The build tool or a server of this project is running."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derleme aracı veya bu projenin bir sunucusu çalışıyor."
+          }
+        }
+      }
+    },
+    "approve.reason.interlock_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian cannot keep the build tool of this version out while it works."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian çalışırken bu sürümün derleme aracını dışarıda tutamıyor."
+          }
+        }
+      }
+    },
+    "approve.reason.toolchain_unverified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian has not verified this Xcode version for this."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian bu Xcode sürümünü bu iş için doğrulamadı."
+          }
+        }
+      }
+    },
+    "approve.reason.display_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian only shows this kind."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian bu türü yalnızca gösterir."
+          }
+        }
+      }
+    },
+    "approve.reason.not_released": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version of Loadvian does not do this."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian’ın bu sürümü bunu yapmaz."
+          }
+        }
+      }
+    },
+    "approve.reason.approval_invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too much time passed since the check. Nothing was changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denetimden bu yana çok zaman geçti. Hiçbir şey değiştirilmedi."
+          }
+        }
+      }
+    },
+    "approve.reason.content_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contents changed since you read this. Nothing was deleted."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siz bunu okuduktan sonra içerik değişti. Hiçbir şey silinmedi."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.simulator_state_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian could not read the lists of simulators and runtimes, so it cannot tell what happened. It tries again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian simülatör ve runtime listelerini okuyamadı, bu yüzden ne olduğunu belirleyemiyor. Yeniden dener."
+          }
+        }
+      }
+    },
+    "approve.race.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked again before it starts"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlamadan önce yeniden denetlenir"
           }
         }
       }
