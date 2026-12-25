@@ -276,6 +276,7 @@ enum OptimizationCLI {
                 : "Restored. The simulator was restarted and every service from before is loaded again.\n"
             case .notApplied: r.operation == .optimize ? "Nothing changed.\n" : "The simulator was not restarted. Nothing changed; its services are still stopped.\n"
             case .partial: r.operation == .optimize ? "Only a part was applied. Run 'optimize restore' to go back, or 'optimize apply' again.\n"
+                + "A simulator that was started for the first time still sets itself up; wait a few minutes before you try again.\n"
                 : "Not everything is back. Run 'optimize restore' again.\n"
             case .uncertain: "Not completed: \(r.problem.map(problem) ?? "the result could not be verified.")\n"
                 + "Loadvian keeps this simulator blocked until you run: \(SRMIdentity.cliName) optimize recover \(r.udid)\n"

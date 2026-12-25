@@ -273,6 +273,12 @@ extension View {
 
 extension View {
     /// Tables sit on the card surface instead of their own background.
+    /// The approving button of a deletion. Its color comes only when it can be pressed: a colored button that is
+    /// off looked active in daily use (2026-12-25).
+    func criticalApproval(ready: Bool, tint: Color = DS.Palette.critical) -> some View {
+        buttonStyle(.borderedProminent).tint(ready ? tint : Color.secondary.opacity(0.35)).disabled(!ready)
+    }
+
     func quietTable() -> some View { scrollContentBackground(.hidden).alternatingRowBackgrounds(.disabled) }
 }
 

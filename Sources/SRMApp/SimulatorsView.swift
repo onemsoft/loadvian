@@ -753,7 +753,7 @@ private struct RuntimesCard: View {
                 }
                 // Why there is no button here, and where the way is (M21).
                 VStack(alignment: .leading, spacing: DS.Space.xs) {
-                    Text(L("sim.runtimes.manage")).font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(L(model.maintenanceOffer.runtimeRemoval ? "sim.runtimes.manage.offered" : "sim.runtimes.manage")).font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button(L("sim.runtimes.openXcode")) { Self.openXcode() }.disabled(Showcase.isActive || Self.xcode == nil)
                         .help(L("sim.runtimes.openXcode.help"))
                 }

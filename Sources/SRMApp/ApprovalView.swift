@@ -90,7 +90,7 @@ struct ApprovalSheet: View {
                 Button(result == nil ? L("sim.measure.cancel") : L("sim.detail.close")) { dismiss() }.keyboardShortcut(.cancelAction).disabled(running)
                 if let reading, result == nil, reading.canApprove {
                     Button(L("approve.\(kind).button")) { approve(reading) }
-                        .buttonStyle(.borderedProminent).tint(DS.Palette.critical).disabled(!acknowledged || running)
+                        .criticalApproval(ready: acknowledged && !running)
                 } else if case .refused = result {
                     Button(L("approve.again")) { (result, reading, acknowledged) = (nil, nil, false); round += 1 }
                 }
@@ -131,7 +131,10 @@ struct ApprovalSheet: View {
                     KeyValueRow(key: L("approve.fact.runtime"), value: ([r.runtimeIdentifier.split(separator: ".").last.map(String.init), r.build] as [String?]).compactMap { $0 }.joined(separator: " · "))
                     KeyValueRow(key: L("approve.fact.image"), value: r.imageID)
                 }
-                if let b = p.reportedBytes { KeyValueRow(key: L("approve.fact.reported"), value: L("smart.upTo", Fmt.diskBytes(b))) }
+                if let b = p.reportedBytes {
+                    KeyValueRow(key: L("approve.fact.reported"), value: L("smart.upTo", Fmt.diskBytes(b)))
+                    Text(L("approve.fact.reported.note")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             case .artifact(let r):
                 KeyValueRow(key: L("approve.fact.folder"), value: r.target.path)
                 if let c = r.identity?.content { KeyValueRow(key: L("approve.fact.content"), value: L("cleanup.confirm.content", Fmt.count(c.files), Fmt.diskBytes(c.logicalBytes), Fmt.diskBytes(c.allocatedBytes))) }

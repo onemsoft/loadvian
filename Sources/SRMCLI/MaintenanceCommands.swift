@@ -122,7 +122,7 @@ enum MaintenanceCLI {
 
     static func text(_ d: PlanData) -> String {
         var out = "Would \(summary(d.plan))\n"
-        if let b = d.plan.reportedBytes { out += "Xcode reports \(size(b)). That is an upper bound; the free space is measured after the operation.\n" }
+        if let b = d.plan.reportedBytes { out += "Xcode reports \(size(b)). That is an upper bound, and the real gain can be much smaller. The free space is measured after the operation.\n" }
         out += d.ready ? "Nothing speaks against it.\n" : reasons(d.plan).map { "- " + $0 + "\n" }.joined()
         if !d.released { out += "This version only shows the plan. Use Xcode to do it.\n" }
         return out

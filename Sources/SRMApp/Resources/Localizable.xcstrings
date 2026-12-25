@@ -7028,13 +7028,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore the simulator to go back, or optimize it again."
+            "value": "Restore the simulator to go back, or optimize it again. A new simulator sets itself up after its first start; wait a few minutes before you try again."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geri dönmek için simülatörü geri yükleyin ya da yeniden optimize edin."
+            "value": "Geri dönmek için simülatörü geri yükleyin ya da yeniden optimize edin. Yeni bir simülatör ilk açılışından sonra kendini hazırlar; yeniden denemeden önce birkaç dakika bekleyin."
           }
         }
       }
@@ -10377,13 +10377,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This page never erases or deletes simulators. Optimizing or restoring one restarts it, only after you approve it in its details. After you enroll a simulator and turn on active management, Loadvian boots or shuts it down only for authorized device leases. Physical devices are observed only."
+            "value": "Nothing on this page changes a simulator before you approve it in its details. Optimizing stops some services until the next start, and Loadvian does not restart the simulator for it. After you enroll a simulator and turn on active management, Loadvian boots or shuts it down only for authorized device leases. Physical devices are observed only."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu sayfa simülatörleri asla sıfırlamaz ya da silmez. Optimize etmek ya da geri yüklemek, yalnızca ayrıntılarında onay verdiğinizde yapılır ve simülatörü yeniden başlatır. Bir simülatörü kaydedip aktif yönetimi açtığınızda Loadvian onu yalnızca yetkili cihaz tahsisleri için başlatır ya da kapatır. Fiziksel cihazlar yalnızca gözlenir."
+            "value": "Bu sayfadaki hiçbir şey, siz ayrıntılarında onay vermeden bir simülatörü değiştirmez. Optimize etmek bazı servisleri bir sonraki açılışa kadar durdurur; Loadvian bunun için simülatörü yeniden başlatmaz. Bir simülatörü kaydedip aktif yönetimi açtığınızda Loadvian onu yalnızca yetkili cihaz tahsisleri için başlatır ya da kapatır. Fiziksel cihazlar yalnızca gözlenir."
           }
         }
       }
@@ -17925,13 +17925,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read-only observations for a future reviewed cleanup. This version never deletes or erases simulators, and no device is a cleanup candidate because it is old, large, unavailable or shut down."
+            "value": "Read-only observations. No device is a cleanup candidate because it is old, large, unavailable or shut down, and Loadvian never deletes simulators."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gelecekte incelemeli bir temizlik için salt okunur gözlemler. Bu sürüm simülatörleri asla silmez ya da sıfırlamaz; hiçbir cihaz eski, büyük, kullanılamaz ya da kapalı olduğu için temizlik adayı sayılmaz."
+            "value": "Salt okunur gözlemler. Hiçbir cihaz eski, büyük, kullanılamaz ya da kapalı olduğu için temizlik adayı sayılmaz ve Loadvian simülatörleri asla silmez."
           }
         }
       }
@@ -39424,6 +39424,23 @@
         }
       }
     },
+    "sim.runtimes.manage.offered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian offers to remove only a runtime that no simulator uses, after your approval. You can also do it in Xcode: Settings › Components."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loadvian yalnızca hiçbir simülatörün kullanmadığı bir runtime’ı, onayınızdan sonra kaldırmayı önerir. Bunu Xcode’da da yapabilirsiniz: Settings › Components."
+          }
+        }
+      }
+    },
     "sim.runtimes.manage": {
       "extractionState": "manual",
       "localizations": {
@@ -39668,13 +39685,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian's simulator optimization is checked only with this build."
+            "value": "Loadvian needs it: its simulator optimization is verified with this build."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian'ın simülatör iyileştirmesi yalnızca bu sürümle doğrulandı."
+            "value": "Loadvian buna ihtiyaç duyar: simülatör iyileştirmesi bu sürümle doğrulandı."
           }
         }
       }
@@ -41062,13 +41079,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Size reported by simctl."
+            "value": "Size reported by simctl; the disk can gain much less."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Boyutu simctl bildirdi."
+            "value": "Boyutu simctl bildirdi; diskte çok daha az yer açılabilir."
           }
         }
       }
@@ -41630,6 +41647,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Disk görüntüsü"
+          }
+        }
+      }
+    },
+    "approve.fact.reported.note": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not the gain. Simulators and runtimes share storage, so the disk can gain much less. Loadvian measures the free space before and after."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu, kazanılacak alan değildir. Simülatörler ve runtime’lar alan paylaşır, bu yüzden diskte çok daha az yer açılabilir. Loadvian boş alanı önce ve sonra ölçer."
           }
         }
       }

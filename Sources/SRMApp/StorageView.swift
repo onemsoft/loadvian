@@ -778,9 +778,8 @@ struct ConfirmCleanupSheet: View {
                     model.executeCleanup(selected, reviewed: reviewed ?? [:], planID: planID, goalBytes: goalBytes)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(irreversible ? DS.Palette.critical : DS.Brand.accent)
-                .disabled(!acknowledged || !model.cleanupExecutionEnabled || reviewed == nil || unreadable || inUse)
+                .criticalApproval(ready: acknowledged && model.cleanupExecutionEnabled && reviewed != nil && !unreadable && !inUse,
+                                  tint: irreversible ? DS.Palette.critical : DS.Brand.accent)
             }
         }
         .padding(DS.Space.xl)
