@@ -62,7 +62,9 @@ public struct TrustedSurfacePolicy: Sendable {
     /// interactive terminal); never from `loadvian mcp`, an agent or another process.
     public func verifyCleanup(_ peer: PeerCredentials) -> Verdict { cleanupCheck(peer) }
 
-    public static let cliCleanupCommands: Set<String> = ["cleanup"]
+    /// The commands that ask the user before a cleanup: `cleanup`, and since M21 `maintenance` (simulator, runtime) and `artifacts`
+    /// (build output of a project).
+    public static let cliCleanupCommands: Set<String> = ["cleanup", "maintenance", "artifacts"]
 
     public static let cliOptimizationCommands: Set<String> = ["optimize"]
 

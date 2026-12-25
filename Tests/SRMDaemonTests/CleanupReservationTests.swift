@@ -585,7 +585,7 @@ final class CleanupReservationTests: XCTestCase {
         let production = router(trusted: TrustedSurfacePolicy(check: { _ in .refused("x") }, cleanup: { _ in .trusted(.cli) }),
                                 book: book, namespace: .default)
         XCTAssertEqual(code(production.handle(reserveRequest(surface: "cli"), context: &ctx).payload), "cleanup_namespace_refused")
-        XCTAssertEqual(TrustedSurfacePolicy.cliCleanupCommands, ["cleanup"], "never `mcp`")
+        XCTAssertEqual(TrustedSurfacePolicy.cliCleanupCommands, ["cleanup", "maintenance", "artifacts"], "never `mcp`")
     }
 
     /// M7-B.2 (D-158): the default (production) namespace refuses cleanup holds in every build, so a

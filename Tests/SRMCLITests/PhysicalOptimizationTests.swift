@@ -185,7 +185,7 @@ final class PhysicalOptimizationTests: XCTestCase {
     /// `apply` finish it?
     func testIRightAfterTheStart() async throws {
         let s = service()
-        for round in 1...2 {
+        for round in 1...3 {
             try await simctl(["shutdown", udid])
             try await simctl(["boot", udid])
             try await Task.sleep(for: .seconds(20))
