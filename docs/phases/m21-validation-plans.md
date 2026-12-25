@@ -1,6 +1,6 @@
 # M21: plans for the physical checks
 
-Status: **V-2505 and V-4008 were run on 2026-12-25 with the PO's approval (results below). V-4013 was run on 2026-12-25 as well (result below). V-4009, V-4010 and V-4012 are prepared; none of them was run.** The order is in `docs/phases/m21-production-readiness.md`. Synthetic tests are no physical evidence. Each run needs the Product Owner's approval for the exact object named in it.
+Status: **V-2505 and V-4008 were run on 2026-12-25 with the PO's approval (results below). V-4013 was run on 2026-12-25 as well (result below). V-4009 and V-4010 were run on 2026-12-25 too (results below). V-4012 is by hand and open.** The order is in `docs/phases/m21-production-readiness.md`. Synthetic tests are no physical evidence. Each run needs the Product Owner's approval for the exact object named in it.
 
 Common rules: development build, isolated service (`--test-namespace --state-dir --runtime-dir`), normal memory pressure, no other build, evidence written once into a new folder below `build/validation/`, stop at the first unexpected result, no repetition of a failed step without a new approval.
 
@@ -74,17 +74,17 @@ Common rules: development build, isolated service (`--test-namespace --state-dir
 
 Development build of `f80125b` (binaries kept beside the evidence, so later builds did not change them), isolated service per kind, evidence in `build/validation-m21/v4010*/`, not in git. The Product Owner approved each kind with its own card and typed every code. For Xcode and Next.js the clone was copied twice, so that refusal (first copy), interruption (`b`) and full removal (`c`) needed one waiting hour together.
 
-| Check | `xcode_build` | `next_build` |
-|---|---|---|
-| Removal while the tool runs | 31 attempts during `clean build`, none accepted: `tool_running`, `recent_activity`, `unreadable`, or the folder was not there | 121 attempts during `next build`, `next dev` and `next start`, none accepted |
-| No terminal; wrong text (typed by the agent, approves nothing) | refused, folder unchanged | refused, folder unchanged |
-| One file changed while the right code was typed | refused (`recent_activity`), folder at its place | refused (`recent_activity`), folder at its place |
-| SIGKILL during the deletion | `recover` settled it and named what was left (42.7 of 50.5 MB); finished with a new code | the same (22.3 of 78.4 MB left) |
-| Full removal: content | 780 files, 47.8 MB, 50.5 MB on disk | 781 files, 76.1 MB, 78.3 MB on disk |
-| Full removal: free space of the volume | +50.7 MB | +78.3 MB |
-| Everything outside the folder, before and after the deletions | 3,277 entries, identical | 96,813 entries, identical |
-| Next build | both copies succeeded | both copies succeeded |
-| Original repository | same commit, index unchanged | same commit, index unchanged |
+| Check | `swiftpm_build` | `xcode_build` | `next_build` |
+|---|---|---|---|
+| Removal while the tool runs | 10 attempts during `swift build`, none accepted: `tool_running`, `recent_activity`; one right after it: `recent_activity` | 31 attempts during `clean build`, none accepted: `tool_running`, `recent_activity`, `unreadable`, or the folder was not there | 121 attempts during `next build`, `next dev` and `next start`, none accepted |
+| No terminal; wrong text (typed by the agent, approves nothing) | refused, folder unchanged | refused, folder unchanged | refused, folder unchanged |
+| One file changed while the right code was typed | refused (`recent_activity`), folder at its place | refused (`recent_activity`), folder at its place | refused (`recent_activity`), folder at its place |
+| SIGKILL during the deletion | the same as Xcode (71.2 of 74.7 MB left) | `recover` settled it and named what was left (42.7 of 50.5 MB); finished with a new code | the same (22.3 of 78.4 MB left) |
+| Full removal: content | 1,510 files, 72.4 MB, 76.2 MB on disk | 780 files, 47.8 MB, 50.5 MB on disk | 781 files, 76.1 MB, 78.3 MB on disk |
+| Full removal: free space of the volume | +76.1 MB | +50.7 MB | +78.3 MB |
+| Everything outside the folder, before and after the deletions | 2,927 entries, identical | 3,277 entries, identical | 96,813 entries, identical |
+| Next build | succeeded twice; it writes `.build/.lock` anew | both copies succeeded | both copies succeeded |
+| Original repository | same commit, index unchanged | same commit, index unchanged | same commit, index unchanged |
 
 **Not tried here:** a code typed after 120 s (automated tests only), a build that starts at the moment of the removal in these projects (for Next.js the 28 timed trials in `docs/phases/m21-production-readiness.md` §3, on a synthetic project), and the approval in the app's window instead of the CLI. The repository of the Xcode project tracks a `.env` file; it was removed from the copy unread before the build.
 
