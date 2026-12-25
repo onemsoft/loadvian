@@ -277,4 +277,4 @@ Not tried: the app's windows in a mixed installation, and whether coordinated bu
 
 ## 14. v1.6.0 (IPC 8, schema 6, unchanged; in development)
 
-M21 adds three operations to the existing cleanup hold: `reset_simulator`, `delete_simulator_runtime`, `delete_developer_artifact`. All are refused outside the test namespace (closed gates), so no store of a user can hold one of them, and 1.5.0 can open every store that 1.6.0 wrote. **When one of these gates is opened, this section must be checked again:** an older service does not know the names, and an open operation has to be settled before going back, as for `delete_build_products` in §12.
+M21 adds three operations to the existing cleanup hold: `reset_simulator`, `delete_simulator_runtime`, `delete_developer_artifact`. Since D-438 the default namespace grants them. **Before going back to 1.5.0, settle every open operation** (`loadvian cleanup recover`, or the Storage page): an older service does not know the names, as for `delete_build_products` in §12.

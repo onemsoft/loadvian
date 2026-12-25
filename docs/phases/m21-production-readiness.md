@@ -4,7 +4,7 @@ Tarih: 2026-12-25 · Kabul edilen geliştirme tabanı: `4d922f92367b3f4c5e062c27
 
 Ürün sahibi planı 2026-12-25'te şu değişikliklerle onayladı: Yol A ve Yol B aynı M21 kapsamında tamamlanır, Yol B sonraki sürüme kalmaz; önce kod paketi gelir; tek tam regresyon ve tek fark denetimi nihai adayda yapılır; ara sürüm imzalanmaz ve kurulmaz.
 
-Bu belge bir silme, indirme, imza, kurulum veya yayın izni değildir. Üç yetki (`simulatorReset`, `runtimeRemoval`, `developerArtifacts`) kapalıdır. Kontrollerin nesneleri ve geçme koşulları `docs/phases/m21-validation-plans.md` belgesindedir.
+Bu belge bir silme, indirme, imza, kurulum veya yayın izni değildir. Yetkiler 2026-12-25 kararıyla kaynakta açıktır (D-438); bağımsız denetimin kabul etmediği imzadan önce kapatılır. Kontrollerin nesneleri ve geçme koşulları `docs/phases/m21-validation-plans.md` belgesindedir.
 
 ## 1. Sıra
 
@@ -12,10 +12,10 @@ Bu belge bir silme, indirme, imza, kurulum veya yayın izni değildir. Üç yetk
 |---|---|---|---|---|
 | 1 | Kod paketi: TD-4021, TD-4022, TD-4028 (N-1 ve Git index), V-4009 ve V-4010 için deneme yolu | Claude | verildi (D-436) | geliştirildi, hedefli testler geçti; bağımsız incelemesi 7. adımda |
 | 2 | V-4013: iki geçici iOS 27.2 simülatörü (iPhone, iPad) | Claude; kodu ürün sahibi yazar | verildi | **CONDITIONAL PASS** (2026-12-25, ürün sahibi); geç kod ve gerçek kiralama retleri yalnızca otomatik testlerle doğrulandı |
-| 3 | V-4010: SwiftPM, sonra Xcode, sonra Next.js | Claude; kodu ürün sahibi yazar | her biri ayrı | bekliyor |
-| 4 | V-4009: ayrı geçici runtime | Claude; kodu ürün sahibi yazar | indirme ve kaldırma ayrı ayrı | bekliyor |
-| 5 | Yetki kararları: her sağlayıcı kendi kanıtıyla | Ürün sahibi | her yetki ayrı | bekliyor |
-| 6 | Nihai aday SHA | Claude | – | bekliyor |
+| 3 | V-4010: SwiftPM, sonra Xcode, sonra Next.js | Claude; kodu ürün sahibi yazar | her biri ayrı, verildi | **üçü de geçti** (2026-12-25) |
+| 4 | V-4009: ayrı geçici runtime | Claude; kodu ürün sahibi yazar | indirme ve kaldırma ayrı ayrı, verildi | **geçti** (2026-12-25); kaldırma sırasında kesinti fiziksel olarak denenmedi |
+| 5 | Yetki kararları: her sağlayıcı kendi kanıtıyla | Ürün sahibi | verildi | **beşi de açıldı** (D-438), denetim şartıyla |
+| 6 | Nihai aday SHA | Claude | – | §5 |
 | 7 | Tek tam regresyon ve bağımsız fark denetimi (`4d922f9` ile nihai aday arası, D-437 servis düzeltmesi dahil) | Claude ve ayrı oturum | – | bekliyor |
 | 8 | V-2901 ve V-4012: elle arayüz ve erişilebilirlik, nihai adayda | Ürün sahibi | – | bekliyor |
 | 9 | İmza, notarization, yerel kurulum | Claude | ayrı ayrı | bekliyor |

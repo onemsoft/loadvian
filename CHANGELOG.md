@@ -4,7 +4,7 @@ All notable changes to Loadvian are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
-Development of 1.6.0 (M21). Accepted as a development version (D-435), not released.
+Candidate of 1.6.0 (M21), not released. Full notes: [release/v1.6.0/RELEASE_NOTES.md](release/v1.6.0/RELEASE_NOTES.md).
 
 ### Added
 
@@ -12,19 +12,16 @@ Development of 1.6.0 (M21). Accepted as a development version (D-435), not relea
 - Recovery plan for a wanted amount of free space: what Loadvian can clean, what you can do by hand and where, what needs a look and what is protected. It says when the goal cannot be reached safely.
 - Every simulator runtime says why it stays: which simulators need it, whether Loadvian needs it, or that nothing uses it, with the way in Xcode.
 - Large open apps that Loadvian does not ask to quit are shown with their reason. Known helpers of Claude and ChatGPT in browsers are named.
-- `loadvian artifacts`: build output inside projects, git worktrees and marked build copies, with what speaks against removing them. Read-only.
+- Build output inside projects, git worktrees and marked build copies are listed with what speaks against removing them (`loadvian artifacts`, Storage page). One folder of a SwiftPM, Xcode or Next.js project can be deleted after your approval.
+- One simulator that is shut down can be erased, and one runtime that nothing uses can be removed, each after your approval (app, `loadvian maintenance`).
+- An interrupted removal is shown and finished only after a new approval.
 - Optimizing a running simulator also works on iOS 27.2 (24B8117), iPhone and iPad.
-- `loadvian maintenance`: shows what resetting one simulator or removing one runtime would do. It does neither in this version.
 
 ### Changed
 
 - The check for open files repeats an incomplete answer up to three times before it refuses.
 - A closed window gives its views back.
 - Optimizing waits for services that end slowly before it reports the result.
-
-### Not enabled
-
-- Resetting simulators, removing runtimes and deleting build output inside projects are built, with their approval screens and the recovery after an interruption, but switched off. No button for them is shown.
 
 ## [1.5.0] — release candidate 1, not released
 

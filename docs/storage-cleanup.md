@@ -365,7 +365,7 @@ Observations:
 
 ## 11. Build output inside projects (M21-F, D-430)
 
-**Closed for every kind.** `CleanupReleaseGate.developerArtifacts` is empty: `loadvian artifacts` lists; `--remove` and `--finish` answer `not_released`, and the app shows no button. The engine was exercised on synthetic projects only.
+**Open for the candidate of 1.6.0 (D-438).** `CleanupReleaseGate.developerArtifacts` names `swiftpm_build`, `xcode_build` and `next_build`, each on its own evidence from one real project (V-4010, `docs/phases/m21-validation-plans.md`). A kind that is not named is only listed: `--remove` and `--finish` answer `not_released`, and the app shows no button.
 
 | Kind | Recognized by (all of it) | Removed folder | Keeps the tool out |
 |---|---|---|---|
@@ -394,4 +394,4 @@ A name, or a line in `.gitignore`, proves nothing.
 
 After the deletion has begun there is no way back.
 
-**Before a kind can be opened:** V-4010 for this kind, the review of the difference, and the Product Owner's decision for this kind alone.
+**A kind stays open for the release only when** the independent review of the final difference accepts it. For Next.js that needs an explicit verdict on concurrent processes.

@@ -1,6 +1,6 @@
 # Loadvian 1.6.0
 
-*Draft. Not released. The rows marked with † exist only if the Product Owner opens them for this version.*
+*Candidate. Not released.*
 
 ## What's new
 
@@ -9,7 +9,7 @@
 - **Runtimes explain themselves.** Which simulators use a runtime, whether Loadvian needs it, and the way in Xcode.
 - **Large open apps that are not offered** are shown with the reason, for example a browser that is connected to Claude or ChatGPT.
 - **Simulator optimization on iOS 27.2** (24B8117), iPhone and iPad, besides iOS 26.5 (23F73) on iPhone.
-- **Build output inside projects†**, **resetting one simulator†** and **removing one unused runtime†**, each after your own approval of exactly that object.
+- **Build output inside projects**, **resetting one simulator** and **removing one unused runtime**, each after your own approval of exactly that object.
 
 ## What Loadvian can do with each kind of data
 
@@ -17,9 +17,9 @@
 |---|---|
 | Build output of one Xcode project in DerivedData (Xcode 27.3, 27C47) | Deletes it after your approval, as in 1.5.0 |
 | Caches of Composer and SwiftPM | Empties them after your approval, as in 1.5.0 |
-| Build output inside a project: SwiftPM `.build/out`†, Xcode `DerivedData/Build`†, Next.js `.next`† | Deletes one folder after your approval |
-| One simulator that is shut down† | Erases it after your approval; the simulator itself stays |
-| One runtime that no simulator uses† | Removes it after your approval; never one that Loadvian needs (iOS 26.5, iOS 27.2) |
+| Build output inside a project: SwiftPM `.build/out`, Xcode `DerivedData/Build`, Next.js `.next` | Deletes one folder after your approval |
+| One simulator that is shut down | Erases it after your approval; the simulator itself stays |
+| One runtime that no simulator uses | Removes it after your approval; never one that Loadvian needs (iOS 26.5, iOS 27.2) |
 | Caches of npm, pip, uv, Yarn, pnpm, Homebrew | Measures only |
 | Data of AI tools, browsers, archives, dependency folders, your documents | Never deleted |
 

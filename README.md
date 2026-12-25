@@ -28,10 +28,10 @@ Loadvian gives the agents you connect to it a shared, local coordinator:
 - **Admission policy.** Before a build or test starts, an agent can ask `evaluate_workload` (a dry run) or `submit_workload`. Loadvian answers `allow`, `wait`, `defer`, `deny` or `request_user_approval`, with reason codes.
 - **Simulator coordination.** Exclusive, fenced leases hand a simulator to exactly one agent at a time. Only devices you enroll are ever managed.
 - **Resource-aware builds.** A real `xcodebuild` adapter runs authorized projects with a fixed argument list and managed DerivedData, inside the admission queue.
-- **Storage insight.** Developer storage measured on demand (DerivedData, simulator devices and their installed apps, runtimes, caches) and a cleanup **plan**. You can delete the build output of one Xcode project at a time after you approve its preview. From 1.5.0 (release candidate, not published) you can also empty the download cache of Composer or SwiftPM in the same way; the caches of npm, pip, uv, Yarn, pnpm and Homebrew are only measured. Nothing else is ever deleted, and nothing automatically.
+- **Storage insight.** Developer storage measured on demand (DerivedData, simulator devices and their installed apps, runtimes, caches) and a cleanup **plan**. You can delete the build output of one Xcode project at a time after you approve its preview. From 1.5.0 you can also empty the download cache of Composer or SwiftPM in the same way; the caches of npm, pip, uv, Yarn, pnpm and Homebrew are only measured. From 1.6.0 (both versions are not published) also the build output inside a SwiftPM, Xcode or Next.js project, the contents of one simulator, or one runtime that no simulator uses. Nothing else is ever deleted, and nothing automatically.
 - **Recommendations.** One advisor for the app, `loadvian recommendations` and the MCP tool `get_recommendations`: what slows the Mac down, what uses its space and what you can do now, each with its evidence and what is not known. Advice only.
 - **AI Workspace.** A read-only, metadata-only view of what Claude Code, Codex and Cursor store on the Mac, with saved history and growth. Their data is never cleaned.
-- **Simulator optimization (limited).** For a running **iOS 26.5 (23F73) iPhone** simulator, Loadvian can stop background services that testing does not need, until that simulator's next start, after you approve a preview. It writes no setting; a restart restores everything. Every other system version and every iPad simulator is refused.
+- **Simulator optimization (limited).** For a running **iOS 26.5 (23F73) iPhone** simulator, and from 1.6.0 **iOS 27.2 (24B8117) iPhone and iPad**, Loadvian can stop background services that testing does not need, until that simulator's next start, after you approve a preview. It writes no setting; a restart restores everything. Every other system version is refused.
 
 **Coordination applies only to participating agents**: clients you configure to use Loadvian (through MCP or the CLI) and that ask before they act. Other AI agents, builds and processes on the Mac are not controlled; Loadvian only sees their effect on memory, CPU and disk.
 
@@ -46,10 +46,13 @@ Loadvian observes by default. **Active management is off by default** and every 
 | Managing a simulator | Off | You enroll each device: `loadvian managed enroll <UDID> --pool <name>` |
 | Running a build through Loadvian | Off | You authorize each project; agents can only *request* approval |
 | Booting or shutting down a managed simulator | Off | Single-use approval you grant per request |
-| Optimizing a running simulator (iOS 26.5 iPhone only) | Off | You approve a preview per operation, in the app or with a typed code in the terminal; an agent can never start one |
+| Optimizing a running simulator (iOS 26.5 iPhone; from 1.6.0 also iOS 27.2 iPhone and iPad) | Off | You approve a preview per operation, in the app or with a typed code in the terminal; an agent can never start one |
 | Deleting the build output of one Xcode project (Xcode 27.3 (27C47) only) | Off | You approve a list of exactly what is deleted. In the app one approval covers every item you selected, each named in the window; in the terminal each item needs its own typed code. An agent can never start one |
 | Emptying the download cache of Composer or SwiftPM (from 1.5.0, checked tool versions only) | Off | You approve a list of exactly what is deleted. In the app one approval covers every item you selected, each named in the window; in the terminal each item needs its own typed code. An agent can never start one |
-| Deleting anything else, erasing or creating simulators, killing other processes | Not available | — |
+| Deleting build output inside a project (from 1.6.0): SwiftPM `.build/out`, Xcode `DerivedData/Build`, Next.js `.next` | Off | You approve exactly one folder, in the app or with a typed code in the terminal. An agent can never start one |
+| Erasing one simulator that is shut down (from 1.6.0) | Off | You approve exactly this simulator. Never one that is enrolled or leased. An agent can never start one |
+| Removing one simulator runtime that nothing uses (from 1.6.0) | Off | You approve exactly this runtime. Never one that Loadvian needs. An agent can never start one |
+| Deleting anything else, creating or deleting simulators, killing other processes | Not available | — |
 
 No root, no privileged helper, no network listener, no telemetry, no account. Agents can never approve their own requests. Details: [docs/security-model.md](docs/security-model.md), [docs/production-activation.md](docs/production-activation.md).
 
@@ -129,15 +132,15 @@ On the reference Mac (MacBook Pro, Apple M4, 16 GB, macOS 27.2.1, single 60-seco
 
 ## Known limitations
 
-The current version is [1.4.0](https://github.com/onemsoft/loadvian/releases/tag/v1.4.0). This source is the release candidate of 1.5.0, which is not published. Versions 1.1.0 and 1.2.0 were never published.
+The current version is [1.4.0](https://github.com/onemsoft/loadvian/releases/tag/v1.4.0). This source is the candidate of 1.6.0. 1.5.0 and 1.6.0 are not published. Versions 1.1.0 and 1.2.0 were never published.
 
 - Apple silicon and macOS 26+ only; tested on one reference configuration.
 - Coordination covers only participating agents configured to use Loadvian; other agents and processes are observed, not controlled.
 - Policy thresholds are starting values from the reference Mac, not universally calibrated.
-- Cleanup covers only the build output of Xcode projects built with Xcode 27.3 (27C47) and, from 1.5.0, the caches of Composer and SwiftPM. Deleted files cannot be restored; the next build takes longer and packages are downloaded again.
-- Sizes are upper bounds. The free space of the disk can grow by less than what was deleted.
+- Cleanup covers only the build output of Xcode projects built with Xcode 27.3 (27C47) from 1.5.0 the caches of Composer and SwiftPM, and from 1.6.0 build output inside projects, one simulator or one runtime at a time. What was deleted cannot be restored; the next build takes longer, packages and runtimes are downloaded again, and the data of an erased simulator is gone.
+- Sizes of folders are upper bounds. The free space of the disk can grow by less than what was deleted. The size Xcode reports for a simulator or a runtime is no bound at all: the gain can be much less, or more.
 - MCP clients: see the table above. 1.0.0 was released with Claude Code verified, Cursor partially verified and Codex not verified.
-- Simulator optimization works on iOS 26.5 (23F73) iPhone simulators only. iOS 27.x and iPad simulators are refused as not verified.
+- Simulator optimization works on iOS 26.5 (23F73) iPhone and, from 1.6.0, iOS 27.2 (24B8117) iPhone and iPad simulators. Everything else is refused as not verified.
 - Energy impact and wake-ups were not measured (they require root tools).
 - Real devices are observed, never managed. No Android support.
 
