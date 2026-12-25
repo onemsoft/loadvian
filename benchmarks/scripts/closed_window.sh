@@ -55,7 +55,7 @@ H="$(mktemp -d /private/tmp/lvm.XXXX)"; touch "$H/.loadvian-cleanup-test-home"; 
 sleep 1; kill -0 $D
 LOADVIAN_DEV_CLEANUP_EXECUTION=1 LOADVIAN_DEV_CLEANUP_HOME="$H" "$APP/Contents/MacOS/SRMApp" -loadvian.welcomeSeen YES -ApplePersistenceIgnoreState YES > "$WORK/app.log" 2>&1 & A=$!
 trap 'kill $A $D 2>/dev/null; wait 2>/dev/null; rm -rf -- "$H"' EXIT
-wait_for() { for i in {1..300}; do grep -q "$1" "$WORK/app.log" && return; kill -0 $A || exit 1; sleep 0.5; done; exit 1 }
+wait_for() { for i in {1..300}; do grep -q "$1" "$WORK/app.log" && return; kill -0 $A || exit 1; sleep 0.5; done; exit 1; }
 echo "pressure=$(sysctl -n kern.memorystatus_vm_pressure_level) load=$(sysctl -n vm.loadavg)"
 wait_for OPEN; sleep "$SETTLE"; echo "== window open"; grep OPEN "$WORK/app.log"; "$WORK/rusage" "$WINDOW" app=$A service=$D
 wait_for CLOSED; sleep "$SETTLE"; echo "== window closed"; "$WORK/rusage" "$WINDOW" app=$A service=$D
