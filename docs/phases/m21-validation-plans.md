@@ -70,6 +70,24 @@ Common rules: development build, isolated service (`--test-namespace --state-dir
 - **Command:** `loadvian artifacts --remove <folder> --test-home <home>`. The Product Owner types the code.
 - **Passed when:** only the folder is gone, every other file is identical, free space measured, the next build works.
 
+### Results, 2026-12-25
+
+Development build of `f80125b` (binaries kept beside the evidence, so later builds did not change them), isolated service per kind, evidence in `build/validation-m21/v4010*/`, not in git. The Product Owner approved each kind with its own card and typed every code. For Xcode and Next.js the clone was copied twice, so that refusal (first copy), interruption (`b`) and full removal (`c`) needed one waiting hour together.
+
+| Check | `xcode_build` | `next_build` |
+|---|---|---|
+| Removal while the tool runs | 31 attempts during `clean build`, none accepted: `tool_running`, `recent_activity`, `unreadable`, or the folder was not there | 121 attempts during `next build`, `next dev` and `next start`, none accepted |
+| No terminal; wrong text (typed by the agent, approves nothing) | refused, folder unchanged | refused, folder unchanged |
+| One file changed while the right code was typed | refused (`recent_activity`), folder at its place | refused (`recent_activity`), folder at its place |
+| SIGKILL during the deletion | `recover` settled it and named what was left (42.7 of 50.5 MB); finished with a new code | the same (22.3 of 78.4 MB left) |
+| Full removal: content | 780 files, 47.8 MB, 50.5 MB on disk | 781 files, 76.1 MB, 78.3 MB on disk |
+| Full removal: free space of the volume | +50.7 MB | +78.3 MB |
+| Everything outside the folder, before and after the deletions | 3,277 entries, identical | 96,813 entries, identical |
+| Next build | both copies succeeded | both copies succeeded |
+| Original repository | same commit, index unchanged | same commit, index unchanged |
+
+**Not tried here:** a code typed after 120 s (automated tests only), a build that starts at the moment of the removal in these projects (for Next.js the 28 timed trials in `docs/phases/m21-production-readiness.md` §3, on a synthetic project), and the approval in the app's window instead of the CLI. The repository of the Xcode project tracks a `.env` file; it was removed from the copy unread before the build.
+
 ## V-4009: removal of one runtime
 
 - **Object:** iOS 26.0 (23A343), arm64, 7.99 GB, offered by Apple on 2026-12-25; downloaded only for this check. No simulator is created for it. Its image id exists only after the download, so the removal is a second approval for exactly that id. **Never iOS 26.5 (23F73, `ABC3BBA2…`) or 27.2 (24B8117, `5E0A055B…`);** the trial option refuses both builds.
