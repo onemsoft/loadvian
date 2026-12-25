@@ -79,7 +79,8 @@ Bu öneri hiçbir yetkiyi açmaz.
 
 ## 7. Açık riskler
 
-- npm kilidi (TD-4005) ve npm denemesinin sonucu.
+- npm kilidi (TD-4005) ve npm denemesinin sonucu Ürün sahibi npm için ayrıca karar verecek; o zamana kadar sonuç BLOCKED.
+- **Gerçek kullanım (TD-4017):** npm tabanlı MCP sunucuları saatlerce açık kalıyor. Loadvian boştaki bu süreçleri önizlemede engel saymadı; "çalışan npm işlemi yok" koşulu bu denemenin kuralıydı. Yeni başlayan sunucular ise önbelleğe yazdı ve silme reddedildi. Şimdilik kaynak değişikliği yok.
 - Önbellekler küçüktü; deneme büyük önbelleklerdeki süreyi ve kazancı kanıtlamaz.
 - `node_modules` ve `vendor` klasörlerinin içi karşılaştırılmadı (N-4). Deneme, geliştirme derlemesiyle yapıldı.
 - Sistem programı istisnasının varsayımları (D-413, N-1) yalnızca bu macOS sürümünde ölçüldü. Sayaç: TD-4016.
