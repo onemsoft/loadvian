@@ -4,7 +4,7 @@ For a reviewer that did not write the code: Claude Fable 5.2 in a separate sessi
 
 - **Baseline:** `d5216aefe6eec44833f3b0ddc564cf1218c3570c`
 - **Candidate:** the source commit named in `docs/phases/m21-report.md` §1. Later commits may change documents only: check with `git diff --stat <candidate> HEAD -- Sources Tests Package.swift scripts benchmarks`.
-- **Read first:** `CLAUDE.md`, D-423 to D-432 in `docs/decision-log.md`, `docs/storage-cleanup.md` §11, `docs/simulator-intelligence.md` §6 and §7, `docs/security-model.md` §7.8, `docs/phases/m21-validation-plans.md`.
+- **Read first:** `CLAUDE.md`, D-423 to D-433 in `docs/decision-log.md`, `docs/storage-cleanup.md` §11, `docs/simulator-intelligence.md` §6 and §7, `docs/security-model.md` §7.8, `docs/phases/m21-validation-plans.md`.
 
 ## Questions, most important first
 
@@ -19,7 +19,8 @@ For a reviewer that did not write the code: Claude Fable 5.2 in a separate sessi
 9. **Planner and map.** Double counting, partial shown as complete, an estimate shown as a gain, anything unsafe recommended.
 10. **Browsers.** Does any path end an app that has an agent helper below it?
 11. **Closed window.** Does releasing the views stop any safety monitoring or lose an open approval?
-12. **Claims.** Do report and performance document say only what was run?
+12. **iOS 27.2 (D-433).** Does the evidence in `docs/simslim-integration.md` §11.7 carry the two new rows, including the steps not run on the iPad? Can the added waiting (`leaveReadings`, `whileListRefreshes`) turn a wrong state into success or outlive an approval?
+13. **Claims.** Do report and performance document say only what was run?
 
 ## Allowed checks
 

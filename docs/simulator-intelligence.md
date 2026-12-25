@@ -143,7 +143,7 @@ Both are built and **closed** (`CleanupReleaseGate.simulatorReset`, `.runtimeRem
 
 `simctl runtime delete` shuts booted simulators down by itself; that is why any booted simulator refuses. The approval is used once and lasts 120 s. If the command does not end clearly, the hold stays until the user has looked and confirms it.
 
-**Evidence:** synthetic tests only (`SimulatorMaintenanceTests`, `CleanupReservationTests`). The real output of `simctl runtime delete --dry-run` was not seen; the parser refuses anything but the one image id. Physical plans: V-4008, V-4009 in `docs/phases/m21-validation-plans.md`.
+**Evidence:** synthetic tests (`SimulatorMaintenanceTests`, `CleanupReservationTests`); the reset also on two disposable simulators (V-4008, 2026-12-25, `docs/phases/m21-validation-plans.md`). The real output of `simctl runtime delete --dry-run` was not seen; the parser refuses anything but the one image id. Physical plans: V-4008, V-4009 in `docs/phases/m21-validation-plans.md`.
 
 ## 7. Why a runtime has no action (M21-A)
 

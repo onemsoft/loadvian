@@ -1,6 +1,6 @@
 # M21 — Depolama kurtarma ve kaynak zekâsı
 
-Tarih: 2026-12-25 · Dal: `claude/project-thread-94axk2` (yerel, gönderilmedi) · Kararlar: D-423 – D-432 · Hedef sürüm: 1.6.0
+Tarih: 2026-12-25 · Dal: `claude/project-thread-94axk2` (yerel, gönderilmedi) · Kararlar: D-423 – D-433 · Hedef sürüm: 1.6.0
 
 Bu raporu geliştiren oturum yazdı. **M21 bağımsız incelenmedi ve kabul edilmedi.** Kabul, bağımsız incelemeden sonra ürün sahibinindir.
 
@@ -9,9 +9,9 @@ Bu raporu geliştiren oturum yazdı. **M21 bağımsız incelenmedi ve kabul edil
 | | Commit |
 |---|---|
 | Başlangıç | `d5216aefe6eec44833f3b0ddc564cf1218c3570c` |
-| Aday | `6c3c68774520b81f65ede1cda20fae36cdc7ce5b` |
+| Aday | `31bd4280e76e850e3462e9656ab06b3d6b4bd9a7` |
 
-Tam test `76dc583797d2d19d7f5b94f7aa0961bf2bc56df5` üzerinde koştu. Aday ondan yalnızca bir ölçüm betiğindeki tek karakterle ayrılır; `Sources` ve `Tests` aynıdır. Adaydan sonraki commit'ler yalnızca belgedir.
+Tam test bu aday üzerinde koştu. Önceki aday `6c3c687` idi; iOS 27.2 denemesinden çıkan iki düzeltme ve iki yeni tablo satırı eklendi. Adaydan sonraki commit'ler yalnızca belgedir.
 
 ## 2. İş paketleri
 
@@ -21,8 +21,8 @@ Tam test `76dc583797d2d19d7f5b94f7aa0961bf2bc56df5` üzerinde koştu. Aday ondan
 | B Depolama haritası | Tamam | Yalnızca root'un okuyabildiği yerler "ölçülmedi" kalır. Git worktree'leri ve işaretli kopyalar haritada değil, `loadvian artifacts` komutunda |
 | C Kurtarma planı | Tamam | – |
 | D Tarayıcı ve yapay zekâ | Tamam, koruma daraltılmadı | – |
-| E1 iOS 27.2 | **Hazır, doğrulanmadı** | İki geçici simülatör için onay (V-2505) |
-| E2 Tek simülatör sıfırlama | Yazıldı, **kapalı** | Fiziksel deneme (V-4008) |
+| E1 iOS 27.2 | **Tamam:** iPhone ve iPad gerçek simülatörde doğrulandı (V-2505) | – |
+| E2 Tek simülatör sıfırlama | Gerçek simülatörde denendi (V-4008), **kapalı** | Terminalde kod yazma adımı elle denenmedi; açma kararı |
 | E3 Runtime kaldırma | Yazıldı, **kapalı** | Fiziksel deneme (V-4009), ayrı onay |
 | F Proje içi derleme çıktısı | Yazıldı, **kapalı** | Gerçek proje denemesi (V-4010), onay ekranı ve yarım kalanı bitirme (TD-4021) |
 | G Kapanış düzeni | Tamam | Süreç bir sonraki kapanışta ilk kez uygulanacak |
@@ -51,7 +51,7 @@ Tam test `76dc583797d2d19d7f5b94f7aa0961bf2bc56df5` üzerinde koştu. Aday ondan
 | `simulatorReset`, `runtimeRemoval` | Kapalı (yeni) |
 | `developerArtifacts` | Boş, bütün türler kapalı (yeni) |
 | `packageCaches` | Değişmedi: Composer, SwiftPM |
-| Optimizasyon tablosu | Değişmedi: yalnızca iOS 26.5 (23F73) iPhone |
+| Optimizasyon tablosu | iOS 26.5 (23F73) iPhone; **yeni:** iOS 27.2 (24B8117) iPhone ve iPad. Kabul edilip yayımlanırsa kişisel 27.2 simülatörleri de onayla optimize edilebilir |
 
 Release derlemesinde `maintenance reset … --execute` `not_released` ile reddedildi.
 
@@ -59,12 +59,12 @@ Release derlemesinde `maintenance reset … --execute` `not_released` ile redded
 
 | | Sonuç |
 |---|---|
-| Swift testleri | 1024 test: 1010 geçti, 14 atlandı, 0 hata |
-| Atlananlar | 7 fiziksel simülatör testi, 5 isteğe bağlı hız ölçümü, 1 eski sürüm testi, 1 süreç denetimi ölçümü (ayrıca elle koşuldu) |
+| Swift testleri | 1029 test: 1012 geçti, 17 atlandı, 0 hata |
+| Atlananlar | 10 fiziksel simülatör testi (ayrıca koşuldu, bölüm 8), 5 isteğe bağlı hız ölçümü, 1 eski sürüm testi, 1 süreç denetimi ölçümü (ayrıca elle koşuldu) |
 | Ölçüm betikleri | 75 / 75 (ilk koşuda 1 hata: sözdizimi, düzeltildi) |
 | Push koruması | 19 / 19 |
 
-Silme, sıfırlama ve kaldırma **yalnızca yapay verilerle** denendi.
+Sıfırlama iki geçici simülatörde gerçekten denendi. Derleme çıktısı silme ve runtime kaldırma **yalnızca yapay verilerle** denendi.
 
 ## 7. Performans
 
@@ -83,16 +83,19 @@ Açık pencere hedefin sınırındadır: başka koşularda işlemci %0,84 ile %1
 ## 8. Gerçek kullanımda doğrulama
 
 - **Yapıldı (salt okunur):** harita ve plan, `~/Sites/htdocs` üzerinde derleme çıktısı listesi, bir simülatör ve bir runtime için `maintenance` önizlemesi, SwiftPM kilidi, pencereyi yeniden açma.
-- **Bekliyor:** V-2505, V-4008, V-4009, V-4010, V-4011, V-4012. Planlar: `docs/phases/m21-validation-plans.md`. `simctl runtime delete --dry-run` komutunun gerçek çıktısı görülmedi.
+- **iOS 27.2 denemesi (ürün sahibinin onayıyla):** iPhone 17 Pro ve iPad Pro 11 simülatörlerinde 104 servis durdu, bellek yaklaşık yarıya indi (iPhone'da 973 ve 1.286 MB, iPad'de 988 ve 1.539 MB azaldı), yeniden başlatınca bütün servisler geri geldi. İki geçici simülatör silindi.
+- **Denemenin bulduğu iki hata düzeltildi:** Loadvian yavaş kapanan bir servisi beklemeden sonucu "yarım" sayıyordu. Sıfırlama da servisin simülatör listesi eskidiği için hep reddediliyordu.
+- **Sıfırlama beklenenden az yer açtı:** Xcode 5,7 ve 4,8 GB gösterdi, diskte açılan yer yaklaşık 0,3 ve 0,2 GB oldu. Bu sayı kazanç olarak gösterilmemeli.
+- **Bekliyor:** V-4009, V-4010, V-4011, V-4012. Planlar: `docs/phases/m21-validation-plans.md`. `simctl runtime delete --dry-run` komutunun gerçek çıktısı görülmedi.
 
-Gerçek kullanıcı verisi silinmedi. Simülatör oluşturulmadı, açılmadı, sıfırlanmadı. Kurulu 1.5.0 ve imzalı paket değişmedi. İmza, push, yayın yok.
+Gerçek kullanıcı verisi silinmedi. Onaylanan iki geçici simülatör dışında simülatör açılmadı ve değiştirilmedi; üç kişisel simülatörün kaydı önce ve sonra aynıdır. Kurulu 1.5.0 ve imzalı paket değişmedi. İmza, push, yayın yok.
 
 ## 9. Açık borç
 
-TD-4021 (onay ekranı ve yarım kalanı bitirme), TD-4022 (Next.js kilidi yok), TD-4023 (haritanın sınırı), TD-4024 (`artifacts` 37 saniye), TD-4018'in ağır yükte kalan kısmı.
+TD-4021 (onay ekranı ve yarım kalanı bitirme), TD-4022 (Next.js kilidi yok), TD-4023 (haritanın sınırı), TD-4024 (`artifacts` 37 saniye), TD-4025 (yarıda ölen işlemden sonra kurtarma, simülatör yeniden başlatılana kadar bekler), TD-4026 (Apple'ın servis durdurma komutu için uyarısı), TD-4027 (yeni simülatörün ilk dakikaları), TD-4018'in ağır yükte kalan kısmı.
 
 ## 10. İnceleme ve yayın
 
 - **İnceleme:** hazır. Özet ve sorular: `docs/reviews/m21-audit-brief.md`. İnceleyen: Claude Fable 5.2 (ayrı oturum) veya Codex.
 - **Yayını engelleyenler:** bağımsız inceleme, ürün sahibinin kabulü, elle kontroller (V-2901, V-4012), uzun kullanım ölçümü, sonra imza ve kurulum için ayrı onay.
-- iOS 27.2 desteği 1.6.0'a girecekse V-2505 incelemeden **önce** yapılmalı, çünkü tabloyu değiştirir.
+- iOS 27.2 desteği eklendi; inceleme bu farkı da kapsamalı (D-433).

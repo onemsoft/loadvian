@@ -1,6 +1,6 @@
 # SimSlim Integration
 
-Status: M9 (D-215–D-218, D-231–D-234) — Loadvian can optimize a running simulator until its next start after the user's approval; §10 is the current contract. Verified on a disposable iOS 26.5 simulator (V-2504, V-2501). SimSlim supplies only the list of services. Sections 1–5 are the Phase 00 review, 6–9 the read-only provider of Phase 02 and the installation record; they are kept as history, and §10 replaces the rules in §4.
+Status: M9 (D-215–D-218, D-231–D-234) — Loadvian can optimize a running simulator until its next start after the user's approval; §10 is the current contract. Verified on disposable simulators: iOS 26.5 iPhone (V-2504, V-2501), iOS 27.2 iPhone and iPad (V-2505). SimSlim supplies only the list of services. Sections 1–5 are the Phase 00 review, 6–9 the read-only provider of Phase 02 and the installation record; they are kept as history, and §10 replaces the rules in §4.
 
 Sections 1–5 are the Phase 00 design review (kept for traceability; §2 is superseded by `compatibility-profiles.md`). Sections 6–9 are Phase 02.
 
@@ -158,7 +158,7 @@ The method of M9 to M9-R2 (SimSlim's persistent overrides) was removed: SimSlim 
 | Gate | Value |
 |---|---|
 | Service list | Built in (`BuiltInServiceCatalog`, D-299) and pinned by its SHA-256 in a test. Until 1.3.0: the output of exactly the verified SimSlim 0.16.0 build |
-| Runtime | Exact match of system version, build and device family with a row of `OptimizationCompatibility` (D-236). Only row: **iOS 26.5 (23F73), iPhone**. Checked in the preview and again under the hold, before the first command. Every other iOS runtime can be read (`status`, memory), recovered and restored, not optimized |
+| Runtime | Exact match of system version, build and device family with a row of `OptimizationCompatibility` (D-236). Rows: **iOS 26.5 (23F73) iPhone; iOS 27.2 (24B8117) iPhone and iPad** (the last two since D-433, not released). Checked in the preview and again under the hold, before the first command. Every other iOS runtime can be read (`status`, memory), recovered and restored, not optimized |
 | Start of the simulator | The approved one, compared by the service at `reserve` and `begin` and by the client before each command (D-235, §10.4) |
 | Boot state | Booted; otherwise `not_running` |
 | Memory pressure | Normal or warning |
@@ -313,3 +313,20 @@ New disposable iPhone 17, iOS 26.5 (23F73), approved by the Product Owner for th
 
 **"Seems idle" with a running simulator (app, isolated service).** Not shown during about six minutes with the restarted simulator and no app in use. Most readings were 1.5 to 2.5 % of a core, but single ones reached 5.7 to 6.1 %, and one reading of 5 % or more within the last five minutes is enough to withhold the advice. That errs on the safe side; the thresholds need calibration (TD-3110). A shown advice has therefore only been tested with synthetic data.
 
+### 11.7 iOS 27.2 on iPhone and iPad (V-2505, D-433, 2026-12-25)
+
+Two new simulators, `Loadvian-M21-iPhone` (iPhone 17 Pro) and `Loadvian-M21-iPad` (iPad Pro 11-inch M5), iOS 27.2 (24B8117), approved by the Product Owner, one booted at a time, deleted afterwards. The three simulators of the user are unchanged. Working copy that became `31bd428`, isolated service and private folder, `PhysicalOptimizationTests`, profile `balanced`. Logs: `build/validation-m21/` (local).
+
+| Step | iPhone | iPad |
+|---|---|---|
+| A: optimize, use system apps, restart | Passed. 104 services stopped and stayed stopped, all back after the restart, settings unchanged | Passed, the same |
+| Memory, comparable runs | 1,286 MB less (±6, 51 %) and 973 MB less (±1, 47 %) | 1,539 MB less (±0, 54 %; the restore step of this run failed, see below) and 988 MB less (±69, 47 %) |
+| B, C: process ends in the middle, the next one recovers and restores | Passed after the leftover commands were ended by hand (TD-4025) | Passed, the same |
+| H: recovery after the user restarted the simulator instead | Passed | Not run |
+| E: restart before, during and after the operation, shutdown while waiting | Passed | Passed |
+| F, G: stop commands act only in the approved start | Passed | Passed |
+| I: optimize right after a start, twice | With the fix, round 1 verified in two separate runs. Round 2 was never reached: the restore was refused while the Claude app watched the simulator | Not run; E contains one such start |
+
+On the iPhone A and E were repeated with the fix below; B, C, F, G and H ran before it. On the iPad everything ran with it.
+
+**Failed runs and why.** (1) First run on the iPhone, minutes after its first start: partial, 102 of 104 (TD-4027). (2) Right after a restart: partial, because `com.apple.siriactionsd` was still listed when the result was read. This was a fault of Loadvian and is fixed; the step then passed. (3) Refusals with `device_in_use`: the simulator panel of the Claude desktop app attaches itself to a started simulator (S-2225). Loadvian was right; the runs were repeated without the panel. (4) Two faults of the test itself: it restarted the simulator before Loadvian was waiting for it, and it began measuring before the iPad had settled. All failed logs are kept.

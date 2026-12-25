@@ -590,8 +590,8 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 
 | ID | Item | Priority / state |
 |---|---|---|
-| V-2505 | iOS 27.2 on iPhone and iPad: prepared (D-432), needs disposable simulators and the PO's approval | Open, P0 |
-| V-4008 | Reset of one disposable simulator with the real `simctl erase` | Open, plan in `docs/phases/m21-validation-plans.md` |
+| V-2505 | iOS 27.2 (24B8117) on iPhone and iPad | **Passed 2026-12-25** (D-433, `docs/simslim-integration.md` §11.7) |
+| V-4008 | Reset of one disposable simulator with the real `simctl erase` | **Passed 2026-12-25** on an iPhone and an iPad, with the limits named in `docs/phases/m21-validation-plans.md`. The gate stays closed |
 | V-4009 | Removal of one disposable runtime. Needs its own approval and a runtime that nobody needs; never iOS 26.5 | Open, same plan |
 | V-4010 | One real project per kind: Xcode, SwiftPM, Next.js. One PO approval each | Open, same plan |
 | V-4011 | Closed window after hours of ordinary use, signed build | Open |
@@ -600,3 +600,6 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | TD-4022 | Next.js has no lock: a build that starts in the moments between the second check and the deletion meets a missing `.next` and has to be repeated. The project's sources are not touched | Before `next_build` is opened |
 | TD-4023 | The map does not see space that only root or Full Disk Access can read; it stays "not measured". Accepted limit | Limit |
 | TD-4024 | `loadvian artifacts ~/Sites/htdocs` took 37 s on the reference Mac (2026-12-25, debug build); most of it is the discovery | P3 |
+| TD-4025 | If the process that optimizes dies in the middle, its suspended `simctl spawn -w` commands stay and name the simulator, so `recover` answers `device_in_use` until the user restarts the simulator. Safe, since 1.3.0 (D-284). The message now says so; recognizing Loadvian's own leftovers would be better | P2 |
+| TD-4026 | iOS 27.2 warns on `launchctl bootout system/<service>`: "Please switch to user/foreground/<service>". It works in 27.2; a later runtime may drop it. Each new build needs its own check anyway | Watch, with the next runtime |
+| TD-4027 | Optimizing in the first minutes after the very first start of a new simulator can end as partial and see settings that iOS itself writes then. The restore was correct. An advice to wait is missing | P3 |
