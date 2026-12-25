@@ -78,7 +78,7 @@ Sıfırlama iki geçici simülatörde gerçekten denendi. Derleme çıktısı si
 | Keşif, 105.600 öğe | 1,19–1,46 sn | 1,20–1,22 sn | ≤ 2 |
 | Süreç denetimi cevapsız, 2 / 6 yük döngüsü | 3 / 13 (25'te) | 0 / 4 (25'te) | daha az |
 
-Açık pencere hedefin sınırındadır: başka koşularda işlemci %0,84 ile %1,31 arasında çıktı. Kapalı pencere bir koşuda 88,5 MiB idi. Günlük kullanımda görülen yaklaşık %1'lik kapalı pencere yükü kısa koşularda eski sürümde de yeniden oluşmadı; uzun kullanım ölçülmeli. Ayrıntı: `docs/benchmarks/m21-performance.md`.
+Ölçümler önceki aday `6c3c687` üzerinde yapıldı ve yeni adayda tekrarlanmadı; aradaki fark yalnızca simülatör optimizasyonu ve sıfırlama kodudur. Açık pencere hedefin sınırındadır: başka koşularda işlemci %0,84 ile %1,31 arasında çıktı. Kapalı pencere bir koşuda 88,5 MiB idi. Günlük kullanımda görülen yaklaşık %1'lik kapalı pencere yükü kısa koşularda eski sürümde de yeniden oluşmadı; uzun kullanım ölçülmeli. Ayrıntı: `docs/benchmarks/m21-performance.md`.
 
 ## 8. Gerçek kullanımda doğrulama
 
