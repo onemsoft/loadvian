@@ -91,3 +91,5 @@ Bir sağlayıcının başarısı diğerini açmaz. Başarısız olan kapalı kal
 **Yeni aday: `456f6c50505f69a770d6eed023c0842f8f95d53e`.** Sonraki commit'ler yalnızca belgedir; yalnızca `30d2f11..456f6c5` farkı incelenir. `0fae368` sonrasında yalnızca uygulama (`Sources/SRMApp`) değişti.
 
 **Açık:** V-2901 ve V-4012 (elle), V-4011 (imzalı ve kurulu adayla), TD-4018 ve TD-4020 (uzun kullanım).
+
+**İkinci bakış (`30d2f11..456f6c5`, 2026-12-26):** teknik kabul GO (açık nokta S-1), sıfırlama, SwiftPM ve Xcode GO, runtime kaldırma CONDITIONAL GO (penceresi gerçek bir runtime ile denenmedi; koşulu olan sürüm notu yerine getirildi), Next.js kapalı, imza hazırlığı tek paketleme için GO. S-1 = V-4014, yayından önce. Pencere denemesinin ekran görüntüleri denetimden sonra `build/validation-m21/window-r3/screens/` altına kopyalandı (yerel).
