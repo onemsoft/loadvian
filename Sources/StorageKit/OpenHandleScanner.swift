@@ -20,9 +20,19 @@ public enum OpenUse: Sendable, Hashable {
 public enum OpenHandleScanner {
     public static func scan(under prefix: String) -> OpenUse { verify(prefix, .live) }
 
-    static func verify(_ prefix: String, _ calls: ProcessCalls) -> OpenUse {
+    /// Whole passes at most (M21, TD-4018). Programs that start and end while a pass runs can leave it without an answer.
+    static let maxAttempts = 4
+
+    /// Each attempt starts from nothing: what an incomplete pass did read is never added to the next one. Only one complete
+    /// pass says `none`; `inUse` from any pass is final; after the last attempt the answer stays `unknown`.
+    static func verify(_ prefix: String, _ calls: ProcessCalls, attempts: Int = maxAttempts, pause: (Int) -> Void = { usleep(UInt32($0) * 100_000) }) -> OpenUse {
         let needle = Array(prefix.utf8)
-        return ProcessPass(calls: calls, shortcut: false) { below($0, needle) }.run()
+        for n in 1...max(attempts, 1) {
+            if n > 1 { pause(n - 1) }
+            let r = ProcessPass(calls: calls, shortcut: false) { below($0, needle) }.run()
+            if r != .unknown { return r }
+        }
+        return .unknown
     }
 
     /// Discovery only: which of the folders are in use, in one pass over the processes; nil when that is not completely known.

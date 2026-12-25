@@ -115,7 +115,9 @@ final class PackageCacheTests: XCTestCase {
             let r = await cleaner.clean(.npm, approved: approved, busy: { nil }, commit: { folder = $0; return true })
             XCTAssertTrue(PackageCacheCleaner.isPrivateFolder(folder))
             XCTAssertEqual(fm.fileExists(atPath: folder), stays, "\(use)")
+            // The tool ended well, and still: not knowing is not "it has ended" (TD-4018).
             if use == .inUse { XCTAssertEqual(r, .uncertain("tool_running")) }
+            if use == .unknown { XCTAssertEqual(r, .uncertain("open_files_unknown")) }
             if stays {
                 XCTAssertEqual(cleaner.reconcile(.npm, recorded: approved, folder: folder), .unknown(use == .inUse ? "tool_running" : "open_files_unknown"))
                 try fm.removeItem(atPath: folder)

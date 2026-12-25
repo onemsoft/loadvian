@@ -24,6 +24,8 @@ public struct StorageEnvironment: Sendable {
     public var applicationDirectories: [String]?
     /// M8-B: fixed standalone Codex CLI locations (nil: defaults; existence only, never executed).
     public var standaloneCodexLocations: [String]?
+    /// M21: `diskutil apfs list -plist`; nil when it is not available.
+    public var apfsList: @Sendable () async -> Data? = { nil }
     /// Test seam: programs of package tools to use instead of the installed ones.
     var packageTools: [PackageTool: PackageToolProgram] = [:]
     /// Measure the cache of this tool only; nil: all.
@@ -55,7 +57,7 @@ public struct StorageEnvironment: Sendable {
         let home = resolver.homeDirectory
         let hostProbe = DarwinHostProbe()
         let processProbe = DarwinProcessProbe()
-        return StorageEnvironment(
+        var env = StorageEnvironment(
             resolver: resolver,
             volume: { DarwinVolumeCapacityProbe().volume(path: home, label: "~", at: $0) },
             runtimeImages: {
@@ -90,6 +92,11 @@ public struct StorageEnvironment: Sendable {
                 guard ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].contains(name) else { return nil }
                 return ProcessInfo.processInfo.environment[name]
             })
+        env.apfsList = {
+            guard let r = try? await runner.run(KnownCommand.diskutilAPFSList.spec), r.succeeded, !r.stdoutTruncated else { return nil }
+            return r.stdout
+        }
+        return env
     }
 }
 

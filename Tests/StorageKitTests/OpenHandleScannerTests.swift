@@ -120,7 +120,7 @@ final class OpenHandleScannerTests: XCTestCase {
             program: { pid in self.programs.first { $0.pid == pid }?.path })
         }
 
-        func scan() -> OpenUse { OpenHandleScanner.verify(OpenHandleScannerTests.folder, calls) }
+        func scan() -> OpenUse { OpenHandleScanner.verify(OpenHandleScannerTests.folder, calls, pause: { _ in }) }
         func used(shortcut: Bool = true) -> Set<String>? { OpenHandleScanner.used([OpenHandleScannerTests.folder, "/other"], calls, shortcut: shortcut) }
     }
 
@@ -226,8 +226,71 @@ final class OpenHandleScannerTests: XCTestCase {
         // Always another one: there is no moment at which everything was read.
         let k = Kernel([Program(pid: 10)])
         k.onCall = { k, _, flavor in if flavor == PROC_PIDVNODEPATHINFO { k.programs[0].started += 1 } }
-        XCTAssertEqual(k.scan(), .unknown)
+        XCTAssertEqual(OpenHandleScanner.verify(Self.folder, k.calls, attempts: 1), .unknown)
         XCTAssertEqual(k.lists, ProcessPass.maxRounds)
+    }
+
+    // MARK: The bounded repeat (TD-4018)
+
+    func testAnUnknownPassIsRepeatedFromTheStartAndNeverAccepted() {
+        // Unreadable for the first two passes, then readable.
+        let k = Kernel([Program(pid: 10), Program(pid: 11)])
+        k.programs[1].errors[PROC_PIDVNODEPATHINFO] = (EIO, 1)
+        var pauses: [Int] = []
+        func run() -> OpenUse {
+            OpenHandleScanner.verify(Self.folder, k.calls, pause: { n in
+                pauses.append(n)
+                if n == 2 { k.programs[1].errors = [:] }
+            })
+        }
+        XCTAssertEqual(run(), .none)
+        XCTAssertEqual(pauses, [1, 2])
+        // The first process was read well in every pass and is read again each time.
+        XCTAssertEqual(k.counts[PROC_PIDVNODEPATHINFO], 6)
+        // It never becomes readable: bounded, and still unknown.
+        k.programs[1].errors[PROC_PIDVNODEPATHINFO] = (EIO, 1)
+        (pauses, k.lists) = ([], 0)
+        XCTAssertEqual(OpenHandleScanner.verify(Self.folder, k.calls, pause: { pauses.append($0) }), .unknown)
+        XCTAssertEqual(pauses, [1, 2, 3])
+        XCTAssertEqual(k.lists, OpenHandleScanner.maxAttempts)
+    }
+
+    func testUseFoundInALaterPassIsReported() {
+        let k = Kernel([Program(pid: 10, errors: [PROC_PIDLISTFDS: (EIO, 1)])])
+        let r = OpenHandleScanner.verify(Self.folder, k.calls, pause: { _ in k.programs = [Program(pid: 10), Program(pid: 11, cwd: Self.folder)] })
+        XCTAssertEqual(r, .inUse)
+    }
+
+    /// Not a check but a measurement, only on request: how often a pass gives no answer. `LOADVIAN_MEASURE_OPEN_USE=<passes>`,
+    /// with `LOADVIAN_MEASURE_LOAD=<n>` programs that keep starting short processes.
+    func testMeasureUnansweredPasses() throws {
+        let e = ProcessInfo.processInfo.environment
+        guard let n = e["LOADVIAN_MEASURE_OPEN_USE"].flatMap(Int.init), n > 0 else { throw XCTSkip("measurement on request only") }
+        let load = e["LOADVIAN_MEASURE_LOAD"].flatMap(Int.init) ?? 0
+        let children = try (0..<load).map { _ in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", "while :; do /usr/bin/true; /bin/sleep 0.0\(Int.random(in: 1...5)); done"]
+            try p.run()
+            return p
+        }
+        defer { for c in children { c.terminate(); c.waitUntilExit() } }
+        let folder = NSTemporaryDirectory() + UUID().uuidString
+        for attempts in [1, OpenHandleScanner.maxAttempts] {
+            var (none, inUse, unknown) = (0, 0, 0)
+            var ms: [Double] = []
+            for _ in 0..<n {
+                let t = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                switch OpenHandleScanner.verify(folder, .live, attempts: attempts) {
+                case .none: none += 1
+                case .inUse: inUse += 1
+                case .unknown: unknown += 1
+                }
+                ms.append(Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t) / 1e6)
+            }
+            ms.sort()
+            print("MEASURE load=\(load) attempts=\(attempts) n=\(n) none=\(none) inUse=\(inUse) unknown=\(unknown) median_ms=\(Int(ms[n / 2])) max_ms=\(Int(ms[n - 1]))")
+        }
     }
 
     // MARK: The real kernel

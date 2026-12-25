@@ -48,6 +48,43 @@ final class QuitPolicyTests: XCTestCase {
         XCTAssertEqual(assess("com.example.x", [helper, record(31, 30, "/bin/zsh")]).refusal, .workBelow)
     }
 
+    /// M21-D: a known helper is named, and still nothing is offered.
+    func testKnownBrowserHelpersAreNamedButNeverTakenAsIdle() {
+        let chrome = CodeSigner(team: "EQHXZ8M8AV", identifier: "com.google.Chrome")
+        let claude = record(11, 10, "/Applications/Claude.app/Contents/Helpers/chrome-native-host"), gpt = record(12, 10, "/x/ChatGPT for Chrome")
+        let signed: [Int32: CodeSigner] = [10: chrome, 11: .init(team: "Q6L2SF6YDW", identifier: "chrome-native-host"), 12: .init(team: "2DC432GLL2", identifier: "extension-host")]
+        func look(_ extra: [ProcessRecord], _ signers: [Int32: CodeSigner], id: String = "com.google.Chrome") -> QuitAssessment {
+            let bundle = "/Applications/Google Chrome.app"
+            let all = [record(10, 1, bundle + "/Contents/MacOS/Google Chrome")] + extra
+            return QuitPolicy.assess(OpenApp(pid: 10, bundleIdentifier: id, bundlePath: bundle, category: "public.app-category.productivity"),
+                                     processes: Dictionary(uniqueKeysWithValues: all.map { ($0.identity.pid, $0) }), currentUID: 501, signer: { signers[$0.identity.pid] })
+        }
+        let r = look([claude, gpt], signed)
+        XCTAssertEqual(r.refusal, .aiIntegration)
+        XCTAssertEqual(r.state, .aiIntegration)
+        XCTAssertEqual(r.integrations, [.chatGPT, .claude])
+        XCTAssertEqual(look([], signed).state, .safeToAsk)
+        // The path alone, another signature, an unsigned one or one more foreign program: work, as before.
+        XCTAssertEqual(look([claude], [10: chrome]).refusal, .workBelow)
+        XCTAssertEqual(look([claude], [10: chrome, 11: .init(team: "OTHER", identifier: "chrome-native-host")]).refusal, .workBelow)
+        XCTAssertEqual(look([claude, record(13, 10, "/bin/zsh")], signed).refusal, .workBelow)
+        XCTAssertEqual(look([claude, record(13, 11, "/System/Library/x")], signed).refusal, .workBelow, "the helper runs something")
+        XCTAssertEqual(look([claude, record(13, 10, "/x/claude")], signed.merging([13: .init(team: "Q6L2SF6YDW", identifier: "com.anthropic.claude-code")]) { a, _ in a }).refusal, .workBelow)
+        XCTAssertEqual(look([claude], [11: signed[11]!]).refusal, .workBelow, "the browser itself could not be checked")
+        // Another program under the name of the browser.
+        XCTAssertEqual(look([], [10: .init(team: "X", identifier: "com.google.Chrome")]).refusal, .unidentified)
+        XCTAssertEqual(look([claude], signed, id: "com.example.app").refusal, .workBelow, "only browsers have such helpers")
+    }
+
+    func testLargeRefusalsAreShown() {
+        XCTAssertTrue(QuitAssessment(refusal: .workBelow, memoryBytes: 2_000_000_000).isSignificantRefusal)
+        for a in [QuitAssessment(refusal: .workBelow, memoryBytes: 10), QuitAssessment(refusal: .system, memoryBytes: 2_000_000_000),
+                  QuitAssessment(refusal: .aiTool), QuitAssessment(memoryBytes: 2_000_000_000)] { XCTAssertFalse(a.isSignificantRefusal) }
+    }
+
+    /// The real call on a real process: this one is not signed by a team, so it is nobody.
+    func testAProcessWithoutATeamHasNoSigner() { XCTAssertNil(RunningCodeSigner.read(getpid())) }
+
     func testAnythingUnclearIsRefused() {
         XCTAssertEqual(assess(nil).refusal, .unidentified)
         XCTAssertEqual(assess("com.example.x", uid: 0).refusal, .unidentified)

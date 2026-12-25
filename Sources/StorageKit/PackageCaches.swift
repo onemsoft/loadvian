@@ -552,8 +552,13 @@ public struct PackageCacheCleaner: Sendable {
                     return r.succeeded ? nil : "tool_failed"
                 } catch CommandError.timedOut { return "tool_timeout" } catch { return "tool_failed" }
             }.value
-            // Something the tool started can outlive it. As long as it runs nobody can say what is gone.
-            if isRunning(in: dir, sure: code == nil) { return .uncertain("tool_running") }
+            // Something the tool started can outlive it: it starts in the private folder and what it starts inherits that. As long as
+            // it runs, or nobody can say whether it does, nobody can say what is gone (TD-4018); `reconcile` asks again later.
+            switch openUse(dir) {
+            case .none: break
+            case .inUse: return .uncertain("tool_running")
+            case .unknown: return .uncertain("open_files_unknown")
+            }
             return judge(tool, before: listed, code: code)
         }
         return result ?? .refused("private_folder_failed")
@@ -592,16 +597,6 @@ public struct PackageCacheCleaner: Sendable {
         s.rest = CleanupRemovalStats.Rest(left: left, leftBytes: leftBytes, kept: kept, keptBytes: keptBytes, added: added)
         if left == 0 { return .cleaned(s, code: code) }
         return files == 0 ? .unchanged(code ?? "nothing_removed") : .partial(s, code ?? "rest_left")
-    }
-
-    /// Whether a process works in the private folder: the tool starts there, and what it starts inherits it.
-    /// - Parameter sure: the tool ended by itself, so that one unreadable process of another program does not matter.
-    private func isRunning(in dir: String, sure: Bool) -> Bool {
-        switch openUse(dir) {
-        case .none: false
-        case .inUse: true
-        case .unknown: !sure
-        }
     }
 
     /// After an interruption: the tool may still run, because it is a process of its own.

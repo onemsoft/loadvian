@@ -124,6 +124,9 @@ public enum OptimizationCompatibility {
         Entry(platform: "iOS", version: "26.5", build: "23F73", deviceFamily: "iPhone", evidence: "V-2501, V-2504", verifiedOn: "2026-12-23"),
     ]
 
+    /// Runtime builds without which this function would have nothing to work on (M21).
+    public static var requiredBuilds: Set<String> { Set(entries.map(\.build)) }
+
     /// Exact match of all four; anything unknown is not verified.
     public static func isVerified(platform: String?, version: String?, build: String?, deviceFamily: String?) -> Bool {
         entries.contains { $0.platform == platform && $0.version == version && $0.build == build && $0.deviceFamily == deviceFamily }

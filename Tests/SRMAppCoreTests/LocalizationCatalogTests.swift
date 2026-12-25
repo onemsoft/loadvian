@@ -56,6 +56,19 @@ final class LocalizationCatalogTests: XCTestCase {
         for w in WorkloadCategory.allCases { XCTAssertNotNil(c["workload.category.\(w.rawValue)"], w.rawValue) }
     }
 
+    /// M21: every code the storage map, the recovery plan, the runtime card and the open apps can show.
+    func testStorageIntelligenceCodesAreLocalized() throws {
+        let c = try catalog()
+        var keys = StorageMapGroup.allCases.map { "map.group.\($0.rawValue)" }
+        keys += ["partial", "reported", "no_access", "not_read", "not_reached"].map { "map.state.\($0)" }
+        keys += RecoveryKind.allCases.flatMap { ["recovery.kind.\($0.rawValue)", "recovery.kind.\($0.rawValue).help"] }
+        keys += RecoveryRoute.allCases.map { "recovery.route.\($0.rawValue)" } + RecoveryLimit.allCases.map { "recovery.limit.\($0.rawValue)" }
+        keys += RecoveryPlan.Status.allCases.map { "recovery.status.\($0.rawValue)" }
+        keys += RuntimeUse.allCases.map { "sim.runtimes.use.\($0.rawValue)" } + RuntimeBlocker.allCases.map { "sim.runtimes.why.\($0.rawValue)" }
+        keys += QuitRefusal.allCases.map { "quit.refusal.\($0.rawValue)" } + BrowserIntegration.allCases.map { "quit.ai.\($0.rawValue)" }
+        for k in keys { XCTAssertNotNil(c[k], k) }
+    }
+
     /// M11: the app shows the advisor's English texts, translated; codes of other modules have their own keys.
     func testAdvisorTextsAreTheCatalogTexts() throws {
         let c = try catalog()

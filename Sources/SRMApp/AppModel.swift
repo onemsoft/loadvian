@@ -50,6 +50,9 @@ final class AppModel {
     /// True while the main window is on screen or the menu bar panel is open (foreground cadence).
     private(set) var isVisible = true
     private var windowVisible = true
+    /// False between closing the main window and opening it again. SwiftUI keeps a closed window with all its views, and each new
+    /// value lays them out again although nobody sees them (TD-4020): `RootView` drops its content instead.
+    private(set) var windowOpen = true
     private(set) var panelOpen = false
     /// Opens (or brings forward) the main window; provided by a SwiftUI view's `openWindow`.
     @ObservationIgnored var openMainWindow: (() -> Void)?
@@ -194,6 +197,7 @@ final class AppModel {
     @ObservationIgnored let cleanupApprovals = CleanupApprovalBook()
     /// M19: folders the user added, open apps, and totals of earlier scans.
     @ObservationIgnored let discovery = DiscoveryModel()
+    @ObservationIgnored let storageMap = StorageMapModel()
     @ObservationIgnored let openApps = OpenAppsModel()
     var storageGrowth = Showcase.isActive ? StorageGrowth() : StorageGrowth.load(AppModel.growthURL)
     @ObservationIgnored let cleanupSequence = CleanupSequence()
@@ -278,6 +282,10 @@ final class AppModel {
         updateVisibility()
     }
 
+    func setWindowOpen(_ open: Bool) {
+        if open != windowOpen { windowOpen = open }
+    }
+
     func setPanelOpen(_ open: Bool) {
         panelOpen = open
         updateVisibility()
@@ -293,6 +301,7 @@ final class AppModel {
     /// Navigates the main window to `destination`, opening and activating it if needed.
     func show(_ destination: Destination) {
         selection = destination
+        setWindowOpen(true)
         NSApp.setActivationPolicy(.regular)
         openMainWindow?()
         NSApp.activate()

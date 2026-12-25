@@ -28,7 +28,5 @@ public struct GuidedCleanup: Sendable, Hashable, Codable, Identifiable {
               effect: "Removes entries that are not used any more, and environments that uv keeps in its cache. uv creates those again when a project needs them."),
         .init(id: "swiftpm", name: "Swift packages", previewCommand: nil, command: "swift package purge-cache",
               effect: "Removes the whole shared download cache. The next resolve downloads the packages again."),
-        .init(id: "runtimes", name: "Simulator runtimes", previewCommand: "xcrun simctl runtime delete --notUsedSinceDays 90 --dry-run", command: nil,
-              effect: "Shows runtimes that were not used for 90 days. Remove one in Xcode under Settings > Components. Its simulators stop working until it is installed again."),
     ]
 }

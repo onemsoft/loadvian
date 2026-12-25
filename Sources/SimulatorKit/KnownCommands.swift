@@ -12,6 +12,8 @@ public enum KnownCommand: Sendable, CaseIterable {
     /// Phase 03: runtime disk images (size, state, mount) for storage reporting. Read-only listing;
     /// no other `simctl runtime` verb is ever issued.
     case simctlRuntimeListJSON
+    /// M21: the APFS containers with the use of each volume. Read-only and without root.
+    case diskutilAPFSList
 
     public var spec: CommandSpec {
         switch self {
@@ -27,6 +29,9 @@ public enum KnownCommand: Sendable, CaseIterable {
         case .simctlRuntimeListJSON:
             CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", "runtime", "list", "-j"],
                         label: "simctl runtime list", timeout: .seconds(30), maxStdoutBytes: 4 * 1024 * 1024)
+        case .diskutilAPFSList:
+            CommandSpec(executablePath: "/usr/sbin/diskutil", arguments: ["apfs", "list", "-plist"],
+                        label: "diskutil apfs list", timeout: .seconds(20), maxStdoutBytes: 4 * 1024 * 1024)
         }
     }
 }

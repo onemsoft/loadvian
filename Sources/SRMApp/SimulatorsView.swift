@@ -1,6 +1,7 @@
 import AppKit
 import IPCKit
 import LeaseKit
+import ProviderKit
 import SRMAppCore
 import SRMCore
 import StorageKit
@@ -727,52 +728,83 @@ private struct ManagedPoolCard: View {
 private struct RuntimesCard: View {
     @Environment(AppModel.self) private var model
 
-    struct Row: Identifiable {
-        let id: String
-        let name: String
-        let platform: String
-        let build: String
-        let available: Bool
-        let devices: Int
-        let reported: UInt64?
-    }
-
     var body: some View {
         Card {
             CardHeader(L("sim.runtimes.title"), help: L("sim.runtimes.note"))
             if let inv = model.simulators {
-                let sizes = Dictionary((model.storage?.runtimes.runtimes ?? []).map { ($0.runtimeIdentifier, $0.reportedBytes) },
-                                       uniquingKeysWith: { a, _ in a })
-                let rows = inv.runtimes.map { r in
-                    Row(id: r.identifier, name: r.name ?? r.identifier, platform: r.platform ?? "—",
-                        build: r.buildVersion ?? "—", available: r.availability == .available,
-                        devices: inv.devices.filter { $0.runtimeIdentifier == r.identifier }.count,
-                        reported: sizes[r.identifier].flatMap { $0.isValid ? $0.value : nil })
-                }
+                let listed: RuntimeDependencyModel? = model.storage?.runtimes
+                let rows = RuntimeAssessor.assess(inventory: inv, images: listed.map { $0.runtimes.flatMap(\.images) + $0.unmatchedImages },
+                                                  requiredBuilds: OptimizationCompatibility.requiredBuilds)
                 if rows.isEmpty {
                     EmptyStateView(symbol: "shippingbox", title: L("sim.runtimes.empty"), message: L("sim.runtimes.empty.message"))
                 } else {
-                    Table(rows) {
-                        TableColumn(L("col.name")) { Text($0.name).lineLimit(1).help($0.id) }
-                        TableColumn(L("col.platform")) { Text($0.platform) }.width(70)
-                        TableColumn(L("col.build")) { Text($0.build).font(DS.Font.mono) }.width(70)
-                        TableColumn(L("col.devices")) { Text(Fmt.count($0.devices)).monospacedDigit() }.width(55)
-                        TableColumn(L("col.reportedSize")) { r in
-                            Text(r.reported.map { Fmt.diskBytes($0) } ?? L("state.unknown")).monospacedDigit()
-                                .foregroundStyle(r.reported == nil ? .tertiary : .primary)
-                                .help(L("sim.summary.runtimeStorage.help"))
-                        }.width(min: 80, ideal: 95)
-                        TableColumn(L("col.availability")) { r in
-                            StatusPill(level: r.available ? .normal : .critical,
-                                       text: r.available ? L("sim.available") : L("sim.unavailable"), showsSymbol: false)
-                        }.width(min: 90, ideal: 100)
+                    VStack(spacing: 0) {
+                        ForEach(rows) { r in
+                            RuntimeRow(runtime: r, info: inv.runtimes.first { $0.identifier == r.runtimeIdentifier })
+                            if r.id != rows.last?.id { Divider() }
+                        }
                     }
-                    .quietTable().frame(minHeight: tableHeight(rows.count))
+                }
+                // Why there is no button here, and where the way is (M21).
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    Text(L("sim.runtimes.manage")).font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button(L("sim.runtimes.openXcode")) { Self.openXcode() }.disabled(Showcase.isActive || Self.xcode == nil)
+                        .help(L("sim.runtimes.openXcode.help"))
                 }
             } else {
                 LoadingStateView(text: L("state.loading"))
             }
         }
+    }
+
+    private static var xcode: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") }
+    private static func openXcode() {
+        guard let xcode else { return }
+        NSWorkspace.shared.openApplication(at: xcode, configuration: NSWorkspace.OpenConfiguration())
+    }
+}
+
+private struct RuntimeRow: View {
+    let runtime: RuntimeAssessment
+    let info: SimulatorRuntime?
+
+    private var level: StatusLevel {
+        switch runtime.use {
+        case .inUse: .normal
+        case .unused, .protected: .neutral
+        case .unavailable: .critical
+        case .unknown: .warning
+        }
+    }
+
+    /// What was found, not what follows from it. One sentence per fact that speaks against a removal.
+    private var why: String {
+        var out: [String] = []
+        if !runtime.devices.isEmpty {
+            out.append(L("sim.runtimes.usedBy", runtime.devices.prefix(4).formatted(.list(type: .and).locale(Loc.locale))
+                + (runtime.devices.count > 4 ? L("sim.runtimes.more", Fmt.count(runtime.devices.count - 4)) : "")))
+        }
+        out += runtime.blockers.filter { $0 != .deviceReference && $0 != .simulatorBooted }.map { L("sim.runtimes.why.\($0.rawValue)") }
+        if runtime.use == .unused { out.append(L("sim.runtimes.why.unused")) }
+        return out.joined(separator: " ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: DS.Space.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: DS.Space.s) {
+                    Text(info?.name ?? runtime.runtimeIdentifier).font(DS.Font.bodyStrong).lineLimit(1).help(runtime.runtimeIdentifier)
+                    if let b = info?.buildVersion ?? runtime.image?.build { Text(b).font(DS.Font.mono).foregroundStyle(.secondary) }
+                    StatusPill(level: level, text: L("sim.runtimes.use.\(runtime.use.rawValue)"), showsSymbol: false).fixedSize()
+                }
+                Text(why).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: DS.Space.s)
+            Text(runtime.reportedBytes.map { Fmt.diskBytes($0) } ?? L("state.unknown")).font(DS.Font.body).monospacedDigit().foregroundStyle(.secondary)
+                .help(L("sim.summary.runtimeStorage.help"))
+        }
+        .padding(.vertical, DS.Space.s)
+        .accessibilityElement(children: .combine)
     }
 }
 

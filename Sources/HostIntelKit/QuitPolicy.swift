@@ -13,6 +13,35 @@ public enum QuitRefusal: String, Sendable, Hashable, CaseIterable {
     case unknownKind = "unknown_kind"
     /// A program that is not part of the app runs below it, such as a shell, a build or a script.
     case workBelow = "work_below"
+    /// M21: the only foreign programs below a browser are known helpers of AI apps. They run as long as the browser does, so
+    /// they say nothing about whether an agent uses the browser right now. Still a refusal.
+    case aiIntegration = "ai_integration"
+}
+
+/// The three answers the user sees (M21-D).
+public enum QuitState: String, Sendable, Hashable, CaseIterable {
+    case safeToAsk = "safe_to_ask"
+    /// Known AI integration, activity unknown.
+    case aiIntegration = "ai_integration"
+    /// Active work, an unknown helper, or an app Loadvian does not offer.
+    case blocked
+}
+
+/// An AI app whose browser extension keeps a helper program running below the browser.
+public enum BrowserIntegration: String, Sendable, Hashable, CaseIterable, Comparable {
+    case claude, chatGPT = "chatgpt"
+
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+
+    /// Signatures of the helpers, read on the reference Mac on 2026-12-25. Claude Code can be such a helper too, but it is the same
+    /// program as a working session, so it is not in the list and counts as work.
+    static func of(_ s: CodeSigner) -> BrowserIntegration? {
+        switch (s.team, s.identifier) {
+        case ("Q6L2SF6YDW", "chrome-native-host"): .claude
+        case ("2DC432GLL2", "extension-host"): .chatGPT
+        default: nil
+        }
+    }
 }
 
 /// What macOS says about one open app.
@@ -38,12 +67,21 @@ public struct QuitAssessment: Sendable, Hashable {
     public var refusal: QuitRefusal?
     /// The app and the processes it started. Helpers that macOS started for it are missing, so it is a lower bound.
     public var memoryBytes: UInt64?
+    /// With `aiIntegration` only.
+    public var integrations: [BrowserIntegration]
 
-    public init(identity: ProcessIdentity? = nil, refusal: QuitRefusal? = nil, memoryBytes: UInt64? = nil) {
+    public init(identity: ProcessIdentity? = nil, refusal: QuitRefusal? = nil, memoryBytes: UInt64? = nil, integrations: [BrowserIntegration] = []) {
         self.identity = identity
         self.refusal = refusal
         self.memoryBytes = memoryBytes
+        self.integrations = integrations
     }
+
+    public var state: QuitState { refusal == nil ? .safeToAsk : refusal == .aiIntegration ? .aiIntegration : .blocked }
+
+    /// Large enough that the user should see why it is not offered, without asking for the whole list.
+    public static let significantBytes: UInt64 = 500_000_000
+    public var isSignificantRefusal: Bool { refusal != nil && refusal != .system && (memoryBytes ?? 0) >= Self.significantBytes }
 }
 
 public enum QuitPolicy {
@@ -61,10 +99,16 @@ public enum QuitPolicy {
     /// Browsers and mail that name another kind or none.
     static let known: Set<String> = ["com.apple.Safari", "com.apple.mail", "com.google.Chrome", "com.brave.Browser", "org.mozilla.firefox", "com.microsoft.edgemac", "com.operasoftware.Opera",
                                      "com.vivaldi.Vivaldi", "company.thebrowser.Browser"]
+    public static func isBrowser(_ id: String) -> Bool { known.contains(id) && id != "com.apple.mail" }
+    /// Who has to have signed a browser, where that was checked (2026-12-25). Safari is part of macOS and has no team.
+    static let browserTeams = ["com.google.Chrome": "EQHXZ8M8AV", "com.brave.Browser": "KL8N8XSYF4", "org.mozilla.firefox": "43AQ936H96"]
     static let system: Set<String> = ["com.apple.finder", "com.apple.dock", "com.apple.systempreferences", "com.apple.ActivityMonitor", "com.apple.loginwindow", "com.onemsoft.labs.loadvian"]
 
-    /// - Parameter processes: the process table read just now.
-    public static func assess(_ app: OpenApp, processes: [Int32: ProcessRecord], currentUID: UInt32, rules: ApplicationRules = .standard) -> QuitAssessment {
+    /// - Parameters:
+    ///   - processes: the process table read just now.
+    ///   - signer: who signed a running program. Without an answer nothing is recognized, which refuses as before.
+    public static func assess(_ app: OpenApp, processes: [Int32: ProcessRecord], currentUID: UInt32, rules: ApplicationRules = .standard,
+                              signer: (ProcessRecord) -> CodeSigner? = { _ in nil }) -> QuitAssessment {
         guard let p = processes[app.pid], p.uid == currentUID, let id = app.bundleIdentifier, let bundle = app.bundlePath, p.executablePath?.hasPrefix(bundle + "/") == true else {
             return QuitAssessment(identity: nil, refusal: .unidentified, memoryBytes: nil)
         }
@@ -84,7 +128,25 @@ public enum QuitPolicy {
         let sizes = ([p] + below).map { $0.footprintBytes.isValid ? $0.footprintBytes.value : nil }
         if !sizes.contains(nil) { out.memoryBytes = sizes.compactMap { $0 }.reduce(0) { $0 &+ $1 } }
         out.refusal = refusal(id, bundle: bundle, category: app.category, below: below, rules: rules)
+        guard out.refusal == nil || out.refusal == .workBelow, let team = browserTeams[id] else { return out }
+        if let s = signer(p), s.team != team || s.identifier != id {
+            // Something else under the name of a browser.
+            out.refusal = .unidentified
+        } else if out.refusal == .workBelow, signer(p) != nil {
+            let foreign = below.filter { !isOwn($0, bundle, rules) }
+            // A helper that runs something itself is doing work.
+            let found = foreign.map { h in children[h.identity.pid] == nil ? signer(h).flatMap(BrowserIntegration.of) : nil }
+            if !found.contains(nil) {
+                out.refusal = .aiIntegration
+                out.integrations = Set(found.compactMap { $0 }).sorted()
+            }
+        }
         return out
+    }
+
+    private static func isOwn(_ p: ProcessRecord, _ bundle: String, _ rules: ApplicationRules) -> Bool {
+        guard let path = p.executablePath else { return false }
+        return path.hasPrefix(bundle + "/") || rules.systemPathPrefixes.contains { path.hasPrefix($0) }
     }
 
     private static func refusal(_ id: String, bundle: String, category: String?, below: [ProcessRecord], rules: ApplicationRules) -> QuitRefusal? {
@@ -100,11 +162,7 @@ public enum QuitPolicy {
             }
         }
         if has(developer) || category == "public.app-category.developer-tools" { return .developerTool }
-        let own = below.allSatisfy { p in
-            guard let path = p.executablePath else { return false }
-            return path.hasPrefix(bundle + "/") || rules.systemPathPrefixes.contains { path.hasPrefix($0) }
-        }
-        if !own { return .workBelow }
+        if !below.allSatisfy({ isOwn($0, bundle, rules) }) { return .workBelow }
         return category.map(ordinary.contains) == true || known.contains(id) || category?.hasSuffix("-games") == true ? nil : .unknownKind
     }
 }

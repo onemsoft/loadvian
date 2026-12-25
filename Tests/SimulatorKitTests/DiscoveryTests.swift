@@ -27,7 +27,8 @@ final class DiscoveryTests: XCTestCase {
                                       "mount", "unmount", "dyld_shared_cache", "match", "pair", "upgrade"]
         for c in KnownCommand.allCases {
             XCTAssertTrue(forbidden.isDisjoint(with: c.spec.arguments), "\(c) must be read-only")
-            XCTAssertTrue(c.spec.executablePath.hasPrefix("/usr/bin/"))
+            XCTAssertTrue(c.spec.executablePath.hasPrefix("/usr/bin/") || c.spec.executablePath == "/usr/sbin/diskutil")
+            if c.spec.executablePath.hasSuffix("diskutil") { XCTAssertEqual(c.spec.arguments, ["apfs", "list", "-plist"]) }
             // The only permitted `simctl runtime` form is the listing.
             if let i = c.spec.arguments.firstIndex(of: "runtime") {
                 XCTAssertEqual(Array(c.spec.arguments[i...]), ["runtime", "list", "-j"], "\(c)")

@@ -7,7 +7,7 @@ import SwiftUI
 struct StorageView: View {
     @Environment(AppModel.self) private var model
     /// The Storage page, one of its two ways to a cleanup, or the folders the user added.
-    private enum Mode { case overview, smart, review, discover }
+    private enum Mode { case overview, smart, review, discover, map }
     @State private var mode = Mode.overview
 
     var body: some View {
@@ -18,6 +18,8 @@ struct StorageView: View {
                 CleanupReviewPage(review: review) { mode = .overview }
             } else if mode == .discover {
                 DiscoveryPage { mode = .overview }
+            } else if mode == .map {
+                StorageMapPage(smart: { mode = .smart }) { mode = .overview }
             } else {
                 overview
             }
@@ -61,6 +63,7 @@ struct StorageView: View {
                 DashboardCard(inventory: inv, dashboard: dashboard)
                 ReviewEntry(review: review, smart: { mode = .smart }) { mode = .review }
                 VolumeCard()
+                if !model.isDemo { mapLink }
                 if !model.isDemo { aiLink }
                 if !model.isDemo { StorageGrowthCard(growth: model.storageGrowth) }
                 PackageCachesCard(inventory: inv)
@@ -73,6 +76,7 @@ struct StorageView: View {
                                    actionTitle: L("storage.scan")) { model.scanDeveloperStorage() }.surface()
                 }
                 if !model.isDemo {
+                    mapLink
                     discoverLink
                     aiLink
                 }
@@ -92,6 +96,14 @@ struct StorageView: View {
                             unreadable: model.cleanupHistoryUnreadable, retention: model.cleanupExecutionEnabled)
             }
         }
+    }
+
+    private var mapLink: some View {
+        LinkRow(title: L("map.title"), detail: L("map.link")) { mode = .map } leading: {
+            Image(systemName: "square.grid.3x3.topleft.filled").font(.system(size: 15)).foregroundStyle(DS.Palette.accent).frame(width: 28)
+        } trailing: { EmptyView() }
+        .padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.xs)
+        .surface()
     }
 
     private var discoverLink: some View {

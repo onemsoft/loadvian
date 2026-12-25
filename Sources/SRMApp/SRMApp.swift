@@ -11,11 +11,12 @@ struct SimulatorResourceManagerApp: App {
 
     var body: some Scene {
         Window(SRMIdentity.productName, id: "main") {
-            RootView()
+            Group {
+                if model.windowOpen { RootView().id(model.languageCode) } else { Color.clear }
+            }
                 .environment(model)
                 .environment(\.locale, Loc.locale)
                 .tint(DS.Brand.accent)
-                .id(model.languageCode)
                 .frame(minWidth: 920, minHeight: 600)
                 .onAppear {
                     model.start()
@@ -94,6 +95,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated { AppModel.shared.setVisible(Self.mainWindowVisible(excluding: nil)) }
             })
         }
+        // However the window comes back: the panel, the Dock, the Window menu or a notification.
+        observers.append(center.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { note in
+            let window = note.object as? NSWindow
+            MainActor.assumeIsolated { if let window, Self.isDashboard(window) { AppModel.shared.setWindowOpen(true) } }
+        })
         observers.append(center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
             let closing = note.object as? NSWindow
             MainActor.assumeIsolated {
@@ -103,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     NSApp.setActivationPolicy(.accessory)
                 }
                 AppModel.shared.setVisible(Self.mainWindowVisible(excluding: closing))
+                if Self.isDashboard(closing) { AppModel.shared.setWindowOpen(false) }
             }
         })
     }
@@ -136,6 +143,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static func isMainContentWindow(_ w: NSWindow) -> Bool {
         w.styleMask.contains(.titled) && !(w is NSPanel) && w.canBecomeMain
     }
+
+    /// The main window, not Settings. SwiftUI names it after its scene.
+    private static func isDashboard(_ w: NSWindow) -> Bool { isMainContentWindow(w) && w.identifier?.rawValue.hasPrefix("main") == true }
 
     private static func anyMainWindowVisible(excluding: NSWindow?) -> Bool {
         NSApp.windows.contains { $0 !== excluding && $0.isVisible && isMainContentWindow($0) }

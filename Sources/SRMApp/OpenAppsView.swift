@@ -13,6 +13,7 @@ final class OpenAppsModel {
         var id: Int32
         var name: String
         var assessment: QuitAssessment
+        var isBrowser = false
     }
 
     struct Outcome: Equatable {
@@ -30,6 +31,13 @@ final class OpenAppsModel {
     var quitting: Int32?
     var outcome: Outcome?
 
+    private nonisolated static let signatures = RunningCodeSigner()
+
+    private nonisolated static func assess(_ apps: [OpenApp]) -> [Int32: QuitAssessment] {
+        let (table, uid) = table()
+        return Dictionary(apps.map { ($0.pid, QuitPolicy.assess($0, processes: table, currentUID: uid, signer: signatures.signer)) }, uniquingKeysWith: { a, _ in a })
+    }
+
     private nonisolated static func table() -> ([Int32: ProcessRecord], UInt32) {
         let probe = DarwinProcessProbe()
         guard case .success(let pids) = probe.listPIDs() else { return ([:], probe.currentUID) }
@@ -46,8 +54,10 @@ final class OpenAppsModel {
     func refresh() async {
         guard !Showcase.isActive else { return }
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid() }
-        let (table, uid) = await Task.detached(priority: .utility) { Self.table() }.value
-        rows = apps.map { Row(id: $0.processIdentifier, name: $0.localizedName ?? "", assessment: QuitPolicy.assess(Self.open($0), processes: table, currentUID: uid)) }
+        let open = apps.map(Self.open)
+        let found = await Task.detached(priority: .utility) { Self.assess(open) }.value
+        rows = apps.map { Row(id: $0.processIdentifier, name: $0.localizedName ?? "", assessment: found[$0.processIdentifier] ?? QuitAssessment(refusal: .unidentified),
+                                isBrowser: $0.bundleIdentifier.map(QuitPolicy.isBrowser) ?? false) }
             .sorted { ($0.assessment.memoryBytes ?? 0, $1.name) > ($1.assessment.memoryBytes ?? 0, $0.name) }
     }
 
@@ -57,11 +67,11 @@ final class OpenAppsModel {
         quitting = row.id
         Task {
             var o = Outcome(name: row.name, result: .changed, bytesBefore: row.assessment.memoryBytes, usedBefore: used())
-            let (table, uid) = await Task.detached(priority: .userInitiated) { Self.table() }.value
             // The same process as shown, and still nothing that speaks against it.
             if let app = NSRunningApplication(processIdentifier: row.id), !app.isTerminated {
-                let now = QuitPolicy.assess(Self.open(app), processes: table, currentUID: uid)
-                if now.refusal == nil, now.identity != nil, now.identity == row.assessment.identity {
+                let open = Self.open(app)
+                let now = await Task.detached(priority: .userInitiated) { Self.assess([open])[open.pid] ?? QuitAssessment(refusal: .unidentified) }.value
+                if !app.isTerminated, now.refusal == nil, now.identity != nil, now.identity == row.assessment.identity {
                     o.result = app.terminate() ? .stillOpen : .notSent
                     if o.result == .stillOpen {
                         for _ in 0..<60 where !app.isTerminated { try? await Task.sleep(for: .milliseconds(500)) }
@@ -88,6 +98,8 @@ struct OpenAppsCard: View {
     var body: some View {
         let m = model.openApps
         let shown = m.rows.filter { all || $0.assessment.refusal == nil }
+        // Large apps that are not offered say why, without "Show all" (M21).
+        let large = all ? [] : Array(m.rows.filter(\.assessment.isSignificantRefusal).prefix(5))
         Card {
             CardHeader(title: L("quit.title"), help: L("quit.help")) {
                 Toggle(L("quit.showAll"), isOn: $all).toggleStyle(.checkbox).font(DS.Font.caption)
@@ -100,6 +112,15 @@ struct OpenAppsCard: View {
                 ForEach(shown.prefix(all ? 40 : 8)) { r in
                     row(r, m)
                     if r.id != shown.prefix(all ? 40 : 8).last?.id { Divider() }
+                }
+            }
+            if !large.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(L("quit.large.title")).font(DS.Font.label).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                    ForEach(large) { r in
+                        row(r, m)
+                        if r.id != large.last?.id { Divider() }
+                    }
                 }
             }
         }
@@ -120,6 +141,17 @@ struct OpenAppsCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.name).font(DS.Font.body).lineLimit(1)
                 if let why = r.assessment.refusal { Text(L("quit.refusal.\(why.rawValue)")).font(DS.Font.caption).foregroundStyle(.secondary) }
+                if r.assessment.state == .aiIntegration {
+                    Text(L("quit.ai.risk", r.assessment.integrations.map { L("quit.ai.\($0.rawValue)") }.formatted(.list(type: .and).locale(Loc.locale)), r.name))
+                        .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if r.assessment.refusal != nil, r.isBrowser {
+                    DisclosureGroup(L("quit.browser.guide")) {
+                        Text(L("quit.browser.steps")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(DS.Font.caption)
+                }
             }
             Spacer()
             Text(r.assessment.memoryBytes.map { "≥ " + Fmt.bytes($0) } ?? "—").font(DS.Font.body).monospacedDigit().foregroundStyle(.secondary).help(L("quit.memory.help"))
