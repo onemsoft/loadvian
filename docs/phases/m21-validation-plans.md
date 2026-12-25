@@ -1,6 +1,6 @@
 # M21: plans for the physical checks
 
-Status: **V-2505 and V-4008 were run on 2026-12-25 with the PO's approval (results below). V-4009, V-4010, V-4012 and V-4013 are prepared; none of them was run.** The order is in `docs/phases/m21-production-readiness.md`. Synthetic tests are no physical evidence. Each run needs the Product Owner's approval for the exact object named in it.
+Status: **V-2505 and V-4008 were run on 2026-12-25 with the PO's approval (results below). V-4013 was run on 2026-12-25 as well (result below). V-4009, V-4010 and V-4012 are prepared; none of them was run.** The order is in `docs/phases/m21-production-readiness.md`. Synthetic tests are no physical evidence. Each run needs the Product Owner's approval for the exact object named in it.
 
 Common rules: development build, isolated service (`--test-namespace --state-dir --runtime-dir`), normal memory pressure, no other build, evidence written once into a new folder below `build/validation/`, stop at the first unexpected result, no repetition of a failed step without a new approval.
 
@@ -32,6 +32,20 @@ Common rules: development build, isolated service (`--test-namespace --state-dir
 - **Refusals first:** booted; wrong code; code after 120 s; wrong UDID; a lease on the device.
 - **Interruption:** the command is ended while it waits for `simctl erase`; `loadvian cleanup recover` must leave the operation open, and only the user's own release ends the hold.
 - **Passed when:** the same UDID is Shutdown and empty, every other simulator is there with its size, free space measured.
+
+**Result, 2026-12-25 (development build of `f80125b`, isolated service, evidence in `build/validation-m21/v4013/`, not in git): passed, with two refusals not checked physically.**
+
+| Check | Result |
+|---|---|
+| iPad: optimization ended in the middle, restart, `recover` (H) | standard state again |
+| Three rounds of optimize and restore (I) | iPad 3 of 3; iPhone 3 of 3 in the second run. The first iPhone run failed: right after the very first start of the new simulator the result was `partial` (TD-4027), and the test stopped because nothing was left to do |
+| Reset through the real command, code typed by the Product Owner | iPhone (five times, see below) and iPad: done; the value written before was gone, same UDID, Shutdown |
+| Command ended with SIGKILL during `simctl erase` (iPad) | the operation stayed open (`simulator_operation_unknown`), also after a restart of the service; a new reset was refused (`cleanup_reservation_conflict`); the user released it with a code; the next reset worked |
+| Refused | booted; unknown UDID; no terminal; wrong text instead of the code (typed by the agent in a pseudo terminal, which cancels and approves nothing) |
+| **Not checked physically** | a code typed after 120 s (the right code was typed at once in both attempts, so two resets more were done instead); a real lease on the simulator (the test namespace does not enroll real devices). Both are covered by automated tests only |
+| Other simulators and runtimes | the three personal simulators with the same size and state, both runtimes Ready; both disposable simulators deleted |
+
+**Found:** the real service refused every hold for `loadvian maintenance` and `loadvian artifacts`, because its list of trusted commands named only `cleanup`; the tests had used a service that trusts every caller. Fixed in `f80125b` (D-437).
 
 ## V-4010: build output of real projects
 

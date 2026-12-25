@@ -11,7 +11,7 @@ Bu belge bir silme, indirme, imza, kurulum veya yayın izni değildir. Üç yetk
 | Sıra | İş | Kim | Onay | Durum |
 |---|---|---|---|---|
 | 1 | Kod paketi: TD-4021, TD-4022, TD-4028 (N-1 ve Git index), V-4009 ve V-4010 için deneme yolu | Claude | verildi (D-436) | geliştirildi, hedefli testler geçti; bağımsız incelemesi 7. adımda |
-| 2 | V-4013: iki geçici iOS 27.2 simülatörü (iPhone, iPad) | Claude; kodu ürün sahibi yazar | ayrı | bekliyor |
+| 2 | V-4013: iki geçici iOS 27.2 simülatörü (iPhone, iPad) | Claude; kodu ürün sahibi yazar | verildi | **geçti** (2026-12-25); geç kod ve gerçek kiralama yalnızca otomatik testlerle doğrulandı |
 | 3 | V-4010: SwiftPM, sonra Xcode, sonra Next.js | Claude; kodu ürün sahibi yazar | her biri ayrı | bekliyor |
 | 4 | V-4009: ayrı geçici runtime | Claude; kodu ürün sahibi yazar | indirme ve kaldırma ayrı ayrı | bekliyor |
 | 5 | Yetki kararları: her sağlayıcı kendi kanıtıyla | Ürün sahibi | her yetki ayrı | bekliyor |
@@ -36,7 +36,7 @@ Güvenlik için önemli bir bulgu çıkmadıkça tam denetim tekrarlanmaz. 8. ad
 | **V-4009 yolu** | `maintenance remove-runtime <id> --trial-runtime <id>:<build> --socket <yalıtılmış>`: yalnızca geliştirme derlemesi, tek görüntü ve tek build, kurulu servis çalışmıyorken; iOS 26.5 ve 27.2 hiçbir zaman | `testARuntimeTrialIsExactlyOneImage` |
 | **V-4010 yolu** | İşaretli deneme klasörünün içindeki projeler (`--test-home`) | `testTheCommandRemovesOnlyInATestHome` |
 
-**Aday:** `f308b960fa40355b2189053b9ae53323a5847794`. Sonraki commit'ler yalnızca belgedir. Etkilenen modüllerin hedefli testleri (StorageKit, SRMAppCore, SRMCLI, SRMMCP ve servisin temizlik testleri): 637 geçti, 14 atlandı, 0 başarısız. Yayın derlemesi (release) hatasız. Bu bir tam regresyon değildir; o, nihai adayda bir kez yapılacak.
+**Aday:** `f80125b` (V-4013 sırasında bulunan servis hatası D-437 ile düzeltildi; önceki aday `f308b96`). Sonraki commit'ler yalnızca belgedir. Etkilenen modüllerin hedefli testleri (StorageKit, SRMAppCore, SRMCLI, SRMMCP ve servisin temizlik testleri): 637 geçti, 14 atlandı, 0 başarısız. Yayın derlemesi (release) hatasız. Bu bir tam regresyon değildir; o, nihai adayda bir kez yapılacak.
 
 ## 3. Next.js: ne korunur, ne korunmaz
 
