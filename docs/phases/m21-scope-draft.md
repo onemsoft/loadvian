@@ -1,6 +1,6 @@
 # M21 — Storage Recovery & Resource Intelligence: draft scope
 
-Status: **draft for the Product Owner, 2026-12-25. Not accepted, not started, nothing implemented.** No decision, gate or limit changes through this file. IDs are given only when the scope is accepted.
+Status: **superseded on 2026-12-25:** the Product Owner approved a revised scope (D-423); result in `m21-report.md`. Kept as it was written: No decision, gate or limit changes through this file. IDs are given only when the scope is accepted.
 
 Basis: use of the signed 1.5.0 on the reference Mac and a read-only measurement on 2026-12-25 (`v1.5.0-daily-use.md`).
 Labels: [V] verified in source or measured, [A] assumption, [P] proposal, [O] open.
