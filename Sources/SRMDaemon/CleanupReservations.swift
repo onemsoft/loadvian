@@ -163,7 +163,12 @@ public final class CleanupReservationBook: @unchecked Sendable {
                 throw LeaseFailure(.invalidIdentifier, ["field": "target"])
             }
         case .derivedData:
-            guard p.operation == .cleanPackageCache ? PackageTool(rawValue: p.target)?.support == .native : isProjectDirectoryName(p.target) else { throw LeaseFailure(.invalidIdentifier, ["field": "target"]) }
+            let known = switch p.operation {
+            case .cleanPackageCache: PackageTool(rawValue: p.target)?.support == .native
+            case .deleteDeveloperArtifact: ArtifactTarget.isHoldTarget(p.target)
+            default: isProjectDirectoryName(p.target)
+            }
+            guard known else { throw LeaseFailure(.invalidIdentifier, ["field": "target"]) }
         }
     }
 
@@ -187,6 +192,9 @@ public final class CleanupReservationBook: @unchecked Sendable {
             // M9: an unleased, idle managed simulator may be optimized; it is never deleted by cleanup.
             if facts.managedDevices.contains(p.target), !p.operation.isOptimization { throw LeaseFailure(.cleanupTargetManaged) }
             if facts.leasedDevice || facts.deviceBusy { throw LeaseFailure(.cleanupActiveWork, ["kind": "device"]) }
+            if p.operation.coversAllSimulators, facts.activeWorkloads > 0 {
+                throw LeaseFailure(.cleanupActiveWork, ["kind": "workload", "count": String(facts.activeWorkloads)])
+            }
         case .derivedData:
             if facts.activeWorkloads > 0 {
                 throw LeaseFailure(.cleanupActiveWork, ["kind": "workload", "count": String(facts.activeWorkloads)])
@@ -200,6 +208,10 @@ public final class CleanupReservationBook: @unchecked Sendable {
             if entries.values.contains(where: { $0.reservation.kind == p.kind && $0.reservation.target == p.target }) {
                 throw LeaseFailure(.cleanupReservationConflict)
             }
+            // M21: the removal of a runtime and any other work on a simulator exclude each other.
+            if p.kind == .simulator, entries.values.contains(where: {
+                $0.reservation.kind == .simulator && (p.operation.coversAllSimulators || $0.reservation.operation.coversAllSimulators)
+            }) { throw LeaseFailure(.cleanupReservationConflict, ["reason": "simulator_operation"]) }
             // M9: one optimization at a time on this Mac (each one boots or restarts a simulator).
             if p.operation.isOptimization, entries.values.contains(where: { $0.reservation.operation.isOptimization }) {
                 throw LeaseFailure(.cleanupReservationConflict, ["reason": "optimization_in_progress"])
@@ -413,7 +425,7 @@ public final class CleanupReservationBook: @unchecked Sendable {
         return lock.withLock {
             pruneLocked(now)
             if loadFailed { return "ledger_unavailable" }
-            return entries.values.contains { $0.reservation.kind == .derivedData } ? "cleanup_in_progress" : nil
+            return entries.values.contains { $0.reservation.kind == .derivedData || $0.reservation.operation.coversAllSimulators } ? "cleanup_in_progress" : nil
         }
     }
 
@@ -423,6 +435,18 @@ public final class CleanupReservationBook: @unchecked Sendable {
 
     /// The ledger could not be read: any simulator may have an unresolved operation (M9-R1).
     public var isUnavailable: Bool { lock.withLock { loadFailed } }
+
+    /// A runtime is being removed: no simulator may be given out (M21).
+    public func blocksEveryDevice() -> Bool {
+        let now = clock.now().monotonicNanoseconds
+        return lock.withLock {
+            pruneLocked(now)
+            return loadFailed || entries.values.contains { $0.reservation.operation.coversAllSimulators }
+        }
+    }
+
+    /// The operation of a current entry; nil when there is none.
+    public func operation(_ id: String) -> CleanupReservationOperation? { lock.withLock { entries[id]?.reservation.operation } }
 
     /// Why participating work on this device waits, or nil. An optimization hold uses `device_busy`, which
     /// every supported client decodes and treats as retryable (M9), and so does an unreadable ledger.
@@ -434,7 +458,7 @@ public final class CleanupReservationBook: @unchecked Sendable {
         return lock.withLock {
             pruneLocked(now)
             guard let e = entries.values.first(where: {
-                $0.reservation.kind == .simulator && $0.reservation.target.uppercased() == target
+                $0.reservation.kind == .simulator && ($0.reservation.target.uppercased() == target || $0.reservation.operation.coversAllSimulators)
             }) else {
                 return loadFailed && whenUnavailable ? LeaseFailure(.deviceBusy, ["reason": "ledger_unavailable"]) : nil
             }

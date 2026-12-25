@@ -1,0 +1,257 @@
+import Darwin
+import Foundation
+@testable import StorageKit
+import XCTest
+
+/// M21-F and G: recognition, eligibility and removal of build output in synthetic projects inside a temporary folder.
+final class DeveloperArtifactTests: XCTestCase {
+    var root = ""
+    let later = Date().addingTimeInterval(7_200)
+
+    override func setUpWithError() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("art-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        let r = try XCTUnwrap(realpath(d.path, nil))
+        root = String(cString: r)
+        free(r)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(atPath: root) }
+
+    func write(_ path: String, _ text: String = "x") throws {
+        let u = URL(fileURLWithPath: root + "/" + path)
+        try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: u)
+    }
+
+    func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: root + "/" + path) }
+
+    func swift(_ p: String = "pkg") throws -> ArtifactTarget {
+        try write(p + "/Package.swift")
+        try write(p + "/.build/workspace-state.json", #"{"version": 7, "object": {"dependencies": []}}"#)
+        try write(p + "/.build/.lock")
+        try write(p + "/.build/arm64-apple-macosx/debug/App.build/main.o", String(repeating: "o", count: 9_000))
+        try write(p + "/.build/notes.log", "kept by a person")
+        return .init(provider: .swiftPM, project: root + "/" + p, container: root + "/" + p + "/.build", name: "arm64-apple-macosx")
+    }
+
+    func next(_ p: String = "web") throws -> ArtifactTarget {
+        try write(p + "/package.json", #"{"dependencies": {"next": "16.0.0"}}"#)
+        try write(p + "/.next/build-manifest.json", #"{"pages": {}}"#)
+        try write(p + "/.next/package.json", "{}")
+        try write(p + "/.next/server/a.js", String(repeating: "j", count: 9_000))
+        try write(p + "/.next/static/b.js")
+        return .init(provider: .nextJS, project: root + "/" + p, container: root + "/" + p, name: ".next")
+    }
+
+    func xcode(_ p: String = "ios") throws -> ArtifactTarget {
+        try write(p + "/App.xcodeproj/project.pbxproj")
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["WorkspacePath": root + "/" + p + "/App.xcodeproj"], format: .xml, options: 0)
+        try write(p + "/dd/info.plist", String(decoding: plist, as: UTF8.self))
+        try write(p + "/dd/Build/Products/Debug-iphonesimulator/App.app/App")
+        let db = root + "/" + p + "/dd/Build/Intermediates.noindex/XCBuildData/build.db"
+        try write(p + "/dd/Build/Intermediates.noindex/XCBuildData/x")
+        var header = Data("SQLite format 3\0".utf8) + Data(count: 84)
+        (header[18], header[19]) = (1, 1)
+        try header.write(to: URL(fileURLWithPath: db))
+        return .init(provider: .xcodeBuild, project: root + "/" + p, container: root + "/" + p + "/dd", name: "Build")
+    }
+
+    func guardian(_ use: OpenUse = .none, busy: String? = nil, now: Date? = nil) -> ArtifactGuard {
+        let t = now ?? later
+        return ArtifactGuard(openUse: { _ in use }, busy: { _ in busy }, now: { t })
+    }
+
+    func all() throws -> [ArtifactTarget] { try [swift(), next(), xcode()] }
+
+    // MARK: - Recognition
+
+    func testWhatTheToolsWroteIsRecognized() throws {
+        for t in try all() {
+            XCTAssertEqual(ArtifactRecognizer.targets(in: t.project), [t])
+            let r = guardian().review(t)
+            XCTAssertEqual(r.blockers, [], t.provider.rawValue)
+            XCTAssertTrue(r.isEligible)
+            XCTAssertGreaterThan(try XCTUnwrap(r.allocatedBytes), 0)
+            XCTAssertTrue(ArtifactTarget.isHoldTarget(t.holdTarget))
+            XCTAssertFalse(t.holdTarget.contains("/"))
+        }
+    }
+
+    func testANameOrAGitIgnoreIsNoProof() throws {
+        try write("a/.gitignore", ".next\n.build\nbuild\n")
+        try write("a/.next/x")
+        try write("a/.build/arm64-apple-macosx/debug/x")
+        try write("a/build/x")
+        XCTAssertEqual(ArtifactRecognizer.targets(in: root + "/a"), [])
+        // One piece of evidence missing at a time.
+        let cases: [(() throws -> ArtifactTarget, String)] = [
+            (swift, "Package.swift"), (swift, ".build/workspace-state.json"), (swift, ".build/.lock"), (swift, ".build/arm64-apple-macosx/debug"),
+            (next, "package.json"), (next, ".next/build-manifest.json"), (next, ".next/server"),
+            (xcode, "App.xcodeproj"), (xcode, "dd/info.plist"), (xcode, "dd/Build/Intermediates.noindex/XCBuildData/build.db"),
+        ].map { f, p in ({ try f("case-" + UUID().uuidString) }, p) }
+        for (make, piece) in cases {
+            let t = try make()
+            try FileManager.default.removeItem(atPath: t.project + "/" + piece)
+            XCTAssertEqual(ArtifactRecognizer.targets(in: t.project), [], piece)
+            XCTAssertFalse(guardian().review(t).isEligible, piece)
+        }
+    }
+
+    func testDerivedDataOfAnotherProjectIsNotOurs() throws {
+        let t = try xcode()
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["WorkspacePath": "/elsewhere/App.xcodeproj"], format: .xml, options: 0)
+        try plist.write(to: URL(fileURLWithPath: t.container + "/info.plist"))
+        XCTAssertEqual(ArtifactRecognizer.targets(in: t.project), [])
+    }
+
+    // MARK: - Eligibility
+
+    func testWhatStopsEveryKind() throws {
+        for t in try all() {
+            func blockers(_ g: ArtifactGuard) -> [ArtifactBlocker] { g.review(t).blockers }
+            XCTAssertEqual(blockers(guardian(.inUse)), [.inUse])
+            XCTAssertEqual(blockers(guardian(.unknown)), [.useUnknown])
+            XCTAssertEqual(blockers(guardian(busy: "x")), [.toolRunning])
+            XCTAssertEqual(blockers(guardian(busy: "toolchain_unverified")), [.toolchainUnverified])
+            XCTAssertEqual(blockers(guardian(now: Date())), [.recentActivity])
+            let folder = String(t.path.dropFirst(root.count + 1))
+            let inside = folder + (t.provider == .nextJS ? "/server/" : t.provider == .swiftPM ? "/debug/" : "/Products/")
+            for (name, expected) in [("App.ipa", ArtifactBlocker.distribution), ("data.sqlite", .protectedContent), ("work.patch", .protectedContent), (".env", .protectedContent), ("Old.xcarchive/x", .protectedContent), ("App.app.dSYM/x", .distribution)] {
+                try write(inside + name)
+                XCTAssertTrue(blockers(guardian()).contains(expected), "\(t.provider.rawValue) \(name)")
+                try FileManager.default.removeItem(atPath: root + "/" + inside + name.split(separator: "/")[0])
+            }
+            try write(folder + "/my notes.txt")
+            XCTAssertEqual(blockers(guardian()), [.unexpectedContent], "a file of the user on the first level")
+        }
+    }
+
+    func testTrackedOrUnclearGitStops() throws {
+        let t = try next()
+        try write("web/.git/HEAD", "ref: refs/heads/main")
+        XCTAssertTrue(guardian().review(t).isEligible, "a repository without an index tracks nothing")
+        var index = Data("DIRC".utf8) + Data([0, 0, 0, 2, 0, 0, 0, 1])
+        index += Data(".next/server/a.js\0".utf8)
+        try index.write(to: URL(fileURLWithPath: root + "/web/.git/index"))
+        XCTAssertEqual(guardian().review(t).blockers, [.trackedByGit])
+        try Data("DIRC".utf8).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
+        XCTAssertEqual(guardian().review(t).blockers, [.gitUnknown])
+    }
+
+    func testAServerBuildAndLinksStop() throws {
+        let t = try next()
+        try write("web/.next/standalone/server.js")
+        XCTAssertEqual(guardian().review(t).blockers, [.distribution])
+        let s = try swift()
+        try FileManager.default.moveItem(atPath: s.path, toPath: root + "/moved")
+        try FileManager.default.createSymbolicLink(atPath: s.path, withDestinationPath: root + "/moved")
+        XCTAssertFalse(guardian().review(s).isEligible)
+        XCTAssertFalse(guardian().review(.init(provider: .swiftPM, project: root + "/pkg", container: root + "/pkg/../pkg/.build", name: "arm64-apple-macosx")).isEligible)
+    }
+
+    func testABuildThatHoldsItsLockStops() throws {
+        let t = try swift()
+        let fd = open(t.container + "/.lock", O_RDONLY)
+        defer { close(fd) }
+        XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0)
+        XCTAssertEqual(guardian().review(t).blockers, [.toolRunning])
+    }
+
+    // MARK: - Removal
+
+    func approved(_ t: ArtifactTarget) throws -> ArtifactIdentity { try XCTUnwrap(guardian().review(t).identity) }
+
+    func testOnlyTheApprovedFolderGoes() throws {
+        for t in try all() {
+            let id = try approved(t)
+            var list: Data?
+            let r = ArtifactRemover(guardian()).remove(id, token: "cln_1", saveManifest: { list = $0; return true }, commit: { true })
+            guard case .removed(let s) = r else { return XCTFail("\(t.provider.rawValue) \(r)") }
+            XCTAssertEqual(s.failed, 0)
+            XCTAssertNotNil(BuildManifest(try XCTUnwrap(list), digest: id.content.digest), "the saved list is the approved one")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: t.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: t.container + "/" + StagingArea.name), "nothing of Loadvian stays in the project")
+        }
+        for kept in ["pkg/Package.swift", "pkg/.build/notes.log", "pkg/.build/workspace-state.json", "web/package.json", "ios/App.xcodeproj/project.pbxproj", "ios/dd/info.plist"] { XCTAssertTrue(exists(kept), kept) }
+    }
+
+    func testAChangeAfterTheApprovalStops() throws {
+        let changes: [(String, (ArtifactTarget) throws -> Void)] = [
+            ("a new file", { try Data("n".utf8).write(to: URL(fileURLWithPath: $0.path + "/server/new.js")) }),
+            ("another folder with the name", { t in
+                try FileManager.default.copyItem(atPath: t.path, toPath: t.path + "-copy")
+                try FileManager.default.removeItem(atPath: t.path)
+                try FileManager.default.moveItem(atPath: t.path + "-copy", toPath: t.path)
+            }),
+            ("a changed project", { try Data(#"{"dependencies": {"next": "17.0.0"}}"#.utf8).write(to: URL(fileURLWithPath: $0.project + "/package.json")) }),
+        ]
+        for (n, (name, change)) in changes.enumerated() {
+            let t = try next("web\(n)")
+            let id = try approved(t)
+            try change(t)
+            let r = ArtifactRemover(guardian()).remove(id, token: "cln_1", saveManifest: { _ in true }, commit: { true })
+            XCTAssertEqual(r, .refused("content_changed"), name)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: t.path + "/server/a.js"))
+        }
+    }
+
+    func testAUseThatIsFoundLatePutsTheFolderBack() throws {
+        let t = try next()
+        let id = try approved(t)
+        // Quiet for the project, in use once the folder is sealed in staging.
+        let time = later
+        let g = ArtifactGuard(openUse: { $0.contains(StagingArea.name) ? .inUse : .none }, busy: { _ in nil }, now: { time })
+        XCTAssertEqual(ArtifactRemover(g).remove(id, token: "cln_1", saveManifest: { _ in true }, commit: { true }), .restored("open_files"))
+        XCTAssertTrue(exists("web/.next/server/a.js"))
+        XCTAssertFalse(exists("web/" + StagingArea.name))
+        XCTAssertEqual(ArtifactRemover(guardian()).remove(try approved(t), token: "cln_2", saveManifest: { _ in false }, commit: { true }), .refused("manifest_failed"))
+        XCTAssertEqual(ArtifactRemover(guardian()).remove(try approved(t), token: "cln_3", saveManifest: { _ in true }, commit: { false }), .restored("journal_failed"))
+        XCTAssertTrue(exists("web/.next/server/a.js"))
+    }
+
+    func testAnInterruptedMoveIsPutBack() throws {
+        let t = try next()
+        let id = try approved(t)
+        // As a crash directly after the move leaves it.
+        try FileManager.default.createDirectory(atPath: t.container + "/" + StagingArea.name + "/cln_1", withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        XCTAssertEqual(chmod(t.container + "/" + StagingArea.name, 0o700), 0)
+        try FileManager.default.moveItem(atPath: t.path, toPath: t.container + "/" + StagingArea.name + "/cln_1/.next")
+        XCTAssertEqual(ArtifactRemover(guardian()).reconcile(id, token: "cln_1", committed: false), .restored)
+        XCTAssertTrue(exists("web/.next/server/a.js"))
+        XCTAssertFalse(exists("web/" + StagingArea.name))
+        XCTAssertEqual(ArtifactRemover(guardian()).reconcile(id, token: "cln_1", committed: false), .notApplied)
+        try FileManager.default.removeItem(atPath: t.path)
+        XCTAssertEqual(ArtifactRemover(guardian()).reconcile(id, token: "cln_1", committed: true), .completed)
+        XCTAssertEqual(ArtifactRemover(guardian()).reconcile(id, token: "cln_1", committed: false), .unknown("object_not_found"))
+    }
+
+    // MARK: - What finished work leaves
+
+    func testWorktreesFromTheRepositorysOwnFiles() throws {
+        try write("repo/.git/HEAD", "ref: refs/heads/main")
+        XCTAssertEqual(GitWorktree.read(repository: root + "/repo"), [])
+        try write("repo/.git/worktrees/one/gitdir", root + "/one/.git\n")
+        try write("repo/.git/worktrees/one/HEAD", "ref: refs/heads/feature/x\n")
+        try write("one/.git", "gitdir: ...")
+        try write("repo/.git/worktrees/two/gitdir", root + "/two/.git\n")
+        try write("repo/.git/worktrees/two/HEAD", "0123456789\n")
+        try write("repo/.git/worktrees/two/locked")
+        let w = try XCTUnwrap(GitWorktree.read(repository: root + "/repo"))
+        XCTAssertEqual(w.map(\.branch), ["feature/x", nil])
+        XCTAssertEqual(w.map(\.exists), [true, false])
+        XCTAssertEqual(w.map(\.locked), [false, true])
+        XCTAssertNil(GitWorktree.read(repository: root + "/none"))
+    }
+
+    func testOnlyAMarkedCopyInItsOwnPlaceIsABuildCopy() throws {
+        try write("tmp/work/Package.swift")
+        XCTAssertEqual(BuildCopy.find(in: root + "/tmp"), [], "a source tree without the marker belongs to somebody")
+        try write("tmp/work/" + BuildCopy.marker, #"{"version":1,"source":"/src","createdBy":"closed_window.sh","path":"\#(root)/tmp/work"}"#)
+        XCTAssertEqual(BuildCopy.find(in: root + "/tmp").map(\.source), ["/src"])
+        try FileManager.default.moveItem(atPath: root + "/tmp/work", toPath: root + "/tmp/moved")
+        XCTAssertEqual(BuildCopy.find(in: root + "/tmp"), [])
+        XCTAssertFalse(ArtifactProvider.buildCopy.hasEngine)
+        XCTAssertEqual(guardian().review(.init(provider: .buildCopy, project: "/x", container: "/x", name: "y")).blockers, [.displayOnly])
+    }
+}

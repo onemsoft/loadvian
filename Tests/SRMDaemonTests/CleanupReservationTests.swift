@@ -124,6 +124,75 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertFalse(book.blocksWorkloads())
     }
 
+    /// M21: a reset holds one simulator; the removal of a runtime excludes every simulator, lease and build.
+    func testSimulatorMaintenanceExcludesWhatItMust() throws {
+        let clock = ManualClock()
+        func p(_ o: CleanupReservationOperation, _ target: String = Self.udid) -> CleanupReserveParams {
+            CleanupReserveParams(kind: .simulator, target: target, planId: "plan-1", operation: o, appInstanceId: "app-1")
+        }
+        let other = "5F1C0000-0000-4000-8000-0000000000FF"
+        let one = book(clock)
+        let managed = CleanupReservationBook.WorkFacts(managedDevices: [Self.udid], leasedDevice: false, deviceBusy: false, activeWorkloads: 0)
+        XCTAssertEqual(failure { _ = try one.reserve(p(.resetSimulator), owner: owner, facts: managed) }, .cleanupTargetManaged)
+        _ = try one.reserve(p(.resetSimulator), owner: owner, facts: idle)
+        XCTAssertNotNil(one.deviceFailure(Self.udid))
+        XCTAssertNil(one.deviceFailure(other))
+        XCTAssertFalse(one.blocksWorkloads())
+        XCTAssertEqual(failure { _ = try one.reserve(p(.deleteSimulatorRuntime, other), owner: owner, facts: idle) }, .cleanupReservationConflict)
+        XCTAssertNil(failure { _ = try one.reserve(p(.resetSimulator, other), owner: owner, facts: idle) })
+
+        let all = book(clock)
+        var building = idle
+        building.activeWorkloads = 1
+        XCTAssertEqual(failure { _ = try all.reserve(p(.deleteSimulatorRuntime), owner: owner, facts: building) }, .cleanupActiveWork)
+        XCTAssertNil(failure { _ = try all.reserve(p(.deleteSimulatorRuntime), owner: owner, facts: idle) })
+        XCTAssertNotNil(all.deviceFailure(other))
+        XCTAssertTrue(all.blocksEveryDevice())
+        XCTAssertTrue(all.blocksWorkloads())
+        for o in [CleanupReservationOperation.resetSimulator, .optimizeSimulator, .deleteUnavailableSimulator] {
+            XCTAssertEqual(failure { _ = try all.reserve(p(o, other), owner: owner, facts: idle) }, .cleanupReservationConflict)
+        }
+        for o in [CleanupReservationOperation.resetSimulator, .deleteSimulatorRuntime] {
+            XCTAssertFalse(CleanupReleaseGate.grants(o, target: Self.udid, in: .default), "closed until a recorded decision")
+            XCTAssertTrue(CleanupReleaseGate.grants(o, target: Self.udid, in: .test))
+        }
+    }
+
+    /// M21-F: the hold names a kind and a hash, never a path.
+    func testArtifactTargetsAreKindsAndHashes() {
+        let ok = "next_build:" + String(repeating: "a", count: 64)
+        XCTAssertTrue(ArtifactTarget.isHoldTarget(ok))
+        for bad in ["", "next_build", "next_build:", "next_build:/Users/x", "other:" + String(repeating: "a", count: 64), ok + "a", ok.uppercased(), ok + ":x"] {
+            XCTAssertFalse(ArtifactTarget.isHoldTarget(bad), bad)
+        }
+    }
+
+    func testMaintenanceNeedsQuietSimulators() {
+        let other = "5F1C0000-0000-4000-8000-0000000000FF"
+        func check(_ o: CleanupReservationOperation, _ states: [String: String]?, _ processes: [ObservedProcess]?) -> LeaseReasonCode? {
+            failure { try DeviceEvidenceRules.requireQuiet(o, target: Self.udid, states: states, processes: processes, excludingPID: 7) }
+        }
+        func program(_ path: String, _ arguments: [String] = [], pid: Int32 = 50) -> ObservedProcess {
+            ObservedProcess(pid: pid, startMicroseconds: 1, arguments: [path] + arguments, executablePath: path)
+        }
+        let off = [Self.udid: "Shutdown", other: "Shutdown"]
+        let build = program("/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild", ["build"])
+        for o in [CleanupReservationOperation.resetSimulator, .deleteSimulatorRuntime] {
+            XCTAssertNil(check(o, off, []))
+            XCTAssertEqual(check(o, nil, []), .deviceNotObserved)
+            XCTAssertEqual(check(o, off, nil), .deviceBusy)
+            XCTAssertEqual(check(o, [Self.udid: "Booted", other: "Shutdown"], []), .deviceStateConflict)
+            XCTAssertEqual(check(o, off, [program("/usr/bin/xcrun", ["simctl", "boot", Self.udid])]), .deviceBusy)
+            XCTAssertNil(check(o, off, [program("/usr/bin/xcrun", ["simctl", "erase", Self.udid], pid: 7)]), "the caller itself")
+        }
+        let otherRuns = [Self.udid: "Shutdown", other: "Booted"]
+        XCTAssertNil(check(.resetSimulator, otherRuns, []))
+        XCTAssertEqual(check(.deleteSimulatorRuntime, otherRuns, []), .deviceStateConflict)
+        XCTAssertNil(check(.resetSimulator, off, [build]))
+        XCTAssertEqual(check(.deleteSimulatorRuntime, off, [build]), .deviceBusy)
+        XCTAssertEqual(check(.resetSimulator, [other: "Shutdown"], []), .deviceNotObserved)
+    }
+
     /// H1: a started operation stays protected however long it runs; only an unstarted reservation expires.
     func testExecutingOperationOutlivesTheTTLAndOnlyAnUnstartedReservationExpires() throws {
         let clock = ManualClock()

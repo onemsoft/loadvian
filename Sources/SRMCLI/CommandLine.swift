@@ -108,6 +108,10 @@ public enum SRMCommandLine {
           status               Host, Xcode, simulator and memory-pressure summary
           discover <folder>... Projects with their dependency folders, large and old files (read-only; --duplicates compares contents)
           map [<folder>...]    Where the space of this Mac went (read-only; --goal 100GB adds a plan for that much free space)
+          artifacts <folder>...
+                               Build output inside projects, git worktrees and marked build copies (read-only)
+          maintenance reset <udid> | remove-runtime <image-id>
+                               What erasing a simulator or removing a runtime would mean (shows the plan only)
           recommendations      What slows this Mac down, uses its space and can be done now, with the evidence
                                ([--socket <path>]; uses saved scans, never starts one; changes nothing)
           devices list         Simulator devices (from `xcrun simctl list -j`)
@@ -463,6 +467,12 @@ public enum SRMCommandLine {
         }
         if arguments.first(where: { !$0.hasPrefix("-") }) == MapCLI.group, !arguments.contains("-h"), !arguments.contains("--help") {
             return await MapCLI.run(arguments, dependencies)
+        }
+        if arguments.first(where: { !$0.hasPrefix("-") }) == ArtifactCLI.group, !arguments.contains("-h"), !arguments.contains("--help") {
+            return await ArtifactCLI.run(arguments, dependencies)
+        }
+        if arguments.first(where: { !$0.hasPrefix("-") }) == MaintenanceCLI.group, !arguments.contains("-h"), !arguments.contains("--help") {
+            return await MaintenanceCLI.run(arguments, dependencies)
         }
         if AIHistoryCLI.handles(arguments), !arguments.contains("-h"), !arguments.contains("--help") {
             return AIHistoryCLI.run(arguments, dependencies)

@@ -9,6 +9,8 @@ HERE="${0:A:h}"
 mkdir -p "$WORK/src"
 rsync -a --delete --exclude .git --exclude .build --exclude build --exclude docs "$SRC/" "$WORK/src/"
 cd "$WORK/src"
+# Says whose copy this is (docs/milestone-closing.md).
+printf '{"version":1,"source":"%s","commit":"%s","createdBy":"closed_window.sh","path":"%s"}\n' "$SRC" "$(git -C "$SRC" rev-parse HEAD 2>/dev/null || true)" "$WORK/src" > .loadvian-build-copy
 # The isolated service needs the development options, also in an optimized build.
 sed -i '' 's/, .when(configuration: .debug)//' Package.swift
 cat > Sources/SRMApp/MeasureDriver.swift <<'S'
@@ -23,7 +25,9 @@ import SRMAppCore
                 model.selection = d
                 try? await Task.sleep(for: .seconds(2))
             }
-            print("OPEN"); fflush(stdout)
+            // A covered window is drawn rarely: compare only runs that say the same here.
+            let w = NSApp.windows.first { $0.styleMask.contains(.titled) && $0.canBecomeMain && !($0 is NSPanel) }
+            print("OPEN visible=\(w?.occlusionState.contains(.visible) == true)"); fflush(stdout)
             try? await Task.sleep(for: .seconds(open))
             NSApp.windows.first { $0.styleMask.contains(.titled) && $0.canBecomeMain && !($0 is NSPanel) }?.performClose(nil)
             print("CLOSED"); fflush(stdout)
@@ -50,5 +54,5 @@ LOADVIAN_DEV_CLEANUP_EXECUTION=1 LOADVIAN_DEV_CLEANUP_HOME="$H" "$APP/Contents/M
 trap 'kill $A $D 2>/dev/null; wait 2>/dev/null; rm -rf -- "$H"' EXIT
 wait_for() { for i in {1..300}; do grep -q "$1" "$WORK/app.log" && return; kill -0 $A || exit 1; sleep 0.5; done; exit 1 }
 echo "pressure=$(sysctl -n kern.memorystatus_vm_pressure_level) load=$(sysctl -n vm.loadavg)"
-wait_for OPEN; sleep "$SETTLE"; echo "== window open"; "$WORK/rusage" "$WINDOW" app=$A service=$D
+wait_for OPEN; sleep "$SETTLE"; echo "== window open"; grep OPEN "$WORK/app.log"; "$WORK/rusage" "$WINDOW" app=$A service=$D
 wait_for CLOSED; sleep "$SETTLE"; echo "== window closed"; "$WORK/rusage" "$WINDOW" app=$A service=$D

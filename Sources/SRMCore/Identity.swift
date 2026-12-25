@@ -8,7 +8,7 @@ public enum SRMIdentity {
     /// releases. A candidate carries the final version, so that an accepted artifact is published as it was built (D-418).
     /// Internal compatibility identifiers (protocol, JSON schema, bundle id, module names, store schema) are versioned
     /// separately.
-    public static let version = "1.5.0"
+    public static let version = "1.6.0"
     /// Version of every JSON document the CLI prints. Bump on breaking changes.
     public static let jsonSchemaVersion = 1
 }

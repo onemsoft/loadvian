@@ -149,6 +149,10 @@ public struct BuildProductsRemover: Sendable {
     /// A stable code when a build tool runs or its state is unknown; nil when idle.
     let busy: @Sendable () -> String?
     let openUse: @Sendable (String) -> OpenUse
+    /// The folder that is removed, and whether its first level must look like `Build` (M21: other build folders have their own
+    /// rules, checked by `ArtifactGuard`).
+    var name = BuildProductsLayout.directoryName
+    var checkLayout = true
     #if LOADVIAN_CLEANUP_DEVELOPMENT
     // Deterministic interleaving points for tests.
     var beforeStage: (@Sendable () -> Void)?
@@ -168,8 +172,6 @@ public struct BuildProductsRemover: Sendable {
         self.openUse = openUse
     }
 
-    private static let buildName = BuildProductsLayout.directoryName
-
     /// - Parameters:
     ///   - token: names the staging entry (the reservation id).
     ///   - saveManifest: stores the approved list durably, before the first change; false refuses.
@@ -178,30 +180,47 @@ public struct BuildProductsRemover: Sendable {
                        isCancelled: () -> Bool = { false }) -> BuildRemovalResult {
         guard case .buildProducts(_, let project, let build, let root, let content, _) = approved else { return .refused("not_build_products") }
         guard DerivedDataLayout.projectDirectory(directory) != nil, StagingArea.isComponent(directory),
-              !directory.hasPrefix("."), StagingArea.isComponent(token) else { return .refused("invalid_name") }
+              !directory.hasPrefix(".") else { return .refused("invalid_name") }
+        return remove(directory: directory, project: project, build: build, root: root, content: content, token: token, interlock: { _, build in
+            switch BuildDatabaseLock.acquire(build) {
+            case .held(let l): .success(l)
+            case .busy: .failure(.init(code: "build_database_busy"))
+            case .unavailable: .failure(.init(code: "interlock_unavailable"))
+            }
+        }, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
+    }
+
+    struct Refusal: Error { let code: String }
+
+    /// The same steps for any folder that was approved with its identity and contents (M21).
+    /// - Parameters:
+    ///   - directory: the folder below the root that holds it, or empty when the root itself does.
+    ///   - interlock: takes what keeps the build tool out and returns it; it is held until the end. Gets the descriptors of the
+    ///     holding folder and of the folder itself.
+    func remove(directory: String, project: FileIdentity, build: FileIdentity, root: FileIdentity, content: BuildTreeSummary, token: String,
+                interlock: (Int32, Int32) -> Result<AnyObject?, Refusal>, saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool) -> BuildRemovalResult {
+        guard StagingArea.isComponent(token) else { return .refused("invalid_name") }
         let rootFD: Int32
         switch area.openRoot(pinned: root) {
         case .success(let fd): rootFD = fd
         case .failure(let code): return .refused(code)
         }
         defer { close(rootFD) }
-        guard let projectFD = Self.open(rootFD, directory, project) else { return .refused("identity_changed") }
+        guard let projectFD = Self.open(rootFD, directory.isEmpty ? "." : directory, project) else { return .refused("identity_changed") }
         defer { close(projectFD) }
-        let name = Self.buildName
         guard let buildFD = Self.open(projectFD, name, build) else { return .refused("identity_changed") }
         defer { close(buildFD) }
         guard build.device == root.device, project.device == root.device else { return .refused("different_volume") }
 
-        let lock: BuildDatabaseLock
-        switch BuildDatabaseLock.acquire(buildFD) {
-        case .held(let l): lock = l
-        case .busy: return .refused("build_database_busy")
-        case .unavailable: return .refused("interlock_unavailable")
+        let lock: AnyObject?
+        switch interlock(projectFD, buildFD) {
+        case .success(let l): lock = l
+        case .failure(let e): return .refused(e.code)
         }
         // Held until the folder is gone or back.
         defer { withExtendedLifetime(lock) {} }
         if let code = busy() { return .refused(code) }
-        switch BuildTreeInspector.entries(buildFD, record: true, isCancelled: isCancelled) {
+        switch BuildTreeInspector.entries(buildFD, checkLayout: checkLayout, record: true, isCancelled: isCancelled) {
         case .success(let now):
             guard now.summary == content, let list = now.manifest else { return .refused("content_changed") }
             guard saveManifest(list) else { return .refused("manifest_failed") }
@@ -248,7 +267,7 @@ public struct BuildProductsRemover: Sendable {
         case .unknown: return putBack("open_files_unknown")
         }
         let entries: [BuildTreeEntry]
-        switch BuildTreeInspector.entries(buildFD, isCancelled: isCancelled) {
+        switch BuildTreeInspector.entries(buildFD, checkLayout: checkLayout, isCancelled: isCancelled) {
         case .success(let now):
             guard now.summary == content else { return putBack("content_changed") }
             entries = now.entries
@@ -288,7 +307,7 @@ public struct BuildProductsRemover: Sendable {
         case .busy: return .refused("operation_running")
         case .failure: return .refused("identity_changed")
         }
-        guard envelope.names == [Self.buildName], let fd = Self.open(envelope.fd, Self.buildName, build) else { return .refused("identity_changed") }
+        guard envelope.names == [self.name], let fd = Self.open(envelope.fd, self.name, build) else { return .refused("identity_changed") }
         defer { close(fd) }
         func refuse(_ code: String) -> BuildRemovalResult {
             _ = envelope.unseal()
@@ -334,7 +353,7 @@ public struct BuildProductsRemover: Sendable {
         case .busy: return .failure(.unreadable)
         case .failure: return .failure(.identityChanged)
         }
-        guard envelope.names == [Self.buildName], let fd = Self.open(envelope.fd, Self.buildName, original.build) else { return .failure(.identityChanged) }
+        guard envelope.names == [self.name], let fd = Self.open(envelope.fd, self.name, original.build) else { return .failure(.identityChanged) }
         defer { close(fd) }
         return BuildTreeInspector.entries(fd, checkLayout: false, approved: original.manifest).flatMap {
             // Nothing in it may be deleted.
@@ -351,15 +370,14 @@ public struct BuildProductsRemover: Sendable {
     ///   - committed: the journal says that the deletion was about to start.
     public func reconcile(directory: String, approved: FileIdentity, project: FileIdentity?, root: FileIdentity, token: String,
                           committed: Bool) -> BuildReconcileResult {
-        guard StagingArea.isComponent(directory), StagingArea.isComponent(token) else { return .unknown("invalid_name") }
+        guard directory.isEmpty || StagingArea.isComponent(directory), StagingArea.isComponent(token) else { return .unknown("invalid_name") }
         let rootFD: Int32
         switch area.openRoot(pinned: root) {
         case .success(let fd): rootFD = fd
         case .failure(let code): return .unknown(code == "root_changed" ? "root_replaced" : code)
         }
         defer { close(rootFD) }
-        let name = Self.buildName
-        let projectFD = openat(rootFD, directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        let projectFD = openat(rootFD, directory.isEmpty ? "." : directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
         let projectError = errno
         defer { if projectFD >= 0 { close(projectFD) } }
         guard projectFD >= 0 || projectError == ENOENT else { return .unknown("unreadable") }
@@ -454,8 +472,8 @@ public struct BuildProductsRemover: Sendable {
         _ = envelope.unseal()
         if run.stats.failed == 0, run.stats.skipped == 0, !keeps {
             // `rmdir` cannot remove a folder that holds anything.
-            if StagingArea.isApproved(StagingArea.lookup(envelope.fd, Self.buildName).st, build),
-               unlinkat(envelope.fd, Self.buildName, AT_REMOVEDIR) == 0 {
+            if StagingArea.isApproved(StagingArea.lookup(envelope.fd, self.name).st, build),
+               unlinkat(envelope.fd, self.name, AT_REMOVEDIR) == 0 {
                 run.stats.deleted += 1
                 _ = unlinkat(stagingFD, name, AT_REMOVEDIR)
             } else {

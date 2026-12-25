@@ -1,0 +1,334 @@
+import Foundation
+import IPCKit
+import LeaseKit
+@testable import SRMCLI
+import SRMCore
+@testable import StorageKit
+import Synchronization
+import XCTest
+
+/// M21-E: reset of one simulator and removal of one runtime with a mocked Mac and service. No simulator is touched.
+final class SimulatorMaintenanceTests: XCTestCase {
+    static let udid = "5F1C0000-0000-4000-8000-00000000000A"
+    static let other = "5F1C0000-0000-4000-8000-00000000000B"
+    static let image = "AAAA0000-0000-4000-8000-000000000001"
+    static let image2 = "AAAA0000-0000-4000-8000-000000000002"
+    static let oldRuntime = "com.apple.CoreSimulator.SimRuntime.iOS-18-0"
+    static let newRuntime = "com.apple.CoreSimulator.SimRuntime.iOS-27-2"
+
+    /// Everything the mocked Mac shows, and what its commands do to it.
+    struct Mac {
+        var devices: [SimulatorDevice]
+        var images: [RuntimeImage]?
+        var partial = false
+        var unreadable = false
+        var xcode: Bool? = false
+        var build: Bool? = false
+        var free: UInt64 = 100
+        var dryRun = MaintenanceCommandResult.succeeded("Would delete: " + SimulatorMaintenanceTests.image)
+        var command = MaintenanceCommandResult.succeeded("")
+        var effect: @Sendable (inout Mac) -> Void = { _ in }
+        var calls: [String] = []
+    }
+
+    final class System: MaintenanceSystem, Sendable {
+        let mac: Mutex<Mac>
+        let clock: ManualClock
+        init(_ m: Mac, _ c: ManualClock) {
+            mac = Mutex(m)
+            clock = c
+        }
+
+        func inventory() async -> SimulatorInventory? {
+            mac.withLock { m in
+                if m.unreadable { return nil }
+                let ids = Set((m.images ?? []).map { [$0.runtimeIdentifier!, $0.build!] })
+                return SimulatorInventory(runtimes: ids.map { SimulatorRuntime(identifier: $0[0], name: nil, platform: nil, version: nil, buildVersion: $0[1], availability: .available, isInternal: nil) },
+                                          deviceTypes: [], devices: m.devices, issues: [], isPartial: m.partial, source: "t", collectedAt: clock.now())
+            }
+        }
+        func images() async -> [RuntimeImage]? { mac.withLock { $0.images } }
+        func activity() -> ActivityObservation {
+            mac.withLock { ActivityObservation(observedAt: clock.now(), xcodeRunning: $0.xcode, xcodebuildRunning: $0.build, xctestRunning: $0.build, simulatorAppRunning: false, bootedDeviceCount: 0, source: "t") }
+        }
+        func now() -> MeasurementTimestamp { clock.now() }
+        func freeBytes() -> UInt64? { mac.withLock { $0.free } }
+        func erase(_ udid: String) async -> MaintenanceCommandResult { change("erase " + udid) }
+        func removeRuntime(_ id: String, dryRun: Bool) async -> MaintenanceCommandResult {
+            dryRun ? mac.withLock { $0.calls.append("trial " + id); return $0.dryRun } : change("remove " + id)
+        }
+        func pause() async {}
+        private func change(_ call: String) -> MaintenanceCommandResult {
+            mac.withLock { m in
+                m.calls.append(call)
+                let e = m.effect
+                e(&m)
+                return m.command
+            }
+        }
+        var changes: [String] { mac.withLock { $0.calls.filter { !$0.hasPrefix("trial") } } }
+    }
+
+    final class Service: MaintenanceCoordination, Sendable {
+        struct State {
+            var facts = CoordinationFacts(leased: false, managed: false, runningWorkloads: 0)
+            var refusal: LeaseReasonCode?
+            var beginRefusal: LeaseReasonCode?
+            var log: [String] = []
+        }
+        let state = Mutex(State())
+        /// Runs while the hold exists and before the command: what other programs may do in between.
+        let onReserve: @Sendable () -> Void
+        init(onReserve: @escaping @Sendable () -> Void = {}) { self.onReserve = onReserve }
+
+        func reserve(_ o: MaintenanceOperation, planID: String) async -> Result<CleanupReservation, CleanupReservationRefusal> {
+            if let r = state.withLock({ $0.refusal }) { return .failure(.init(code: r)) }
+            state.withLock { $0.log.append("reserve") }
+            onReserve()
+            return .success(CleanupReservation(id: "c1", kind: .simulator, target: o.target, planId: planID, operation: o.hold, state: .reserved, generation: "g", appInstanceId: "a", createdAt: Date(), expiresAt: nil))
+        }
+        func begin(_ r: CleanupReservation, identity: CleanupIdentityRecord?) async -> Result<CleanupReservation, CleanupReservationRefusal> {
+            if let c = state.withLock({ $0.beginRefusal }) { return .failure(.init(code: c)) }
+            state.withLock { $0.log.append("begin") }
+            return .success(r)
+        }
+        func finish(_ id: String, outcome: CleanupFinishOutcome, reason: String?) async -> CleanupReportAck {
+            state.withLock { $0.log.append(outcome.rawValue) }
+            return .acknowledged
+        }
+        func facts(udid: String?) async -> CoordinationFacts { state.withLock { $0.facts } }
+        func reconcile(_ id: String, resolution: CleanupResolution) async -> Result<Void, CleanupReservationRefusal> {
+            state.withLock { $0.log.append("settled " + resolution.rawValue) }
+            return .success(())
+        }
+        var log: [String] { state.withLock { $0.log } }
+    }
+
+    static func device(_ udid: String = udid, name: String = "Loadvian-M21-iPhone", state: DeviceState = .shutdown, runtime: String = newRuntime, size: Int64 = 5_000) -> SimulatorDevice {
+        SimulatorDevice(udid: udid, name: name, state: state, availability: .available, runtimeIdentifier: runtime, deviceTypeIdentifier: "phone", lastUsedAt: nil, reportedDataSizeBytes: size)
+    }
+
+    static func runtime(_ id: String, _ identifier: String, _ build: String) -> RuntimeImage {
+        RuntimeImage(imageID: id, runtimeIdentifier: identifier, version: nil, build: build, platformIdentifier: nil, state: "Ready", kind: nil, reportedBytes: .valid(8_000, unit: "bytes", source: "t"), deletable: true, mounted: false, lastUsedAt: nil)
+    }
+
+    let clock = ManualClock()
+    let reset = MaintenanceOperation.reset(udid: udid)
+    let removal = MaintenanceOperation.removeRuntime(imageID: image)
+    var mac = Mac(devices: [device(), device(other, name: "Mine", state: .shutdown)], images: [runtime(image, oldRuntime, "A"), runtime(image2, newRuntime, "B")])
+
+    func service(_ system: System, _ holds: Service = Service(), gate: MaintenanceGate = .init(reset: true, runtimeRemoval: true), required: Set<String> = []) -> SimulatorMaintenance {
+        SimulatorMaintenance(system: system, coordination: holds, gate: gate, requiredBuilds: required)
+    }
+
+    func run(_ s: SimulatorMaintenance, _ o: MaintenanceOperation, after: (() -> Void)? = nil) async throws -> MaintenanceOutcome {
+        let plan = await s.plan(o)
+        let book = SingleUseApprovals(clock: clock)
+        let a = try XCTUnwrap(book.grant(plan), "\(plan.blockers) \(plan.runtimeBlockers)")
+        after?()
+        return await s.run(plan, approval: a, in: book)
+    }
+
+    // MARK: - Gates
+
+    func testBothOperationsAreClosedInThisVersion() async throws {
+        XCTAssertFalse(CleanupReleaseGate.simulatorReset)
+        XCTAssertFalse(CleanupReleaseGate.runtimeRemoval)
+        XCTAssertNil(MaintenanceGate.current(service: CleanupServiceState(namespace: .default, executionAvailable: true)).trialPrefix)
+        for o in [reset, removal] {
+            let (system, holds) = (System(mac, clock), Service())
+            let r = try await run(service(system, holds, gate: .init()), o)
+            XCTAssertEqual(r, .refused("not_released"))
+            XCTAssertEqual(system.changes, [])
+            XCTAssertEqual(holds.log, [])
+        }
+    }
+
+    func testATrialReachesOnlyDisposableSimulators() async throws {
+        let gate = MaintenanceGate(trialPrefix: MaintenanceGate.trialName)
+        let system = System(mac, clock)
+        let mine = try await run(service(system, gate: gate), .reset(udid: Self.other))
+        XCTAssertEqual(mine, .refused("not_released"))
+        let runtime = try await run(service(system, gate: gate), removal)
+        XCTAssertEqual(runtime, .refused("not_released"))
+        XCTAssertEqual(system.changes, [])
+        let own = try await run(service(system, gate: gate), reset)
+        XCTAssertEqual(own, .done(freeBefore: 100, freeAfter: 100))
+    }
+
+    // MARK: - Approval
+
+    func testAnApprovalCountsOnceForOnePlanAndForAShortTime() async throws {
+        let system = System(mac, clock)
+        let s = service(system)
+        let (plan, second) = (await s.plan(reset), await s.plan(.reset(udid: Self.other)))
+        let book = SingleUseApprovals(clock: clock)
+        let a = try XCTUnwrap(book.grant(plan))
+        let wrong = await s.run(second, approval: a, in: book)
+        XCTAssertEqual(wrong, .refused("approval_invalid"))
+        let used = await s.run(plan, approval: a, in: book)
+        XCTAssertEqual(used, .refused("approval_invalid"), "used up by the refused attempt")
+        let late = try XCTUnwrap(book.grant(plan))
+        clock.advance(seconds: SingleUseApprovals.seconds + 1)
+        let r = await s.run(plan, approval: late, in: book)
+        XCTAssertEqual(r, .refused("approval_invalid"))
+        XCTAssertEqual(system.changes, [])
+    }
+
+    func testAChangeAfterTheApprovalStopsBeforeTheCommand() async throws {
+        let changes: [@Sendable (inout Mac) -> Void] = [
+            { $0.devices[0].state = .booted }, { $0.devices[0].name = "Renamed" }, { $0.devices[0].runtimeIdentifier = Self.oldRuntime }, { $0.devices.removeFirst() },
+            { $0.devices.append(Self.device("5F1C0000-0000-4000-8000-00000000000C")) }, { $0.partial = true }, { $0.unreadable = true }, { $0.build = true }, { $0.build = nil },
+        ]
+        for (n, change) in changes.enumerated() {
+            let system = System(mac, clock)
+            let holds = Service { system.mac.withLock { change(&$0) } }
+            let r = try await run(service(system, holds), reset)
+            XCTAssertEqual(r, .refused("state_changed"), "\(n)")
+            XCTAssertEqual(system.changes, [], "\(n)")
+            XCTAssertEqual(holds.log, ["reserve", "not_started"], "\(n): the hold is given back")
+        }
+    }
+
+    // MARK: - Plan
+
+    func testWhatSpeaksAgainstAReset() async {
+        func blockers(_ change: (inout Mac) -> Void, facts: CoordinationFacts? = nil) async -> [MaintenanceBlocker] {
+            var m = mac
+            change(&m)
+            let holds = Service()
+            if let facts { holds.state.withLock { $0.facts = facts } }
+            return await service(System(m, clock), holds).plan(reset).blockers
+        }
+        let free = await blockers { _ in }
+        XCTAssertEqual(free, [])
+        let cases: [(MaintenanceBlocker, (inout Mac) -> Void)] = [
+            (.notShutDown, { $0.devices[0].state = .booted }), (.notShutDown, { $0.devices[0].state = .shuttingDown }), (.unavailable, { $0.devices[0].availability = .unavailable(reason: "x") }),
+            (.notFound, { $0.devices.removeFirst() }), (.stateIncomplete, { $0.partial = true }), (.stateIncomplete, { $0.unreadable = true }), (.buildRunning, { $0.build = true }), (.activityUnknown, { $0.build = nil }),
+        ]
+        for (expected, change) in cases {
+            let b = await blockers(change)
+            XCTAssertEqual(b, [expected])
+        }
+        let leased = await blockers({ _ in }, facts: .init(leased: true, managed: true, runningWorkloads: 0))
+        XCTAssertEqual(leased, [.leased, .managed])
+        let silent = await blockers({ _ in }, facts: .init(leased: nil, managed: nil, runningWorkloads: nil))
+        XCTAssertEqual(silent, [.serviceUnavailable])
+    }
+
+    func testWhatSpeaksAgainstRemovingARuntime() async {
+        func plan(required: Set<String> = [], _ change: (inout Mac) -> Void) async -> MaintenancePlan {
+            var m = mac
+            change(&m)
+            return await service(System(m, clock), required: required).plan(removal)
+        }
+        let ready = await plan { _ in }
+        XCTAssertTrue(ready.isReady)
+        XCTAssertEqual(ready.runtime, .init(imageID: Self.image, runtimeIdentifier: Self.oldRuntime, build: "A"))
+        let cases: [(String, Set<String>, (inout Mac) -> Void)] = [
+            ("a device uses it", [], { $0.devices[1].runtimeIdentifier = Self.oldRuntime }), ("another simulator runs", [], { $0.devices[1].state = .booted }),
+            ("last of its platform", [], { $0.images = [Self.runtime(Self.image, Self.oldRuntime, "A")] }), ("needed by Loadvian", ["A"], { _ in }),
+            ("Xcode is open", [], { $0.xcode = true }), ("a build", [], { $0.build = true }), ("incomplete", [], { $0.partial = true }), ("no image list", [], { $0.images = nil }),
+            ("the trial names another image", [], { $0.dryRun = .succeeded(Self.image2) }), ("the trial names two", [], { $0.dryRun = .succeeded(Self.image + " " + Self.image2) }),
+            ("the trial names none", [], { $0.dryRun = .succeeded("ok") }), ("the trial failed", [], { $0.dryRun = .failed(Self.image) }),
+        ]
+        for (name, required, change) in cases {
+            let p = await plan(required: required, change)
+            XCTAssertFalse(p.isReady, name)
+            XCTAssertNil(SingleUseApprovals(clock: clock).grant(p), name)
+        }
+    }
+
+    func testTheRuntimeOfTheVerifiedOptimizationStays() async {
+        var m = mac
+        m.images = [Self.runtime(Self.image, "com.apple.CoreSimulator.SimRuntime.iOS-26-5", "23F73"), Self.runtime(Self.image2, Self.newRuntime, "B")]
+        let p = await SimulatorMaintenance(system: System(m, clock), coordination: Service(), gate: .init(runtimeRemoval: true)).plan(removal)
+        XCTAssertEqual(p.runtimeBlockers, [.requiredByLoadvian])
+    }
+
+    // MARK: - Run
+
+    func testAResetIsReadBack() async throws {
+        mac.effect = { $0.devices[0].reportedDataSizeBytes = 100; $0.free = 5_000 }
+        let (system, holds) = (System(mac, clock), Service())
+        let r = try await run(service(system, holds), reset)
+        XCTAssertEqual(r, .done(freeBefore: 100, freeAfter: 5_000))
+        XCTAssertEqual(system.changes, ["erase " + Self.udid])
+        XCTAssertEqual(holds.log, ["reserve", "begin", "completed"])
+    }
+
+    func testAResetThatCannotBeConfirmedKeepsTheHold() async throws {
+        let cases: [(String, (inout Mac) -> Void)] = [
+            ("command_failed", { $0.command = .failed("x") }), ("command_failed", { $0.command = .unknown("time") }), ("state_incomplete", { $0.effect = { $0.partial = true } }),
+            ("other_simulator_missing", { $0.effect = { $0.devices.removeLast() } }), ("simulator_changed", { $0.effect = { $0.devices.removeFirst() } }),
+            ("size_grew", { $0.effect = { $0.devices[0].reportedDataSizeBytes = 9_000 } }),
+        ]
+        for (reason, change) in cases {
+            var m = mac
+            change(&m)
+            let holds = Service()
+            let r = try await run(service(System(m, clock), holds), reset)
+            XCTAssertEqual(r, .uncertain(reason))
+            XCTAssertEqual(holds.log.last, "uncertain", reason)
+        }
+        mac.command = .notStarted
+        let holds = Service()
+        let r = try await run(service(System(mac, clock), holds), reset)
+        XCTAssertEqual(r, .refused("command_not_started"))
+        XCTAssertEqual(holds.log.last, "not_started")
+    }
+
+    func testTheServiceHasTheLastWord() async throws {
+        for atBegin in [false, true] {
+            let (system, holds) = (System(mac, clock), Service())
+            holds.state.withLock { if atBegin { $0.beginRefusal = .deviceBusy } else { $0.refusal = .cleanupActiveWork } }
+            let r = try await run(service(system, holds), reset)
+            XCTAssertEqual(r, .refused((atBegin ? LeaseReasonCode.deviceBusy : .cleanupActiveWork).rawValue))
+            XCTAssertEqual(system.changes, [])
+        }
+    }
+
+    func testARuntimeRemovalIsReadBack() async throws {
+        mac.effect = { $0.images?.removeFirst(); $0.free = 9_000 }
+        let system = System(mac, clock)
+        let done = try await run(service(system), removal)
+        XCTAssertEqual(done, .done(freeBefore: 100, freeAfter: 9_000))
+        XCTAssertEqual(system.changes, ["remove " + Self.image])
+
+        mac.effect = { _ in }
+        let listed = try await run(service(System(mac, clock)), removal)
+        XCTAssertEqual(listed, .uncertain("still_listed"))
+        mac.command = .failed("no")
+        let failed = try await run(service(System(mac, clock)), removal)
+        XCTAssertEqual(failed, .notChanged("command_failed"))
+        mac.command = .succeeded("")
+        mac.effect = { $0.images = [] }
+        let both = try await run(service(System(mac, clock)), removal)
+        XCTAssertEqual(both, .uncertain("something_else_missing"))
+    }
+
+    func testRecoveryReadsAndNeverRepeats() async {
+        func hold(_ o: MaintenanceOperation, _ s: CleanupReservationState = .uncertain) -> CleanupReservation {
+            CleanupReservation(id: "c1", kind: .simulator, target: o.target, planId: "p", operation: o.hold, state: s, generation: "g", appInstanceId: "a", createdAt: Date(), expiresAt: nil)
+        }
+        let system = System(mac, clock)
+        let there = await service(system).recover(hold(removal))
+        XCTAssertEqual(there, .settled(.notApplied))
+        let erased = await service(system).recover(hold(reset))
+        XCTAssertEqual(erased, .needsUser("reset_outcome_unknown"))
+        system.mac.withLock { $0.images?.removeFirst() }
+        let gone = await service(system).recover(hold(removal))
+        XCTAssertEqual(gone, .settled(.completed))
+        system.mac.withLock { $0.images = nil }
+        let unknown = await service(system).recover(hold(removal))
+        XCTAssertEqual(unknown, .needsUser("state_incomplete"))
+        XCTAssertEqual(system.changes, [])
+    }
+
+    func testTheCommandsNameOneExactTarget() {
+        XCTAssertEqual(MaintenanceCommand.erase(Self.udid)?.arguments, ["simctl", "erase", Self.udid])
+        XCTAssertEqual(MaintenanceCommand.removeRuntime(Self.image, dryRun: true)?.arguments, ["simctl", "runtime", "delete", Self.image, "--dry-run"])
+        for bad in ["all", "", "--outdated", "booted", Self.udid + " x", Self.udid.lowercased()] { XCTAssertNil(MaintenanceCommand.erase(bad), bad) }
+        for bad in ["all", "", "--unusable", "-d", "iOS-26-5"] { XCTAssertNil(MaintenanceCommand.removeRuntime(bad, dryRun: false), bad) }
+    }
+}

@@ -372,14 +372,24 @@ public final class RequestRouter: @unchecked Sendable {
             case .derivedData:
                 r = try requireCoordinator().reserveCleanup(p, owner: owner, book: book)
             case .simulator:
+                if p.operation.needsQuietSimulators { try requireQuiet(p.operation, target: p.target, peer: context.peer) }
                 r = try authority.reserveCleanup(p, owner: owner, deviceBusy: coordinator?.isDeviceBusy(p.target) ?? false,
-                                                 book: book)
+                                                 activeWorkloads: p.operation.coversAllSimulators ? coordinator?.activeWorkCount() ?? 0 : 0, book: book)
+                // The hold is visible now and stops new builds. One admitted between the count and the hold still counts.
+                if p.operation.coversAllSimulators, let n = coordinator?.activeWorkCount(), n > 0 {
+                    try? book.release(r.id, owner: owner, appInstanceId: p.appInstanceId)
+                    throw LeaseFailure(.cleanupActiveWork, ["kind": "workload", "count": String(n)])
+                }
             }
             return ok(id, CleanupReservationResult(reservation: r))
         case .cleanupBegin:
             let p = try params(CleanupBeginParams.self, data)
             try requireCleanupSurface(context.peer, claimed: p.surface)
             try requireCleanup().requireClass(p.reservationId, optimization: false)
+            if p.operation.needsQuietSimulators, try requireCleanup().operation(p.reservationId) == p.operation {
+                // Work that does not use Loadvian may have started since the hold was granted.
+                try requireQuiet(p.operation, target: p.target, peer: context.peer)
+            }
             let r = try requireCleanup().begin(p, owner: Self.owner(context.peer, p.appInstanceId))
             return ok(id, CleanupReservationResult(reservation: r.reservation, replayed: r.replayed))
         case .cleanupFinish:

@@ -14,7 +14,8 @@ import XCTest
 ///     LOADVIAN_PHYSICAL_UDID=<UDID> LOADVIAN_PHYSICAL_DIR=<absolute private folder> \
 ///         swift test --filter PhysicalOptimizationTests/testA…
 ///
-/// The simulator must run iOS 26.5, be booted and have a name that starts with "Loadvian V-". `testB` ends its own process in the
+/// The simulator must run iOS 26.5, or iOS 27.2 for V-2505 (M21), be booted and have a name that starts with "Loadvian V-" or
+/// "Loadvian-M21-". `testB` ends its own process in the
 /// middle of the change (the run fails by design); `testC` is the next process on the same folder.
 final class PhysicalOptimizationTests: XCTestCase {
     /// Runs every command for real and ends this process before the n-th stop.
@@ -44,7 +45,8 @@ final class PhysicalOptimizationTests: XCTestCase {
         (udid, base) = (u, b)
         let found = try await CLIDependencies.live().inventory()
         let d = try XCTUnwrap(found.devices.first { $0.udid == u })
-        guard d.name.hasPrefix("Loadvian V-"), found.runtimes.first(where: { $0.identifier == d.runtimeIdentifier })?.version == "26.5" else {
+        let version = found.runtimes.first { $0.identifier == d.runtimeIdentifier }?.version
+        guard d.name.hasPrefix("Loadvian V-") && version == "26.5" || d.name.hasPrefix("Loadvian-M21-") && version == "27.2" else {
             throw XCTSkip("not a disposable test simulator")
         }
         let s = DaemonServer(
@@ -62,13 +64,18 @@ final class PhysicalOptimizationTests: XCTestCase {
 
     private func service(_ runner: any CommandRunner = ProcessCommandRunner(), restartWait: Duration = .seconds(180)) -> SimulatorOptimizationService {
         let live = SimulatorOptimizationService.live(.live(), surface: .cli)
-        return SimulatorOptimizationService(
+        var s = SimulatorOptimizationService(
             tool: SessionOptimizer(runner: runner, sessions: { u in
                 SimulatorFootprintReader.roots(udid: u)?.map { SimulatorBootSession(processID: $0.pid, startMicroseconds: $0.startMicroseconds) }
             }, restartWait: restartWait),
             coordination: DaemonOptimizationCoordination(socketPath: base + "/run/" + SRMPaths.socketFileName, surface: .cli),
             journal: FileOptimizationJournal(directory: URL(fileURLWithPath: base + "/journal")),
             inventory: live.inventory, pressure: live.pressure, measure: live.measure)
+        // V-2505: iOS 27.2 is not in the table; `setUp` allowed only the disposable simulator of this test.
+        s.isVerified = { p, v, b, f in
+            OptimizationCompatibility.isVerified(platform: p, version: v, build: b, deviceFamily: f) || p == "iOS" && v == "27.2" && ["iPhone", "iPad"].contains(f)
+        }
+        return s
     }
 
     private func show(_ s: String) { print("PHYSICAL \(ISO8601DateFormatter().string(from: Date())) \(s)") }

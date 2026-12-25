@@ -41174,6 +41174,40 @@
           }
         }
       }
+    },
+    "cleanup.reconcile.simulator_operation_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resetting a simulator or removing a runtime did not finish. Look in Xcode what happened, then confirm here."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir simülatörü sıfırlama veya bir runtime'ı kaldırma işlemi tamamlanmadı. Ne olduğuna Xcode'da bakın, sonra buradan onaylayın."
+          }
+        }
+      }
+    },
+    "cleanup.reconcile.artifact_operation_open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing a project's build output did not finish. What is left is in the folder “.loadvian-cleanup” inside the project."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir projenin derleme çıktısını kaldırma işlemi tamamlanmadı. Kalanlar projenin içindeki “.loadvian-cleanup” klasöründe."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

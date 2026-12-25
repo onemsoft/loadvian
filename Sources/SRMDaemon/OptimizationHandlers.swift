@@ -1,6 +1,7 @@
 import Foundation
 import IPCKit
 import LeaseKit
+import SRMCore
 
 /// M9 (D-216): `optimization.*`. The daemon authorizes and holds; the client runs the optimization tool.
 extension RequestRouter {
@@ -87,5 +88,34 @@ extension RequestRouter {
             },
             trackedExecution: coordinator?.isDeviceBusy(udid) ?? false,
             session: scan.flatMap { DeviceEvidenceRules.session(udid: udid, processes: $0) })
+    }
+
+    /// M21: what must be true on this Mac before one simulator is erased or a runtime removed. Observed outside every lock.
+    func requireQuiet(_ operation: CleanupReservationOperation, target: String, peer: PeerCredentials) throws {
+        let inventory = snapshots.deviceInventory()
+        try DeviceEvidenceRules.requireQuiet(operation, target: target, states: inventory?.fresh == true ? inventory?.states : nil,
+                                             processes: processes?.evidenceScan(), excludingPID: peer.pid)
+    }
+}
+
+extension DeviceEvidenceRules {
+    /// Unknown evidence never authorizes anything. For one simulator: it is shut down and no program refers to it. For a runtime:
+    /// every simulator is shut down and nothing builds, tests or drives a simulator.
+    static func requireQuiet(_ operation: CleanupReservationOperation, target: String, states: [String: String]?,
+                             processes: [ObservedProcess]?, excludingPID: Int32?) throws {
+        guard let states else { throw LeaseFailure(.deviceNotObserved, ["device_id": target]) }
+        guard let processes else { throw LeaseFailure(.deviceBusy, ["reason": "process_scan_unavailable"]) }
+        let every = operation.coversAllSimulators
+        if !every, states[target] == nil { throw LeaseFailure(.deviceNotObserved, ["device_id": target]) }
+        for (udid, state) in every ? states : states.filter({ $0.key == target }) where state != "Shutdown" {
+            throw LeaseFailure(.deviceStateConflict, ["boot_state": state, "device_id": udid])
+        }
+        let work = every
+            ? processes.filter { p in
+                let name = ((p.executablePath ?? p.arguments.first ?? "") as NSString).lastPathComponent
+                return p.pid != excludingPID && (states.keys.contains { p.references(udid: $0) } || name == "launchd_sim" || name == "xctest" || simulatorTools.contains(name) || isUnattributedWork(p, executable: p.executablePath ?? p.arguments.first ?? ""))
+            }.count
+            : optimizationHostWork(udid: target, processes: processes, excludingPID: excludingPID)
+        guard work == 0 else { throw LeaseFailure(.deviceBusy, ["reason": "host_process", "count": String(work)]) }
     }
 }

@@ -254,6 +254,11 @@ public struct SimulatorOptimizationService: Sendable {
     let sleep: @Sendable (Duration) async -> Void
     let now: @Sendable () -> Date
     let timing: Timing
+    /// Only tests that verify a new row physically replace it, and only for their own disposable simulator; no command, setting
+    /// or environment variable reaches it.
+    var isVerified: @Sendable (_ platform: String?, _ version: String?, _ build: String?, _ family: String?) -> Bool = {
+        OptimizationCompatibility.isVerified(platform: $0, version: $1, build: $2, deviceFamily: $3)
+    }
 
     public init(tool: any SimulatorOptimizationTool, coordination: any OptimizationCoordinating,
                 journal: any OptimizationJournaling, inventory: @escaping @Sendable () async -> SimulatorInventory?,
@@ -308,8 +313,7 @@ public struct SimulatorOptimizationService: Sendable {
         return .success(Device(
             device: d, runtimeName: (runtime?.name ?? d.runtimeIdentifier) + (runtime?.buildVersion.map { " (\($0))" } ?? ""),
             platform: runtime?.platform, family: family,
-            verified: OptimizationCompatibility.isVerified(platform: runtime?.platform, version: runtime?.version,
-                                                           build: runtime?.buildVersion, deviceFamily: family),
+            verified: isVerified(runtime?.platform, runtime?.version, runtime?.buildVersion, family),
             allBooted: Set(inv.devices.filter { $0.state == .booted }.map(\.udid))))
     }
 

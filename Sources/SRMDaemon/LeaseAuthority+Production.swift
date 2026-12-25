@@ -88,7 +88,7 @@ extension LeaseAuthority {
 
     /// Devices no grant may select: unverified ones and those under a simulator cleanup (M7-B.1, H3).
     func excludedLocked(_ store: StateStore, _ mono: UInt64) -> Set<String> {
-        if cleanup?.isUnavailable == true, let all = try? store.devices() { return Set(all.map(\.id)) }
+        if cleanup?.blocksEveryDevice() == true, let all = try? store.devices() { return Set(all.map(\.id)) }
         let blocked = cleanup?.blockedDevices() ?? []
         guard !blocked.isEmpty else { return unverifiedLocked(store, mono) }
         let ids = Set(((try? store.devices()) ?? []).map(\.id).filter { blocked.contains($0.uppercased()) })
@@ -98,15 +98,18 @@ extension LeaseAuthority {
     /// M7-B.1 (H3): creates a simulator cleanup reservation atomically with the managed, leased and power
     /// facts. `deviceBusy` (a tracked execution) was read by the caller before: such work needs an active
     /// lease on a managed device, which is re-checked here under the lock.
-    public func reserveCleanup(_ p: CleanupReserveParams, owner: CleanupReservationBook.Owner, deviceBusy: Bool,
+    public func reserveCleanup(_ p: CleanupReserveParams, owner: CleanupReservationBook.Owner, deviceBusy: Bool, activeWorkloads: Int = 0,
                                book: CleanupReservationBook) throws -> CleanupReservation {
         try lock.withLock {
             let store = try requireMutable(scope: nil)
             let managed = Set(((try? store.devices()) ?? []).map { $0.id.uppercased() })
-            let leased = try !guarded { try store.leases(state: .active, deviceId: p.target, limit: 1) }.isEmpty
-            let busy = deviceBusy || powerInFlight[p.target] != nil
-            return try book.reserve(p, owner: owner, facts: CleanupReservationBook.WorkFacts(
-                managedDevices: managed, leasedDevice: leased, deviceBusy: busy, activeWorkloads: 0))
+            let every = p.operation.coversAllSimulators
+            let leased = try !guarded { try store.leases(state: .active, deviceId: every ? nil : p.target, limit: 1) }.isEmpty
+            let busy = deviceBusy || (every ? !powerInFlight.isEmpty : powerInFlight[p.target] != nil)
+            let r = try book.reserve(p, owner: owner, facts: CleanupReservationBook.WorkFacts(
+                managedDevices: managed, leasedDevice: leased, deviceBusy: busy, activeWorkloads: activeWorkloads))
+            if p.operation.needsQuietSimulators { every ? verifiedIdle.removeAll() : (verifiedIdle[p.target] = nil) }
+            return r
         }
     }
 

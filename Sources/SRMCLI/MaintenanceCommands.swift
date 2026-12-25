@@ -1,0 +1,112 @@
+import Foundation
+import IPCKit
+import SRMCore
+import StorageKit
+
+/// M21: `loadvian maintenance`. It always shows what a reset or a runtime removal would mean. Running one needs `--execute`, an
+/// open release gate and a typed confirmation on an interactive terminal; in this version the gates are closed.
+enum MaintenanceCLI {
+    static let group = "maintenance"
+
+    struct PlanData: Codable {
+        var plan: MaintenancePlan
+        var ready: Bool
+        /// Whether this version may run it at all.
+        var released: Bool
+        var result: String?
+        var freedBytes: Int64?
+    }
+
+    static func run(_ arguments: [String], _ deps: CLIDependencies, system injected: (any MaintenanceSystem)? = nil, coordination injectedCoordination: (any MaintenanceCoordination)? = nil,
+                    gate injectedGate: MaintenanceGate? = nil, confirm: (String) -> Bool = { ProductionCLI.confirm($0, approve: true) }) async -> CLIOutput {
+        var execute = false
+        var words: [String] = []
+        var p = Phase04CLI.Parsed()
+        var rest = arguments[...]
+        while let a = rest.popFirst() {
+            switch a {
+            case "--execute": execute = true
+            case "--json": p.json = true
+            case "--socket":
+                guard let v = rest.popFirst(), v.hasPrefix("/") else { return usage("--socket must be an absolute path") }
+                p.socket = v
+            default:
+                if a.hasPrefix("-") { return usage("unknown option '\(a)'") }
+                words.append(a)
+            }
+        }
+        p.words = words
+        guard words.count == 3, words[0] == group, let id = UUID(uuidString: words[2])?.uuidString else { return usage("use: loadvian maintenance reset <udid> | remove-runtime <image-id>") }
+        let operation: MaintenanceOperation
+        switch words[1] {
+        case "reset": operation = .reset(udid: id)
+        case "remove-runtime": operation = .removeRuntime(imageID: words[2])
+        default: return usage("unknown operation '\(words[1])'")
+        }
+        guard let storage = deps.storage else { return usage("storage observation unavailable") }
+        let live = DaemonCleanupCoordination(socketPath: p.socket ?? deps.socketPath(), surface: .cli, appInstanceID: "cli-" + UUID().uuidString.lowercased())
+        let gate: MaintenanceGate
+        if let injectedGate { gate = injectedGate } else { gate = .current(service: await live.service()) }
+        let service = SimulatorMaintenance(system: injected ?? LiveMaintenanceSystem(runner: deps.commandRunner, storage: storage), coordination: injectedCoordination ?? live, gate: gate)
+        let name = "maintenance " + words[1]
+        let plan = await service.plan(operation)
+        let released = gate.permits(plan)
+        guard execute else {
+            return Phase04CLI.success(p, name, deps, PlanData(plan: plan, ready: plan.isReady, released: released), text)
+        }
+        func refuse(_ code: String, _ message: String) -> CLIOutput { Phase04CLI.failure(p, name, deps, DiagnosticError(code: .unrecognized(code), message: message), .refused) }
+        guard released else { return refuse("not_released", "This version of Loadvian does not do that. Use Xcode: Window > Devices and Simulators, or Settings > Components.") }
+        guard plan.isReady else { return refuse("not_ready", reasons(plan).joined(separator: " ")) }
+        let approvals = SingleUseApprovals()
+        guard confirm(summary(plan)) else { return ProductionCLI.notConfirmed(p, name, deps) }
+        guard let approval = approvals.grant(plan) else { return refuse("not_ready", "The plan is not ready.") }
+        switch await service.run(plan, approval: approval, in: approvals) {
+        case .done(let before, let after):
+            let freed = before.flatMap { b in after.map { Int64(clamping: $0) - Int64(clamping: b) } }
+            return Phase04CLI.success(p, name, deps, PlanData(plan: plan, ready: true, released: true, result: "done", freedBytes: freed)) { d in
+                "Done and checked.\n" + (d.freedBytes.map { "Free space of the disk changed by \($0 < 0 ? "-" : "+")\(size(UInt64($0.magnitude))). Other programs change it as well.\n" } ?? "The free space could not be compared.\n")
+            }
+        case .refused(let c): return refuse(c, "Nothing was started.")
+        case .notChanged(let c): return refuse(c, "The command failed. Xcode still lists the same.")
+        case .uncertain(let c): return refuse("uncertain", "The result is not known (\(c)). Loadvian keeps the simulator reserved until this is settled: loadvian cleanup acknowledge <id>.")
+        }
+    }
+
+    static func usage(_ m: String) -> CLIOutput { CLIOutput(exitCode: .usage, stderr: "loadvian: \(m)\n") }
+    static func size(_ b: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(clamping: b), countStyle: .file) }
+
+    static func summary(_ p: MaintenancePlan) -> String {
+        switch p.operation {
+        case .reset(let udid):
+            "erase the simulator \(p.device?.name ?? "?") (\(udid), \(p.device?.runtime ?? "?")). Every app in it, its data, accounts, settings and test data are deleted for good."
+        case .removeRuntime(let id):
+            "remove the simulator runtime \(p.runtime?.runtimeIdentifier ?? "?") build \(p.runtime?.build ?? "?") (image \(id)). It must be downloaded again to be used."
+        }
+    }
+
+    static func reasons(_ p: MaintenancePlan) -> [String] {
+        p.blockers.map { b in
+            switch b {
+            case .stateIncomplete: "The simulators or runtimes could not be read completely."
+            case .notFound: "There is no such simulator or runtime image."
+            case .notShutDown: "The simulator is not shut down."
+            case .unavailable: "The runtime of this simulator is missing."
+            case .managed: "Loadvian lends this simulator to agents. Take it out of the pool first."
+            case .leased: "An agent is using this simulator."
+            case .buildRunning: "A build, a test or Xcode is running."
+            case .activityUnknown: "Running builds could not be checked."
+            case .serviceUnavailable: "The Loadvian service did not answer."
+            case .runtimeInUse: "The runtime is needed."
+            case .dryRunMismatch: "Apple's trial run did not name exactly this image."
+            }
+        } + p.runtimeBlockers.map { "Runtime: \($0.rawValue)." }
+    }
+
+    static func text(_ d: PlanData) -> String {
+        var out = "Would \(summary(d.plan))\n"
+        if let b = d.plan.reportedBytes { out += "Xcode reports \(size(b)). That is an upper bound; the free space is measured after the operation.\n" }
+        out += d.ready ? "Nothing speaks against it.\n" : reasons(d.plan).map { "- " + $0 + "\n" }.joined()
+        if !d.released { out += "This version only shows the plan. Use Xcode to do it.\n" }
+        return out
+    }
+}

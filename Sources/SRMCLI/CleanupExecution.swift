@@ -790,6 +790,13 @@ public enum CleanupReconciler {
                 continue
             }
             var resolution: CleanupResolution?
+            // M21: whether a simulator was erased cannot be told from its presence. `SimulatorMaintenance.recover` or the user settles it.
+            // A project's build output has its own record and is settled by `ArtifactCleanup.recover`.
+            if op.operation.needsQuietSimulators || op.operation == .deleteDeveloperArtifact {
+                attention[op.id] = op.operation == .deleteDeveloperArtifact ? "artifact_operation_open" : "simulator_operation_unknown"
+                remaining.append(op)
+                continue
+            }
             await endOwn(op, coordination)
             switch op.kind {
             case .derivedData:
@@ -1146,7 +1153,11 @@ public struct DaemonCleanupCoordination: CleanupCoordination {
 
     public func reserve(_ operation: CleanupOperation, target: String, planID: String) async
         -> Result<CleanupReservation, CleanupReservationRefusal> {
-        let op = Self.operation(operation)
+        await reserve(raw: Self.operation(operation), target: target, planID: planID)
+    }
+
+    func reserve(raw op: CleanupReservationOperation, target: String, planID: String) async
+        -> Result<CleanupReservation, CleanupReservationRefusal> {
         let p = CleanupReserveParams(kind: op.kind, target: target, planId: planID, operation: op,
                                      appInstanceId: appInstanceID, ttlSeconds: 120, surface: surface)
         switch await call(.cleanupReserve, p, as: CleanupReservationResult.self) {

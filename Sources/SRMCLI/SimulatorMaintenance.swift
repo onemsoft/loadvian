@@ -1,0 +1,429 @@
+import CryptoKit
+import Foundation
+import IPCKit
+import ProviderKit
+import SRMCore
+import SimulatorKit
+import StorageKit
+import Synchronization
+
+// M21-E: erasing one simulator and removing one simulator runtime, both with Apple's own commands. Closed in every release
+// build (`CleanupReleaseGate.simulatorReset`, `.runtimeRemoval`): a plan can always be read, nothing runs.
+//
+// plan -> approval of exactly this plan, once -> hold of the service -> the same plan again -> begin -> command -> read back.
+
+public enum MaintenanceOperation: Sendable, Hashable, Codable {
+    case reset(udid: String)
+    case removeRuntime(imageID: String)
+
+    public var hold: CleanupReservationOperation {
+        switch self {
+        case .reset: .resetSimulator
+        case .removeRuntime: .deleteSimulatorRuntime
+        }
+    }
+
+    public var target: String {
+        switch self {
+        case .reset(let t), .removeRuntime(let t): t
+        }
+    }
+}
+
+public enum MaintenanceBlocker: String, Sendable, Hashable, Codable, CaseIterable {
+    /// The list of simulators or runtimes could not be read completely.
+    case stateIncomplete = "state_incomplete"
+    case notFound = "not_found"
+    case notShutDown = "not_shut_down"
+    /// The runtime of this simulator is missing: Apple's command needs it.
+    case unavailable
+    /// A simulator that Loadvian lends to agents is not reset here.
+    case managed
+    case leased
+    case buildRunning = "build_running"
+    case activityUnknown = "activity_unknown"
+    case serviceUnavailable = "service_unavailable"
+    /// A reason of the runtime card speaks against the removal (`RuntimeBlocker`).
+    case runtimeInUse = "runtime_in_use"
+    /// Apple's own trial run did not name exactly this image.
+    case dryRunMismatch = "dry_run_mismatch"
+}
+
+/// What the user approves. Its digest covers the identity of the target and everything that was checked, not the sizes.
+public struct MaintenancePlan: Sendable, Hashable, Codable {
+    public struct Device: Sendable, Hashable, Codable {
+        public var udid: String
+        public var name: String
+        public var runtime: String
+        public var deviceType: String?
+    }
+
+    public var operation: MaintenanceOperation
+    public var device: Device?
+    public var runtime: RuntimeImageIdentity?
+    /// Everything else that must still be there afterwards.
+    public var otherDevices: [String]
+    public var otherImages: [String]
+    public var blockers: [MaintenanceBlocker]
+    public var runtimeBlockers: [RuntimeBlocker]
+    /// What Xcode says the target uses. An upper bound, never the promised gain.
+    public var reportedBytes: UInt64?
+    /// Apps, their data, accounts, photos, settings and test data inside the simulator are lost.
+    public var losesAppData: Bool
+
+    public var isReady: Bool { blockers.isEmpty && runtimeBlockers.isEmpty }
+
+    public var digest: String {
+        var facts = [operation.hold.rawValue, operation.target, device?.name ?? "-", device?.runtime ?? "-", device?.deviceType ?? "-",
+                     runtime?.runtimeIdentifier ?? "-", runtime?.build ?? "-"]
+        facts += otherDevices.map { "d:" + $0 } + otherImages.map { "i:" + $0 } + blockers.map(\.rawValue) + runtimeBlockers.map(\.rawValue)
+        var h = SHA256()
+        for f in facts {
+            h.update(data: Data("\(f.utf8.count):".utf8))
+            h.update(data: Data(f.utf8))
+        }
+        return h.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// One approval for one exact thing, named by its digest. Used once and only for a short time (M21).
+public final class SingleUseApprovals: Sendable {
+    public static let seconds: Double = 120
+    public struct Approval: Sendable, Hashable { let id: UUID }
+    private let open = Mutex<[UUID: (digest: String, at: UInt64)]>([:])
+    private let clock: any SRMClock
+
+    public init(clock: any SRMClock = SystemClock()) { self.clock = clock }
+
+    /// Nil for something that has a reason against it.
+    public func grant(_ plan: MaintenancePlan) -> Approval? { plan.isReady ? grant(digest: plan.digest) : nil }
+    public func grant(_ review: ArtifactReview) -> Approval? { review.isEligible ? review.identity.map { grant(digest: $0.digest) } : nil }
+
+    private func grant(digest: String) -> Approval {
+        let a = Approval(id: UUID())
+        open.withLock { $0[a.id] = (digest, clock.now().monotonicNanoseconds) }
+        return a
+    }
+
+    func consume(_ a: Approval, digest: String) -> Bool {
+        let now = clock.now().monotonicNanoseconds
+        guard let entry = open.withLock({ $0.removeValue(forKey: a.id) }) else { return false }
+        return entry.digest == digest && now >= entry.at && Double(now - entry.at) / 1e9 <= Self.seconds
+    }
+}
+
+public enum MaintenanceCommandResult: Sendable, Hashable {
+    /// Ended with 0. The text is bounded output.
+    case succeeded(String)
+    /// Ended with another code: it may have changed something.
+    case failed(String)
+    /// Never started.
+    case notStarted
+    /// Time limit, or killed: it may still have an effect.
+    case unknown(String)
+}
+
+public protocol MaintenanceSystem: Sendable {
+    /// Nil unless every part was read.
+    func inventory() async -> SimulatorInventory?
+    func images() async -> [RuntimeImage]?
+    func activity() -> ActivityObservation
+    func now() -> MeasurementTimestamp
+    func freeBytes() -> UInt64?
+    func erase(_ udid: String) async -> MaintenanceCommandResult
+    func removeRuntime(_ imageID: String, dryRun: Bool) async -> MaintenanceCommandResult
+    func pause() async
+}
+
+/// The holds of the service, as `DaemonCleanupCoordination` offers them.
+public protocol MaintenanceCoordination: Sendable {
+    func reserve(_ operation: MaintenanceOperation, planID: String) async -> Result<CleanupReservation, CleanupReservationRefusal>
+    func begin(_ reservation: CleanupReservation, identity: CleanupIdentityRecord?) async -> Result<CleanupReservation, CleanupReservationRefusal>
+    func finish(_ reservationID: String, outcome: CleanupFinishOutcome, reason: String?) async -> CleanupReportAck
+    func facts(udid: String?) async -> CoordinationFacts
+    func reconcile(_ reservationID: String, resolution: CleanupResolution) async -> Result<Void, CleanupReservationRefusal>
+}
+
+public enum MaintenanceOutcome: Sendable, Hashable {
+    /// Read back and as expected. The sizes are the free space of the disk before and after; nil when one was not read.
+    case done(freeBefore: UInt64?, freeAfter: UInt64?)
+    /// Nothing was started.
+    case refused(String)
+    /// The command failed and the target is unchanged as far as Xcode reports it.
+    case notChanged(String)
+    /// The result is not established. The hold stays until it is settled.
+    case uncertain(String)
+}
+
+/// Which operations may run at all.
+public struct MaintenanceGate: Sendable, Hashable {
+    public var reset: Bool
+    public var runtimeRemoval: Bool
+    /// Trials of a development build: only simulators with this prefix in their name (disposable ones), never a runtime.
+    public var trialPrefix: String?
+
+    public init(reset: Bool = CleanupReleaseGate.simulatorReset, runtimeRemoval: Bool = CleanupReleaseGate.runtimeRemoval, trialPrefix: String? = nil) {
+        (self.reset, self.runtimeRemoval, self.trialPrefix) = (reset, runtimeRemoval, trialPrefix)
+    }
+
+    public static let trialName = "Loadvian-M21-"
+
+    /// A development build with an isolated service may reset disposable simulators. Any other build follows the release gates.
+    public static func current(service: CleanupServiceState?) -> MaintenanceGate {
+        MaintenanceGate(trialPrefix: CleanupFeatureGate.developmentBuild && service?.namespace == .test ? trialName : nil)
+    }
+
+    func permits(_ plan: MaintenancePlan) -> Bool {
+        switch plan.operation {
+        case .reset: reset || trialPrefix.map { p in plan.device?.name.hasPrefix(p) == true } == true
+        case .removeRuntime: runtimeRemoval
+        }
+    }
+}
+
+public struct SimulatorMaintenance: Sendable {
+    public let system: any MaintenanceSystem
+    public let coordination: any MaintenanceCoordination
+    public let gate: MaintenanceGate
+    let requiredBuilds: Set<String>
+
+    public init(system: any MaintenanceSystem, coordination: any MaintenanceCoordination, gate: MaintenanceGate, requiredBuilds: Set<String> = OptimizationCompatibility.requiredBuilds) {
+        (self.system, self.coordination, self.gate, self.requiredBuilds) = (system, coordination, gate, requiredBuilds)
+    }
+
+    // MARK: - Plan (reads only)
+
+    /// - Parameter hold: true while this service's own hold exists; the lists of the service then are not asked again.
+    public func plan(_ operation: MaintenanceOperation, underHold: Bool = false) async -> MaintenancePlan {
+        var p = MaintenancePlan(operation: operation, otherDevices: [], otherImages: [], blockers: [], runtimeBlockers: [], losesAppData: false)
+        let inventory = await system.inventory().flatMap { $0.isPartial ? nil : $0 }
+        guard let inventory else {
+            p.blockers = [.stateIncomplete]
+            return p
+        }
+        var blockers = Set<MaintenanceBlocker>()
+        p.otherDevices = inventory.devices.map(\.udid).filter { $0 != operation.target }.sorted()
+        let seen = system.activity()
+        if !seen.isFresh(now: system.now()) { blockers.insert(.activityUnknown) }
+        switch (seen.xcodebuildRunning, seen.xctestRunning) {
+        case (false?, false?): break
+        case (nil, _), (_, nil): blockers.insert(.activityUnknown)
+        default: blockers.insert(.buildRunning)
+        }
+        switch operation {
+        case .reset(let udid):
+            p.losesAppData = true
+            let found = inventory.devices.filter { $0.udid == udid }
+            guard found.count == 1, let d = found.first else {
+                p.blockers = [.notFound]
+                return p
+            }
+            p.device = .init(udid: d.udid, name: d.name, runtime: d.runtimeIdentifier, deviceType: d.deviceTypeIdentifier)
+            p.reportedBytes = d.reportedDataSizeBytes.flatMap { UInt64(exactly: $0) }
+            if d.state != .shutdown { blockers.insert(.notShutDown) }
+            if d.availability != .available { blockers.insert(.unavailable) }
+            if !underHold {
+                let f = await coordination.facts(udid: udid)
+                if f.leased == nil || f.managed == nil { blockers.insert(.serviceUnavailable) }
+                if f.leased == true { blockers.insert(.leased) }
+                if f.managed == true { blockers.insert(.managed) }
+            }
+        case .removeRuntime(let id):
+            guard let images = await system.images() else {
+                p.blockers = [.stateIncomplete]
+                return p
+            }
+            p.otherImages = images.map(\.imageID).filter { $0 != id }.sorted()
+            let all = RuntimeAssessor.assess(inventory: inventory, images: images, requiredBuilds: requiredBuilds)
+            guard UUID(uuidString: id) != nil, let a = all.first(where: { $0.image?.imageID == id }), let image = a.image else {
+                p.blockers = [.notFound]
+                return p
+            }
+            p.runtime = image
+            p.reportedBytes = a.reportedBytes
+            p.runtimeBlockers = a.blockers
+            if a.use != .unused { blockers.insert(.runtimeInUse) }
+            // Xcode itself may be about to use or to replace a runtime.
+            if seen.xcodeRunning != false { blockers.insert(seen.xcodeRunning == nil ? .activityUnknown : .buildRunning) }
+            if !underHold {
+                let f = await coordination.facts(udid: nil)
+                if f.runningWorkloads == nil { blockers.insert(.serviceUnavailable) }
+                if (f.runningWorkloads ?? 0) > 0 { blockers.insert(.buildRunning) }
+            }
+            if blockers.isEmpty, a.blockers.isEmpty {
+                let trial = await system.removeRuntime(id, dryRun: true)
+                if !Self.names(trial, only: id) { blockers.insert(.dryRunMismatch) }
+            }
+        }
+        p.blockers = blockers.sorted { $0.rawValue < $1.rawValue }
+        return p
+    }
+
+    /// Apple's trial run ended normally and its answer names this one image and no other.
+    static func names(_ r: MaintenanceCommandResult, only id: String) -> Bool {
+        guard case .succeeded(let text) = r else { return false }
+        let pattern = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/
+        let found = Set(text.matches(of: pattern).map { $0.output.uppercased() })
+        return found == [id.uppercased()]
+    }
+
+    // MARK: - Run
+
+    public func run(_ plan: MaintenancePlan, approval: SingleUseApprovals.Approval, in approvals: SingleUseApprovals) async -> MaintenanceOutcome {
+        // The approval is used up by every attempt, also by one that is refused.
+        let approved = approvals.consume(approval, digest: plan.digest)
+        guard gate.permits(plan) else { return .refused("not_released") }
+        guard approved else { return .refused("approval_invalid") }
+        guard plan.isReady else { return .refused("not_ready") }
+        let hold: CleanupReservation
+        switch await coordination.reserve(plan.operation, planID: "mnt-" + String(plan.digest.prefix(32))) {
+        case .success(let r): hold = r
+        case .failure(let r): return .refused(r.code?.rawValue ?? "service_unavailable")
+        }
+        func giveBack(_ code: String) async -> MaintenanceOutcome {
+            _ = await coordination.finish(hold.id, outcome: .notStarted, reason: code)
+            return .refused(code)
+        }
+        guard await self.plan(plan.operation, underHold: true).digest == plan.digest else { return await giveBack("state_changed") }
+        if Task.isCancelled { return await giveBack("cancelled") }
+        let before = system.freeBytes()
+        // The service looks at simulators and programs again here, immediately before the command.
+        if case .failure(let r) = await coordination.begin(hold, identity: nil) { return await giveBack(r.code?.rawValue ?? "service_unavailable") }
+        let command = switch plan.operation {
+        case .reset(let udid): await system.erase(udid)
+        case .removeRuntime(let id): await system.removeRuntime(id, dryRun: false)
+        }
+        if command == .notStarted { return await giveBack("command_not_started") }
+        let result = await verify(plan, command, before)
+        switch result {
+        case .done: _ = await coordination.finish(hold.id, outcome: .completed, reason: nil)
+        case .notChanged(let r): _ = await coordination.finish(hold.id, outcome: .notStarted, reason: r)
+        case .uncertain(let r): _ = await coordination.finish(hold.id, outcome: .uncertain, reason: r)
+        case .refused: break
+        }
+        return result
+    }
+
+    private func verify(_ plan: MaintenancePlan, _ command: MaintenanceCommandResult, _ before: UInt64?) async -> MaintenanceOutcome {
+        switch plan.operation {
+        case .reset(let udid):
+            guard case .succeeded = command else {
+                // A command that failed half way leaves a simulator whose content nobody can judge from outside.
+                return .uncertain("command_failed")
+            }
+            guard let i = await system.inventory(), !i.isPartial else { return .uncertain("state_incomplete") }
+            guard Set(i.devices.map(\.udid)).isSuperset(of: plan.otherDevices) else { return .uncertain("other_simulator_missing") }
+            guard let d = i.devices.first(where: { $0.udid == udid }), d.name == plan.device?.name, d.runtimeIdentifier == plan.device?.runtime,
+                  d.deviceTypeIdentifier == plan.device?.deviceType, d.state == .shutdown else { return .uncertain("simulator_changed") }
+            // Apple's command said it was done; the size must not contradict it.
+            if let was = plan.reportedBytes, let size = d.reportedDataSizeBytes.flatMap({ UInt64(exactly: $0) }), size > was { return .uncertain("size_grew") }
+            return .done(freeBefore: before, freeAfter: system.freeBytes())
+        case .removeRuntime(let id):
+            // The removal of the image goes on for a while after the command has ended.
+            for attempt in 0..<10 {
+                if attempt > 0 { await system.pause() }
+                guard let images = await system.images(), let i = await system.inventory(), !i.isPartial else { continue }
+                let ids = Set(images.map(\.imageID))
+                guard ids.isSuperset(of: plan.otherImages), Set(i.devices.map(\.udid)).isSuperset(of: plan.otherDevices) else { return .uncertain("something_else_missing") }
+                if ids.contains(id) {
+                    if case .failed = command, images.first(where: { $0.imageID == id })?.state == "Ready" { return .notChanged("command_failed") }
+                    continue
+                }
+                if i.runtimes.contains(where: { $0.identifier == plan.runtime?.runtimeIdentifier && $0.buildVersion == plan.runtime?.build && $0.availability == .available }) { continue }
+                return .done(freeBefore: before, freeAfter: system.freeBytes())
+            }
+            return .uncertain("still_listed")
+        }
+    }
+
+    // MARK: - After an interruption
+
+    public enum Recovery: Sendable, Hashable {
+        case settled(CleanupResolution)
+        /// Nobody can tell from outside whether the simulator was erased. The user decides; repeating the reset is safe.
+        case needsUser(String)
+    }
+
+    /// Settles an operation that ended without a result. Reads the state and ends the hold; it never repeats a command.
+    public func recover(_ op: CleanupReservation) async -> Recovery {
+        guard op.state == .uncertain, op.operation.needsQuietSimulators else { return .needsUser("not_uncertain") }
+        guard op.operation == .deleteSimulatorRuntime else { return .needsUser("reset_outcome_unknown") }
+        guard let images = await system.images(), let i = await system.inventory(), !i.isPartial else { return .needsUser("state_incomplete") }
+        let resolution: CleanupResolution
+        switch images.first(where: { $0.imageID == op.target }) {
+        case nil: resolution = .completed
+        case let image? where image.state == "Ready": resolution = .notApplied
+        default: return .needsUser("still_listed")
+        }
+        if case .failure(let r) = await coordination.reconcile(op.id, resolution: resolution) { return .needsUser(r.code?.rawValue ?? "service_unavailable") }
+        return .settled(resolution)
+    }
+}
+
+// MARK: - This Mac
+
+extension DaemonCleanupCoordination: MaintenanceCoordination {
+    public func reserve(_ operation: MaintenanceOperation, planID: String) async -> Result<CleanupReservation, CleanupReservationRefusal> {
+        await reserve(raw: operation.hold, target: operation.target, planID: planID)
+    }
+}
+
+/// The two commands that change something, and nothing else: one exact UUID, never `all`, never a selection by age.
+public enum MaintenanceCommand {
+    static func erase(_ udid: String) -> CommandSpec? {
+        guard UUID(uuidString: udid)?.uuidString == udid else { return nil }
+        return CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", "erase", udid], label: "simctl erase", timeout: .seconds(300), maxStdoutBytes: 65_536)
+    }
+
+    static func removeRuntime(_ imageID: String, dryRun: Bool) -> CommandSpec? {
+        guard UUID(uuidString: imageID)?.uuidString == imageID.uppercased() else { return nil }
+        return CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", "runtime", "delete", imageID] + (dryRun ? ["--dry-run"] : []),
+                           label: dryRun ? "simctl runtime delete (trial)" : "simctl runtime delete", timeout: .seconds(300), maxStdoutBytes: 65_536)
+    }
+}
+
+public struct LiveMaintenanceSystem: MaintenanceSystem {
+    let runner: any CommandRunner
+    let storage: StorageEnvironment
+    let cleanup: LiveCleanupSystem
+
+    public init(runner: any CommandRunner = ProcessCommandRunner(), storage: StorageEnvironment) {
+        (self.runner, self.storage) = (runner, storage)
+        cleanup = LiveCleanupSystem(runner: runner)
+    }
+
+    public func inventory() async -> SimulatorInventory? { try? await SimulatorDiscovery(runner: runner, clock: SystemClock()).inventory() }
+
+    public func images() async -> [RuntimeImage]? {
+        guard case .success(let i) = await storage.runtimeImages() else { return nil }
+        return i
+    }
+
+    public func activity() -> ActivityObservation { cleanup.activity(at: now()) }
+    public func now() -> MeasurementTimestamp { SystemClock().now() }
+
+    public func freeBytes() -> UInt64? {
+        storage.volume(now())?.availableBytes.value.flatMap { UInt64(exactly: $0) }
+    }
+
+    public func erase(_ udid: String) async -> MaintenanceCommandResult { await run(MaintenanceCommand.erase(udid)) }
+    public func removeRuntime(_ imageID: String, dryRun: Bool) async -> MaintenanceCommandResult { await run(MaintenanceCommand.removeRuntime(imageID, dryRun: dryRun)) }
+    public func pause() async { try? await Task.sleep(for: .seconds(2)) }
+
+    private func run(_ spec: CommandSpec?) async -> MaintenanceCommandResult {
+        guard let spec else { return .notStarted }
+        // Started once: a cancelled caller does not stop Apple's command half way.
+        let r: CommandResult
+        switch await Task.detached(operation: { [runner] in try await runner.run(spec) }).result {
+        case .success(let x): r = x
+        case .failure(let e as DiagnosticError) where e.code == .commandSpawnFailed: return .notStarted
+        case .failure: return .unknown("no_result")
+        }
+        let text = String(decoding: r.stdout + Data("\n".utf8) + r.stderr, as: UTF8.self)
+        return switch r.termination {
+        case .exited(let code) where code == 0: r.stdoutTruncated || r.stderrTruncated ? .unknown("output_too_long") : .succeeded(text)
+        case .exited: .failed(text)
+        case .signaled: .unknown("signaled")
+        }
+    }
+}

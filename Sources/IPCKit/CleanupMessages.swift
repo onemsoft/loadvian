@@ -12,6 +12,12 @@ public enum CleanupReleaseGate {
     /// recorded decision of the Product Owner after its command was checked on a real cache; that says nothing about the others.
     /// It is no approval: each cleanup still needs the user's own.
     public static let packageCaches: Set<String> = ["composer", "swiftpm"]
+    /// M21: erasing one simulator (`simctl erase`) and removing one simulator runtime. **Closed**: they were tested with synthetic
+    /// evidence only. Each opens by its own recorded decision of the Product Owner after an independent review.
+    public static let simulatorReset = false
+    public static let runtimeRemoval = false
+    /// M21: build output inside project folders, by the name of its `ArtifactProvider`. **All closed.**
+    public static let developerArtifacts: Set<String> = []
 
     /// - Parameter target: what the operation works on. A package cache is granted by the name of its tool, never without one.
     public static func grants(_ operation: CleanupReservationOperation, target: String?, in namespace: AuthorityNamespaceKind,
@@ -20,6 +26,9 @@ public enum CleanupReleaseGate {
         return switch operation {
         case .deleteBuildProducts: released
         case .cleanPackageCache: released && target.map(packageCaches.contains) == true
+        case .deleteDeveloperArtifact: target.flatMap { $0.split(separator: ":").first }.map { developerArtifacts.contains(String($0)) } == true
+        case .resetSimulator: simulatorReset
+        case .deleteSimulatorRuntime: runtimeRemoval
         default: false
         }
     }
@@ -51,6 +60,13 @@ public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
     /// M19: a package tool's own command empties its cache; the target is the tool. Same kind as DerivedData: work on files that
     /// a build may read, so builds and this exclude each other.
     case cleanPackageCache = "clean_package_cache"
+    /// M21: build output inside a project's folder. The target is the kind and a hash of the path. Builds and this exclude each other.
+    case deleteDeveloperArtifact = "delete_developer_artifact"
+    /// M21: one simulator is erased by Apple's own command; the target is its UDID.
+    case resetSimulator = "reset_simulator"
+    /// M21: one simulator runtime is removed by Apple's own command; the target is the identifier of its disk image. Apple's
+    /// command shuts simulators down first, so this one excludes every simulator, lease and build.
+    case deleteSimulatorRuntime = "delete_simulator_runtime"
     // M9 (D-216): optimization holds share the ledger. They are reachable only through the v7
     // `optimization.*` methods; the `cleanup.*` methods refuse them and never list them.
     case optimizeSimulator = "optimize_simulator"
@@ -58,12 +74,16 @@ public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
 
     public var kind: CleanupReservationKind {
         switch self {
-        case .trashDerivedData, .deleteBuildProducts, .cleanPackageCache: .derivedData
-        case .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator: .simulator
+        case .trashDerivedData, .deleteBuildProducts, .cleanPackageCache, .deleteDeveloperArtifact: .derivedData
+        case .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator, .resetSimulator, .deleteSimulatorRuntime: .simulator
         }
     }
 
     public var isOptimization: Bool { self == .optimizeSimulator || self == .restoreSimulator }
+    /// Excludes every simulator and every build, not only its target.
+    public var coversAllSimulators: Bool { self == .deleteSimulatorRuntime }
+    /// The service checks the simulators and the running programs itself, when it grants the hold and again when work starts.
+    public var needsQuietSimulators: Bool { self == .resetSimulator || self == .deleteSimulatorRuntime }
 }
 
 public enum CleanupReservationState: String, Codable, Sendable, Hashable {

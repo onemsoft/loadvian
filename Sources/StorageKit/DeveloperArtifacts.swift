@@ -1,0 +1,405 @@
+import CryptoKit
+import Darwin
+import Foundation
+
+// M21-F: build output inside a project's own folder. Everything in this file only reads. A folder is recognized by what its
+// build tool wrote into it, never by its name or by a `.gitignore`; whether it may be removed is a second question, and in
+// this version the release gate says no for every kind.
+
+public enum ArtifactProvider: String, Sendable, Hashable, Codable, CaseIterable {
+    /// `xcodebuild -derivedDataPath`: the `Build` folder of a DerivedData folder that is kept inside a project.
+    case xcodeBuild = "xcode_build"
+    /// The compiled output inside `.build` of a Swift package, not `.build` itself: people keep logs and patches there, and
+    /// `checkouts` holds repositories.
+    case swiftPM = "swiftpm_build"
+    /// `.next` of a Next.js project.
+    case nextJS = "next_build"
+    /// A copy of a source tree that a Loadvian script made to build it elsewhere, by the marker the script wrote. Shown only.
+    case buildCopy = "build_copy"
+
+    /// Kinds this version has an engine for. A copy is shown and never removed.
+    public var hasEngine: Bool { self != .buildCopy }
+}
+
+public enum ArtifactBlocker: String, Sendable, Hashable, Codable, CaseIterable {
+    /// Something in it was not written by the build tool.
+    case unexpectedContent = "unexpected_content"
+    /// Repositories, archives, keys, databases or test results inside.
+    case protectedContent = "protected_content"
+    /// Debug symbols of a device or Mac build, or output that is made to be installed on a server.
+    case distribution
+    case trackedByGit = "tracked_by_git"
+    case gitUnknown = "git_unknown"
+    /// Changed within the last hour, itself or the project.
+    case recentActivity = "recent_activity"
+    case inUse = "in_use"
+    case useUnknown = "use_unknown"
+    case symbolicLink = "symbolic_link"
+    case otherVolume = "other_volume"
+    case notOwned = "not_owned"
+    case unreadable
+    case tooLarge = "too_large"
+    case toolRunning = "tool_running"
+    /// The build tool cannot be kept out while the folder is checked.
+    case interlockUnavailable = "interlock_unavailable"
+    /// The selected Xcode is unknown, or its build system was not checked by Loadvian.
+    case toolchainUnverified = "toolchain_unverified"
+    /// This kind is only shown.
+    case displayOnly = "display_only"
+}
+
+/// One recognized folder: `container/name`. The container is the folder the tool owns or the project itself.
+public struct ArtifactTarget: Sendable, Hashable, Codable, Identifiable {
+    public var provider: ArtifactProvider
+    public var project: String
+    public var container: String
+    public var name: String
+
+    public var path: String { container + "/" + name }
+    public var id: String { path }
+
+    public init(provider: ArtifactProvider, project: String, container: String, name: String) {
+        (self.provider, self.project, self.container, self.name) = (provider, project, container, name)
+    }
+
+    /// The name of the hold in the service: no path leaves this process.
+    public var holdTarget: String { provider.rawValue + ":" + SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined() }
+
+    public static func isHoldTarget(_ s: String) -> Bool {
+        let p = s.split(separator: ":", omittingEmptySubsequences: false)
+        return p.count == 2 && ArtifactProvider(rawValue: String(p[0])) != nil && p[1].utf8.count == 64 && p[1].allSatisfy { $0.isHexDigit && !$0.isUppercase }
+    }
+}
+
+/// What an approval is bound to.
+public struct ArtifactIdentity: Sendable, Hashable, Codable {
+    public var target: ArtifactTarget
+    public var container: FileIdentity
+    public var folder: FileIdentity
+    /// The file that makes the project a project (`Package.swift`, `package.json`, the Xcode project): identity and change time.
+    public var manifest: String
+    public var content: BuildTreeSummary
+
+    public var digest: String {
+        var h = SHA256()
+        for f in [target.provider.rawValue, target.path, target.project, "\(container.device):\(container.inode)", "\(folder.device):\(folder.inode)", manifest, content.digest] {
+            h.update(data: Data("\(f.utf8.count):".utf8))
+            h.update(data: Data(f.utf8))
+        }
+        return h.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+public struct ArtifactReview: Sendable, Hashable, Codable, Identifiable {
+    public var target: ArtifactTarget
+    public var blockers: [ArtifactBlocker]
+    /// Nil while something keeps the folder from being read completely.
+    public var identity: ArtifactIdentity?
+    /// Without files that have a second name elsewhere. An upper bound: clones and snapshots keep their blocks.
+    public var allocatedBytes: UInt64?
+    public var logicalBytes: UInt64?
+
+    public var id: String { target.id }
+    public var isEligible: Bool { blockers.isEmpty && identity != nil }
+}
+
+public enum ArtifactRecognizer {
+    static let maxManifestBytes = 1_048_576
+
+    /// What build tools left in one project folder. Reads names and small files only.
+    public static func targets(in project: String) -> [ArtifactTarget] {
+        guard let fd = openFolder(project) else { return [] }
+        defer { close(fd) }
+        guard let names = BuildTreeInspector.names(fd) else { return [] }
+        let set = Set(names)
+        var out: [ArtifactTarget] = []
+        if set.contains("Package.swift"), set.contains(".build") {
+            let build = project + "/.build"
+            out += swiftOutputs(build).map { ArtifactTarget(provider: .swiftPM, project: project, container: build, name: $0) }
+        }
+        if set.contains(".next"), set.contains("package.json"), dependsOnNext(project + "/package.json"), isNextOutput(project + "/.next") {
+            out.append(ArtifactTarget(provider: .nextJS, project: project, container: project, name: ".next"))
+        }
+        let isXcode = names.contains { $0.hasSuffix(".xcodeproj") || $0.hasSuffix(".xcworkspace") } || set.contains("Package.swift")
+        if isXcode {
+            for n in names where !n.hasPrefix(".git") && n != ".build" && isLocalDerivedData(project + "/" + n, project: project) {
+                out.append(ArtifactTarget(provider: .xcodeBuild, project: project, container: project + "/" + n, name: BuildProductsLayout.directoryName))
+            }
+        }
+        return out
+    }
+
+    static func openFolder(_ path: String) -> Int32? {
+        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        return fd >= 0 ? fd : nil
+    }
+
+    static func names(_ path: String) -> [String]? {
+        guard let fd = openFolder(path) else { return nil }
+        defer { close(fd) }
+        return BuildTreeInspector.names(fd)
+    }
+
+    static func json(_ path: String) -> [String: Any]? {
+        PrivateFile.read(URL(fileURLWithPath: path), maxBytes: maxManifestBytes).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    /// SwiftPM's own state file and lock are there, and the folder has the shape of one of its two build systems.
+    static func swiftOutputs(_ build: String) -> [String] {
+        guard let state = json(build + "/workspace-state.json"), state["version"] is Int, state["object"] is [String: Any],
+              let names = names(build), names.contains(".lock") else { return [] }
+        return names.filter { n in
+            guard let inner = self.names(build + "/" + n).map(Set.init) else { return false }
+            if n == "out" { return inner.contains("Products") && (inner.contains("Intermediates.noindex") || inner.contains("ModuleCache.noindex")) }
+            return n.wholeMatch(of: /(arm64|arm64e|x86_64)-(apple|unknown)-[a-z0-9.]+/) != nil && !inner.isDisjoint(with: ["debug", "release"])
+        }
+    }
+
+    static func dependsOnNext(_ path: String) -> Bool {
+        guard let p = json(path) else { return false }
+        return ["dependencies", "devDependencies"].contains { (p[$0] as? [String: Any])?["next"] != nil }
+    }
+
+    /// Written by `next build` or `next dev`; the first level of both is known.
+    static let nextNames: Set<String> = [
+        "BUILD_ID", "app-build-manifest.json", "app-path-routes-manifest.json", "build", "build-manifest.json", "cache", "dev", "diagnostics", "export-detail.json", "export-marker.json",
+        "fallback-build-manifest.json", "images-manifest.json", "lock", "next-minimal-server.js.nft.json", "next-server.js.nft.json", "node_modules", "package.json", "prerender-manifest.js",
+        "prerender-manifest.json", "react-loadable-manifest.json", "required-server-files.js", "required-server-files.json", "routes-manifest.json", "server", "standalone", "static", "trace",
+        "trace-build", "turbopack", "types",
+    ]
+
+    static func isNextOutput(_ path: String) -> Bool {
+        guard let names = names(path).map(Set.init), names.contains("server"), names.contains("static") else { return false }
+        return json(path + "/build-manifest.json")?["pages"] is [String: Any]
+    }
+
+    /// `info.plist` as Xcode writes it, naming a project inside this folder, and the database of the build system.
+    static func isLocalDerivedData(_ path: String, project: String) -> Bool {
+        guard names(path)?.contains(BuildProductsLayout.directoryName) == true,
+              let data = PrivateFile.read(URL(fileURLWithPath: path + "/info.plist"), maxBytes: maxManifestBytes),
+              let p = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let workspace = p["WorkspacePath"] as? String, workspace == project || workspace.hasPrefix(project + "/") else { return false }
+        var st = stat()
+        return lstat(path + "/Build/" + BuildProductsLayout.databasePath, &st) == 0 && st.st_mode & S_IFMT == S_IFREG
+    }
+}
+
+/// Checks one recognized folder completely. The same function runs for the review and right before the removal.
+public struct ArtifactGuard: Sendable {
+    public static let recentSeconds: Double = 3_600
+
+    let openUse: @Sendable (String) -> OpenUse
+    /// A stable code when the build tool of a kind runs or that is not known; nil when it is quiet.
+    let busy: @Sendable (ArtifactProvider) -> String?
+    let now: @Sendable () -> Date
+
+    public init(openUse: @escaping @Sendable (String) -> OpenUse = OpenHandleScanner.scan, busy: @escaping @Sendable (ArtifactProvider) -> String?, now: @escaping @Sendable () -> Date = { Date() }) {
+        (self.openUse, self.busy, self.now) = (openUse, busy, now)
+    }
+
+    public func review(_ t: ArtifactTarget, isCancelled: () -> Bool = { false }) -> ArtifactReview {
+        var r = ArtifactReview(target: t, blockers: [])
+        guard t.provider.hasEngine else {
+            r.blockers = [.displayOnly]
+            return r
+        }
+        // Recognition is repeated: the target may come from an older list.
+        guard ArtifactRecognizer.targets(in: t.project).contains(t) else {
+            r.blockers = [.unexpectedContent]
+            return r
+        }
+        guard let containerFD = ArtifactRecognizer.openFolder(t.container) else {
+            r.blockers = [errno == ELOOP ? .symbolicLink : .unreadable]
+            return r
+        }
+        defer { close(containerFD) }
+        let fd = openat(containerFD, t.name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard fd >= 0 else {
+            r.blockers = [errno == ELOOP || errno == ENOTDIR ? .symbolicLink : .unreadable]
+            return r
+        }
+        defer { close(fd) }
+        var c = stat()
+        var f = stat()
+        guard fstat(containerFD, &c) == 0, fstat(fd, &f) == 0, let manifest = Self.manifest(t) else {
+            r.blockers = [.unreadable]
+            return r
+        }
+        var blockers = Set<ArtifactBlocker>()
+        if c.st_dev != f.st_dev { blockers.insert(.otherVolume) }
+        if c.st_uid != getuid() || f.st_uid != getuid() { blockers.insert(.notOwned) }
+        switch Self.git(t) {
+        case true?: blockers.insert(.trackedByGit)
+        case nil: blockers.insert(.gitUnknown)
+        case false?: break
+        }
+        if t.provider == .nextJS, let names = BuildTreeInspector.names(fd) {
+            if !ArtifactRecognizer.nextNames.union([".DS_Store"]).isSuperset(of: names) { blockers.insert(.unexpectedContent) }
+            if names.contains("standalone") { blockers.insert(.distribution) }
+        }
+        if t.provider == .swiftPM, let names = BuildTreeInspector.names(fd), !Self.swiftNames(t.name).isSuperset(of: names) { blockers.insert(.unexpectedContent) }
+        switch BuildTreeInspector.entries(fd, checkLayout: t.provider == .xcodeBuild, isCancelled: isCancelled) {
+        case .success(let l):
+            r.identity = ArtifactIdentity(target: t, container: StagingArea.identity(c), folder: StagingArea.identity(f), manifest: manifest.digest, content: l.summary)
+            (r.allocatedBytes, r.logicalBytes) = (l.summary.allocatedBytes, l.summary.logicalBytes)
+            if let b = Self.userContent(l.entries) { blockers.insert(b) }
+            let newest = max(Self.newest(l.entries), Discovery.date(f.st_mtimespec), manifest.modified)
+            if now().timeIntervalSince(newest) < Self.recentSeconds { blockers.insert(.recentActivity) }
+        case .failure(let p): blockers.insert(Self.blocker(p))
+        }
+        if let code = busy(t.provider) { blockers.insert(code == ArtifactBlocker.toolchainUnverified.rawValue ? .toolchainUnverified : .toolRunning) }
+        switch interlock(t.provider, containerFD, fd) {
+        case .success: break
+        case .failure(let e): blockers.insert(e.code == "interlock_unavailable" ? .interlockUnavailable : .toolRunning)
+        }
+        // The project as a whole: a server that runs from it reads the build now and then, without a file open all the time.
+        if blockers.isEmpty {
+            switch openUse(t.project) {
+            case .none: break
+            case .inUse: blockers.insert(.inUse)
+            case .unknown: blockers.insert(.useUnknown)
+            }
+        }
+        r.blockers = blockers.sorted { $0.rawValue < $1.rawValue }
+        return r
+    }
+
+    static func blocker(_ p: CleanupPathProblem) -> ArtifactBlocker {
+        switch p {
+        case .protectedContent: .protectedContent
+        case .distributionSymbols: .distribution
+        case .differentVolume: .otherVolume
+        case .symbolicLink, .notDirectory: .symbolicLink
+        case .tooLarge: .tooLarge
+        case .unexpectedContent: .unexpectedContent
+        default: .unreadable
+        }
+    }
+
+    static func swiftNames(_ output: String) -> Set<String> {
+        output == "out" ? ["Products", "Intermediates.noindex", "ModuleCache.noindex", "SDKStatCaches.noindex", "CompilationCache.noindex", "PIF.cache", "XCFrameworkIntermediates", "ExplicitPrecompiledModules", "SDKExplicitPrecompiledModules", "PCH", "v5", ".DS_Store"]
+            : ["debug", "release", ".DS_Store"]
+    }
+
+    /// Files that no compiler or bundler makes: installers, databases of an app, documents of the user.
+    static func userContent(_ entries: [BuildTreeEntry]) -> ArtifactBlocker? {
+        for e in entries {
+            let ext = (e.name as NSString).pathExtension.lowercased()
+            if ["ipa", "dmg", "pkg", "xip", "aab", "apk"].contains(ext) { return .distribution }
+            if ["sqlite", "sqlite3", "patch", "diff", "sql", "dump", "bak", "backup", "pages", "numbers", "docx", "xlsx", "pptx", "psd", "sketch", "fig"].contains(ext) { return .protectedContent }
+            if let b = userContent(e.children) { return b }
+        }
+        return nil
+    }
+
+    static func newest(_ entries: [BuildTreeEntry]) -> Date {
+        entries.reduce(.distantPast) { max($0, Discovery.date($1.modified), newest($1.children)) }
+    }
+
+    static func git(_ t: ArtifactTarget) -> Bool? {
+        var p = t.container
+        while p.count > 1 {
+            // The folder of the tool is a repository of its own: that is no build output.
+            if access(p + "/.git", F_OK) == 0 { return p == t.container && t.container != t.project ? nil : Discovery.isTracked(t.path, in: p) }
+            p = (p as NSString).deletingLastPathComponent
+        }
+        return false
+    }
+
+    /// The file that makes the project, with everything that would show a change of it.
+    static func manifest(_ t: ArtifactTarget) -> (digest: String, modified: Date)? {
+        let name: String? = switch t.provider {
+        case .swiftPM: "Package.swift"
+        case .nextJS: "package.json"
+        case .xcodeBuild: ArtifactRecognizer.names(t.project)?.first { $0.hasSuffix(".xcworkspace") || $0.hasSuffix(".xcodeproj") } ?? "Package.swift"
+        case .buildCopy: nil
+        }
+        var st = stat()
+        guard let name, lstat(t.project + "/" + name, &st) == 0, st.st_mode & S_IFMT != S_IFLNK else { return nil }
+        return ("\(name):\(st.st_dev):\(st.st_ino):\(st.st_size):\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)", Discovery.date(st.st_mtimespec))
+    }
+
+    /// Takes what the build tool itself takes before it writes. Next.js has nothing of the kind: there the check of open files
+    /// and running programs, repeated on the sealed folder, is all there is.
+    func interlock(_ p: ArtifactProvider, _ container: Int32, _ folder: Int32) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
+        switch p {
+        case .nextJS: return .success(nil)
+        case .xcodeBuild:
+            return switch BuildDatabaseLock.acquire(folder) {
+            case .held(let l): .success(l)
+            case .busy: .failure(.init(code: "build_database_busy"))
+            case .unavailable: .failure(.init(code: "interlock_unavailable"))
+            }
+        case .swiftPM:
+            return FileLock.take(container, ".lock")
+        case .buildCopy: return .failure(.init(code: "display_only"))
+        }
+    }
+}
+
+/// `flock` on a file that is already there, as SwiftPM takes it for `.build`. Released with the object.
+final class FileLock {
+    private let fd: Int32
+    private init(fd: Int32) { self.fd = fd }
+    deinit { close(fd) }
+
+    static func take(_ folder: Int32, _ name: String) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
+        let fd = openat(folder, name, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard fd >= 0 else { return .failure(.init(code: "interlock_unavailable")) }
+        var held = stat()
+        guard fstat(fd, &held) == 0, held.st_mode & S_IFMT == S_IFREG, flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            let busy = errno == EWOULDBLOCK
+            close(fd)
+            return .failure(.init(code: busy ? "build_lock_busy" : "interlock_unavailable"))
+        }
+        // The locked file must still be the one the tool would open.
+        guard let named = StagingArea.lookup(folder, name).st, StagingArea.identity(named) == StagingArea.identity(held) else {
+            close(fd)
+            return .failure(.init(code: "build_lock_busy"))
+        }
+        return .success(FileLock(fd: fd))
+    }
+}
+
+/// Removes one approved folder with the steps of `BuildProductsRemover`: sealed staging inside the container, a second complete
+/// check, and deletion from the approved list only.
+public struct ArtifactRemover: Sendable {
+    let guardian: ArtifactGuard
+
+    public init(_ g: ArtifactGuard) { guardian = g }
+
+    private func remover(_ t: ArtifactTarget) -> BuildProductsRemover {
+        let g = guardian
+        var r = BuildProductsRemover(rootPath: t.container, busy: { g.busy(t.provider) }, openUse: guardian.openUse)
+        r.name = t.name
+        r.checkLayout = t.provider == .xcodeBuild
+        return r
+    }
+
+    public func remove(_ approved: ArtifactIdentity, token: String, saveManifest: (Data) -> Bool, commit: () -> Bool, isCancelled: () -> Bool = { false }) -> BuildRemovalResult {
+        let t = approved.target
+        guard t.provider.hasEngine else { return .refused("display_only") }
+        // Everything the review said must be true again, with the same contents.
+        let now = guardian.review(t, isCancelled: isCancelled)
+        guard now.isEligible else { return .refused(now.blockers.first?.rawValue ?? "unreadable") }
+        guard now.identity == approved else { return .refused("content_changed") }
+        let r = remover(t).remove(directory: "", project: approved.container, build: approved.folder, root: approved.container, content: approved.content, token: token,
+                                  interlock: { guardian.interlock(t.provider, $0, $1) }, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
+        removeEmptyStaging(t)
+        return r
+    }
+
+    /// Settles an interrupted removal: a complete folder goes back, a started deletion is reported. Deletes nothing itself.
+    public func reconcile(_ approved: ArtifactIdentity, token: String, committed: Bool) -> BuildReconcileResult {
+        let r = remover(approved.target).reconcile(directory: "", approved: approved.folder, project: approved.container, root: approved.container, token: token, committed: committed)
+        removeEmptyStaging(approved.target)
+        return r
+    }
+
+    /// Loadvian's own folder does not stay in a project. `rmdir` leaves one that holds anything.
+    private func removeEmptyStaging(_ t: ArtifactTarget) {
+        guard let fd = ArtifactRecognizer.openFolder(t.container) else { return }
+        defer { close(fd) }
+        _ = unlinkat(fd, StagingArea.name, AT_REMOVEDIR)
+    }
+}

@@ -46,7 +46,7 @@ public enum ProjectUseState: String, Sendable, Hashable, Codable { case active, 
 public struct DependencyFolder: Sendable, Hashable, Codable, Identifiable {
     public var id: String { path }
     public var path: String
-    /// `node_modules`, `vendor`, `.build`, `.venv`, `Pods`.
+    /// `node_modules`, `.next`, `vendor`, `.build`, `.venv`, `Pods`.
     public var name: String
     /// What the folder occupies, without hard links. Copies that share their blocks count fully.
     public var allocatedBytes: UInt64
@@ -237,6 +237,8 @@ public struct Discovery: Sendable {
 
     static let kinds: [String: Kind] = [
         "node_modules": .init(manifests: ["package.json"], locks: ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"], proof: []),
+        // A development server leaves the first file only in `dev`; such a folder is not recognized.
+        ".next": .init(manifests: ["package.json"], locks: ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"], proof: ["build-manifest.json", "package.json"]),
         "vendor": .init(manifests: ["composer.json"], locks: ["composer.lock"], proof: ["autoload.php"]),
         ".build": .init(manifests: ["Package.swift"], locks: ["Package.resolved"], proof: []),
         ".venv": .init(manifests: ["pyproject.toml", "requirements.txt", "Pipfile"], locks: ["uv.lock", "poetry.lock", "Pipfile.lock", "requirements.txt"], proof: ["pyvenv.cfg"]),
