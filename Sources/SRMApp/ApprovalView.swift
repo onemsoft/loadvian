@@ -132,7 +132,7 @@ struct ApprovalSheet: View {
                     KeyValueRow(key: L("approve.fact.image"), value: r.imageID)
                 }
                 if let b = p.reportedBytes {
-                    KeyValueRow(key: L("approve.fact.reported"), value: L("smart.upTo", Fmt.diskBytes(b)))
+                    KeyValueRow(key: L("approve.fact.reported"), value: Fmt.diskBytes(b))
                     Text(L("approve.fact.reported.note")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             case .artifact(let r):

@@ -41079,13 +41079,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Size reported by simctl; the disk can gain much less."
+            "value": "Size reported by simctl; the disk can gain less or more."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Boyutu simctl bildirdi; diskte çok daha az yer açılabilir."
+            "value": "Boyutu simctl bildirdi; diskte daha az veya daha çok yer açılabilir."
           }
         }
       }
@@ -41657,13 +41657,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is not the gain. Simulators and runtimes share storage, so the disk can gain much less. Loadvian measures the free space before and after."
+            "value": "This is not the gain. The disk can gain much less, and with a runtime also more. Loadvian measures the free space before and after."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu, kazanılacak alan değildir. Simülatörler ve runtime’lar alan paylaşır, bu yüzden diskte çok daha az yer açılabilir. Loadvian boş alanı önce ve sonra ölçer."
+            "value": "Bu, kazanılacak alan değildir. Diskte çok daha az, bir runtime’da daha çok yer de açılabilir. Loadvian boş alanı önce ve sonra ölçer."
           }
         }
       }

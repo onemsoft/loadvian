@@ -97,6 +97,19 @@ Development build of `f80125b` (binaries kept beside the evidence, so later buil
 - **Command (second approval):** `loadvian maintenance remove-runtime <id> --trial-runtime <id>:23A343 --execute --socket <isolated>`. The installed Loadvian service must not run during it; stopping and starting it is part of that approval.
 - **Passed when:** exactly this image is gone, both others are Ready, all simulators are there, free space measured.
 
+**Result, 2026-12-25** (development build of `f80125b`, isolated service, installed Loadvian quit in the ordinary way and opened again afterwards, evidence in `build/validation-m21/v4009/`, not in git). Download and removal were approved separately; the Product Owner typed the code.
+
+| Check | Result |
+|---|---|
+| Download | iOS 26.0 (23A343) as image `9640235C…`, 15 minutes. **Xcode also made 11 simulators for it by itself**, never booted; the plan had not expected that. They were deleted with the second approval |
+| `--dry-run` alone | names exactly this image, deletes nothing |
+| Refused | while simulators used the runtime (`device_reference`); the trial option for iOS 26.5 and for a wrong build of this image; wrong text (typed by the agent in a pseudo terminal, approves nothing) |
+| First run, right code | refused with `device_not_observed`, nothing changed: the trial had started the service without `--observe-simulators`, so the service could not know the state of the simulators and refused. A mistake of the trial, not of the product |
+| Second run, new code | done and checked in under 15 s; exactly this image is gone |
+| Free space | +12.2 GB (94.1 to 106.0 million KB). Xcode had reported 8.0 GB, so its size is no upper bound either |
+| Everything else | list of runtimes and list of simulators with sizes identical to before the download |
+| **Not checked physically** | an interruption during the removal; a running simulator, build or lease at that moment; a code after 120 s; the refusal while the installed service runs. Automated tests only |
+
 ## V-4012: by hand
 
 Close the window with ⌘W and the red button; open it from the menu bar panel, the Dock and the Window menu; the same page, no empty window, no second window. VoiceOver and keyboard only: the storage map, the plan, the runtime card, open apps with a reason. English and Turkish.
