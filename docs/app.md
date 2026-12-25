@@ -145,6 +145,14 @@ One sidebar destination with six views: Overview, Providers, Growth, Projects, C
 
 Details: `docs/ai-workspace-intelligence.md` §15.
 
+## Storage map, plan and reasons (M21, D-425–D-428)
+
+- **Map** (`StorageMapView`, Storage page): starts only on a click, can be cancelled, refused above normal memory pressure. Rows are measured, partly measured, or not measured with the reason. The sum is never shown as complete while a row is not.
+- **Plan** in the same view: a goal in GB; five groups (Loadvian can do it, by hand, needs a look, protected, unknown). A row that Loadvian can do leads to the existing cleanup with its own approval.
+- **Runtime card**: state, reason, names of the simulators that need it, button to Xcode.
+- **Open apps**: an app with much memory stays in the list with its reason also without "Show all".
+- **Window**: a closed dashboard drops its content and builds it again when it is opened; the page stays selected.
+
 ## Known limitations
 
 No persistent metric history, ad-hoc signature for local builds (release signing: `scripts/release/package-release.sh`, D-123). Notification delivery depends on the user's macOS permission. See `docs/product-backlog.md` (S-1601–S-1617, S-1801–S-1803).

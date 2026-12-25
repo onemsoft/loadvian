@@ -29,7 +29,8 @@ final class DeveloperArtifactTests: XCTestCase {
     func swift(_ p: String = "pkg") throws -> ArtifactTarget {
         try write(p + "/Package.swift")
         try write(p + "/.build/workspace-state.json", #"{"version": 7, "object": {"dependencies": []}}"#)
-        try write(p + "/.build/.lock")
+        try write(p + "/.build/.lock", "2147483646")
+        try write("locks/" + SwiftBuildLock.name(build: root + "/" + p + "/.build"), "")
         try write(p + "/.build/arm64-apple-macosx/debug/App.build/main.o", String(repeating: "o", count: 9_000))
         try write(p + "/.build/notes.log", "kept by a person")
         return .init(provider: .swiftPM, project: root + "/" + p, container: root + "/" + p + "/.build", name: "arm64-apple-macosx")
@@ -59,7 +60,7 @@ final class DeveloperArtifactTests: XCTestCase {
 
     func guardian(_ use: OpenUse = .none, busy: String? = nil, now: Date? = nil) -> ArtifactGuard {
         let t = now ?? later
-        return ArtifactGuard(openUse: { _ in use }, busy: { _ in busy }, now: { t })
+        return ArtifactGuard(openUse: { _ in use }, busy: { _ in busy }, now: { t }, lockFolder: root + "/locks")
     }
 
     func all() throws -> [ArtifactTarget] { try [swift(), next(), xcode()] }
@@ -86,7 +87,7 @@ final class DeveloperArtifactTests: XCTestCase {
         XCTAssertEqual(ArtifactRecognizer.targets(in: root + "/a"), [])
         // One piece of evidence missing at a time.
         let cases: [(() throws -> ArtifactTarget, String)] = [
-            (swift, "Package.swift"), (swift, ".build/workspace-state.json"), (swift, ".build/.lock"), (swift, ".build/arm64-apple-macosx/debug"),
+            (swift, "Package.swift"), (swift, ".build/workspace-state.json"), (swift, ".build/arm64-apple-macosx/debug"),
             (next, "package.json"), (next, ".next/build-manifest.json"), (next, ".next/server"),
             (xcode, "App.xcodeproj"), (xcode, "dd/info.plist"), (xcode, "dd/Build/Intermediates.noindex/XCBuildData/build.db"),
         ].map { f, p in ({ try f("case-" + UUID().uuidString) }, p) }
@@ -152,10 +153,24 @@ final class DeveloperArtifactTests: XCTestCase {
 
     func testABuildThatHoldsItsLockStops() throws {
         let t = try swift()
-        let fd = open(t.container + "/.lock", O_RDONLY)
-        defer { close(fd) }
+        let lock = root + "/locks/" + SwiftBuildLock.name(build: t.container)
+        let fd = open(lock, O_RDONLY)
         XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0)
         XCTAssertEqual(guardian().review(t).blockers, [.toolRunning])
+        close(fd)
+        XCTAssertTrue(guardian().review(t).isEligible)
+        // A build with another temporary folder: only its number is seen.
+        try write("pkg/.build/.lock", "\(getpid())")
+        XCTAssertEqual(guardian().review(t).blockers, [.toolRunning])
+        for unclear in ["", "x", "-1"] {
+            try write("pkg/.build/.lock", unclear)
+            XCTAssertEqual(guardian().review(t).blockers, [.interlockUnavailable])
+        }
+        try FileManager.default.removeItem(atPath: root + "/pkg/.build/.lock")
+        XCTAssertTrue(guardian().review(t).isEligible, "SwiftPM often takes its number away")
+        try FileManager.default.removeItem(atPath: lock)
+        XCTAssertEqual(guardian().review(t).blockers, [.interlockUnavailable])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lock), "never created by Loadvian")
     }
 
     // MARK: - Removal

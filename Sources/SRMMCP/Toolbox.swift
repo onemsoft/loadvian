@@ -88,7 +88,7 @@ final class Toolbox {
                  description: "Lightweight developer-storage summary by category (no recursive scan, no file listing). Sizes distinguish reported/allocated; unknown stays unknown.",
                  params: [verbose]),
         ToolSpec(name: "plan_storage_recovery", title: "Storage recovery plan",
-                 description: "Read-only plan of recoverable Xcode DerivedData: what could be removed, what needs review, what is protected and why. Runs a bounded scan of DerivedData (refused under memory pressure). Sizes are upper bounds. Nothing is removed, and no tool can remove or approve anything: only the user can, in the app or with `loadvian cleanup`.",
+                 description: "Read-only plan of recoverable Xcode DerivedData and package caches: what could be removed, what needs review, what is protected and why. Runs a bounded scan of DerivedData (refused under memory pressure). Sizes are upper bounds. Nothing is removed, and no tool can remove or approve anything: only the user can, in the app or with `loadvian cleanup`.",
                  params: [limit(20, 100)]),
         ToolSpec(name: "get_provider_status", title: "Provider status",
                  description: "Optional optimization providers (SimSlim) with availability and enabled read-only capabilities. Optimizing a simulator is not available here: only the user can do it, in the app or with `loadvian optimize`."),

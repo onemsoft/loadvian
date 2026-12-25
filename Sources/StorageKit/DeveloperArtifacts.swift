@@ -144,10 +144,10 @@ public enum ArtifactRecognizer {
         PrivateFile.read(URL(fileURLWithPath: path), maxBytes: maxManifestBytes).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
-    /// SwiftPM's own state file and lock are there, and the folder has the shape of one of its two build systems.
+    /// SwiftPM's own state file is there, and the folder has the shape of one of its two build systems.
     static func swiftOutputs(_ build: String) -> [String] {
         guard let state = json(build + "/workspace-state.json"), state["version"] is Int, state["object"] is [String: Any],
-              let names = names(build), names.contains(".lock") else { return [] }
+              let names = names(build) else { return [] }
         return names.filter { n in
             guard let inner = self.names(build + "/" + n).map(Set.init) else { return false }
             if n == "out" { return inner.contains("Products") && (inner.contains("Intermediates.noindex") || inner.contains("ModuleCache.noindex")) }
@@ -192,9 +192,15 @@ public struct ArtifactGuard: Sendable {
     /// A stable code when the build tool of a kind runs or that is not known; nil when it is quiet.
     let busy: @Sendable (ArtifactProvider) -> String?
     let now: @Sendable () -> Date
+    /// Where SwiftPM keeps its lock files: the user's temporary folder.
+    let lockFolder: String?
 
     public init(openUse: @escaping @Sendable (String) -> OpenUse = OpenHandleScanner.scan, busy: @escaping @Sendable (ArtifactProvider) -> String?, now: @escaping @Sendable () -> Date = { Date() }) {
-        (self.openUse, self.busy, self.now) = (openUse, busy, now)
+        self.init(openUse: openUse, busy: busy, now: now, lockFolder: SwiftBuildLock.folder())
+    }
+
+    init(openUse: @escaping @Sendable (String) -> OpenUse, busy: @escaping @Sendable (ArtifactProvider) -> String?, now: @escaping @Sendable () -> Date, lockFolder: String?) {
+        (self.openUse, self.busy, self.now, self.lockFolder) = (openUse, busy, now, lockFolder)
     }
 
     public func review(_ t: ArtifactTarget, isCancelled: () -> Bool = { false }) -> ArtifactReview {
@@ -248,7 +254,7 @@ public struct ArtifactGuard: Sendable {
         case .failure(let p): blockers.insert(Self.blocker(p))
         }
         if let code = busy(t.provider) { blockers.insert(code == ArtifactBlocker.toolchainUnverified.rawValue ? .toolchainUnverified : .toolRunning) }
-        switch interlock(t.provider, containerFD, fd) {
+        switch interlock(t, containerFD, fd) {
         case .success: break
         case .failure(let e): blockers.insert(e.code == "interlock_unavailable" ? .interlockUnavailable : .toolRunning)
         }
@@ -321,8 +327,8 @@ public struct ArtifactGuard: Sendable {
 
     /// Takes what the build tool itself takes before it writes. Next.js has nothing of the kind: there the check of open files
     /// and running programs, repeated on the sealed folder, is all there is.
-    func interlock(_ p: ArtifactProvider, _ container: Int32, _ folder: Int32) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
-        switch p {
+    func interlock(_ t: ArtifactTarget, _ container: Int32, _ folder: Int32) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
+        switch t.provider {
         case .nextJS: return .success(nil)
         case .xcodeBuild:
             return switch BuildDatabaseLock.acquire(folder) {
@@ -331,33 +337,65 @@ public struct ArtifactGuard: Sendable {
             case .unavailable: .failure(.init(code: "interlock_unavailable"))
             }
         case .swiftPM:
-            return FileLock.take(container, ".lock")
+            return SwiftBuildLock.take(build: t.container, container, folder: lockFolder)
         case .buildCopy: return .failure(.init(code: "display_only"))
         }
     }
 }
 
-/// `flock` on a file that is already there, as SwiftPM takes it for `.build`. Released with the object.
-final class FileLock {
+/// What keeps two SwiftPM commands out of the same `.build`: `flock` on a file in the user's temporary folder whose name is the
+/// path of `.build` (seen with Swift 6.4, M21). `.build/.lock` is no lock: it holds the number of the process that has it, and is
+/// often gone afterwards. Proved with a real `swift build` that waited.
+/// Released with the object.
+final class SwiftBuildLock {
     private let fd: Int32
     private init(fd: Int32) { self.fd = fd }
     deinit { close(fd) }
 
-    static func take(_ folder: Int32, _ name: String) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
-        let fd = openat(folder, name, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
-        guard fd >= 0 else { return .failure(.init(code: "interlock_unavailable")) }
+    static func folder() -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        guard confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count) > 0, let r = realpath(buffer, nil) else { return nil }
+        defer { free(r) }
+        return String(cString: r)
+    }
+
+    static func name(build: String) -> String { build.replacingOccurrences(of: ":", with: "_").replacingOccurrences(of: "/", with: "_") + ".lock" }
+
+    /// The lock file is never created here: without the one SwiftPM made for this folder, nothing shows that this version of
+    /// SwiftPM still locks this way.
+    static func take(build: String, _ container: Int32, folder: String?) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
+        let unavailable = Result<AnyObject?, BuildProductsRemover.Refusal>.failure(.init(code: "interlock_unavailable"))
+        // A command with another temporary folder has another lock, but writes its number here all the same.
+        let note = openat(container, ".lock", O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard note >= 0 || errno == ENOENT else { return unavailable }
+        if note >= 0 {
+            defer { close(note) }
+            var text = [UInt8](repeating: 0, count: 32)
+            let n = read(note, &text, text.count)
+            guard n > 0, let pid = Int32(String(decoding: text[..<n], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0 else { return unavailable }
+            if kill(pid, 0) == 0 || errno != ESRCH { return .failure(.init(code: "build_lock_busy")) }
+        }
+        guard let folder, let dir = ArtifactRecognizer.openFolder(folder) else { return unavailable }
+        defer { close(dir) }
+        let name = name(build: build)
+        let fd = openat(dir, name, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard fd >= 0 else { return unavailable }
         var held = stat()
-        guard fstat(fd, &held) == 0, held.st_mode & S_IFMT == S_IFREG, flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+        guard fstat(fd, &held) == 0, held.st_mode & S_IFMT == S_IFREG, held.st_uid == getuid() else {
+            close(fd)
+            return unavailable
+        }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
             let busy = errno == EWOULDBLOCK
             close(fd)
-            return .failure(.init(code: busy ? "build_lock_busy" : "interlock_unavailable"))
+            return busy ? .failure(.init(code: "build_lock_busy")) : unavailable
         }
-        // The locked file must still be the one the tool would open.
-        guard let named = StagingArea.lookup(folder, name).st, StagingArea.identity(named) == StagingArea.identity(held) else {
+        // The locked file must still be the one SwiftPM would open.
+        guard let named = StagingArea.lookup(dir, name).st, StagingArea.identity(named) == StagingArea.identity(held) else {
             close(fd)
             return .failure(.init(code: "build_lock_busy"))
         }
-        return .success(FileLock(fd: fd))
+        return .success(SwiftBuildLock(fd: fd))
     }
 }
 
@@ -384,7 +422,7 @@ public struct ArtifactRemover: Sendable {
         guard now.isEligible else { return .refused(now.blockers.first?.rawValue ?? "unreadable") }
         guard now.identity == approved else { return .refused("content_changed") }
         let r = remover(t).remove(directory: "", project: approved.container, build: approved.folder, root: approved.container, content: approved.content, token: token,
-                                  interlock: { guardian.interlock(t.provider, $0, $1) }, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
+                                  interlock: { guardian.interlock(t, $0, $1) }, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
         removeEmptyStaging(t)
         return r
     }

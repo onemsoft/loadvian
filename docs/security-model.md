@@ -152,3 +152,14 @@ executable path; the CLI also requires a TTY and a typed random code. Approvals 
 checked at decision time only. The daemon still never spawns or signals processes (D-081); real
 builds and `simctl` power commands run in the client with fixed argv. Details:
 docs/production-activation.md §2–5.
+
+### 7.8 M21: new operations behind closed gates
+
+| Threat | What stands against it | What remains |
+|---|---|---|
+| The approved simulator, runtime or folder is replaced before the command runs | digest of all read facts; everything is read again after the daemon holds; a difference stops | for `simctl`: the moment between the last reading and the command (same user) |
+| `simctl runtime delete` shuts down a simulator in use | any booted simulator, lease or build refuses; the daemon counts again after the hold | another program boots one in that moment |
+| An agent or script triggers a removal | gates closed; interactive terminal and typed code; the operations do not exist in `loadvian mcp` | as §7.7 |
+| A project's folder is taken for build output | recognition by the tool's own files, first level against a list, protected content, git, one hour of rest | a file that a person put deep into build output under a harmless name |
+| A build starts during the removal | lock of the build database (Xcode), SwiftPM's own lock file; open file check twice | Next.js has no lock (TD-4022) |
+| A browser helper is wrongly taken for idle | signature and path only give a name; `work_below` still refuses | – |

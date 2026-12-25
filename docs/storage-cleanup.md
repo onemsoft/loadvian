@@ -363,3 +363,21 @@ Observations:
 - One run on one project and one Xcode build; it is not evidence for other Xcode versions (V-2603).
 - No simulator was used.
 
+## 11. Build output inside projects (M21-F, D-430)
+
+**Closed for every kind.** `CleanupReleaseGate.developerArtifacts` is empty: `loadvian artifacts` lists, nothing removes. The engine was exercised on synthetic projects only.
+
+| Kind | Recognized by (all of it) | Removed folder | Keeps the tool out |
+|---|---|---|---|
+| `xcode_build` | an Xcode project or package; a folder in it with an `info.plist` whose `WorkspacePath` lies in the project, and `Build/Intermediates.noindex/XCBuildData/build.db` | its `Build` | the lock of the build database, as in §10.2 |
+| `swiftpm_build` | `Package.swift`, `.build/workspace-state.json` of SwiftPM | `.build/out` or `.build/<triple>`, never `.build` | `flock` on the lock file SwiftPM keeps for this `.build` in the user's temporary folder (never created by Loadvian), and a process number in `.build/.lock` must be of no living process. Proved on 2026-12-25: a real `swift build` waited while the lock was held |
+| `next_build` | `package.json` that depends on `next`; `.next` with `server`, `static` and a `build-manifest.json` of Next.js | `.next` | nothing: Next.js has no lock. Only the check for open files and running programs, repeated on the sealed folder |
+| `build_copy` | the marker of `docs/milestone-closing.md` §5 | shown only | – |
+
+A name, or a line in `.gitignore`, proves nothing.
+
+**What refuses:** a file or folder on the first level that the tool does not write; repositories, archives, keys, databases, patches, documents or test results anywhere inside; installers, `standalone` output and debug symbols of a device or release build; tracked by git, or git unreadable; a change within the last hour; a program with a file open in the project or working in it; an unknown process state; another volume, a link, another owner; more entries than the limit.
+
+**Sequence:** review → single-use approval bound to the digest of path, identities, project file and complete contents → hold of the daemon (`delete_developer_artifact`; excludes builds) → record → the whole review again → sealed move into `.loadvian-cleanup` beside the folder → second check of contents and use → deletion from the approved list → read back → free space before and after. An interruption is settled from Loadvian's own record; without it nothing is touched.
+
+**Before a kind can be opened:** V-4010 (one real project per kind, PO approval each), an approval surface in the app, a way to finish a partly deleted folder (TD-4021), and the independent review.

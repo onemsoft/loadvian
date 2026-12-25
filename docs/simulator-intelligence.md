@@ -128,3 +128,23 @@ Secondary filters sit in one compact "More Filters" menu and combine with the ma
 ### 5.6 Reveal in Finder
 
 "Show in Finder" selects `~/Library/Developer/CoreSimulator/Devices/<UDID>` after `StorageRootResolver.resolve` (UUID-shaped, canonical, real directory, no symlink). Disabled in demo mode. Nothing is created or modified.
+
+## 6. Reset and runtime removal (M21-E, D-429)
+
+Both are built and **closed** (`CleanupReleaseGate.simulatorReset`, `.runtimeRemoval`). Loadvian never deletes folders of simulators; it only calls Apple's `simctl`.
+
+| | Reset of one simulator | Removal of one runtime |
+|---|---|---|
+| Command | `simctl erase <UDID>` | `simctl runtime delete <image id>` |
+| Lost | every app, data, accounts, settings, test data of this simulator | the runtime; it must be downloaded again |
+| Needs | exact UDID, state Shutdown, no lease, hold, build, test or optimization | no booted simulator at all, no simulator that uses it, not the last of its platform, not needed by a verified function, no lease, hold, build, test or optimization anywhere, complete and consistent lists, a dry run that names exactly this image |
+| Bound to | device, runtime, state, size and time of the review | image id, build number, bundle, the list of devices and images |
+| After | the same UDID is there and Shutdown; free space measured | the image is gone, every other one is there; free space measured |
+
+`simctl runtime delete` shuts booted simulators down by itself; that is why any booted simulator refuses. The approval is used once and lasts 120 s. If the command does not end clearly, the hold stays until the user has looked and confirms it.
+
+**Evidence:** synthetic tests only (`SimulatorMaintenanceTests`, `CleanupReservationTests`). The real output of `simctl runtime delete --dry-run` was not seen; the parser refuses anything but the one image id. Physical plans: V-4008, V-4009 in `docs/phases/m21-validation-plans.md`.
+
+## 7. Why a runtime has no action (M21-A)
+
+Every runtime card says one of: needed by simulators (with their names), needed by Loadvian, not used by a simulator, not available, unknown. The old hint "not used for 90 days" is gone: macOS does not record it reliably. Removal is shown as a step in Xcode: Settings → Components.
