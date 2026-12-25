@@ -1,6 +1,6 @@
 # Loadvian 1.5.0 — release manifest (v1.5.0-rc.1, 2026-12-25)
 
-**Source accepted (D-421). Signed, notarized, stapled and verified. Not installed, not published.** The DMG below is final: it is installed and published as it is, never rebuilt or changed.
+**Source accepted (D-421). Signed, notarized, stapled and verified. Installed on the reference Mac on 2026-12-25. Not published.** The DMG below is final: it is installed and published as it is, never rebuilt or changed.
 
 | Item | Value |
 |---|---|
@@ -62,7 +62,8 @@ Every run needs the user's own approval.
 | Mixed versions with real 1.4.0 binaries | 4 of 4 scenarios passed (auditor, `docs/upgrade-and-rollback.md` §13) |
 | Signing and notarization | done 2026-12-25 (D-421) |
 | Signed binaries from the DMG on synthetic folders | 31 of 31 checks |
-| Installation, publication | open, each on the Product Owner's instruction |
+| Installation on the reference Mac | done 2026-12-25 on the Product Owner's instruction (see "Installation record") |
+| Publication | open, on the Product Owner's instruction |
 | Source acceptance | **GO** for `3d01d10` (PO, D-421). `loadvian.acceptedCommit` is set by the PO only, before a push |
 
 ## Known limitations
@@ -70,5 +71,20 @@ Every run needs the user's own approval.
 - TD-4018: needless refusals while many short processes start and end; judged in daily use before a public release.
 - Real caches were tried under 10 MB on one Mac, Composer 2.11.3 only. No amount of free space is promised.
 - App, CLI and service must be of one version (`docs/upgrade-and-rollback.md` §13).
-- The app's windows of the signed build, accessibility and performance were not checked (V-2901, V-2902).
+- TD-4020: with the window closed the app uses about 1 % of one core after some use, 0.3 % after a new start.
+- Accessibility of the signed build was not checked by hand (V-2901). Performance was measured (V-2902, `docs/benchmarks/v1.5.0-signed-performance.md`).
 - Simulator optimization: iOS 26.5 (23F73) iPhone simulators only.
+
+## Installation record (2026-12-25)
+
+| Step | Result |
+|---|---|
+| Before | 1.4.0 was installed and not running. Store: schema 6, `integrity_check` ok, 0 leases, sessions, queued requests and cleanup operations, activation off. No build, no booted simulator |
+| Backup | `~/Library/Application Support/Loadvian/authority-v1.4.0-pre-v1.5.0-20261225`, byte-identical. Older backups untouched |
+| 1.4.0 kept | Moved to `~/Applications/Loadvian-1.4.0.app`, signature valid |
+| Install | DMG checksum matched; the installed app is identical to the one in the DMG; `codesign` and `spctl` (Notarized Developer ID) passed on `/Applications/Loadvian.app` |
+| Service | `loadviand 1.5.0 protocol 8`, default namespace, mode normal, schema v6, no migration |
+| Data | All rows identical except the start itself (`daemon_instances` 22 → 23, `audit_events` 174 → 175); app settings identical except the window position |
+| Checked without changing anything | Overview, Recommendations, Simulators, Storage with a full scan, Smart Optimize, AI Workspace; preview of the Composer and SwiftPM caches in the app and closing it with Cancel; npm and pip not offered; MCP names no tool that cleans. Afterwards the real caches and `DerivedData` were unchanged (names, sizes and dates to a depth of six folders), the cleanup history empty |
+| Quit and start again | App and service end; the new start connects, nothing open |
+| Not checked | Escape in the approval window, the menu bar panel; uv and Yarn 1 (not installed). Report: `docs/phases/v1.5.0-install-report.md` |
