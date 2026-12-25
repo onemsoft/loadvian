@@ -4,7 +4,7 @@ All notable changes to Loadvian are documented here. The format follows [Keep a 
 
 ## [Unreleased]
 
-Development of 1.6.0 (M21). Not accepted, not released.
+Development of 1.6.0 (M21). Accepted as a development version (D-435), not released.
 
 ### Added
 

@@ -18,3 +18,9 @@ For the reviewer of `docs/reviews/m21-independent-review.md` or another session 
 | F-8 Low | Fixed: three router tests. Each of the four removals named in the review was repeated and is now found | `RequestRouter.activeWork` is a new internal variable for the test of the second count |
 
 Open checks from the review are recorded as V-4013. No gate was opened.
+
+## Outcome (added 2026-12-25 by the implementing session; the reviewer's own pages are unchanged)
+
+- Review: `docs/reviews/m21-r1-independent-review.md`, technical GO at `4d922f9`, all three gates NO-GO, one new Low finding (N-1, TD-4028).
+- The reviewer was another model of the same provider in a separate session. No audit across providers was done.
+- The Product Owner accepted `4d922f92367b3f4c5e062c2775998a39e250186d` as a development version (D-435), F-7 and N-1 stay open.

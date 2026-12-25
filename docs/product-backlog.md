@@ -586,7 +586,9 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | TD-4020 | With the window closed the app costs about 1 % of one core and 102 MiB after some 15 minutes of use, against 0.26 to 0.39 % and 81 MiB after a new start (signed 1.5.0, 2026-12-25; M20 measured 0.23 to 0.34 %). A stack sample shows layout work for a window that is closed. With the Overview open the footprint was 168 MiB, target 150 MiB. The cause is not established. Harmless; quitting and starting again restores the low value **M21 (D-425):** cause found and fixed, see `docs/benchmarks/m21-performance.md`. A long run with ordinary use is still open (V-4011) | P2 |
 | V-4007 | Repeat the trial of Composer, SwiftPM and npm with kept evidence (`scripts/validation/cache_trial.py`). **2026-12-25: Composer and SwiftPM passed, with regeneration and reuse. npm: refused with `changed_since_review`, nothing deleted**, because other npm commands wrote into the cache while the approval was open: recorded as BLOCKED, the PO decides separately. `docs/phases/v4007-report.md`. Opens no switch by itself; the PO then authorized Composer and SwiftPM (D-417) | Composer, SwiftPM: done. npm: blocked |
 
-## M21 — Storage Recovery & Resource Intelligence (D-423–D-432)
+## M21 — Storage Recovery & Resource Intelligence (D-423–D-435)
+
+Accepted as a development version at `4d922f9` (D-435). Order of the open checks: `docs/phases/m21-production-readiness.md`.
 
 | ID | Item | Priority / state |
 |---|---|---|
@@ -604,4 +606,4 @@ Plan: `docs/intelligent-resource-optimization.md`. M15-B is conditionally accept
 | TD-4025 | If the process that optimizes dies in the middle, its suspended `simctl spawn -w` commands stay and name the simulator, so `recover` answers `device_in_use` until the user restarts the simulator. Safe, since 1.3.0 (D-284). The message now says so; recognizing Loadvian's own leftovers would be better | P2 |
 | TD-4026 | iOS 27.2 warns on `launchctl bootout system/<service>`: "Please switch to user/foreground/<service>". It works in 27.2; a later runtime may drop it. Each new build needs its own check anyway | Watch, with the next runtime |
 | TD-4027 | Optimizing in the first minutes after the very first start of a new simulator can end as partial and see settings that iOS itself writes then. The restore was correct. An advice to wait is missing | P3 |
-| TD-4028 | Two guards are correct but not held by a test (review finding N-1): a declined question in `loadvian maintenance … --execute` must start nothing; a git index entry whose name is not UTF-8 must give "unknown". Kept out of `4d922f9` so that the reviewed source stays the same. Also possible: check the SHA-1 at the end of the index | P2, before any of the three gates is opened |
+| TD-4028 | **Conditions set by the PO (D-435), from review finding N-1.** (a) Test: a declined question in `loadvian maintenance … --execute` starts no command and takes no hold; before `simulatorReset` and `runtimeRemoval`. (b) Test: a git index entry whose name is not UTF-8 gives "unknown"; before `developerArtifacts`. (c) Verify the SHA-1 at the end of the git index and answer "unknown" when it does not match or was not written; before `developerArtifacts`. The code of (a) and (b) is correct today | P1, before the gates concerned |

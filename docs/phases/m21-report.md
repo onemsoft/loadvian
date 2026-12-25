@@ -1,8 +1,8 @@
 # M21 — Depolama kurtarma ve kaynak zekâsı
 
-Tarih: 2026-12-25 · Dal: `claude/project-thread-94axk2` (yerel, gönderilmedi) · Kararlar: D-423 – D-434 · Hedef sürüm: 1.6.0
+Tarih: 2026-12-25 · Dal: `claude/project-thread-94axk2` (yerel, gönderilmedi) · Kararlar: D-423 – D-435 · Hedef sürüm: 1.6.0
 
-Bu raporu geliştiren oturum yazdı. **M21 kabul edilmedi.** Bağımsız inceleme `31bd428` için koşullu onay verdi; düzeltmelerin farkı için `4d922f9` üzerinde GO verdi. Kabul ürün sahibinindir.
+Bu raporu geliştiren oturum yazdı. **Ürün sahibi M21'i 2026-12-25'te `4d922f92367b3f4c5e062c2775998a39e250186d` üzerinde geliştirme sürümü olarak kabul etti (D-435).** Bu bir yayın kabulü değildir; üç yeni yetki kapalıdır.
 
 ## 1. Kaynak
 
@@ -10,7 +10,7 @@ Bu raporu geliştiren oturum yazdı. **M21 kabul edilmedi.** Bağımsız incelem
 |---|---|
 | Başlangıç | `d5216aefe6eec44833f3b0ddc564cf1218c3570c` |
 | İncelenen aday | `31bd4280e76e850e3462e9656ab06b3d6b4bd9a7` |
-| Yeni aday (inceleme düzeltmeleri) | `4d922f92367b3f4c5e062c2775998a39e250186d` |
+| Kabul edilen kaynak (inceleme düzeltmeleriyle) | `4d922f92367b3f4c5e062c2775998a39e250186d` |
 
 Tam test yeni aday üzerinde koştu. iOS 27.2 denemeleri `31bd428` öncesindeki çalışma kopyasıyla yapıldı. Adaydan sonraki commit'ler yalnızca belgedir.
 
@@ -101,5 +101,9 @@ TD-4021 (onay ekranı ve yarım kalanı bitirme), TD-4022 (Next.js kilidi yok), 
 - **Orta bulgu düzeltildi:** Git'e eklenmiş bir derleme klasörü, yolunda ü, ş, İ gibi bir harf varsa eklenmemiş sayılabiliyordu. Okuyucu 37 gerçek depoda `git` ile karşılaştırıldı, fark çıkmadı.
 - **Düşük bulgular:** Altısı düzeltildi. Biri ertelendi: yarım kalan sıfırlama veya silmeyi kurtaracak bir ekran yok (TD-4021). Bu işlemler kapalı olduğu için bugün oluşamaz; yetki açılmadan önce yapılmalı.
 - **Fark incelemesi yapıldı:** aynı inceleyen, `4d922f9`: teknik kabul GO (`docs/reviews/m21-r1-independent-review.md`). Yeni düşük bulgu: iki doğru koruma testle tutulmuyor (TD-4028).
-- **Yayını engelleyenler:** ürün sahibinin kabulü, elle kontroller (V-2901, V-4012), uzun kullanım ölçümü, sonra imza ve kurulum için ayrı onay.
-- iOS 27.2 desteği eklendi; inceleme bu farkı da kapsamalı (D-433).
+- **Denetimin sınırı:** İnceleyen, geliştirenden farklı bir modeldi ve ayrı oturumda çalıştı, ama aynı sağlayıcıya aittir. Sağlayıcılar arası denetim yapılmadı.
+- **Uyumluluk kararı:** iOS 27.2 (24B8117) iPhone GO; iPad GO, V-4013 açık.
+- **Yetkilerden önce tamamlanacaklar (D-435):** TD-4021 ve TD-4028 (N-1'in iki güvenlik testi ve Git index bütünlüğü).
+- **Açık kontrollerin sırası:** `docs/phases/m21-production-readiness.md`.
+- **Yayını engelleyenler:** elle kontroller (V-2901, V-4012), uzun kullanım ölçümü, sonra imza ve kurulum için ayrı onay.
+- iOS 27.2 desteği incelemeye dahildi (D-433).
