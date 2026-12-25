@@ -4,7 +4,7 @@ import SRMCore
 import StorageKit
 
 // M21-F: removes the build output of one project after an approval of exactly this folder with exactly these contents.
-// Closed for every kind (`CleanupReleaseGate.developerArtifacts`).
+// Only for the kinds that `CleanupReleaseGate.developerArtifacts` names.
 
 /// What is on the disk before a removal changes anything, so that an interruption can be settled.
 public struct ArtifactRecord: Sendable, Codable, Hashable {

@@ -69,13 +69,13 @@ final class ArtifactCleanupTests: XCTestCase {
 
     var exists: Bool { FileManager.default.fileExists(atPath: target.path + "/server/a.js") }
 
-    func testEveryKindIsClosed() async throws {
-        XCTAssertEqual(CleanupReleaseGate.developerArtifacts, [])
+    func testEachKindHasItsOwnGate() async throws {
+        XCTAssertEqual(CleanupReleaseGate.developerArtifacts, ["swiftpm_build", "xcode_build", "next_build"], "opened by D-438")
         for p in ArtifactProvider.allCases {
-            XCTAssertFalse(CleanupReleaseGate.grants(.deleteDeveloperArtifact, target: p.rawValue + ":" + String(repeating: "a", count: 64), in: .default))
+            XCTAssertEqual(p != .buildCopy, CleanupReleaseGate.grants(.deleteDeveloperArtifact, target: p.rawValue + ":" + String(repeating: "a", count: 64), in: .default))
         }
         let f = Fake(), a = SingleUseApprovals(), r = guardian().review(target)
-        let s = ArtifactCleanup(guardian: guardian(), coordination: f, journal: journal, calm: { true })
+        let s = ArtifactCleanup(guardian: guardian(), coordination: f, journal: journal, gate: ArtifactGate(released: ["xcode_build"]), calm: { true })
         let o = await s.run(try XCTUnwrap(r.identity), approval: try XCTUnwrap(a.grant(r)), in: a)
         XCTAssertEqual(o, .refused("not_released"))
         XCTAssertEqual(f.calls.withLock { $0 }, [], "the service is not even asked")
@@ -308,10 +308,11 @@ final class ArtifactCleanupTests: XCTestCase {
 
     // MARK: - The command
 
-    /// The pressure of the Mac that runs the tests decides nothing here.
+    /// The pressure of the Mac that runs the tests decides nothing here, and no record goes to the home of its user.
     var calmDependencies: CLIDependencies {
         var d = CLIDependencies.live()
         d.storage?.pressure = { .normal }
+        d.storage?.resolver = StorageRootResolver(homeDirectory: root + "/home")
         return d
     }
 
@@ -319,9 +320,27 @@ final class ArtifactCleanupTests: XCTestCase {
         await ArtifactCLI.run(["artifacts", "--json"] + words, calmDependencies, guardian: guardian(), temporary: root, coordination: f, standstill: { standstill }, confirm: answer)
     }
 
-    func testTheCommandRemovesOnlyInATestHome() async throws {
+    /// D-438: a released kind outside a test home, as a user runs it.
+    func testTheCommandRemovesAReleasedKindAfterTheQuestion() async throws {
+        let no = Fake()
+        let declined = await command(["--remove", target.path], no) { _ in false }
+        XCTAssertNotEqual(declined.exitCode, .success)
+        XCTAssertEqual(no.calls.withLock { $0 }, [])
+        XCTAssertTrue(exists)
+        let yes = Fake()
+        let done = await command(["--remove", target.path], yes) { $0.contains(self.target.path) }
+        XCTAssertEqual(done.exitCode, .success, done.stdout + done.stderr)
+        XCTAssertFalse(exists)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root + "/home/Library/Application Support/Loadvian/artifact-operations"), "the record belongs to this home")
+    }
+
+    /// The release gate never opens anything for a test home: what lies outside it stays closed there.
+    func testTheCommandRemovesOnlyInItsTestHome() async throws {
+        let home = root + "/marked"
+        try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: home + "/" + CleanupTestHome.markerName, contents: nil)
         let closed = Fake()
-        let refused = await command(["--remove", target.path], closed) { _ in XCTFail("asked although closed"); return true }
+        let refused = await command(["--remove", target.path, "--test-home", home], closed) { _ in XCTFail("asked although closed"); return true }
         XCTAssertTrue((refused.stdout + refused.stderr).contains("not_released"), refused.stdout + refused.stderr)
         XCTAssertEqual(closed.calls.withLock { $0 }, [])
         XCTAssertTrue(exists)

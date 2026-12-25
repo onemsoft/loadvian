@@ -3,8 +3,8 @@ import Darwin
 import Foundation
 
 // M21-F: build output inside a project's own folder. Everything in this file only reads. A folder is recognized by what its
-// build tool wrote into it, never by its name or by a `.gitignore`; whether it may be removed is a second question, and in
-// this version the release gate says no for every kind.
+// build tool wrote into it, never by its name or by a `.gitignore`; whether it may be removed is a second question,
+// answered by the release gate of its kind (`CleanupReleaseGate.developerArtifacts`).
 
 public enum ArtifactProvider: String, Sendable, Hashable, Codable, CaseIterable {
     /// `xcodebuild -derivedDataPath`: the `Build` folder of a DerivedData folder that is kept inside a project.

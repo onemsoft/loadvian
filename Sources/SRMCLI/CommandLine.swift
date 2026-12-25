@@ -109,9 +109,11 @@ public enum SRMCommandLine {
           discover <folder>... Projects with their dependency folders, large and old files (read-only; --duplicates compares contents)
           map [<folder>...]    Where the space of this Mac went (read-only; --goal 100GB adds a plan for that much free space)
           artifacts <folder>...
-                               Build output inside projects, git worktrees and marked build copies (read-only)
+                               Build output inside projects, git worktrees and marked build copies; --remove <path>,
+                               --leftovers and --finish <id> delete one folder after a typed code
           maintenance reset <udid> | remove-runtime <image-id>
-                               What erasing a simulator or removing a runtime would mean (shows the plan only)
+                               What erasing a simulator or removing a runtime would mean; --execute does it after a
+                               typed code
           recommendations      What slows this Mac down, uses its space and can be done now, with the evidence
                                ([--socket <path>]; uses saved scans, never starts one; changes nothing)
           devices list         Simulator devices (from `xcrun simctl list -j`)
@@ -266,7 +268,9 @@ public enum SRMCommandLine {
           Commands are read-only, except the coordination commands (sessions, leases, workloads, approvals),
           which the service accepts only after you activate production or in an isolated test namespace,
           `optimize apply|restore`, which change one simulator after you type a confirmation code (only
-          verified systems: `optimize status` names them), and `cleanup run|finish`, which permanently delete the
+          verified systems: `optimize status` names them), `maintenance --execute`, which erases one simulator or
+          removes one unused runtime, `artifacts --remove|--finish`, which delete one folder of build output in a
+          project, and `cleanup run|finish`, which permanently delete the
           build output of one Xcode project or empty the cache of Composer or SwiftPM after you type a
           confirmation code. The caches of npm, pip, uv and Yarn 1 are measured only.
           Storage commands never delete, move, trash or modify files; plans are previews only.

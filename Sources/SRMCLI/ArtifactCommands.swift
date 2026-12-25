@@ -6,7 +6,7 @@ import StorageKit
 
 /// M21: `loadvian artifacts <folder>...`. Build output inside projects, linked worktrees and marked build copies, each with what
 /// speaks against removing it. `--remove` and `--finish` delete one approved folder after a typed confirmation, for the kinds the
-/// release gate names; in this version it names none.
+/// release gate names.
 enum ArtifactCLI {
     static let group = "artifacts"
 

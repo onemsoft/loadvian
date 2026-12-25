@@ -7,8 +7,8 @@ import SimulatorKit
 import StorageKit
 import Synchronization
 
-// M21-E: erasing one simulator and removing one simulator runtime, both with Apple's own commands. Closed in every release
-// build (`CleanupReleaseGate.simulatorReset`, `.runtimeRemoval`): a plan can always be read, nothing runs.
+// M21-E: erasing one simulator and removing one simulator runtime, both with Apple's own commands, each behind its own
+// release gate (`CleanupReleaseGate.simulatorReset`, `.runtimeRemoval`). A plan can always be read.
 //
 // plan -> approval of exactly this plan, once -> hold of the service -> the same plan again -> begin -> command -> read back.
 
@@ -186,10 +186,12 @@ public struct MaintenanceGate: Sendable, Hashable {
 
     public static let trialName = "Loadvian-M21-"
 
-    /// A development build with an isolated service may reset disposable simulators. Any other build follows the release gates.
+    /// The release gates count only beside the production service: an isolated one does not know the leases of this Mac. With an
+    /// isolated service a development build may work on disposable objects, and a release build on nothing.
     public static func current(service: CleanupServiceState?, trialRuntime: RuntimeTrial? = nil) -> MaintenanceGate {
-        guard CleanupFeatureGate.developmentBuild, service?.namespace == .test else { return MaintenanceGate() }
-        return MaintenanceGate(trialPrefix: trialName, trialRuntime: trialRuntime)
+        guard service?.namespace == .test else { return MaintenanceGate() }
+        guard CleanupFeatureGate.developmentBuild else { return MaintenanceGate(reset: false, runtimeRemoval: false) }
+        return MaintenanceGate(reset: false, runtimeRemoval: false, trialPrefix: trialName, trialRuntime: trialRuntime)
     }
 
     /// Whether a reset of a simulator with this name can be offered at all.

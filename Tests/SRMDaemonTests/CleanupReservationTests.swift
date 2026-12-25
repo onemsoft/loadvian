@@ -154,7 +154,7 @@ final class CleanupReservationTests: XCTestCase {
             XCTAssertEqual(failure { _ = try all.reserve(p(o, other), owner: owner, facts: idle) }, .cleanupReservationConflict)
         }
         for o in [CleanupReservationOperation.resetSimulator, .deleteSimulatorRuntime] {
-            XCTAssertFalse(CleanupReleaseGate.grants(o, target: Self.udid, in: .default), "closed until a recorded decision")
+            XCTAssertTrue(CleanupReleaseGate.grants(o, target: Self.udid, in: .default), "opened by D-438")
             XCTAssertTrue(CleanupReleaseGate.grants(o, target: Self.udid, in: .test))
         }
     }

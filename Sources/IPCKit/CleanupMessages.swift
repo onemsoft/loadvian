@@ -12,12 +12,12 @@ public enum CleanupReleaseGate {
     /// recorded decision of the Product Owner after its command was checked on a real cache; that says nothing about the others.
     /// It is no approval: each cleanup still needs the user's own.
     public static let packageCaches: Set<String> = ["composer", "swiftpm"]
-    /// M21: erasing one simulator (`simctl erase`) and removing one simulator runtime. **Closed**: they were tested with synthetic
-    /// evidence only. Each opens by its own recorded decision of the Product Owner after an independent review.
-    public static let simulatorReset = false
-    public static let runtimeRemoval = false
-    /// M21: build output inside project folders, by the name of its `ArtifactProvider`. **All closed.**
-    public static let developerArtifacts: Set<String> = []
+    /// M21: erasing one simulator (`simctl erase`) and removing one simulator runtime. Open since D-438 (Product Owner, 2026-12-25)
+    /// for the candidate of 1.6.0. What the independent review does not accept is closed again before signing.
+    public static let simulatorReset = true
+    public static let runtimeRemoval = true
+    /// M21: build output inside project folders, by the name of its `ArtifactProvider`. Open since D-438, each on its own evidence.
+    public static let developerArtifacts: Set<String> = ["swiftpm_build", "xcode_build", "next_build"]
 
     /// - Parameter target: what the operation works on. A package cache is granted by the name of its tool, never without one.
     public static func grants(_ operation: CleanupReservationOperation, target: String?, in namespace: AuthorityNamespaceKind,

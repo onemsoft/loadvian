@@ -126,13 +126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deletes only the build output of a project and the download caches of Composer and Swift packages, and only after you approved it. Nothing is deleted automatically."
+            "value": "Deletes only build output of projects, the download caches of Composer and Swift packages, the contents of a simulator you reset and a runtime no simulator uses. Each needs your approval. Nothing is deleted automatically."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca bir projenin derleme çıktısını ve Composer ile Swift paketlerinin indirme önbelleğini, o da siz onayladıktan sonra siler. Hiçbir şey kendiliğinden silinmez."
+            "value": "Yalnızca projelerin derleme çıktısını, Composer ile Swift paketlerinin indirme önbelleğini, sıfırladığınız bir simülatörün içeriğini ve hiçbir simülatörün kullanmadığı bir runtime’ı siler. Her biri onayınızı ister. Hiçbir şey kendiliğinden silinmez."
           }
         }
       }
@@ -12604,13 +12604,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian may lease enrolled simulators and coordinate builds you authorized. It never erases, deletes or clones simulators and never stops other work."
+            "value": "Loadvian may lease enrolled simulators and coordinate builds you authorized. It never erases, deletes or clones an enrolled simulator and never stops other work."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loadvian kayıtlı simülatörleri tahsis edebilir ve yetki verdiğiniz build’leri koordine edebilir. Simülatörleri asla silmez, sıfırlamaz ya da kopyalamaz ve başka işleri asla durdurmaz."
+            "value": "Loadvian kayıtlı simülatörleri tahsis edebilir ve yetki verdiğiniz build’leri koordine edebilir. Kayıtlı bir simülatörü asla silmez, sıfırlamaz ya da kopyalamaz ve başka işleri asla durdurmaz."
           }
         }
       }

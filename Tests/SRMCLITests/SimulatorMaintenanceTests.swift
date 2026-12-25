@@ -131,13 +131,22 @@ final class SimulatorMaintenanceTests: XCTestCase {
 
     // MARK: - Gates
 
-    func testBothOperationsAreClosedInThisVersion() async throws {
-        XCTAssertFalse(CleanupReleaseGate.simulatorReset)
-        XCTAssertFalse(CleanupReleaseGate.runtimeRemoval)
-        XCTAssertNil(MaintenanceGate.current(service: CleanupServiceState(namespace: .default, executionAvailable: true)).trialPrefix)
+    /// D-438. The open gates belong to the production service: an isolated one knows no lease of this Mac.
+    func testTheReleaseGatesCountOnlyBesideTheProductionService() {
+        XCTAssertTrue(CleanupReleaseGate.simulatorReset)
+        XCTAssertTrue(CleanupReleaseGate.runtimeRemoval)
+        let own = MaintenanceGate.current(service: CleanupServiceState(namespace: .default, executionAvailable: true))
+        XCTAssertEqual(own, MaintenanceGate(reset: true, runtimeRemoval: true))
+        let isolated = MaintenanceGate.current(service: CleanupServiceState(namespace: .test, executionAvailable: true))
+        XCTAssertFalse(isolated.reset)
+        XCTAssertFalse(isolated.runtimeRemoval)
+        XCTAssertFalse(isolated.offersReset(name: "iPhone 17 Pro"))
+    }
+
+    func testAClosedGateStartsNothing() async throws {
         for o in [reset, removal] {
             let (system, holds) = (System(mac, clock), Service())
-            let r = try await run(service(system, holds, gate: .init()), o)
+            let r = try await run(service(system, holds, gate: .init(reset: false, runtimeRemoval: false)), o)
             XCTAssertEqual(r, .refused("not_released"))
             XCTAssertEqual(system.changes, [])
             XCTAssertEqual(holds.log, [])
@@ -145,7 +154,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
     }
 
     func testATrialReachesOnlyDisposableSimulators() async throws {
-        let gate = MaintenanceGate(trialPrefix: MaintenanceGate.trialName)
+        let gate = MaintenanceGate(reset: false, runtimeRemoval: false, trialPrefix: MaintenanceGate.trialName)
         let system = System(mac, clock)
         let mine = try await run(service(system, gate: gate), .reset(udid: Self.other))
         XCTAssertEqual(mine, .refused("not_released"))

@@ -4,7 +4,7 @@ import SRMCore
 import StorageKit
 
 /// M21: `loadvian maintenance`. It always shows what a reset or a runtime removal would mean. Running one needs `--execute`, an
-/// open release gate and a typed confirmation on an interactive terminal; in this version the gates are closed.
+/// open release gate and a typed confirmation on an interactive terminal.
 enum MaintenanceCLI {
     static let group = "maintenance"
 
