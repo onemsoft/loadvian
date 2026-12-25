@@ -37084,13 +37084,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See what takes space in your folders and whether it is still needed. Loadvian deletes nothing here."
+            "value": "See what takes space in your folders and whether it is still needed. Loadvian deletes something only if you approve it."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klasörlerinizde neyin yer kapladığını ve hâlâ gerekip gerekmediğini görün. Loadvian burada hiçbir şey silmez."
+            "value": "Klasörlerinizde neyin yer kapladığını ve hâlâ gerekip gerekmediğini görün. Loadvian yalnızca sizin onayladığınızı siler."
           }
         }
       }
@@ -41579,6 +41579,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Başka bir temizlik sürüyor. Bitince yeniden deneyin."
+          }
+        }
+      }
+    },
+    "approve.close": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapat"
           }
         }
       }

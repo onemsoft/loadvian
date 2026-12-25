@@ -87,7 +87,7 @@ struct ApprovalSheet: View {
             HStack {
                 if running { ProgressView().controlSize(.small); Text(L("approve.running")).font(DS.Font.caption).foregroundStyle(.secondary) }
                 Spacer()
-                Button(result == nil ? L("sim.measure.cancel") : L("sim.detail.close")) { dismiss() }.keyboardShortcut(.cancelAction).disabled(running)
+                Button(result == nil ? L("sim.measure.cancel") : L("approve.close")) { dismiss() }.keyboardShortcut(.cancelAction).disabled(running)
                 if let reading, result == nil, reading.canApprove {
                     Button(L("approve.\(kind).button")) { approve(reading) }
                         .criticalApproval(ready: acknowledged && !running)
@@ -172,35 +172,23 @@ struct ApprovalSheet: View {
     }
 }
 
-/// Build output in the projects of the last search, for the kinds that may be removed. Not on the page while there is none.
+/// Build output in the projects of the last search, for the kinds that may be removed.
 struct ArtifactsCard: View {
     @Environment(AppModel.self) private var model
-    let projects: [String]
-    @State private var targets: [ArtifactTarget] = []
+    let targets: [ArtifactTarget]
 
     var body: some View {
-        Group {
-            if !targets.isEmpty {
-                Card {
-                    CardHeader(L("approve.artifacts.title"), symbol: "hammer", help: L("approve.artifacts.help"))
-                    ForEach(targets) { t in
-                        HStack {
-                            Text(t.path).font(DS.Font.body).lineLimit(1).truncationMode(.middle).help(t.path)
-                            Spacer()
-                            Button(L("approve.artifact.ask")) { model.approving = .artifact(t) }.disabled(model.cleanupExecuting)
-                                .accessibilityLabel(L("approve.artifact.ask") + " " + t.path)
-                        }
-                    }
+        Card {
+            CardHeader(L("approve.artifacts.title"), symbol: "hammer", help: L("approve.artifacts.help"))
+            ForEach(targets) { t in
+                HStack {
+                    Text(t.path).font(DS.Font.body).lineLimit(1).truncationMode(.middle).help(t.path)
+                    Spacer()
+                    Button(L("approve.artifact.ask")) { model.approving = .artifact(t) }.disabled(model.cleanupExecuting)
+                        .accessibilityLabel(L("approve.artifact.ask") + " " + t.path)
                 }
             }
         }
-        .onChange(of: model.approving == nil) { _, closed in if closed { Task { await find() } } }
-        .task(id: projects) { await find() }
-    }
-
-    private func find() async {
-        let (gate, all) = (model.artifactOffer, projects)
-        targets = await Task.detached(priority: .utility) { all.flatMap(ArtifactRecognizer.targets).filter(gate.permits) }.value
     }
 }
 

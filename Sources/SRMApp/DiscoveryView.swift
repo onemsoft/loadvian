@@ -69,6 +69,7 @@ final class DiscoveryModel {
 struct DiscoveryPage: View {
     @Environment(AppModel.self) private var model
     let back: () -> Void
+    @State private var targets: [ArtifactTarget] = []
 
     var body: some View {
         let d = model.discovery
@@ -81,7 +82,7 @@ struct DiscoveryPage: View {
                     NoticeView(level: .warning, title: L("discover.incomplete"), message: L("discover.stop.\(r.report.stop?.rawValue ?? "unreadable")"))
                 }
                 dependencies(r.report)
-                ArtifactsCard(projects: r.report.projects.map(\.path))
+                if !targets.isEmpty { ArtifactsCard(targets: targets) }
                 if !r.report.largeFiles.isEmpty {
                     list(L("discover.large"), help: L("discover.large.help"), r.report.largeFiles) {
                         FindingRow(path: $0.path, bytes: $0.allocatedBytes, assessment: $0.assessment, reasons: $0.reasons,
@@ -97,6 +98,17 @@ struct DiscoveryPage: View {
                 inactive(r.report)
             }
         }
+        // Here and not on the card: a card that is not shown yet cannot look for what it would show.
+        .task(id: Look(projects: d.result?.report.projects.map(\.path) ?? [], asking: model.approving != nil)) {
+            guard model.approving == nil else { return }
+            let (gate, all) = (model.artifactOffer, d.result?.report.projects.map(\.path) ?? [])
+            targets = await Task.detached(priority: .utility) { all.flatMap(ArtifactRecognizer.targets).filter(gate.permits) }.value
+        }
+    }
+
+    private struct Look: Hashable {
+        var projects: [String]
+        var asking: Bool
     }
 
     @ViewBuilder private func dependencies(_ r: DiscoveryReport) -> some View {
