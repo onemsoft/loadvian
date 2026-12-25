@@ -16,7 +16,7 @@
 | Data | 1.5.0 |
 |---|---|
 | Build output of one Xcode project (Xcode 27.3, 27C47) | Deletes it after your approval, as in 1.4.0 |
-| Cache of Composer (2.11 and later 2.x) | Empties it after your approval |
+| Cache of Composer (accepts 2.11 and later 2.x; tried on a real cache with 2.11.3 only) | Empties it after your approval |
 | Cache of SwiftPM (Xcode 27.3, 27C47) | Empties it after your approval |
 | Caches of npm, pip, uv, Yarn 1 | **Measures only.** Emptying them is not enabled in this version |
 | Caches of pnpm, Homebrew | Measures only; shows the official command to copy |

@@ -10,7 +10,7 @@ Full notes: [release/v1.5.0/RELEASE_NOTES.md](release/v1.5.0/RELEASE_NOTES.md).
 
 ### Added
 
-- Emptying the download cache of **Composer** or **SwiftPM** after your approval, in the app or with `loadvian cleanup run composer|swiftpm`. The tool's own command does it, on that one folder. Checked with Composer 2.11 and later 2.x, and with the SwiftPM of Xcode 27.3 (27C47); other versions are refused.
+- Emptying the download cache of **Composer** or **SwiftPM** after your approval, in the app or with `loadvian cleanup run composer|swiftpm`. The tool's own command does it, on that one folder. Accepts Composer 2.11 and later 2.x (tried on a real cache with 2.11.3 only) and works with the SwiftPM of Xcode 27.3 (27C47); other versions are refused.
 - Package caches of npm, pnpm, Yarn, pip, uv and Homebrew are measured only. Loadvian does not empty them.
 - Folders and projects: dependency folders, large files, old packages, files with the same content and build data without a project, in folders you add (`loadvian discover`). Nothing is deleted.
 - What grew since an earlier storage scan.

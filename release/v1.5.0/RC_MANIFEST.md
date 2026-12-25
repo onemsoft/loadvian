@@ -25,7 +25,7 @@ Every run needs the user's own approval.
 | Full run at `3d01d10` | 968 tests: 956 passed (one of them, the 1.2.0-rc2 compatibility test, run separately), 0 failed, 12 skipped. An earlier run with other work beside it had one failure (TD-4018) |
 | Release binaries on synthetic folders | 31 of 31 checks, unsigned build |
 | Bundle without signing | layout, `Info.plist`, no entitlements: checked |
-| Independent difference audit | open ([brief](../../docs/reviews/v1.5.0-rc1-audit-brief.md)) |
+| Independent difference audit | CONDITIONAL GO, 2026-12-25; no Critical, High or Medium finding ([record](../../docs/reviews/v1.5.0-rc1-independent-review.md)). L-2 waits for the Product Owner |
 | Checks by hand | open ([list, Turkish](../../docs/phases/v1.5.0-rc1-report.md)) |
 | Signing, notarization, installation, publication | open, each on the Product Owner's approval |
 | Acceptance of a SHA (`loadvian.acceptedCommit`) | open (PO) |
