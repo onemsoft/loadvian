@@ -11,12 +11,12 @@ Bu belge bir silme, indirme, imza, kurulum veya yayın izni değildir. Üç yetk
 | Sıra | İş | Kim | Onay | Durum |
 |---|---|---|---|---|
 | 1 | Kod paketi: TD-4021, TD-4022, TD-4028 (N-1 ve Git index), V-4009 ve V-4010 için deneme yolu | Claude | verildi (D-436) | geliştirildi, hedefli testler geçti; bağımsız incelemesi 7. adımda |
-| 2 | V-4013: iki geçici iOS 27.2 simülatörü (iPhone, iPad) | Claude; kodu ürün sahibi yazar | verildi | **geçti** (2026-12-25); geç kod ve gerçek kiralama yalnızca otomatik testlerle doğrulandı |
+| 2 | V-4013: iki geçici iOS 27.2 simülatörü (iPhone, iPad) | Claude; kodu ürün sahibi yazar | verildi | **CONDITIONAL PASS** (2026-12-25, ürün sahibi); geç kod ve gerçek kiralama retleri yalnızca otomatik testlerle doğrulandı |
 | 3 | V-4010: SwiftPM, sonra Xcode, sonra Next.js | Claude; kodu ürün sahibi yazar | her biri ayrı | bekliyor |
 | 4 | V-4009: ayrı geçici runtime | Claude; kodu ürün sahibi yazar | indirme ve kaldırma ayrı ayrı | bekliyor |
 | 5 | Yetki kararları: her sağlayıcı kendi kanıtıyla | Ürün sahibi | her yetki ayrı | bekliyor |
 | 6 | Nihai aday SHA | Claude | – | bekliyor |
-| 7 | Tek tam regresyon ve bağımsız fark denetimi (`4d922f9` ile nihai aday arası) | Claude ve ayrı oturum | – | bekliyor |
+| 7 | Tek tam regresyon ve bağımsız fark denetimi (`4d922f9` ile nihai aday arası, D-437 servis düzeltmesi dahil) | Claude ve ayrı oturum | – | bekliyor |
 | 8 | V-2901 ve V-4012: elle arayüz ve erişilebilirlik, nihai adayda | Ürün sahibi | – | bekliyor |
 | 9 | İmza, notarization, yerel kurulum | Claude | ayrı ayrı | bekliyor |
 | 10 | V-4011: imzalı ve kurulu nihai adayla uzun kullanım | Ürün sahibi kullanır, Claude ölçer | – | bekliyor |

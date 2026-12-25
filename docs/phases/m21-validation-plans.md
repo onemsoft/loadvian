@@ -33,7 +33,14 @@ Common rules: development build, isolated service (`--test-namespace --state-dir
 - **Interruption:** the command is ended while it waits for `simctl erase`; `loadvian cleanup recover` must leave the operation open, and only the user's own release ends the hold.
 - **Passed when:** the same UDID is Shutdown and empty, every other simulator is there with its size, free space measured.
 
-**Result, 2026-12-25 (development build of `f80125b`, isolated service, evidence in `build/validation-m21/v4013/`, not in git): passed, with two refusals not checked physically.**
+**Result, 2026-12-25 (development build of `f80125b`, isolated service, evidence in `build/validation-m21/v4013/`, not in git): CONDITIONAL PASS (Product Owner).** Two refusals were not tried physically; the evidence for them is automated only:
+
+| Refusal | Automated evidence |
+|---|---|
+| Code typed after 120 s | `SimulatorMaintenanceTests` and `ArtifactCleanupTests`: an approval older than `SingleUseApprovals.seconds`, or used once, is refused and no command starts |
+| Lease on the simulator | `SimulatorMaintenanceTests` (plan: `leased`, `managed`), `CleanupReservationTests` (the service refuses the hold: `cleanup_active_work`, `cleanup_target_managed`) |
+
+**All results:**
 
 | Check | Result |
 |---|---|
