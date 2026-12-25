@@ -340,7 +340,7 @@ enum OptimizationCLI {
             case .notReleased: "This version of Loadvian does not optimize simulators yet. Restoring and checking still work."
             case .inventoryNotReady: "The service has no current simulator list yet. Try again in a moment."
             case .activeLease: "The simulator is leased to a session."
-            case .deviceInUse: "A build, test or other tool is using the simulator."
+            case .deviceInUse: "A build, test or other tool is using the simulator. If an earlier operation was interrupted, restart the simulator and try again."
             case .activityUnknown: "It could not be established whether the simulator is in use."
             case .anotherOperation: "Another operation is in progress."
             case .operationStillRunning: "The earlier operation may still be running."

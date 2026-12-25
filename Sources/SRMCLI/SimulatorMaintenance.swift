@@ -275,8 +275,18 @@ public struct SimulatorMaintenance: Sendable {
         guard gate.permits(plan) else { return .refused("not_released") }
         guard approved else { return .refused("approval_invalid") }
         guard plan.isReady else { return .refused("not_ready") }
+        /// The service reads its list of simulators when it is asked and not all the time: an old list, or one from before the
+        /// simulator was shut down, is no answer yet. Every new request is checked completely again.
+        func whileListRefreshes(_ body: () async -> Result<CleanupReservation, CleanupReservationRefusal>) async -> Result<CleanupReservation, CleanupReservationRefusal> {
+            for _ in 0..<8 {
+                let r = await body()
+                guard case .failure(let e) = r, e.code == .deviceNotObserved || e.code == .deviceStateConflict else { return r }
+                await system.pause()
+            }
+            return await body()
+        }
         let hold: CleanupReservation
-        switch await coordination.reserve(plan.operation, planID: "mnt-" + String(plan.digest.prefix(32))) {
+        switch await whileListRefreshes({ await coordination.reserve(plan.operation, planID: "mnt-" + String(plan.digest.prefix(32))) }) {
         case .success(let r): hold = r
         case .failure(let r): return .refused(r.code?.rawValue ?? "service_unavailable")
         }
@@ -288,7 +298,7 @@ public struct SimulatorMaintenance: Sendable {
         if Task.isCancelled { return await giveBack("cancelled") }
         let before = system.freeBytes()
         // The service looks at simulators and programs again here, immediately before the command.
-        if case .failure(let r) = await coordination.begin(hold, identity: nil) { return await giveBack(r.code?.rawValue ?? "service_unavailable") }
+        if case .failure(let r) = await whileListRefreshes({ await coordination.begin(hold, identity: nil) }) { return await giveBack(r.code?.rawValue ?? "service_unavailable") }
         let command = switch plan.operation {
         case .reset(let udid): await system.erase(udid)
         case .removeRuntime(let id): await system.removeRuntime(id, dryRun: false)

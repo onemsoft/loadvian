@@ -6518,13 +6518,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A build, test or other tool is using the simulator."
+            "value": "A build, test or other tool is using the simulator. If an earlier operation was interrupted, restart the simulator and try again."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simülatörü bir derleme, test ya da başka bir araç kullanıyor."
+            "value": "Simülatörü bir derleme, test ya da başka bir araç kullanıyor. Önceki bir işlem yarıda kaldıysa simülatörü yeniden başlatıp tekrar deneyin."
           }
         }
       }

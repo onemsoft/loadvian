@@ -74,6 +74,8 @@ final class SimulatorMaintenanceTests: XCTestCase {
             var facts = CoordinationFacts(leased: false, managed: false, runningWorkloads: 0)
             var refusal: LeaseReasonCode?
             var beginRefusal: LeaseReasonCode?
+            /// Answers before the list of simulators of the service is up to date.
+            var early: [LeaseReasonCode] = []
             var log: [String] = []
         }
         let state = Mutex(State())
@@ -82,7 +84,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
         init(onReserve: @escaping @Sendable () -> Void = {}) { self.onReserve = onReserve }
 
         func reserve(_ o: MaintenanceOperation, planID: String) async -> Result<CleanupReservation, CleanupReservationRefusal> {
-            if let r = state.withLock({ $0.refusal }) { return .failure(.init(code: r)) }
+            if let r = state.withLock({ $0.early.isEmpty ? $0.refusal : $0.early.removeFirst() }) { return .failure(.init(code: r)) }
             state.withLock { $0.log.append("reserve") }
             onReserve()
             return .success(CleanupReservation(id: "c1", kind: .simulator, target: o.target, planId: planID, operation: o.hold, state: .reserved, generation: "g", appInstanceId: "a", createdAt: Date(), expiresAt: nil))
@@ -284,6 +286,23 @@ final class SimulatorMaintenanceTests: XCTestCase {
             holds.state.withLock { if atBegin { $0.beginRefusal = .deviceBusy } else { $0.refusal = .cleanupActiveWork } }
             let r = try await run(service(system, holds), reset)
             XCTAssertEqual(r, .refused((atBegin ? LeaseReasonCode.deviceBusy : .cleanupActiveWork).rawValue))
+            XCTAssertEqual(system.changes, [])
+        }
+    }
+
+    /// V-4008: the service reads its list only when it is asked. The first answer after a pause is not the last one.
+    func testAnOldListOfTheServiceIsAskedAgainAndOthersAreNot() async throws {
+        let (system, holds) = (System(mac, clock), Service())
+        holds.state.withLock { $0.early = [.deviceNotObserved, .deviceStateConflict] }
+        let r = try await run(service(system, holds), reset)
+        guard case .done = r else { return XCTFail("\(r)") }
+        XCTAssertEqual(holds.log, ["reserve", "begin", "completed"])
+        // A state that stays wrong, and a refusal for another reason, end without a command.
+        for (early, last) in [([], LeaseReasonCode.deviceStateConflict), ([.deviceBusy], .deviceBusy)] as [([LeaseReasonCode], LeaseReasonCode)] {
+            let (system, holds) = (System(mac, clock), Service())
+            holds.state.withLock { $0.early = early; $0.refusal = early.isEmpty ? last : nil }
+            let r = try await run(service(system, holds), reset)
+            XCTAssertEqual(r, .refused(last.rawValue))
             XCTAssertEqual(system.changes, [])
         }
     }

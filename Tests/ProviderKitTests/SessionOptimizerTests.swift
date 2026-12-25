@@ -158,9 +158,11 @@ final class SessionOptimizerTests: XCTestCase {
             OptimizationCompatibility.isVerified(platform: p, version: v, build: b, deviceFamily: f)
         }
         XCTAssertTrue(ok())
-        for other in [ok("watchOS"), ok(nil), ok("iOS", "26.6"), ok("iOS", "27.2", "24B8117"), ok("iOS", nil), ok("iOS", "26.5", "23F74"),
+        XCTAssertTrue(ok("iOS", "27.2", "24B8117"))
+        XCTAssertTrue(ok("iOS", "27.2", "24B8117", "iPad"))
+        for other in [ok("watchOS"), ok(nil), ok("iOS", "26.6"), ok("iOS", "27.2"), ok("iOS", "27.2", "24B8118"), ok("iOS", "26.5", "24B8117"), ok("iOS", "27.2", "24B8117", "Apple Watch"), ok("iOS", nil), ok("iOS", "26.5", "23F74"),
                       ok("iOS", "26.5", nil), ok("iOS", "26.5", "23F73", "iPad"), ok("iOS", "26.5", "23F73", nil)] { XCTAssertFalse(other) }
-        XCTAssertEqual(OptimizationCompatibility.scope, "iOS 26.5 (23F73), iPhone")
+        XCTAssertEqual(OptimizationCompatibility.scope, "iOS 26.5 (23F73), iPhone; iOS 27.2 (24B8117), iPhone; iOS 27.2 (24B8117), iPad")
     }
 
     func testObservationReadsServicesAndSettingsAndRefusesWhatItCannotTrust() async throws {

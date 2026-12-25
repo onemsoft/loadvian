@@ -70,8 +70,11 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
         .success(boot == "Booted" ? SimulatorBootSession(processID: start, startMicroseconds: Int64(start)) : nil)
     }
     func observe(udid: String, booted: Bool, services: Set<String>) async -> Result<OptimizationObservation, OptimizationToolProblem> {
-        observeProblem.map { .failure($0) } ?? .success(OptimizationObservation(
-            session: try? session(udid: udid).get(), loaded: booted ? atBoot.subtracting(stopped).intersection(services) : [], overrides: overrides))
+        if let observeProblem { return .failure(observeProblem) }
+        var late: Set<String> = []
+        if slow.readings > 0, !stopped.isDisjoint(with: slow.0) { (late, slow.readings) = (slow.0, slow.readings - 1) }
+        return .success(OptimizationObservation(
+            session: try? session(udid: udid).get(), loaded: booted ? atBoot.subtracting(stopped).union(late).intersection(services) : [], overrides: overrides))
     }
     func stop(udid: String, services: Set<String>, in session: SimulatorBootSession) async -> OptimizationToolRun {
         guard try! self.session(udid: udid).get() == session else { return .wrongSession }
@@ -91,6 +94,8 @@ private final class World: SimulatorOptimizationTool, OptimizationCoordinating, 
         return run
     }
 
+    /// Services that are still listed for so many readings after the command that stops them.
+    var slow: (Set<String>, readings: Int) = ([], 0)
     var onBegin: () -> Void = {}
     /// A service from before the hold knew the start of the simulator.
     var forgetsSession = false
@@ -667,6 +672,22 @@ final class OptimizationServiceTests: XCTestCase {
         world.onReserve = { [world] in world.build = "23F99" }
         assertRefused(await s.execute(p), .runtimeUnsupported)
         XCTAssertEqual(world.applied.count, runs + 1)
+    }
+
+    /// iOS 27.2 (V-2505): the command returns while a service is still ending. It counts as stopped only once it is gone.
+    func testAServiceThatEndsSlowlyIsWaitedForAndOneThatStaysIsPartial() async throws {
+        world.slow = (["com.apple.s1"], 6)
+        let r = try await service().execute(try await service().preview(udid: udid, profile: .maximum).get()).get()
+        XCTAssertEqual(r.outcome, .verified)
+        XCTAssertEqual(world.slow.readings, 0)
+
+        let other = World()
+        other.slow = (["com.apple.s1"], .max)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lv-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = service(other, journal: FileOptimizationJournal(directory: folder))
+        let part = try await s.execute(try await s.preview(udid: udid, profile: .maximum).get()).get()
+        XCTAssertEqual(part.outcome, .partial)
     }
 
     // MARK: - H-03: journal and hold

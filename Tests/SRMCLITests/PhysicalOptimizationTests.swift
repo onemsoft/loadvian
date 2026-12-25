@@ -64,17 +64,13 @@ final class PhysicalOptimizationTests: XCTestCase {
 
     private func service(_ runner: any CommandRunner = ProcessCommandRunner(), restartWait: Duration = .seconds(180)) -> SimulatorOptimizationService {
         let live = SimulatorOptimizationService.live(.live(), surface: .cli)
-        var s = SimulatorOptimizationService(
+        let s = SimulatorOptimizationService(
             tool: SessionOptimizer(runner: runner, sessions: { u in
                 SimulatorFootprintReader.roots(udid: u)?.map { SimulatorBootSession(processID: $0.pid, startMicroseconds: $0.startMicroseconds) }
             }, restartWait: restartWait),
             coordination: DaemonOptimizationCoordination(socketPath: base + "/run/" + SRMPaths.socketFileName, surface: .cli),
             journal: FileOptimizationJournal(directory: URL(fileURLWithPath: base + "/journal")),
             inventory: live.inventory, pressure: live.pressure, measure: live.measure)
-        // V-2505: iOS 27.2 is not in the table; `setUp` allowed only the disposable simulator of this test.
-        s.isVerified = { p, v, b, f in
-            OptimizationCompatibility.isVerified(platform: p, version: v, build: b, deviceFamily: f) || p == "iOS" && v == "27.2" && ["iPhone", "iPad"].contains(f)
-        }
         return s
     }
 
@@ -88,13 +84,30 @@ final class PhysicalOptimizationTests: XCTestCase {
         XCTAssertTrue(r.succeeded, arguments.joined(separator: " "))
     }
 
+    /// Another app of the Mac may look at the simulator for a moment; Loadvian refuses meanwhile, so the test asks again.
+    private static func whenFree<T: Sendable>(_ body: @Sendable () async -> Result<T, OptimizationRefusal>) async -> Result<T, OptimizationRefusal> {
+        var r = await body()
+        for _ in 0..<60 {
+            guard case .failure(let e) = r, e.code == .deviceInUse || e.code == .activityUnknown else { break }
+            try? await Task.sleep(for: .seconds(2))
+            r = await body()
+        }
+        return r
+    }
+
     /// The test takes the part of the user: it restarts the simulator while Loadvian waits.
     private func restore(_ s: SimulatorOptimizationService) async throws {
         let p = try await s.restorePreview(udid: udid).get()
         show(OptimizationCLI.Text.preview(p))
-        async let result = s.execute(p)
+        async let result = Self.whenFree { await s.execute(p) }
+        var waiting = try await s.status(udid: udid).get()
+        for _ in 0..<60 where waiting.state != .inProgress {
+            try await Task.sleep(for: .seconds(2))
+            waiting = try await s.status(udid: udid).get()
+        }
+        // The hold is there before the last checks; a restart belongs after "waiting for your restart".
         try await Task.sleep(for: .seconds(8))
-        let waiting = try await s.status(udid: udid).get()
+        waiting = try await s.status(udid: udid).get()
         XCTAssertEqual(waiting.state, .inProgress, "protected while it waits")
         XCTAssertEqual(try s.tool.session(udid: udid).get(), p.session, "Loadvian did not restart it")
         try await simctl(["shutdown", udid])
@@ -112,6 +125,8 @@ final class PhysicalOptimizationTests: XCTestCase {
         show(OptimizationCLI.Text.preview(p))
         let r = try await s.execute(p).get()
         show(OptimizationCLI.Text.report(r) + " before \(r.before?.systemBytes ?? []) after \(r.after?.systemBytes ?? [])")
+        let left = try await s.tool.observe(udid: udid, booted: true, services: Set(p.target)).get()
+        show("still loaded: \(left.loaded.intersection(p.target).sorted())")
         XCTAssertEqual(r.outcome, .verified)
         XCTAssertEqual(r.comparisonObstacles, [])
         XCTAssertGreaterThan(r.comparison?.differenceBytes ?? 0, Int64(r.comparison?.uncertaintyBytes ?? 0))
@@ -146,11 +161,47 @@ final class PhysicalOptimizationTests: XCTestCase {
         XCTAssertEqual(st.state, .needsRecovery)
         guard case .failure(let e) = await s.preview(udid: udid, profile: .balanced) else { return XCTFail("not protected") }
         XCTAssertEqual(e.code, .recoveryNeeded)
-        st = try await s.recover(udid: udid).get()
+        st = try await Self.whenFree { [udid] in await s.recover(udid: udid) }.get()
         show(OptimizationCLI.Text.status(st))
         XCTAssertEqual(st.state, .partial)
         try await restore(s)
         XCTAssertEqual(try settings(), before)
+    }
+
+    /// V-2505 (M21): since D-284 the stop commands of a process that ended wait on, and the service refuses the recovery while
+    /// they do (TD-4025). The way out for the user is a restart of the simulator. Run after `testB` and such a restart.
+    func testHRecoveryAfterTheUserRestarted() async throws {
+        let s = service()
+        var st = try await s.status(udid: udid).get()
+        XCTAssertEqual(st.state, .needsRecovery)
+        st = try await Self.whenFree { [udid] in await s.recover(udid: udid) }.get()
+        show("H recovered: " + OptimizationCLI.Text.status(st))
+        XCTAssertEqual(st.state, .standard)
+        let end = try await s.downgradeCheck().get()
+        XCTAssertTrue(end.isSafe)
+    }
+
+    /// V-2505 (M21): optimizing 20 seconds after a start, while iOS still starts services. What stays, and does a second
+    /// `apply` finish it?
+    func testIRightAfterTheStart() async throws {
+        let s = service()
+        for round in 1...2 {
+            try await simctl(["shutdown", udid])
+            try await simctl(["boot", udid])
+            try await Task.sleep(for: .seconds(20))
+            var outcomes: [String] = []
+            for _ in 1...3 {
+                let p = try await s.preview(udid: udid, profile: .balanced).get()
+                let r = try await Self.whenFree { await s.execute(p) }.get()
+                let left = try await s.tool.observe(udid: udid, booted: true, services: Set(p.target)).get().loaded.intersection(p.target).sorted()
+                outcomes.append(r.outcome.rawValue)
+                show("I \(round) \(r.outcome.rawValue), still loaded: \(left)")
+                if r.outcome == .verified { break }
+                try await Task.sleep(for: .seconds(15))
+            }
+            XCTAssertEqual(outcomes.last, "verified")
+            try await restore(s)
+        }
     }
 
     /// V-2506: the mechanisms of M9-R3 and D-238 only. Another command restarts the simulator at each critical point.
@@ -164,7 +215,7 @@ final class PhysicalOptimizationTests: XCTestCase {
         // 1. After the approval: refused, nothing stopped, nothing held.
         let old = try await s.preview(udid: udid, profile: .balanced).get()
         try await restart()
-        guard case .failure(let e) = await s.execute(old) else { return XCTFail("an old approval was used") }
+        guard case .failure(let e) = await Self.whenFree({ await s.execute(old) }) else { return XCTFail("an old approval was used") }
         XCTAssertEqual(e.code, .planChanged)
         var st = try await s.status(udid: udid).get()
         XCTAssertEqual(st.state, .standard)
@@ -191,20 +242,22 @@ final class PhysicalOptimizationTests: XCTestCase {
         let open = try await cut.downgradeCheck().get()
         XCTAssertEqual(open.unresolved, [udid])
         try await Task.sleep(for: .seconds(20))
-        st = try await cut.recover(udid: udid).get()
+        st = try await Self.whenFree { [udid] in await cut.recover(udid: udid) }.get()
         show("2 recovered: " + OptimizationCLI.Text.status(st))
         XCTAssertTrue([.partial, .standard].contains(st.state))
         if st.state == .partial { try await restore(cut) }
 
         // 3. The unchanged path, and a restore by the user's own restart.
-        let done = try await s.execute(try await s.preview(udid: udid, profile: .balanced).get()).get()
+        let ps = try await s.preview(udid: udid, profile: .balanced).get()
+        let done = try await Self.whenFree { await s.execute(ps) }.get()
         show("3 " + OptimizationCLI.Text.report(done))
         XCTAssertEqual(done.outcome, .verified)
         try await restore(s)
 
         // 4. Only shut down: nothing is verified, so the protection stays until the next start was read.
         let short = service(restartWait: .seconds(20))
-        _ = try await short.execute(try await short.preview(udid: udid, profile: .balanced).get()).get()
+        let pshort = try await short.preview(udid: udid, profile: .balanced).get()
+        _ = try await Self.whenFree { await short.execute(pshort) }.get()
         let approved = try await short.restorePreview(udid: udid).get()
         async let waiting = short.execute(approved)
         try await Task.sleep(for: .seconds(8))
@@ -216,7 +269,7 @@ final class PhysicalOptimizationTests: XCTestCase {
         XCTAssertEqual(off.code, .notRunning)
         try await simctl(["boot", udid])
         try await Task.sleep(for: .seconds(20))
-        st = try await short.recover(udid: udid).get()
+        st = try await Self.whenFree { [udid] in await short.recover(udid: udid) }.get()
         show("4 recovered: " + OptimizationCLI.Text.status(st))
         XCTAssertEqual(st.state, .standard)
         let end = try await short.downgradeCheck().get()
@@ -256,7 +309,7 @@ final class PhysicalOptimizationTests: XCTestCase {
         show("F1 new start: \(seen.loaded.count) of \(plan.target.count) loaded, \(try suspended().count) suspended commands")
         XCTAssertEqual(seen.loaded, Set(plan.target).subtracting(plan.current))
         XCTAssertEqual(try suspended(), [])
-        let st = try await cut.recover(udid: udid).get()
+        let st = try await Self.whenFree { [udid] in await cut.recover(udid: udid) }.get()
         show("F1 recovered: " + OptimizationCLI.Text.status(st))
         XCTAssertEqual(st.state, .standard)
 

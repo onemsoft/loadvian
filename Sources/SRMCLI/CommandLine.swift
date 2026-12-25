@@ -265,8 +265,8 @@ public enum SRMCommandLine {
         NOTES:
           Commands are read-only, except the coordination commands (sessions, leases, workloads, approvals),
           which the service accepts only after you activate production or in an isolated test namespace,
-          `optimize apply|restore`, which change one simulator after you type a confirmation code (iOS 26.5
-          (23F73) iPhone simulators only), and `cleanup run|finish`, which permanently delete the
+          `optimize apply|restore`, which change one simulator after you type a confirmation code (only
+          verified systems: `optimize status` names them), and `cleanup run|finish`, which permanently delete the
           build output of one Xcode project or empty the cache of Composer or SwiftPM after you type a
           confirmation code. The caches of npm, pip, uv and Yarn 1 are measured only.
           Storage commands never delete, move, trash or modify files; plans are previews only.

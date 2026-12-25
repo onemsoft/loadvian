@@ -118,10 +118,12 @@ public enum OptimizationCompatibility {
     }
 
     /// Raised with every change of `entries`.
-    public static let revision = 1
+    public static let revision = 2
 
     public static let entries = [
         Entry(platform: "iOS", version: "26.5", build: "23F73", deviceFamily: "iPhone", evidence: "V-2501, V-2504", verifiedOn: "2026-12-23"),
+        Entry(platform: "iOS", version: "27.2", build: "24B8117", deviceFamily: "iPhone", evidence: "V-2505", verifiedOn: "2026-12-25"),
+        Entry(platform: "iOS", version: "27.2", build: "24B8117", deviceFamily: "iPad", evidence: "V-2505", verifiedOn: "2026-12-25"),
     ]
 
     /// Runtime builds without which this function would have nothing to work on (M21).

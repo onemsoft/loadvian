@@ -240,6 +240,9 @@ public struct SimulatorOptimizationService: Sendable {
         public var readingInterval = Duration.seconds(3)
         /// Memory settles, and a service that comes back by itself had time to.
         public var settle = Duration.seconds(45)
+        /// `launchctl` answers before a slow service has ended (iOS 27.2, V-2505): how often it is read, a second apart, until
+        /// all are gone.
+        public var leaveReadings = 15
         /// How often the services are read after a restart until all are back.
         public var returnReadings = 20
         public init() {}
@@ -254,11 +257,6 @@ public struct SimulatorOptimizationService: Sendable {
     let sleep: @Sendable (Duration) async -> Void
     let now: @Sendable () -> Date
     let timing: Timing
-    /// Only tests that verify a new row physically replace it, and only for their own disposable simulator; no command, setting
-    /// or environment variable reaches it.
-    var isVerified: @Sendable (_ platform: String?, _ version: String?, _ build: String?, _ family: String?) -> Bool = {
-        OptimizationCompatibility.isVerified(platform: $0, version: $1, build: $2, deviceFamily: $3)
-    }
 
     public init(tool: any SimulatorOptimizationTool, coordination: any OptimizationCoordinating,
                 journal: any OptimizationJournaling, inventory: @escaping @Sendable () async -> SimulatorInventory?,
@@ -313,7 +311,7 @@ public struct SimulatorOptimizationService: Sendable {
         return .success(Device(
             device: d, runtimeName: (runtime?.name ?? d.runtimeIdentifier) + (runtime?.buildVersion.map { " (\($0))" } ?? ""),
             platform: runtime?.platform, family: family,
-            verified: isVerified(runtime?.platform, runtime?.version, runtime?.buildVersion, family),
+            verified: OptimizationCompatibility.isVerified(platform: runtime?.platform, version: runtime?.version, build: runtime?.buildVersion, deviceFamily: family),
             allBooted: Set(inv.devices.filter { $0.state == .booted }.map(\.udid))))
     }
 
@@ -587,6 +585,13 @@ public struct SimulatorOptimizationService: Sendable {
             await tool.awaitRestart(udid: plan.udid, from: plan.session)
         } else {
             run = await tool.stop(udid: plan.udid, services: Set(plan.target).subtracting(plan.current), in: plan.session)
+            // Only waiting: what the result is, is read afterwards as before.
+            if run == .finished {
+                for _ in 1..<max(timing.leaveReadings, 1) {
+                    guard let o = await observeStable(plan.udid, current.services), o.session == plan.session, !record.matchesTarget(o) else { break }
+                    await sleep(.seconds(1))
+                }
+            }
         }
         if run == .notStarted || run == .wrongSession {
             let undone = await undo()
