@@ -253,7 +253,7 @@ The fence covers unresolved operations only. A simulator that is optimized and r
 
 One operation is new on the wire and in the ledger: `clean_package_cache` (M19). No version was raised, because an older side refuses what it does not know:
 
-| Combination | Result (from the source of `v1.4.0`, **not run with real 1.4.0 binaries**) |
+| Combination | Result (from the source of `v1.4.0`; confirmed with real binaries, see below) |
 |---|---|
 | 1.5.0 app or CLI → 1.4.0 service | The service cannot read the operation and refuses the hold; no cache is touched. Build output works as in 1.4.0 |
 | 1.4.0 app or CLI → 1.5.0 service | Works as in 1.4.0; it knows no package caches |
@@ -261,3 +261,16 @@ One operation is new on the wire and in the ledger: `clean_package_cache` (M19).
 | 1.4.0 app or CLI reading records of finished cache cleanups | Counted as unreadable records. Cleanup works; `cleanup prune` refuses while they are there |
 
 **Before going back to 1.4.0:** run `loadvian cleanup recover` in 1.5.0 until nothing is open, and `loadvian cleanup prune --all` if the history is not needed.
+
+**App, CLI and service must be of one version.** The protocol number did not change, so a 1.5.0 app or CLI cannot tell a 1.4.0 service that is still running from its own. After replacing the app, quit Loadvian completely and check that `loadvian --version` and `loadvian daemon status` name 1.5.0. Until then the new app or CLI offers the cache of Composer or SwiftPM, asks for the approval and is then refused by the old service with `invalid_params`. That is safe, nothing is deleted, but the message does not name the reason (audit finding L-4).
+
+**Trial with real binaries (independent auditor, 2026-12-25):** helpers from the signed 1.4.0 DMG and the release build of `3d01d10`, synthetic home, state directory of their own; the installed app and its service were not used.
+
+| Scenario | Result |
+|---|---|
+| 1.5.0 CLI → 1.4.0 service | Cache cleanup refused with `invalid_params` after the typed code, cache unchanged; build output cleanup works |
+| 1.4.0 CLI → 1.5.0 service | Plan offers build output only, `composer` is `not_found`; build output cleanup works |
+| Unresolved cache cleanup, then 1.4.0 service | Starts, cannot read the cleanup ledger, refuses build output cleanup with `store_unavailable`; entry and cache stay; back in 1.5.0 `cleanup recover` settles it |
+| 1.4.0 CLI on records of 1.5.0 | Build output records are read; `cleanup prune` refuses with `records_unreadable` |
+
+Not tried: the app's windows in a mixed installation, and whether coordinated builds wait in the third scenario (only the refusal of a cleanup was seen).

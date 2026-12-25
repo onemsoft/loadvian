@@ -173,3 +173,24 @@ Status: signed, notarized and stapled; installed locally on the reference Mac; *
 | Versions | app/CLI/service 1.2.0, protocol 6, schema 6, arm64, minos 26.0; EN/TR resources; 0 `DerivedDataStager` / executor symbols; development features compiled out |
 
 The rc1 artifact remains at `build/release/v1.2.0/Loadvian-1.2.0.dmg` (SHA-256 `3b9e4346…5488c`) and in `rc1-c3dbe8c/`; it is no longer the release candidate.
+
+## 9. v1.5.0-rc.1: readiness, nothing signed (2026-12-25, D-420)
+
+Accepted source: `3d01d10af71b1b8627f9c52e9bdf512c8d355e06`. Nothing below was signed, submitted or installed. Each step needs the Product Owner's instruction.
+
+| Item | State (read-only check, 2026-12-25) |
+|---|---|
+| Developer ID Application (V8UM4MK8DB) | In the login keychain, valid until 2028-01-09 |
+| Notary profile `loadvian-notary` | Answers (`notarytool history`); last submission 1.4.0, Accepted |
+| `package-release.sh` | Unchanged since 1.4.0; refuses without an identity (exit 78), with uncommitted changes and when the folder exists |
+| Hardened Runtime, secure timestamp, no entitlements | Set in the script; the unsigned bundle carries no entitlements |
+| `build/release/v1.5.0/` | Does not exist |
+| Free disk space | 84 GiB |
+
+Requirements for the run (D-420):
+
+1. **One run** signs and notarizes: `LOADVIAN_BUILD_LABEL=rc.1 LOADVIAN_SIGN_IDENTITY="…" NOTARIZE=1 NOTARY_PROFILE=loadvian-notary scripts/release/package-release.sh`. The script builds every time; a second run is another artifact.
+2. **Source and `HEAD`.** The folder is named after `HEAD`, which is a documentation commit. Before the run: `git diff 3d01d10 HEAD -- Sources Tests Package.swift scripts assets` is empty and the tree is clean. The manifest names both commits.
+3. **Signed binaries are other bytes** than the ones the 31 checks ran on. Repeat the short check (`build/validation/release-binaries-3d01d10/e2e.py`) with the helpers from the DMG, on synthetic folders.
+4. **Integrity.** `codesign --verify --strict --deep`, `stapler validate`, `spctl`; SHA-256 of the DMG into `release/v1.5.0/Loadvian-1.5.0.dmg.sha256` and the manifest. The DMG is never rebuilt and is the file that would be published.
+5. Memory pressure normal before the build (`sysctl kern.memorystatus_vm_pressure_level`), nothing else building.

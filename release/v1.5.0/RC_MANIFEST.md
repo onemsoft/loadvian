@@ -25,7 +25,18 @@ Every run needs the user's own approval.
 | Full run at `3d01d10` | 968 tests: 956 passed (one of them, the 1.2.0-rc2 compatibility test, run separately), 0 failed, 12 skipped. An earlier run with other work beside it had one failure (TD-4018) |
 | Release binaries on synthetic folders | 31 of 31 checks, unsigned build |
 | Bundle without signing | layout, `Info.plist`, no entitlements: checked |
-| Independent difference audit | CONDITIONAL GO, 2026-12-25; no Critical, High or Medium finding ([record](../../docs/reviews/v1.5.0-rc1-independent-review.md)). L-2 waits for the Product Owner |
+| Independent difference audit | CONDITIONAL GO, 2026-12-25; no Critical, High or Medium finding ([record](../../docs/reviews/v1.5.0-rc1-independent-review.md)). second round: A CONDITIONAL GO, B GO, C and D CONDITIONAL GO, E NO-GO. L-2 accepted (D-419) |
 | Checks by hand | open ([list, Turkish](../../docs/phases/v1.5.0-rc1-report.md)) |
-| Signing, notarization, installation, publication | open, each on the Product Owner's approval |
+| Mixed versions with real 1.4.0 binaries | 4 of 4 scenarios passed (auditor, `docs/upgrade-and-rollback.md` §13) |
+| Signing, notarization, installation, publication | open, each on the Product Owner's instruction; requirements in `docs/release-signing.md` §9 (D-420) |
 | Acceptance of a SHA (`loadvian.acceptedCommit`) | open (PO) |
+
+## To be filled in when the candidate is packaged (D-420)
+
+| Item | Value |
+|---|---|
+| Accepted source | `3d01d10af71b1b8627f9c52e9bdf512c8d355e06` |
+| Packaging `HEAD` | — (documents only after the accepted source; the empty difference is recorded here) |
+| Artifact, size, SHA-256 | — |
+| Signature, notarization ID, staple | — |
+| Short check on the signed binaries | — |

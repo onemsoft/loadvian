@@ -47,8 +47,8 @@ Loadvian observes by default. **Active management is off by default** and every 
 | Running a build through Loadvian | Off | You authorize each project; agents can only *request* approval |
 | Booting or shutting down a managed simulator | Off | Single-use approval you grant per request |
 | Optimizing a running simulator (iOS 26.5 iPhone only) | Off | You approve a preview per operation, in the app or with a typed code in the terminal; an agent can never start one |
-| Deleting the build output of one Xcode project (Xcode 27.3 (27C47) only) | Off | You approve each folder, in the app or with a typed code in the terminal; an agent can never start one |
-| Emptying the download cache of Composer or SwiftPM (from 1.5.0, checked tool versions only) | Off | You approve each cache, in the app or with a typed code in the terminal; an agent can never start one |
+| Deleting the build output of one Xcode project (Xcode 27.3 (27C47) only) | Off | You approve a list of exactly what is deleted. In the app one approval covers every item you selected, each named in the window; in the terminal each item needs its own typed code. An agent can never start one |
+| Emptying the download cache of Composer or SwiftPM (from 1.5.0, checked tool versions only) | Off | You approve a list of exactly what is deleted. In the app one approval covers every item you selected, each named in the window; in the terminal each item needs its own typed code. An agent can never start one |
 | Deleting anything else, erasing or creating simulators, killing other processes | Not available | — |
 
 No root, no privileged helper, no network listener, no telemetry, no account. Agents can never approve their own requests. Details: [docs/security-model.md](docs/security-model.md), [docs/production-activation.md](docs/production-activation.md).
