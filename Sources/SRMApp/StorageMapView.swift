@@ -68,7 +68,7 @@ struct StorageMapPage: View {
                 ForEach(StorageMapGroup.allCases, id: \.self) { g in
                     let areas = map.areas.filter { $0.group == g && ($0.state != .complete || ($0.allocatedBytes ?? 0) >= 10_000_000) }
                         .sorted { ($0.allocatedBytes ?? 0, $1.name) > ($1.allocatedBytes ?? 0, $0.name) }
-                    if !areas.isEmpty { GroupCard(group: g, bytes: map.bytes(g), areas: areas) }
+                    if !areas.isEmpty { GroupCard(group: g, bytes: map.bytes(g), atLeast: map.isLowerBound(g), areas: areas) }
                 }
             } else if !m.running {
                 EmptyStateView(symbol: "square.grid.3x3.topleft.filled", title: L("map.first.title"), message: L("map.first.message")).surface()
@@ -93,7 +93,7 @@ private struct VolumesCard: View {
             }
             if let f = map.freeBytes { KeyValueRow(key: L("map.disk.free"), value: Fmt.diskBytes(f)) }
             if let p = map.purgeableBytes { KeyValueRow(key: L("map.disk.purgeable"), value: L("smart.upTo", Fmt.diskBytes(p))) }
-            KeyValueRow(key: L("map.disk.measured"), value: Fmt.diskBytes(map.allocatedBytes))
+            KeyValueRow(key: L("map.disk.measured"), value: map.isLowerBound ? L("map.atLeast", Fmt.diskBytes(map.allocatedBytes)) : Fmt.diskBytes(map.allocatedBytes))
             if let e = map.elsewhere { KeyValueRow(key: L("map.disk.elsewhere"), value: L("map.range", Fmt.diskBytes(e.lowerBound), Fmt.diskBytes(e.upperBound))) }
             Text(L("map.disk.note")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
@@ -103,6 +103,7 @@ private struct VolumesCard: View {
 private struct GroupCard: View {
     let group: StorageMapGroup
     let bytes: UInt64
+    let atLeast: Bool
     let areas: [StorageMapArea]
 
     var body: some View {
@@ -111,7 +112,7 @@ private struct GroupCard: View {
             if group == .notRead {
                 Text(L("map.notRead.note")).font(DS.Font.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(Fmt.diskBytes(bytes)).font(DS.Font.bodyStrong).monospacedDigit()
+                Text(atLeast ? L("map.atLeast", Fmt.diskBytes(bytes)) : Fmt.diskBytes(bytes)).font(DS.Font.bodyStrong).monospacedDigit()
             }
             VStack(spacing: 0) {
                 ForEach(areas) { a in

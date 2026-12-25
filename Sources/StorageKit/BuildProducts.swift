@@ -51,6 +51,14 @@ public enum BuildProductsLayout {
         let simulator = ["-iphonesimulator", "-appletvsimulator", "-watchsimulator", "-xrsimulator"]
         return folders.contains("archiveintermediates") || !folders.contains { f in simulator.contains(where: f.hasSuffix) }
     }
+
+    /// The same question for a folder of SwiftPM (`.build/out` or `.build/<triple>`). SwiftPM writes symbols next to every
+    /// program. Those of a debug build are replaceable; a release build may be what somebody ships, so its symbols stay.
+    public static func isSwiftPackageDistributionSymbols(_ relativePath: String) -> Bool {
+        guard isDistributionSymbols(relativePath) else { return false }
+        let parts = relativePath.lowercased().split(separator: "/")
+        return !(parts.count == 2 && parts[0] == "debug" || parts.count == 3 && parts[0] == "products" && parts[1] == "debug") || !parts.last!.hasSuffix(".dsym")
+    }
 }
 
 /// Exactly what a folder contained when it was reviewed. `digest` covers every entry's relative path, type, inode, size,
@@ -130,10 +138,11 @@ public enum BuildTreeInspector {
     ///   - approved: only entries of this list are returned; everything else is counted as kept and not looked into.
     ///   - record: also return the bytes of a `BuildManifest`.
     static func entries(_ fd: Int32, maxEntries: Int = maxEntries, checkLayout: Bool = true, approved: BuildManifest? = nil, record: Bool = false,
+                        isDistribution: @escaping (String) -> Bool = BuildProductsLayout.isDistributionSymbols,
                         isCancelled: () -> Bool = { false }) -> Result<Listing, CleanupPathProblem> {
         var st = stat()
         guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return .failure(.unreadable) }
-        var walk = Walk(device: st.st_dev, maxEntries: maxEntries, approved: approved, manifest: record ? Data() : nil)
+        var walk = Walk(device: st.st_dev, maxEntries: maxEntries, approved: approved, isDistribution: isDistribution, manifest: record ? Data() : nil)
         if approved != nil { walk.summary.kept = 0 }
         var found: [BuildTreeEntry] = []
         if let problem = walk.directory(fd, path: "", depth: 0, checkLayout: checkLayout, into: &found, isCancelled: isCancelled) { return .failure(problem) }
@@ -173,6 +182,7 @@ public enum BuildTreeInspector {
         let device: dev_t
         let maxEntries: Int
         let approved: BuildManifest?
+        let isDistribution: (String) -> Bool
         var manifest: Data?
         var summary = BuildTreeSummary()
         var hash = SHA256()
@@ -236,7 +246,7 @@ public enum BuildTreeInspector {
                 }
                 guard st.st_dev == device else { return .differentVolume }
                 if BuildProductsLayout.isProtected(name) { return .protectedContent }
-                if BuildProductsLayout.isDistributionSymbols(relative) { return .distributionSymbols }
+                if isDistribution(relative) { return .distributionSymbols }
                 let type = st.st_mode & S_IFMT
                 if checkLayout, depth == 0 {
                     let known = type == S_IFDIR ? BuildProductsLayout.allowed.contains(name)

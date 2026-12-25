@@ -18,7 +18,7 @@ enum MaintenanceCLI {
     }
 
     static func run(_ arguments: [String], _ deps: CLIDependencies, system injected: (any MaintenanceSystem)? = nil, coordination injectedCoordination: (any MaintenanceCoordination)? = nil,
-                    gate injectedGate: MaintenanceGate? = nil, confirm: (String) -> Bool = { ProductionCLI.confirm($0, approve: true) }) async -> CLIOutput {
+                    gate injectedGate: MaintenanceGate? = nil, approvals: SingleUseApprovals = SingleUseApprovals(), confirm: (String) -> Bool = { ProductionCLI.confirm($0, approve: true) }) async -> CLIOutput {
         var execute = false
         var words: [String] = []
         var p = Phase04CLI.Parsed()
@@ -57,15 +57,16 @@ enum MaintenanceCLI {
         func refuse(_ code: String, _ message: String) -> CLIOutput { Phase04CLI.failure(p, name, deps, DiagnosticError(code: .unrecognized(code), message: message), .refused) }
         guard released else { return refuse("not_released", "This version of Loadvian does not do that. Use Xcode: Window > Devices and Simulators, or Settings > Components.") }
         guard plan.isReady else { return refuse("not_ready", reasons(plan).joined(separator: " ")) }
-        let approvals = SingleUseApprovals()
-        guard confirm(summary(plan)) else { return ProductionCLI.notConfirmed(p, name, deps) }
+        // Granted before the question: the 120 s run while the plan is on the screen, and nothing counts before the code is typed.
         guard let approval = approvals.grant(plan) else { return refuse("not_ready", "The plan is not ready.") }
+        guard confirm(summary(plan)) else { return ProductionCLI.notConfirmed(p, name, deps) }
         switch await service.run(plan, approval: approval, in: approvals) {
         case .done(let before, let after):
             let freed = before.flatMap { b in after.map { Int64(clamping: $0) - Int64(clamping: b) } }
             return Phase04CLI.success(p, name, deps, PlanData(plan: plan, ready: true, released: true, result: "done", freedBytes: freed)) { d in
                 "Done and checked.\n" + (d.freedBytes.map { "Free space of the disk changed by \($0 < 0 ? "-" : "+")\(size(UInt64($0.magnitude))). Other programs change it as well.\n" } ?? "The free space could not be compared.\n")
             }
+        case .refused("approval_invalid"): return refuse("approval_invalid", "The approval is older than \(Int(SingleUseApprovals.seconds)) seconds. Nothing was started. Run the command again.")
         case .refused(let c): return refuse(c, "Nothing was started.")
         case .notChanged(let c): return refuse(c, "The command failed. Xcode still lists the same.")
         case .uncertain(let c): return refuse("uncertain", "The result is not known (\(c)). Loadvian keeps the simulator reserved until this is settled: loadvian cleanup acknowledge <id>.")

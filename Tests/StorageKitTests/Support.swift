@@ -127,3 +127,16 @@ func completeMeasurement(_ bytes: UInt64, privateBytes: UInt64? = nil) -> Storag
     t.stats.files = 1
     return StorageInventoryBuilder.measurement(t, completeness: ScanCompleteness(status: .complete), privateMeasured: true)
 }
+
+/// A git index with these paths, byte for byte as git writes version 2 and 3 (without extensions; the checksum is not read).
+func gitIndex(_ paths: [String], version: UInt8 = 2, hashBytes: Int = 20, mode: [UInt8] = [0, 0, 0x81, 0xA4]) -> Data {
+    var d = Data("DIRC".utf8) + [0, 0, 0, version, 0, 0, UInt8(paths.count >> 8), UInt8(paths.count & 0xFF)]
+    for p in paths {
+        let name = Array(p.utf8), length = min(name.count, 0xFFF)
+        var e = [UInt8](repeating: 7, count: 24) + mode + [UInt8](repeating: 0, count: 12) + [UInt8](repeating: 9, count: hashBytes)
+        e += [UInt8(length >> 8) | (version == 3 ? 0x40 : 0), UInt8(length & 0xFF)] + (version == 3 ? [0x20, 0] : []) + name
+        e += [UInt8](repeating: 0, count: 8 - e.count % 8)
+        d += Data(e)
+    }
+    return d + Data(repeating: 5, count: hashBytes)
+}

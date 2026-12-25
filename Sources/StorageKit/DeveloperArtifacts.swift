@@ -244,7 +244,7 @@ public struct ArtifactGuard: Sendable {
             if names.contains("standalone") { blockers.insert(.distribution) }
         }
         if t.provider == .swiftPM, let names = BuildTreeInspector.names(fd), !Self.swiftNames(t.name).isSuperset(of: names) { blockers.insert(.unexpectedContent) }
-        switch BuildTreeInspector.entries(fd, checkLayout: t.provider == .xcodeBuild, isCancelled: isCancelled) {
+        switch BuildTreeInspector.entries(fd, checkLayout: t.provider == .xcodeBuild, isDistribution: Self.isDistribution(t.provider), isCancelled: isCancelled) {
         case .success(let l):
             r.identity = ArtifactIdentity(target: t, container: StagingArea.identity(c), folder: StagingArea.identity(f), manifest: manifest.digest, content: l.summary)
             (r.allocatedBytes, r.logicalBytes) = (l.summary.allocatedBytes, l.summary.logicalBytes)
@@ -287,12 +287,18 @@ public struct ArtifactGuard: Sendable {
             : ["debug", "release", ".DS_Store"]
     }
 
-    /// Files that no compiler or bundler makes: installers, databases of an app, documents of the user.
+    static func isDistribution(_ p: ArtifactProvider) -> @Sendable (String) -> Bool {
+        { path in p == .swiftPM ? BuildProductsLayout.isSwiftPackageDistributionSymbols(path) : BuildProductsLayout.isDistributionSymbols(path) }
+    }
+
+    /// Files that no compiler or bundler makes: installers, databases of an app, keys, documents of the user. The documents name
+    /// exactly this list (`docs/storage-cleanup.md` §11). Plain text is not in it: build tools write a lot of it.
     static func userContent(_ entries: [BuildTreeEntry]) -> ArtifactBlocker? {
         for e in entries {
             let ext = (e.name as NSString).pathExtension.lowercased()
             if ["ipa", "dmg", "pkg", "xip", "aab", "apk"].contains(ext) { return .distribution }
-            if ["sqlite", "sqlite3", "patch", "diff", "sql", "dump", "bak", "backup", "pages", "numbers", "docx", "xlsx", "pptx", "psd", "sketch", "fig"].contains(ext) { return .protectedContent }
+            if ["sqlite", "sqlite3", "patch", "diff", "sql", "dump", "bak", "backup", "pages", "numbers", "key", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "rtf", "rtfd", "odt", "ods", "psd", "sketch", "fig",
+                "pem", "pfx", "p7b", "mobileprovision", "provisionprofile", "ppk", "gpg", "asc", "kdbx"].contains(ext) { return .protectedContent }
             if let b = userContent(e.children) { return b }
         }
         return nil
@@ -411,6 +417,7 @@ public struct ArtifactRemover: Sendable {
         var r = BuildProductsRemover(rootPath: t.container, busy: { g.busy(t.provider) }, openUse: guardian.openUse)
         r.name = t.name
         r.checkLayout = t.provider == .xcodeBuild
+        r.isDistribution = ArtifactGuard.isDistribution(t.provider)
         return r
     }
 

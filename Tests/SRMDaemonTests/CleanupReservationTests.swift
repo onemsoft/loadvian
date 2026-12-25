@@ -6,6 +6,7 @@ import SRMCore
 import StorageKit
 import StateStore
 @testable import SRMDaemon
+import Synchronization
 import XCTest
 
 /// In-memory stand-in for the authority store (one test also uses the real `StateStore`).
@@ -818,6 +819,100 @@ final class CleanupCoordinationTests: XCTestCase {
             requestId: "p1", deviceId: Self.udid, action: .boot, phase: .authorize, approvalId: "apr_x"),
             trusted: true, observation: .init(bootState: nil, hostReferences: nil, trackedExecution: false), consume: { _ in }) },
                        .cleanupReserved, "power authorization")
+    }
+
+    // MARK: - Reset and runtime removal through the router (M21, review finding F-8)
+
+    /// What the service reads about this Mac; a test changes it between two requests.
+    private final class Mac: ProcessObserving, @unchecked Sendable {
+        let lock = NSLock()
+        var programs: [ObservedProcess]? = []
+        func liveness(pid: Int32, startMicroseconds: Int64) -> ProcessLiveness { .alive }
+        func scan() -> [ObservedProcess]? { lock.withLock { programs } }
+        func owner(pid: Int32) -> UInt32? { nil }
+        func inspect(pid: Int32) -> ObservedProcess? { nil }
+        func run(_ p: [ObservedProcess]?) { lock.withLock { programs = p } }
+    }
+
+    static let image = "5F1C0000-0000-4000-8000-0000000000EE"
+    private static func xcrun(_ udid: String) -> ObservedProcess {
+        ObservedProcess(pid: 50, startMicroseconds: 1, arguments: ["/usr/bin/xcrun", "simctl", "boot", udid], executablePath: "/usr/bin/xcrun")
+    }
+
+    private func maintenanceRouter(_ mac: Mac, states: [String: String] = [udid: "Shutdown"]) throws -> RequestRouter {
+        let snapshots = SnapshotCache(sources: SnapshotSources(observedDevices: {
+            .success(states.map { ObservedDevice(udid: $0.key, name: "Synthetic", bootState: $0.value, runtime: nil) })
+        }), clock: clock)
+        let end = Date().addingTimeInterval(5)
+        while snapshots.deviceInventory()?.fresh != true, Date() < end { usleep(5_000) }
+        XCTAssertEqual(snapshots.deviceInventory()?.states, states)
+        return RequestRouter(authority: authority, snapshots: snapshots, limits: .standard, coordinator: coordinator,
+                             trustedSurface: TrustedSurfacePolicy(check: { _ in .refused("x") }, cleanup: { _ in .trusted(.cli) }), processes: mac, cleanup: book,
+                             status: { DaemonServer.placeholderStatus() })
+    }
+
+    private func send(_ r: RequestRouter, _ method: String, _ params: String) throws -> (code: String?, result: [String: Any]?) {
+        let me = PeerCredentials(uid: getuid(), gid: getgid(), pid: getpid(), pidStartMicroseconds: DarwinProcessObserver.startMicroseconds(pid: getpid()))
+        var ctx = ConnectionContext(id: 1, peer: me)
+        let data = r.handle(Data(#"{"v":8,"id":"r","method":"\#(method)","params":{\#(params),"appInstanceId":"app-1","surface":"cli"}}"#.utf8), context: &ctx).payload
+        let o = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        return ((o["error"] as? [String: Any])?["code"] as? String, (o["result"] as? [String: Any])?["reservation"] as? [String: Any])
+    }
+
+    private func reserve(_ r: RequestRouter, _ operation: String, _ target: String) throws -> (code: String?, result: [String: Any]?) {
+        try send(r, "cleanup.reserve", #""kind":"simulator","target":"\#(target)","planId":"p","operation":"\#(operation)""#)
+    }
+
+    func testMaintenanceIsRefusedByTheServiceItselfWhenSomethingUsesASimulator() throws {
+        try make()
+        for (operation, target) in [("reset_simulator", Self.udid), ("delete_simulator_runtime", Self.image)] {
+            let mac = Mac()
+            let r = try maintenanceRouter(mac)
+            mac.run([Self.xcrun(Self.udid)])
+            XCTAssertEqual(try reserve(r, operation, target).code, "device_busy", operation)
+            mac.run(nil)
+            XCTAssertEqual(try reserve(r, operation, target).code, "device_busy", "\(operation): programs could not be read")
+            let running = try maintenanceRouter(Mac(), states: [Self.udid: "Booted"])
+            XCTAssertEqual(try reserve(running, operation, target).code, "device_state_conflict", operation)
+            XCTAssertEqual(book.count, 0)
+
+            // Quiet when it was reserved, no longer when the command is about to start.
+            mac.run([])
+            let hold = try XCTUnwrap(try reserve(r, operation, target).result, operation)
+            let id = try XCTUnwrap(hold["id"] as? String)
+            let begin = #""reservationId":"\#(id)","generation":"\#(hold["generation"] as? String ?? "")","kind":"simulator","target":"\#(target)","operation":"\#(operation)""#
+            mac.run([Self.xcrun(Self.udid)])
+            XCTAssertEqual(try send(r, "cleanup.begin", begin).code, "device_busy", operation)
+            mac.run([])
+            let begun = try send(r, "cleanup.begin", begin)
+            XCTAssertNil(begun.code)
+            XCTAssertEqual(begun.result?["state"] as? String, "executing")
+            XCTAssertNil(try send(r, "cleanup.finish", #""reservationId":"\#(id)","generation":"\#(hold["generation"] as? String ?? "")","outcome":"not_started""#).code)
+            XCTAssertEqual(book.count, 0)
+        }
+    }
+
+    func testARuntimeRemovalWaitsForALeaseOnAnyDevice() throws {
+        try make(fixtures: [FixtureDeviceSpec(id: Self.udid, name: "Synthetic UUID", pool: "p")])
+        let s = try session()
+        sequence += 1
+        _ = try authority.acquire(sessionId: s, AcquireParams(requestId: "a1", sequence: sequence, deviceId: Self.udid, project: "proj", ttlMilliseconds: 60_000))
+        let r = try maintenanceRouter(Mac())
+        XCTAssertEqual(try reserve(r, "delete_simulator_runtime", Self.image).code, "cleanup_active_work")
+        XCTAssertEqual(book.count, 0)
+    }
+
+    /// A build that was admitted between the count and the hold.
+    func testARuntimeRemovalCountsWorkAgainAfterTheHold() throws {
+        try make()
+        let r = try maintenanceRouter(Mac())
+        let calls = Mutex(0)
+        r.activeWork = { calls.withLock { $0 += 1; return $0 > 1 ? 1 : 0 } }
+        XCTAssertEqual(try reserve(r, "delete_simulator_runtime", Self.image).code, "cleanup_active_work")
+        XCTAssertEqual(calls.withLock { $0 }, 2)
+        XCTAssertEqual(book.count, 0, "the hold is given back")
+        r.activeWork = { 0 }
+        XCTAssertNil(try reserve(r, "delete_simulator_runtime", Self.image).code)
     }
 
     func testEnrollmentIsRefusedForAReservedUnmanagedDevice() throws {

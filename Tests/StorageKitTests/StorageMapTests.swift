@@ -69,6 +69,11 @@ final class StorageMapTests: XCTestCase {
         XCTAssertEqual(m.areas[0].state, .noAccess)
         XCTAssertNil(m.areas[0].allocatedBytes)
         XCTAssertFalse(m.isComplete)
+        // Review finding F-5: a sum with a gap is a lower bound, and so is every sum above it.
+        XCTAssertTrue(m.isLowerBound(.caches))
+        XCTAssertTrue(m.isLowerBound)
+        XCTAssertFalse(m.isLowerBound(.simulators))
+        XCTAssertFalse(try run([place("open")]).get().isLowerBound, "places that were never meant to be read are their own rows")
         let unread = m.areas.filter { $0.state == .notRead }
         XCTAssertEqual(Set(unread.map(\.name)).intersection(["Documents", "Projects"]), ["Documents", "Projects"])
         XCTAssertTrue(unread.allSatisfy { $0.allocatedBytes == nil })
@@ -78,6 +83,7 @@ final class StorageMapTests: XCTestCase {
         try write("a/a", 10)
         let m = try run([place("a")], cancelled: true).get()
         XCTAssertEqual(m.stop, .cancelled)
+        XCTAssertTrue(m.isLowerBound(.caches))
         XCTAssertFalse(m.isComplete)
         guard case .failure = run([place("a")], pressure: .warning) else { return XCTFail("a scan at raised memory pressure") }
     }

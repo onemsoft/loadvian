@@ -124,6 +124,10 @@ public struct StorageMap: Sendable, Hashable, Codable {
 
     public func bytes(_ g: StorageMapGroup) -> UInt64 { StorageInventoryBuilder.saturatingSum(counted.filter { $0.group == g }.compactMap(\.allocatedBytes)) }
 
+    /// Something in the sum was read only partly or not at all: it is a lower bound and is shown as "at least".
+    public func isLowerBound(_ g: StorageMapGroup) -> Bool { stop != nil || counted.contains { $0.group == g && $0.isPartial && $0.state != .notRead } }
+    public var isLowerBound: Bool { StorageMapGroup.allCases.contains(where: isLowerBound) }
+
     /// What the Data volume uses beyond the measured places, as a range: clones count more than once in the allocated sizes.
     /// It holds everything not looked into, partly read places, local snapshots and data of the system. Nil without the volume.
     public var elsewhere: ClosedRange<UInt64>? {

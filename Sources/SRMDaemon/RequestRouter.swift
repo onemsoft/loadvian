@@ -30,6 +30,8 @@ public final class RequestRouter: @unchecked Sendable {
     let processes: (any ProcessObserving)?
     let cleanup: CleanupReservationBook?
     let status: @Sendable () -> DaemonStatusResult
+    /// Admitted and running workloads. Tests replace it to let one start in the middle of a reservation.
+    var activeWork: @Sendable () -> Int
     private let expensiveLock = NSLock()
     private var expensiveInFlight = 0
     private var expensiveRejected = 0
@@ -50,6 +52,7 @@ public final class RequestRouter: @unchecked Sendable {
         self.trustedSurface = trustedSurface
         self.processes = processes
         self.status = status
+        activeWork = { coordinator?.activeWorkCount() ?? 0 }
     }
 
     public struct Outcome: Sendable {
@@ -374,9 +377,9 @@ public final class RequestRouter: @unchecked Sendable {
             case .simulator:
                 if p.operation.needsQuietSimulators { try requireQuiet(p.operation, target: p.target, peer: context.peer) }
                 r = try authority.reserveCleanup(p, owner: owner, deviceBusy: coordinator?.isDeviceBusy(p.target) ?? false,
-                                                 activeWorkloads: p.operation.coversAllSimulators ? coordinator?.activeWorkCount() ?? 0 : 0, book: book)
+                                                 activeWorkloads: p.operation.coversAllSimulators ? activeWork() : 0, book: book)
                 // The hold is visible now and stops new builds. One admitted between the count and the hold still counts.
-                if p.operation.coversAllSimulators, let n = coordinator?.activeWorkCount(), n > 0 {
+                if p.operation.coversAllSimulators, case let n = activeWork(), n > 0 {
                     try? book.release(r.id, owner: owner, appInstanceId: p.appInstanceId)
                     throw LeaseFailure(.cleanupActiveWork, ["kind": "workload", "count": String(n)])
                 }

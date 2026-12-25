@@ -153,6 +153,7 @@ public struct BuildProductsRemover: Sendable {
     /// rules, checked by `ArtifactGuard`).
     var name = BuildProductsLayout.directoryName
     var checkLayout = true
+    var isDistribution: @Sendable (String) -> Bool = { BuildProductsLayout.isDistributionSymbols($0) }
     #if LOADVIAN_CLEANUP_DEVELOPMENT
     // Deterministic interleaving points for tests.
     var beforeStage: (@Sendable () -> Void)?
@@ -220,7 +221,7 @@ public struct BuildProductsRemover: Sendable {
         // Held until the folder is gone or back.
         defer { withExtendedLifetime(lock) {} }
         if let code = busy() { return .refused(code) }
-        switch BuildTreeInspector.entries(buildFD, checkLayout: checkLayout, record: true, isCancelled: isCancelled) {
+        switch BuildTreeInspector.entries(buildFD, checkLayout: checkLayout, record: true, isDistribution: isDistribution, isCancelled: isCancelled) {
         case .success(let now):
             guard now.summary == content, let list = now.manifest else { return .refused("content_changed") }
             guard saveManifest(list) else { return .refused("manifest_failed") }
@@ -267,7 +268,7 @@ public struct BuildProductsRemover: Sendable {
         case .unknown: return putBack("open_files_unknown")
         }
         let entries: [BuildTreeEntry]
-        switch BuildTreeInspector.entries(buildFD, checkLayout: checkLayout, isCancelled: isCancelled) {
+        switch BuildTreeInspector.entries(buildFD, checkLayout: checkLayout, isDistribution: isDistribution, isCancelled: isCancelled) {
         case .success(let now):
             guard now.summary == content else { return putBack("content_changed") }
             entries = now.entries

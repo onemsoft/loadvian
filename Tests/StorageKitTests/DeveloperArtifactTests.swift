@@ -117,7 +117,7 @@ final class DeveloperArtifactTests: XCTestCase {
             XCTAssertEqual(blockers(guardian(busy: "toolchain_unverified")), [.toolchainUnverified])
             XCTAssertEqual(blockers(guardian(now: Date())), [.recentActivity])
             let folder = String(t.path.dropFirst(root.count + 1))
-            let inside = folder + (t.provider == .nextJS ? "/server/" : t.provider == .swiftPM ? "/debug/" : "/Products/")
+            let inside = folder + (t.provider == .nextJS ? "/server/" : t.provider == .swiftPM ? "/release/" : "/Products/")
             for (name, expected) in [("App.ipa", ArtifactBlocker.distribution), ("data.sqlite", .protectedContent), ("work.patch", .protectedContent), (".env", .protectedContent), ("Old.xcarchive/x", .protectedContent), ("App.app.dSYM/x", .distribution)] {
                 try write(inside + name)
                 XCTAssertTrue(blockers(guardian()).contains(expected), "\(t.provider.rawValue) \(name)")
@@ -132,12 +132,69 @@ final class DeveloperArtifactTests: XCTestCase {
         let t = try next()
         try write("web/.git/HEAD", "ref: refs/heads/main")
         XCTAssertTrue(guardian().review(t).isEligible, "a repository without an index tracks nothing")
-        var index = Data("DIRC".utf8) + Data([0, 0, 0, 2, 0, 0, 0, 1])
-        index += Data(".next/server/a.js\0".utf8)
-        try index.write(to: URL(fileURLWithPath: root + "/web/.git/index"))
+        try gitIndex(["package.json"]).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
+        XCTAssertTrue(guardian().review(t).isEligible)
+        try gitIndex([".next/server/a.js", "package.json"]).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
         XCTAssertEqual(guardian().review(t).blockers, [.trackedByGit])
         try Data("DIRC".utf8).write(to: URL(fileURLWithPath: root + "/web/.git/index"))
         XCTAssertEqual(guardian().review(t).blockers, [.gitUnknown])
+    }
+
+    /// Review finding F-1: git stores `Büro` composed, a folder made by the Finder is stored decomposed.
+    func testTrackedOutputIsFoundInEveryFormOfItsName() throws {
+        let made = "Bu\u{308}ro I\u{307}s\u{327}/web", stored = "B\u{FC}ro \u{130}\u{15F}/web"
+        XCTAssertNotEqual(Array(made.utf8), Array(stored.utf8))
+        let t = try next(made)
+        try write(".git/HEAD", "ref: refs/heads/main")
+        for (name, tracked) in [(stored, true), (made, true), (stored.uppercased(), true), ("B\u{FC}ro/web", false), ("Buro Is/web", false)] {
+            try gitIndex(["README.md", name + "/.next/server/a.js"]).write(to: URL(fileURLWithPath: root + "/.git/index"))
+            XCTAssertEqual(guardian().review(t).blockers, tracked ? [.trackedByGit] : [], name)
+        }
+    }
+
+    func testTheIndexIsReadEntryByEntry() {
+        func tracks(_ d: Data, _ p: String = "a/.next") -> Bool? { GitIndex.tracks(p, index: [UInt8](d)) }
+        for v in [2, 3] as [UInt8] {
+            XCTAssertEqual(tracks(gitIndex(["a/.next/x", "b"], version: v)), true)
+            XCTAssertEqual(tracks(gitIndex(["a/.nextx/y", "a/x.next/y", "b/a/.next/x", "a"], version: v), "a/.next"), true, "an entry `a` is a submodule or a sparse folder")
+            XCTAssertEqual(tracks(gitIndex(["a/.nextx/y", "a/x.next/y", "b/a/.next/x"], version: v)), false)
+            XCTAssertEqual(tracks(gitIndex([String(repeating: "l", count: 5_000), "a/.next/x"], version: v)), true)
+        }
+        XCTAssertEqual(tracks(gitIndex(["a/"], mode: [0, 0, 0x40, 0])), true, "a folder of a sparse index")
+        XCTAssertEqual(tracks(gitIndex([])), false)
+        // Not understood is no answer.
+        XCTAssertNil(tracks(gitIndex(["b"], version: 4)))
+        XCTAssertNil(tracks(gitIndex(["b", "c"], hashBytes: 32)))
+        XCTAssertNil(tracks(gitIndex(["b", "c"]).prefix(100)))
+        XCTAssertNil(tracks(gitIndex(["b"], mode: [1, 2, 3, 4])))
+    }
+
+    /// F-3: exactly the kinds that `docs/storage-cleanup.md` §11 names.
+    func testKeysAndDocumentsInsideRefuse() throws {
+        let t = try swift()
+        for name in ["server.pem", "App.key", "x.mobileprovision", "letter.rtf", "Offer.DOC", "id_ed25519", "cert.p12", ".env"] {
+            let p = "pkg/.build/arm64-apple-macosx/debug/App.build/deep/" + name
+            try write(p)
+            XCTAssertEqual(guardian().review(t).blockers, [.protectedContent], name)
+            try FileManager.default.removeItem(atPath: root + "/" + p)
+        }
+        try write("pkg/.build/arm64-apple-macosx/debug/App.build/files.txt")
+        XCTAssertTrue(guardian().review(t).isEligible, "plain text is written by build tools")
+    }
+
+    /// F-4: SwiftPM writes symbols beside every program. Only those of a debug build can be made again without a loss.
+    func testSymbolsOfADebugPackageBuildAreReplaceable() throws {
+        let t = try swift()
+        try write("pkg/.build/arm64-apple-macosx/debug/App.dSYM/Contents/Resources/DWARF/App")
+        let r = guardian().review(t)
+        XCTAssertEqual(r.blockers, [])
+        try write("pkg/.build/arm64-apple-macosx/release/App.dSYM/Contents/Info.plist")
+        XCTAssertEqual(guardian().review(t).blockers, [.distribution])
+        for (path, stays) in [("Products/Debug/A.dSYM", false), ("Products/Release/A.dSYM", true), ("Products/Debug/x/A.dSYM", true), ("debug/A.bcsymbolmap", true),
+                              ("Intermediates.noindex/A.dSYM", true), ("A.dSYM", true), ("Products/Debug/A", false)] {
+            XCTAssertEqual(BuildProductsLayout.isSwiftPackageDistributionSymbols(path), stays, path)
+        }
+        XCTAssertTrue(BuildProductsLayout.isDistributionSymbols("Products/Debug/A.dSYM"), "unchanged for Xcode")
     }
 
     func testAServerBuildAndLinksStop() throws {

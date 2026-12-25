@@ -499,7 +499,7 @@ public struct Discovery: Sendable {
         }.max()
     }
 
-    /// Nil: cannot be told. The index holds the paths of tracked files as plain text up to version 3.
+    /// Whether git tracks `path`, something below it, or a folder around it as one entry. Nil: cannot be told.
     static func isTracked(_ path: String, in repository: String) -> Bool? {
         guard path.hasPrefix(repository + "/") else { return nil }
         guard let index = PrivateFile.read(URL(fileURLWithPath: repository + "/.git/index"), maxBytes: 64 * 1_048_576) else {
@@ -509,8 +509,7 @@ public struct Discovery: Sendable {
         }
         // A split index keeps most paths in another file.
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: repository + "/.git"), !names.contains(where: { $0.hasPrefix("sharedindex.") }) else { return nil }
-        guard index.count >= 12, index.prefix(4) == Data("DIRC".utf8), index[7] == 2 || index[7] == 3 else { return nil }
-        return index.range(of: Data((path.dropFirst(repository.count + 1) + "/").utf8)) != nil
+        return GitIndex.tracks(String(path.dropFirst(repository.count + 1)), index: [UInt8](index))
     }
 
     // MARK: Files

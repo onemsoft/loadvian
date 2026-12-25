@@ -103,7 +103,7 @@ enum MapCLI {
         for g in StorageMapGroup.allCases {
             let areas = m.areas.filter { $0.group == g && ($0.state != .complete || ($0.allocatedBytes ?? 0) >= 10_000_000) }.sorted { ($0.allocatedBytes ?? 0) > ($1.allocatedBytes ?? 0) }
             guard !areas.isEmpty else { continue }
-            s += "\n\(g.rawValue)\(g == .notRead ? "" : "  \(size(m.bytes(g)))")\n"
+            s += "\n\(g.rawValue)\(g == .notRead ? "" : "  \(m.isLowerBound(g) ? "at least " : "")\(size(m.bytes(g)))")\n"
             for a in areas { s += "  \(a.allocatedBytes.map { size($0) + (a.state == .partial ? "+" : "") } ?? "not measured")  \(a.name)  \(a.location)\(a.state == .complete ? "" : "  [\(a.state.rawValue)]")\n" }
         }
         if let e = m.elsewhere { s += "\nNot explained by the places above: \(size(e.lowerBound)) to \(size(e.upperBound)). This is not a cleanup candidate: it holds the places that were not read, snapshots and system data.\n" }

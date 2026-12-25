@@ -177,6 +177,27 @@ final class SimulatorMaintenanceTests: XCTestCase {
         XCTAssertEqual(system.changes, [])
     }
 
+    /// Review finding F-2: the 120 s run while the question is on the screen.
+    func testACodeTypedTooLateStartsNothing() async {
+        let gate = MaintenanceGate(reset: true, runtimeRemoval: true)
+        for (wait, code) in [(SingleUseApprovals.seconds + 1, nil), (SingleUseApprovals.seconds - 1, .success)] as [(Double, ExitCode?)] {
+            let (system, holds) = (System(mac, clock), Service())
+            let out = await MaintenanceCLI.run(["maintenance", "reset", Self.udid, "--execute", "--json"], .live(), system: system, coordination: holds, gate: gate,
+                                               approvals: SingleUseApprovals(clock: clock)) { _ in
+                self.clock.advance(seconds: wait)
+                return true
+            }
+            if let code {
+                XCTAssertEqual(out.exitCode, code)
+                XCTAssertEqual(system.changes, ["erase " + Self.udid])
+            } else {
+                XCTAssertTrue((out.stdout + out.stderr).contains("approval_invalid"), out.stdout + out.stderr)
+                XCTAssertEqual(system.changes, [])
+                XCTAssertEqual(holds.log, [])
+            }
+        }
+    }
+
     func testAChangeAfterTheApprovalStopsBeforeTheCommand() async throws {
         let changes: [@Sendable (inout Mac) -> Void] = [
             { $0.devices[0].state = .booted }, { $0.devices[0].name = "Renamed" }, { $0.devices[0].runtimeIdentifier = Self.oldRuntime }, { $0.devices.removeFirst() },

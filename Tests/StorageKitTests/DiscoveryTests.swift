@@ -36,7 +36,7 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(utimes(p, [t, t]), 0)
     }
 
-    func index(_ paths: [String], version: UInt8 = 2) -> Data { Data("DIRC".utf8) + [0, 0, 0, version, 0, 0, 0, 1] + Data(paths.joined(separator: "\0").utf8) }
+    func index(_ paths: [String], version: UInt8 = 2) -> Data { gitIndex(paths, version: version) }
 
     func project(_ name: String, tracked: [String] = ["package.json"], version: UInt8 = 2, lock: Bool = true, git: Bool = true, days: Double = 100, depDays: Double = 90) throws {
         try write(name + "/package.json", days: days)
