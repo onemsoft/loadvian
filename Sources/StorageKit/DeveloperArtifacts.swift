@@ -106,6 +106,11 @@ public struct ArtifactReview: Sendable, Hashable, Codable, Identifiable {
     public var isEligible: Bool { blockers.isEmpty && identity != nil }
 }
 
+extension ArtifactReview {
+    /// Only its place; it was not read.
+    public init(unread t: ArtifactTarget) { self.init(target: t, blockers: [], identity: nil, allocatedBytes: nil, logicalBytes: nil) }
+}
+
 public enum ArtifactRecognizer {
     static let maxManifestBytes = 1_048_576
 

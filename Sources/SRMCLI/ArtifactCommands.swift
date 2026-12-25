@@ -167,7 +167,7 @@ enum ArtifactCLI {
         let g: ArtifactGuard
         if let injected { g = injected } else { g = await guardian(deps) }
         let service = ArtifactCleanup(guardian: g, coordination: injectedCoordination ?? live, journal: ArtifactJournal(home: home?.path ?? env.resolver.homeDirectory),
-                                      gate: .current(testHome: home, trialProject: act.trialProject))
+                                      gate: .current(testHome: home, trialProject: act.trialProject), calm: { env.pressure() == .normal })
         func answer(_ path: String, _ o: ArtifactOutcome) -> CLIOutput {
             switch o {
             case .removed(let s, let before, let after):
@@ -190,6 +190,7 @@ enum ArtifactCLI {
             guard let t = ArtifactRecognizer.target(at: path) else { return refuse("not_found", "No build tool wrote a folder with this path, or Loadvian does not recognize it.") }
             guard service.gate.permits(t) else { return refuse("not_released", "This version of Loadvian does not remove this kind of folder.") }
             guard await matches() else { return refuse("cleanup_namespace_refused", "The Loadvian service that belongs to these files did not answer.") }
+            guard service.calm() else { return refuse("memory_pressure", "The memory of this Mac is under pressure. Try again later.") }
             let r = g.review(t)
             guard let id = r.identity, let approval = approvals.grant(r) else { return refuse("not_ready", "Keep this folder: \(r.blockers.map(\.rawValue).joined(separator: ", ")).") }
             let what = "delete \(path) for good: \(id.content.files) files, \(MaintenanceCLI.size(id.content.allocatedBytes)). It does not go to the Trash and cannot be brought back; \(rebuild(t.provider)) makes it again."

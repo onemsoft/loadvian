@@ -42466,6 +42466,23 @@
           }
         }
       }
+    },
+    "approve.reason.memory_pressure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The memory of this Mac is under pressure. Try again later."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac’in belleği baskı altında. Daha sonra yeniden deneyin."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

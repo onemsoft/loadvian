@@ -128,11 +128,13 @@ public struct ArtifactCleanup: Sendable {
     let coordination: any ArtifactCoordination
     let journal: ArtifactJournal
     let gate: ArtifactGate
+    /// Memory pressure is normal. A complete reading of a folder is not started otherwise.
+    let calm: @Sendable () -> Bool
     let freeBytes: @Sendable (String) -> UInt64?
 
-    public init(guardian: ArtifactGuard, coordination: any ArtifactCoordination, journal: ArtifactJournal, gate: ArtifactGate = ArtifactGate(),
+    public init(guardian: ArtifactGuard, coordination: any ArtifactCoordination, journal: ArtifactJournal, gate: ArtifactGate = ArtifactGate(), calm: @escaping @Sendable () -> Bool,
                 freeBytes: @escaping @Sendable (String) -> UInt64? = { VolumeSpace.read($0)?.availableBytes }) {
-        (self.guardian, self.coordination, self.journal, self.gate, self.freeBytes) = (guardian, coordination, journal, gate, freeBytes)
+        (self.guardian, self.coordination, self.journal, self.gate, self.calm, self.freeBytes) = (guardian, coordination, journal, gate, calm, freeBytes)
     }
 
     public func run(_ approved: ArtifactIdentity, approval: SingleUseApprovals.Approval, in approvals: SingleUseApprovals) async -> ArtifactOutcome {
@@ -140,6 +142,7 @@ public struct ArtifactCleanup: Sendable {
         let t = approved.target
         guard gate.permits(t) else { return .refused("not_released") }
         guard valid else { return .refused("approval_invalid") }
+        guard calm() else { return .refused("memory_pressure") }
         let hold: CleanupReservation
         switch await coordination.reserve(t, planID: "art-" + String(approved.digest.prefix(32))) {
         case .success(let r): hold = r
@@ -209,6 +212,7 @@ public struct ArtifactCleanup: Sendable {
         let valid = approvals.consume(approval, digest: reviewed.digest ?? "")
         guard gate.permits(reviewed.target) else { return .refused("not_released") }
         guard valid, let left = reviewed.now else { return .refused("approval_invalid") }
+        guard calm() else { return .refused("memory_pressure") }
         guard var record = journal.load(reviewed.id), record.phase == .left, record.identity.target == reviewed.target, let list = journal.manifest(record) else { return .refused("record_missing") }
         let t = record.identity.target
         let hold: CleanupReservation
@@ -290,6 +294,6 @@ public struct CleanupSettlers: Sendable {
     /// Reads and settles only: no gate is needed, and none is opened.
     public static func live(coordination: DaemonCleanupCoordination, storage: StorageEnvironment, home: String, runner: any CommandRunner = ProcessCommandRunner()) -> CleanupSettlers {
         CleanupSettlers(maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: runner, storage: storage), coordination: coordination, gate: MaintenanceGate(reset: false, runtimeRemoval: false)),
-                        artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: coordination, journal: ArtifactJournal(home: home), gate: ArtifactGate(released: [])))
+                        artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: coordination, journal: ArtifactJournal(home: home), gate: ArtifactGate(released: []), calm: { false }))
     }
 }

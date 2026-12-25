@@ -63,8 +63,8 @@ final class ArtifactCleanupTests: XCTestCase {
         return ArtifactGuard(openUse: { _ in use }, busy: { _ in nil }, now: { later }, lockFolder: nil, next: NextProject { _ in nil })
     }
 
-    func service(_ f: Fake, released: Set<String> = ["next_build"], _ g: ArtifactGuard? = nil) -> ArtifactCleanup {
-        ArtifactCleanup(guardian: g ?? guardian(), coordination: f, journal: journal, gate: ArtifactGate(released: released), freeBytes: { _ in 1_000 })
+    func service(_ f: Fake, released: Set<String> = ["next_build"], _ g: ArtifactGuard? = nil, calm: @escaping @Sendable () -> Bool = { true }) -> ArtifactCleanup {
+        ArtifactCleanup(guardian: g ?? guardian(), coordination: f, journal: journal, gate: ArtifactGate(released: released), calm: calm, freeBytes: { _ in 1_000 })
     }
 
     var exists: Bool { FileManager.default.fileExists(atPath: target.path + "/server/a.js") }
@@ -75,7 +75,7 @@ final class ArtifactCleanupTests: XCTestCase {
             XCTAssertFalse(CleanupReleaseGate.grants(.deleteDeveloperArtifact, target: p.rawValue + ":" + String(repeating: "a", count: 64), in: .default))
         }
         let f = Fake(), a = SingleUseApprovals(), r = guardian().review(target)
-        let s = ArtifactCleanup(guardian: guardian(), coordination: f, journal: journal)
+        let s = ArtifactCleanup(guardian: guardian(), coordination: f, journal: journal, calm: { true })
         let o = await s.run(try XCTUnwrap(r.identity), approval: try XCTUnwrap(a.grant(r)), in: a)
         XCTAssertEqual(o, .refused("not_released"))
         XCTAssertEqual(f.calls.withLock { $0 }, [], "the service is not even asked")
@@ -101,6 +101,14 @@ final class ArtifactCleanupTests: XCTestCase {
         other.manifest += "x"
         let o = await service(f).run(other, approval: try XCTUnwrap(a.grant(r)), in: a)
         XCTAssertEqual(o, .refused("approval_invalid"))
+        XCTAssertTrue(exists)
+    }
+
+    func testMemoryPressureStartsNothing() async throws {
+        let f = Fake(), a = SingleUseApprovals(), r = guardian().review(target)
+        let o = await service(f, calm: { false }).run(try XCTUnwrap(r.identity), approval: try XCTUnwrap(a.grant(r)), in: a)
+        XCTAssertEqual(o, .refused("memory_pressure"))
+        XCTAssertEqual(f.calls.withLock { $0 }, [])
         XCTAssertTrue(exists)
     }
 
@@ -271,7 +279,7 @@ final class ArtifactCleanupTests: XCTestCase {
             let (r, _) = await CleanupReconciler.run(system: CleanupExecutorTests.MockSystem(clock: ManualClock()), coordination: c, pending: [], settlers: CleanupSettlers(artifacts: s))
             return try XCTUnwrap(r)
         }
-        let s = ArtifactCleanup(guardian: guardian(), coordination: c, journal: journal, gate: ArtifactGate(released: ["next_build"]), freeBytes: { _ in 1_000 })
+        let s = ArtifactCleanup(guardian: guardian(), coordination: c, journal: journal, gate: ArtifactGate(released: ["next_build"]), calm: { true }, freeBytes: { _ in 1_000 })
 
         // The program ended between the move and the point of no return.
         let id = try interrupt(.prepared, staged: "cln_1")
@@ -300,8 +308,15 @@ final class ArtifactCleanupTests: XCTestCase {
 
     // MARK: - The command
 
+    /// The pressure of the Mac that runs the tests decides nothing here.
+    var calmDependencies: CLIDependencies {
+        var d = CLIDependencies.live()
+        d.storage?.pressure = { .normal }
+        return d
+    }
+
     func command(_ words: [String], _ f: Fake = Fake(), standstill: Result<ProductionStandstill, ProductionStandstill.Problem> = .failure(.running), _ answer: @escaping (String) -> Bool = { _ in true }) async -> CLIOutput {
-        await ArtifactCLI.run(["artifacts", "--json"] + words, .live(), guardian: guardian(), temporary: root, coordination: f, standstill: { standstill }, confirm: answer)
+        await ArtifactCLI.run(["artifacts", "--json"] + words, calmDependencies, guardian: guardian(), temporary: root, coordination: f, standstill: { standstill }, confirm: answer)
     }
 
     func testTheCommandRemovesOnlyInATestHome() async throws {

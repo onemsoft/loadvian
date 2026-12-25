@@ -70,7 +70,7 @@ public struct ApprovalDesk: Sendable {
         guard let env = deps.storage else { return nil }
         return ApprovalDesk(
             maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: deps.commandRunner, storage: env), coordination: coordination, gate: .current(service: await coordination.service())),
-            artifacts: ArtifactCleanup(guardian: await ArtifactCLI.guardian(deps), coordination: coordination, journal: ArtifactJournal(home: testHome?.path ?? env.resolver.homeDirectory), gate: .current(testHome: testHome)),
+            artifacts: ArtifactCleanup(guardian: await ArtifactCLI.guardian(deps), coordination: coordination, journal: ArtifactJournal(home: testHome?.path ?? env.resolver.homeDirectory), gate: .current(testHome: testHome), calm: { env.pressure() == .normal }),
             approvals: approvals)
     }
 
@@ -90,6 +90,11 @@ public struct ApprovalDesk: Sendable {
         case .reset(let udid): return await plan(.reset(udid: udid))
         case .removeRuntime(let id): return await plan(.removeRuntime(imageID: id))
         case .artifact(let t):
+            // A closed kind is not even read.
+            guard artifacts.gate.permits(t), artifacts.calm() else {
+                let e = ApprovalReading.Evidence.artifact(ArtifactReview(unread: t))
+                return ApprovalReading(target: target, evidence: e, blockers: [artifacts.gate.permits(t) ? "memory_pressure" : "not_released"], approval: nil)
+            }
             let r = artifacts.guardian.review(t)
             return reading(.artifact(r), r.blockers.map(\.rawValue), artifacts.gate.permits(t)) { approvals.grant(r) }
         case .leftover(let id):

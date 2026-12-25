@@ -218,7 +218,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
     func testTheQuestionOfTheAppFollowsTheSameRules() async {
         func desk(_ system: System, _ holds: Service, _ open: Bool) -> ApprovalDesk {
             ApprovalDesk(maintenance: service(system, holds, gate: .init(reset: open, runtimeRemoval: open)),
-                         artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: ArtifactCleanupTests.Fake(), journal: ArtifactJournal(home: "/nonexistent"), gate: ArtifactGate(released: [])),
+                         artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: ArtifactCleanupTests.Fake(), journal: ArtifactJournal(home: "/nonexistent"), gate: ArtifactGate(released: []), calm: { true }),
                          approvals: SingleUseApprovals(clock: clock))
         }
         for t in [ApprovalTarget.reset(udid: Self.udid), .removeRuntime(imageID: Self.image)] {
