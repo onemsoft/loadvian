@@ -198,7 +198,7 @@ public enum RecoveryPlanner {
         }
         return RecoveryCandidate(id: "runtime:" + r.runtimeIdentifier, name: r.runtimeIdentifier.split(separator: ".").last.map { $0.replacingOccurrences(of: "-", with: " ") } ?? r.runtimeIdentifier,
                                  location: "Xcode › Settings › Components", category: StorageCategory.simulatorRuntimes.rawValue, kind: kind, measuredBytes: r.reportedBytes, recoverableUpperBytes: r.reportedBytes,
-                                 limits: [.reportedByTool, .upperBound], inUse: r.use == .inUse, recreation: [.redownload], losesData: false, route: kind == .protected || kind == .unknown ? nil : .xcodeComponents,
+                                 limits: [.reportedByTool], inUse: r.use == .inUse, recreation: [.redownload], losesData: false, route: kind == .protected || kind == .unknown ? nil : .xcodeComponents,
                                  reasons: r.blockers.map(\.rawValue))
     }
 
