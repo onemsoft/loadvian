@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import HostIntelKit
 import IPCKit
 import ProviderKit
 import SRMCore
@@ -7,6 +8,7 @@ import SimulatorKit
 import StorageKit
 import Synchronization
 
+// D-448: shutting down one idle simulator, behind `.simulatorShutdown`.
 // M21-E: erasing one simulator and removing one simulator runtime, both with Apple's own commands, each behind its own
 // release gate (`CleanupReleaseGate.simulatorReset`, `.runtimeRemoval`). A plan can always be read.
 //
@@ -15,17 +17,19 @@ import Synchronization
 public enum MaintenanceOperation: Sendable, Hashable, Codable {
     case reset(udid: String)
     case removeRuntime(imageID: String)
+    case shutDown(udid: String)
 
     public var hold: CleanupReservationOperation {
         switch self {
         case .reset: .resetSimulator
         case .removeRuntime: .deleteSimulatorRuntime
+        case .shutDown: .shutDownSimulator
         }
     }
 
     public var target: String {
         switch self {
-        case .reset(let t), .removeRuntime(let t): t
+        case .reset(let t), .removeRuntime(let t), .shutDown(let t): t
         }
     }
 }
@@ -35,6 +39,10 @@ public enum MaintenanceBlocker: String, Sendable, Hashable, Codable, CaseIterabl
     case stateIncomplete = "state_incomplete"
     case notFound = "not_found"
     case notShutDown = "not_shut_down"
+    /// It does not run, or its start cannot be told.
+    case notRunning = "not_running"
+    /// It used the processor during the last seconds, or that could not be measured.
+    case simulatorBusy = "simulator_busy"
     /// The runtime of this simulator is missing: Apple's command needs it.
     case unavailable
     /// A simulator that Loadvian lends to agents is not reset here.
@@ -56,6 +64,8 @@ public struct MaintenancePlan: Sendable, Hashable, Codable {
         public var name: String
         public var runtime: String
         public var deviceType: String?
+        /// The start an approval for a shutdown covers. A new start needs a new approval.
+        public var start: SimulatorBootSession?
     }
 
     public var operation: MaintenanceOperation
@@ -68,6 +78,10 @@ public struct MaintenancePlan: Sendable, Hashable, Codable {
     public var runtimeBlockers: [RuntimeBlocker]
     /// What Xcode says the target uses. An upper bound, never the promised gain.
     public var reportedBytes: UInt64?
+    /// Of a running simulator: memory of all its processes, open apps and load. Not part of the approval.
+    public var memoryBytes: UInt64?
+    public var openApps: Int?
+    public var cpuPercent: Double?
     /// Apps, their data, accounts, photos, settings and test data inside the simulator are lost.
     public var losesAppData: Bool
 
@@ -76,6 +90,7 @@ public struct MaintenancePlan: Sendable, Hashable, Codable {
     public var digest: String {
         var facts = [operation.hold.rawValue, operation.target, device?.name ?? "-", device?.runtime ?? "-", device?.deviceType ?? "-",
                      runtime?.runtimeIdentifier ?? "-", runtime?.build ?? "-"]
+        if let s = device?.start { facts.append("s:\(s.processID):\(s.startMicroseconds)") }
         facts += otherDevices.map { "d:" + $0 } + otherImages.map { "i:" + $0 } + blockers.map(\.rawValue) + runtimeBlockers.map(\.rawValue)
         var h = SHA256()
         for f in facts {
@@ -134,6 +149,11 @@ public protocol MaintenanceSystem: Sendable {
     func freeBytes() -> UInt64?
     func erase(_ udid: String) async -> MaintenanceCommandResult
     func removeRuntime(_ imageID: String, dryRun: Bool) async -> MaintenanceCommandResult
+    func shutDown(_ udid: String) async -> MaintenanceCommandResult
+    /// The running start of a simulator: `.some(nil)` when there is none, nil when that is not known.
+    func start(_ udid: String) -> SimulatorBootSession??
+    /// Memory and processor time of a running simulator. Nil: not known.
+    func reading(_ udid: String, booted: Set<String>) -> SimulatorMemoryReading?
     /// Whether a command that names this simulator or image still runs, such as one whose caller has died. Nil: not known.
     func commandRunning(_ target: String) -> Bool?
     func pause() async
@@ -162,6 +182,7 @@ public enum MaintenanceOutcome: Sendable, Hashable {
 public struct MaintenanceGate: Sendable, Hashable {
     public var reset: Bool
     public var runtimeRemoval: Bool
+    public var shutdown = CleanupReleaseGate.simulatorShutdown
     /// Trials of a development build: only simulators with this prefix in their name (disposable ones).
     public var trialPrefix: String?
     /// The one runtime image of a trial (V-4009), by its identifier and its build. Both must be the ones of the plan.
@@ -191,14 +212,19 @@ public struct MaintenanceGate: Sendable, Hashable {
     public static func current(service: CleanupServiceState?, trialRuntime: RuntimeTrial? = nil) -> MaintenanceGate {
         guard service?.namespace == .test else { return MaintenanceGate() }
         guard CleanupFeatureGate.developmentBuild else { return MaintenanceGate(reset: false, runtimeRemoval: false) }
-        return MaintenanceGate(reset: false, runtimeRemoval: false, trialPrefix: trialName, trialRuntime: trialRuntime)
+        var g = MaintenanceGate(reset: false, runtimeRemoval: false, trialPrefix: trialName, trialRuntime: trialRuntime)
+        g.shutdown = false
+        return g
     }
 
     /// Whether a reset of a simulator with this name can be offered at all.
     public func offersReset(name: String) -> Bool { reset || trialPrefix.map(name.hasPrefix) == true }
 
+    public func offersShutdown(name: String) -> Bool { shutdown || trialPrefix.map(name.hasPrefix) == true }
+
     public func permits(_ plan: MaintenancePlan) -> Bool {
         switch plan.operation {
+        case .shutDown: shutdown || trialPrefix.map { p in plan.device?.name.hasPrefix(p) == true } == true
         case .reset: reset || trialPrefix.map { p in plan.device?.name.hasPrefix(p) == true } == true
         case .removeRuntime(let id):
             runtimeRemoval || trialRuntime.map { t in
@@ -214,6 +240,8 @@ public struct SimulatorMaintenance: Sendable {
     public let gate: MaintenanceGate
     public let journal: MaintenanceJournal
     let requiredBuilds: Set<String>
+    /// The same limit as the advice "seems idle".
+    static let idleCPUPercent = 5.0
 
     public init(system: any MaintenanceSystem, coordination: any MaintenanceCoordination, gate: MaintenanceGate, journal: MaintenanceJournal,
                 requiredBuilds: Set<String> = OptimizationCompatibility.requiredBuilds) {
@@ -257,6 +285,40 @@ public struct SimulatorMaintenance: Sendable {
                 if f.leased == true { blockers.insert(.leased) }
                 if f.managed == true { blockers.insert(.managed) }
             }
+        case .shutDown(let udid):
+            let found = inventory.devices.filter { $0.udid == udid }
+            guard found.count == 1, let d = found.first else {
+                p.blockers = [.notFound]
+                return p
+            }
+            p.device = .init(udid: d.udid, name: d.name, runtime: d.runtimeIdentifier, deviceType: d.deviceTypeIdentifier)
+            guard d.state == .booted, let start = system.start(udid) ?? nil else {
+                blockers.insert(.notRunning)
+                break
+            }
+            p.device?.start = start
+            let booted = Set(inventory.devices.filter { $0.state == .booted }.map(\.udid))
+            // An app that is only open looks idle as well: the question says so and names the number of open apps.
+            if let a = system.reading(udid, booted: booted) {
+                let from = system.now().monotonicNanoseconds
+                await system.pause()
+                let b = system.reading(udid, booted: booted)
+                let seconds = Double(system.now().monotonicNanoseconds &- from) / 1e9
+                if let b, b.complete, seconds > 0.5 {
+                    p.memoryBytes = b.systemBytes &+ b.appBytes
+                    p.openApps = b.appProcessCount
+                    p.cpuPercent = Double(b.cpuNanoseconds > a.cpuNanoseconds ? b.cpuNanoseconds - a.cpuNanoseconds : 0) / 1e7 / seconds
+                }
+            }
+            if (p.cpuPercent ?? 100) >= Self.idleCPUPercent { blockers.insert(.simulatorBusy) }
+            // A build may be about to install or test on any running simulator.
+            let f = await coordination.facts(udid: udid)
+            if !underHold {
+                if f.leased == nil || f.managed == nil || f.runningWorkloads == nil { blockers.insert(.serviceUnavailable) }
+                if f.leased == true { blockers.insert(.leased) }
+                if f.managed == true { blockers.insert(.managed) }
+            }
+            if (f.runningWorkloads ?? 0) > 0 { blockers.insert(.buildRunning) }
         case .removeRuntime(let id):
             guard let images = await system.images() else {
                 p.blockers = [.stateIncomplete]
@@ -345,6 +407,7 @@ public struct SimulatorMaintenance: Sendable {
         let command = switch plan.operation {
         case .reset(let udid): await system.erase(udid)
         case .removeRuntime(let id): await system.removeRuntime(id, dryRun: false)
+        case .shutDown(let udid): await system.shutDown(udid)
         }
         func unsaved() async -> MaintenanceOutcome {
             _ = await coordination.finish(hold.id, outcome: .uncertain, reason: "journal_failed")
@@ -383,6 +446,15 @@ public struct SimulatorMaintenance: Sendable {
             // Apple's command said it was done; the size must not contradict it.
             if let was = plan.reportedBytes, let size = d.reportedDataSizeBytes.flatMap({ UInt64(exactly: $0) }), size > was { return .uncertain("size_grew") }
             return .done(freeBefore: before, freeAfter: system.freeBytes())
+        case .shutDown(let udid):
+            for attempt in 0..<5 {
+                if attempt > 0 { await system.pause() }
+                guard let i = await system.inventory(), !i.isPartial, let start = system.start(udid) else { continue }
+                guard Set(i.devices.map(\.udid)).isSuperset(of: plan.otherDevices), let d = i.devices.first(where: { $0.udid == udid }) else { return .uncertain("other_simulator_missing") }
+                if start == nil, d.state == .shutdown { return .done(freeBefore: nil, freeAfter: nil) }
+                if case .failed = command, start == plan.device?.start, d.state == .booted { return .notChanged("command_failed") }
+            }
+            return .uncertain("still_running")
         case .removeRuntime(let id):
             // The removal of the image goes on for a while after the command has ended.
             for attempt in 0..<10 {
@@ -410,6 +482,14 @@ public struct SimulatorMaintenance: Sendable {
     /// hold. Doing it again is safe.
     func settle(_ op: CleanupReservation) async -> CleanupSettlement {
         guard system.commandRunning(op.target) == false else { return .open("operation_running") }
+        if op.operation == .shutDownSimulator {
+            // Whether this command or something else ended it: the simulator runs or it does not, and nothing is lost either way.
+            guard let start = system.start(op.target), let i = await system.inventory(), !i.isPartial else { return .open("simulator_state_unknown") }
+            let state = i.devices.first { $0.udid == op.target }?.state
+            guard state != .shuttingDown else { return .open("operation_running") }
+            let off = start == nil && state != .booted
+            return journal.settle(op.id, off ? .deleted : .refused, at: system.now().wallClock) ? .settled(off ? .completed : .notApplied, kept: nil) : .open("journal_failed")
+        }
         guard op.operation == .deleteSimulatorRuntime else { return .open("simulator_operation_unknown") }
         guard let images = await system.images(), let i = await system.inventory(), !i.isPartial else { return .open("simulator_state_unknown") }
         let (resolution, outcome): (CleanupResolution, CleanupOutcome)
@@ -430,11 +510,16 @@ extension DaemonCleanupCoordination: MaintenanceCoordination {
     }
 }
 
-/// The two commands that change something, and nothing else: one exact UUID, never `all`, never a selection by age.
+/// The commands that change something, and nothing else: one exact UUID, never `all`, never a selection by age.
 public enum MaintenanceCommand {
     static func erase(_ udid: String) -> CommandSpec? {
         guard UUID(uuidString: udid)?.uuidString == udid else { return nil }
         return CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", "erase", udid], label: "simctl erase", timeout: .seconds(300), maxStdoutBytes: 65_536)
+    }
+
+    static func shutDown(_ udid: String) -> CommandSpec? {
+        guard UUID(uuidString: udid)?.uuidString == udid else { return nil }
+        return CommandSpec(executablePath: "/usr/bin/xcrun", arguments: ["simctl", "shutdown", udid], label: "simctl shutdown", timeout: .seconds(120), maxStdoutBytes: 65_536)
     }
 
     static func removeRuntime(_ imageID: String, dryRun: Bool) -> CommandSpec? {
@@ -470,6 +555,12 @@ public struct LiveMaintenanceSystem: MaintenanceSystem {
 
     public func erase(_ udid: String) async -> MaintenanceCommandResult { await run(MaintenanceCommand.erase(udid)) }
     public func removeRuntime(_ imageID: String, dryRun: Bool) async -> MaintenanceCommandResult { await run(MaintenanceCommand.removeRuntime(imageID, dryRun: dryRun)) }
+    public func shutDown(_ udid: String) async -> MaintenanceCommandResult { await run(MaintenanceCommand.shutDown(udid)) }
+    public func start(_ udid: String) -> SimulatorBootSession?? {
+        guard let r = SimulatorFootprintReader.roots(udid: udid), r.count <= 1 else { return nil }
+        return .some(r.first.map { SimulatorBootSession(processID: $0.pid, startMicroseconds: $0.startMicroseconds) })
+    }
+    public func reading(_ udid: String, booted: Set<String>) -> SimulatorMemoryReading? { SimulatorFootprintReader.read(udid: udid, bootedUDIDs: booted) }
     public func commandRunning(_ target: String) -> Bool? { NextProcesses.anyMentions(target) }
     public func pause() async { try? await Task.sleep(for: .seconds(2)) }
 

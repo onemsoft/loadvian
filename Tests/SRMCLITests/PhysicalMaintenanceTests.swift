@@ -27,6 +27,9 @@ final class PhysicalMaintenanceTests: XCTestCase {
         func freeBytes() -> UInt64? { live.freeBytes() }
         func erase(_ udid: String) async -> MaintenanceCommandResult { await live.erase(udid) }
         func removeRuntime(_ imageID: String, dryRun: Bool) async -> MaintenanceCommandResult { .notStarted }
+        func shutDown(_ udid: String) async -> MaintenanceCommandResult { .notStarted }
+        func start(_ udid: String) -> SimulatorBootSession?? { nil }
+        func reading(_ udid: String, booted: Set<String>) -> SimulatorMemoryReading? { nil }
         func commandRunning(_ target: String) -> Bool? { live.commandRunning(target) }
         func pause() async { await live.pause() }
     }

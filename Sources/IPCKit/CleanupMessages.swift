@@ -16,6 +16,9 @@ public enum CleanupReleaseGate {
     /// for the candidate of 1.6.0. What the independent review does not accept is closed again before signing.
     public static let simulatorReset = true
     public static let runtimeRemoval = true
+    /// Shutting down one running simulator after an approval of its own. **Closed:** D-238 says that only the user does that; opening
+    /// it changes that rule and needs its own decision of the Product Owner (D-448).
+    public static let simulatorShutdown = false
     /// M21: build output inside project folders, by the name of its `ArtifactProvider`. Open since D-438, each on its own evidence.
     /// `next_build` is closed (D-439): a running server of the project is not found in every ordinary case (TD-4029).
     public static let developerArtifacts: Set<String> = ["swiftpm_build", "xcode_build"]
@@ -30,6 +33,7 @@ public enum CleanupReleaseGate {
         case .deleteDeveloperArtifact: target.flatMap { $0.split(separator: ":").first }.map { developerArtifacts.contains(String($0)) } == true
         case .resetSimulator: simulatorReset
         case .deleteSimulatorRuntime: runtimeRemoval
+        case .shutDownSimulator: simulatorShutdown
         default: false
         }
     }
@@ -68,6 +72,8 @@ public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
     /// M21: one simulator runtime is removed by Apple's own command; the target is the identifier of its disk image. Apple's
     /// command shuts simulators down first, so this one excludes every simulator, lease and build.
     case deleteSimulatorRuntime = "delete_simulator_runtime"
+    /// One running simulator is shut down by Apple's own command; the target is its UDID (D-448).
+    case shutDownSimulator = "shut_down_simulator"
     // M9 (D-216): optimization holds share the ledger. They are reachable only through the v7
     // `optimization.*` methods; the `cleanup.*` methods refuse them and never list them.
     case optimizeSimulator = "optimize_simulator"
@@ -76,7 +82,7 @@ public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
     public var kind: CleanupReservationKind {
         switch self {
         case .trashDerivedData, .deleteBuildProducts, .cleanPackageCache, .deleteDeveloperArtifact: .derivedData
-        case .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator, .resetSimulator, .deleteSimulatorRuntime: .simulator
+        case .deleteUnavailableSimulator, .optimizeSimulator, .restoreSimulator, .resetSimulator, .deleteSimulatorRuntime, .shutDownSimulator: .simulator
         }
     }
 
@@ -84,7 +90,7 @@ public enum CleanupReservationOperation: String, Codable, Sendable, Hashable {
     /// Excludes every simulator and every build, not only its target.
     public var coversAllSimulators: Bool { self == .deleteSimulatorRuntime }
     /// The service checks the simulators and the running programs itself, when it grants the hold and again when work starts.
-    public var needsQuietSimulators: Bool { self == .resetSimulator || self == .deleteSimulatorRuntime }
+    public var needsQuietSimulators: Bool { self == .resetSimulator || self == .deleteSimulatorRuntime || self == .shutDownSimulator }
 }
 
 public enum CleanupReservationState: String, Codable, Sendable, Hashable {

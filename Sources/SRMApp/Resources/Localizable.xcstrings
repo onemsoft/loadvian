@@ -28952,6 +28952,23 @@
         }
       }
     },
+    "cleanup.history.kind.shut_down_simulator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator shutdown"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kapatma"
+          }
+        }
+      }
+    },
     "cleanup.history.kind.delete_simulator_runtime": {
       "extractionState": "manual",
       "localizations": {
@@ -39407,6 +39424,23 @@
         }
       }
     },
+    "cleanup.outcome.shut_down": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut down"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapatıldı"
+          }
+        }
+      }
+    },
     "cleanup.outcome.removed": {
       "extractionState": "manual",
       "localizations": {
@@ -41719,6 +41753,176 @@
         }
       }
     },
+    "approve.shutdown.ask": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut Down…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapat…"
+          }
+        }
+      }
+    },
+    "approve.shutdown.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut down this simulator?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu simülatör kapatılsın mı?"
+          }
+        }
+      }
+    },
+    "approve.shutdown.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut Down"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapat"
+          }
+        }
+      }
+    },
+    "approve.shutdown.keeps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its apps and data stay"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamaları ve verileri kalır"
+          }
+        }
+      }
+    },
+    "approve.shutdown.loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What an open app has not saved is lost. An open app that only waits looks idle as well, so check that you do not need it now."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık bir uygulamanın kaydetmediği içerik kaybolur. Yalnızca bekleyen açık bir uygulama da boşta görünür; şu anda ihtiyacınız olmadığından emin olun."
+          }
+        }
+      }
+    },
+    "approve.shutdown.ack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I do not need this simulator now."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu simülatöre şu anda ihtiyacım yok."
+          }
+        }
+      }
+    },
+    "approve.shutdown.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator is shut down."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör kapatıldı."
+          }
+        }
+      }
+    },
+    "approve.shutdown.freed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac now uses %1$@ less memory. Other programs change this number as well."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac artık %1$@ daha az bellek kullanıyor. Diğer programlar da bu sayıyı değiştirir."
+          }
+        }
+      }
+    },
+    "approve.shutdown.notFreed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac does not use less memory yet: other programs took it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Mac henüz daha az bellek kullanmıyor: alanı diğer programlar aldı."
+          }
+        }
+      }
+    },
+    "approve.shutdown.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The memory use could not be compared."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bellek kullanımı karşılaştırılamadı."
+          }
+        }
+      }
+    },
     "approve.runtime.ask": {
       "extractionState": "manual",
       "localizations": {
@@ -42144,6 +42348,57 @@
         }
       }
     },
+    "approve.fact.memory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory it uses"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullandığı bellek"
+          }
+        }
+      }
+    },
+    "approve.fact.apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open apps"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık uygulama"
+          }
+        }
+      }
+    },
+    "approve.fact.cpu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processor load"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlemci yükü"
+          }
+        }
+      }
+    },
     "approve.fact.folder": {
       "extractionState": "manual",
       "localizations": {
@@ -42463,6 +42718,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Simülatör çalışıyor. Önce kapatın."
+          }
+        }
+      }
+    },
+    "approve.reason.not_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator does not run, or its start could not be read."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör çalışmıyor ya da ne zaman başladığı okunamadı."
+          }
+        }
+      }
+    },
+    "approve.reason.simulator_busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The simulator is working right now, or its load could not be measured."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör şu anda çalışıyor ya da yükü ölçülemedi."
+          }
+        }
+      }
+    },
+    "approve.reason.still_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The command ended, but the simulator still seems to run."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komut bitti ama simülatör hâlâ çalışıyor görünüyor."
           }
         }
       }

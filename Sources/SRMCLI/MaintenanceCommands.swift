@@ -41,10 +41,11 @@ enum MaintenanceCLI {
             }
         }
         p.words = words
-        guard words.count == 3, words[0] == group, let id = UUID(uuidString: words[2])?.uuidString else { return usage("use: loadvian maintenance reset <udid> | remove-runtime <image-id>") }
+        guard words.count == 3, words[0] == group, let id = UUID(uuidString: words[2])?.uuidString else { return usage("use: loadvian maintenance reset <udid> | shut-down <udid> | remove-runtime <image-id>") }
         let operation: MaintenanceOperation
         switch words[1] {
         case "reset": operation = .reset(udid: id)
+        case "shut-down": operation = .shutDown(udid: id)
         case "remove-runtime": operation = .removeRuntime(imageID: words[2])
         default: return usage("unknown operation '\(words[1])'")
         }
@@ -109,6 +110,8 @@ enum MaintenanceCLI {
         switch p.operation {
         case .reset(let udid):
             "erase the simulator \(p.device?.name ?? "?") (\(udid), \(p.device?.runtime ?? "?")). Every app in it, its data, accounts, settings and test data are deleted for good."
+        case .shutDown(let udid):
+            "shut down the running simulator \(p.device?.name ?? "?") (\(udid)). Its apps, data and settings stay; what an open app has not saved is lost.\(p.openApps.map { $0 > 0 ? " Open apps: \($0)." : "" } ?? "")"
         case .removeRuntime(let id):
             "remove the simulator runtime \(p.runtime?.runtimeIdentifier ?? "?") build \(p.runtime?.build ?? "?") (image \(id)). It must be downloaded again to be used."
         }
@@ -120,6 +123,8 @@ enum MaintenanceCLI {
             case .stateIncomplete: "The simulators or runtimes could not be read completely."
             case .notFound: "There is no such simulator or runtime image."
             case .notShutDown: "The simulator is not shut down."
+            case .notRunning: "The simulator does not run, or its start could not be read."
+            case .simulatorBusy: "The simulator is working, or its load could not be measured."
             case .unavailable: "The runtime of this simulator is missing."
             case .managed: "Loadvian lends this simulator to agents. Take it out of the pool first."
             case .leased: "An agent is using this simulator."
@@ -135,6 +140,7 @@ enum MaintenanceCLI {
     static func text(_ d: PlanData) -> String {
         var out = "Would \(summary(d.plan))\n"
         if let b = d.plan.reportedBytes { out += "Xcode reports \(size(b)). That is not the gain: the disk can gain much less, or more. The free space is measured after the operation.\n" }
+        if let b = d.plan.memoryBytes { out += "It uses \(size(b)) of memory and \(String(format: "%.1f", d.plan.cpuPercent ?? 0)) % of one processor. What this Mac gains is measured afterwards.\n" }
         out += d.ready ? "Nothing speaks against it.\n" : reasons(d.plan).map { "- " + $0 + "\n" }.joined()
         if !d.released { out += "This version only shows the plan. Use Xcode to do it.\n" }
         return out

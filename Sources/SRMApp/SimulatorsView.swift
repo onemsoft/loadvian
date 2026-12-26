@@ -663,6 +663,9 @@ private struct DeviceInspector: View {
                 line(L("sim.cleanup.constraints"), c.constraints.map { L("sim.cleanup.constraint.\($0.rawValue)") })
             }
             line(L("sim.cleanup.unknowns"), c.unknowns.map { L("sim.cleanup.unknown.\($0.rawValue)") })
+            if model.maintenanceOffer.offersShutdown(name: row.name), row.isRunning {
+                Button(L("approve.shutdown.ask")) { model.approving = .shutDown(udid: row.udid) }.disabled(model.cleanupExecuting).padding(.top, DS.Space.xs)
+            }
             if model.maintenanceOffer.offersReset(name: row.name) {
                 Button(L("approve.reset.ask")) { model.approving = .reset(udid: row.udid) }.disabled(model.cleanupExecuting).padding(.top, DS.Space.xs)
             }

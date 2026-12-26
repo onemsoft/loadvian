@@ -10,7 +10,11 @@ import SwiftUI
 extension AppModel {
     /// What a button may offer. The service, the gate and the evidence are read again for the question and for the run.
     var maintenanceOffer: MaintenanceGate {
-        if isDemo { return MaintenanceGate(reset: false, runtimeRemoval: false) }
+        if isDemo { return {
+            var g = MaintenanceGate(reset: false, runtimeRemoval: false)
+            g.shutdown = false
+            return g
+        }() }
         return .current(service: Self.cleanupTestHome.map { _ in CleanupServiceState(namespace: .test, executionAvailable: false) })
     }
 
@@ -49,6 +53,8 @@ struct ApprovalSheet: View {
     @State private var running = false
     @State private var result: ApprovedResult?
     @State private var busy = false
+    /// Memory in use on this Mac before a shutdown and a few seconds after it.
+    @State private var used: (before: UInt64?, after: UInt64?)
     /// Read again after a refusal: the approval was used up.
     @State private var round = 0
 
@@ -61,6 +67,7 @@ struct ApprovalSheet: View {
         switch target {
         case .reset: "reset"
         case .removeRuntime: "runtime"
+        case .shutDown: "shutdown"
         case .artifact(let t): t.provider == .nodeModules ? "modules" : "artifact"
         case .leftover: "leftover"
         }
@@ -74,9 +81,9 @@ struct ApprovalSheet: View {
                 if let result {
                     outcome(result)
                 } else if reading.blockers.isEmpty {
-                    NoticeView(level: .critical, title: L("approve.irreversible"), message: L("approve.\(kind).loss"))
+                    NoticeView(level: kind == "shutdown" ? .warning : .critical, title: L(kind == "shutdown" ? "approve.shutdown.keeps" : "approve.irreversible"), message: L("approve.\(kind).loss"))
                     NoticeView(level: .neutral, title: L("approve.race.title"), message: L("approve.race"))
-                    Toggle(isOn: $acknowledged) { Text(L("approve.ack")).fixedSize(horizontal: false, vertical: true) }.toggleStyle(.checkbox).disabled(running)
+                    Toggle(isOn: $acknowledged) { Text(L(kind == "shutdown" ? "approve.shutdown.ack" : "approve.ack")).fixedSize(horizontal: false, vertical: true) }.toggleStyle(.checkbox).disabled(running)
                 } else {
                     NoticeView(level: .warning, title: L("cleanup.confirm.unreadable.title"), message: reading.blockers.map(Self.reason).joined(separator: "\n"))
                 }
@@ -112,7 +119,12 @@ struct ApprovalSheet: View {
         guard let desk else { return }
         (running, busy) = (true, false)
         Task {
+            let before = model.reading?.memory?.usedBytes
             let o = await model.runApproved(r, at: desk)
+            if kind == "shutdown", case .done = o {
+                try? await Task.sleep(for: .seconds(6))
+                used = (before, model.reading?.memory?.usedBytes)
+            }
             running = false
             if let o { result = o } else { busy = true }
         }
@@ -131,7 +143,11 @@ struct ApprovalSheet: View {
                     KeyValueRow(key: L("approve.fact.runtime"), value: ([r.runtimeIdentifier.split(separator: ".").last.map(String.init), r.build] as [String?]).compactMap { $0 }.joined(separator: " · "))
                     KeyValueRow(key: L("approve.fact.image"), value: r.imageID)
                 }
-                if let b = p.reportedBytes {
+                if let b = p.memoryBytes {
+                    KeyValueRow(key: L("approve.fact.memory"), value: Fmt.bytes(b))
+                    KeyValueRow(key: L("approve.fact.apps"), value: p.openApps.map { Fmt.count($0) } ?? L("state.unknown"))
+                    KeyValueRow(key: L("approve.fact.cpu"), value: p.cpuPercent.map { Fmt.percent($0) } ?? L("state.unknown"))
+                } else if let b = p.reportedBytes {
                     KeyValueRow(key: L("approve.fact.reported"), value: Fmt.diskBytes(b))
                     Text(L("approve.fact.reported.note")).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -152,6 +168,8 @@ struct ApprovalSheet: View {
 
     @ViewBuilder private func outcome(_ r: ApprovedResult) -> some View {
         switch r {
+        case .done where kind == "shutdown":
+            NoticeView(level: .normal, title: L("approve.shutdown.done"), message: used.before.flatMap { b in used.after.map { $0 < b ? L("approve.shutdown.freed", Fmt.bytes(b - $0)) : L("approve.shutdown.notFreed") } } ?? L("approve.shutdown.unknown"))
         case .done(let before, let after):
             // Free space of the disk, read before and after; other programs change it too.
             let space = before.flatMap { b in after.map { $0 >= b ? L("approve.result.freed", Fmt.diskBytes($0 - b)) : L("approve.result.notFreed") } }

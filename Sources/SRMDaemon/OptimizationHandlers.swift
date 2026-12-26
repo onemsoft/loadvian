@@ -99,15 +99,16 @@ extension RequestRouter {
 }
 
 extension DeviceEvidenceRules {
-    /// Unknown evidence never authorizes anything. For one simulator: it is shut down and no program refers to it. For a runtime:
-    /// every simulator is shut down and nothing builds, tests or drives a simulator.
+    /// Unknown evidence never authorizes anything. For a reset: the simulator is shut down and no program refers to it. For a
+    /// shutdown: it runs and no program refers to it. For a runtime: every simulator is shut down and nothing builds, tests or
+    /// drives a simulator.
     static func requireQuiet(_ operation: CleanupReservationOperation, target: String, states: [String: String]?,
                              processes: [ObservedProcess]?, excludingPID: Int32?) throws {
         guard let states else { throw LeaseFailure(.deviceNotObserved, ["device_id": target]) }
         guard let processes else { throw LeaseFailure(.deviceBusy, ["reason": "process_scan_unavailable"]) }
         let every = operation.coversAllSimulators
         if !every, states[target] == nil { throw LeaseFailure(.deviceNotObserved, ["device_id": target]) }
-        for (udid, state) in every ? states : states.filter({ $0.key == target }) where state != "Shutdown" {
+        for (udid, state) in every ? states : states.filter({ $0.key == target }) where state != (operation == .shutDownSimulator ? "Booted" : "Shutdown") {
             throw LeaseFailure(.deviceStateConflict, ["boot_state": state, "device_id": udid])
         }
         let work = every

@@ -68,7 +68,7 @@ final class LocalizationCatalogTests: XCTestCase {
         keys += QuitRefusal.allCases.map { "quit.refusal.\($0.rawValue)" } + BrowserIntegration.allCases.map { "quit.ai.\($0.rawValue)" }
         // The one question of M21: every reason against it has a sentence of its own.
         keys += (MaintenanceBlocker.allCases.map(\.rawValue) + ArtifactBlocker.allCases.map(\.rawValue) + ["not_released", "approval_invalid", "content_changed", "git_index_changed", "memory_pressure", "next_running"]).map { "approve.reason.\($0)" }
-        keys += ["reset", "runtime", "artifact", "leftover"].flatMap { k in ["title", "loss", "button"].map { "approve.\(k).\($0)" } }
+        keys += ["reset", "runtime", "artifact", "modules", "shutdown", "leftover"].flatMap { k in ["title", "loss", "button"].map { "approve.\(k).\($0)" } }
         keys += ["simulator_state_unknown", "simulator_operation_unknown", "operation_running", "identity_missing", "artifact_operation_open"].map { "cleanup.reconcile.\($0)" }
         for k in keys { XCTAssertNotNil(c[k], k) }
     }
@@ -77,9 +77,9 @@ final class LocalizationCatalogTests: XCTestCase {
     func testTheHistoryIsLocalized() throws {
         let c = try catalog()
         let outcomes: [CleanupOutcome] = [.movedToTrash, .deleted, .refused, .failed, .cancelled, .uncertain, .preserved, .partiallyDeleted]
-        var keys = (outcomes.map(\.rawValue) + ["nothing_removed", "reset", "removed", "no_result", "result_not_recorded"]).map { "cleanup.outcome.\($0)" }
-        keys += [CleanupReservationOperation.deleteDeveloperArtifact, .resetSimulator, .deleteSimulatorRuntime].map { "cleanup.history.kind.\($0.rawValue)" }
-        keys += ["journal_failed", "state_changed", "command_not_started", "command_failed", "simulator_changed", "other_simulator_missing", "something_else_missing", "size_grew", "still_listed"].map { "approve.reason.\($0)" }
+        var keys = (outcomes.map(\.rawValue) + ["nothing_removed", "reset", "shut_down", "removed", "no_result", "result_not_recorded"]).map { "cleanup.outcome.\($0)" }
+        keys += [CleanupReservationOperation.deleteDeveloperArtifact, .resetSimulator, .deleteSimulatorRuntime, .shutDownSimulator].map { "cleanup.history.kind.\($0.rawValue)" }
+        keys += ["journal_failed", "state_changed", "command_not_started", "command_failed", "simulator_changed", "other_simulator_missing", "something_else_missing", "size_grew", "still_listed", "still_running"].map { "approve.reason.\($0)" }
         for k in keys { XCTAssertNotNil(c[k]?["en"], k); XCTAssertNotNil(c[k]?["tr"], k) }
         XCTAssertNotEqual(c["cleanup.outcome.no_result"]?["tr"], c["cleanup.outcome.uncertain"]?["tr"])
         let name = try XCTUnwrap(c["smart.title"]?["tr"])

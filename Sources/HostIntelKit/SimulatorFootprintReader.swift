@@ -11,6 +11,8 @@ public struct SimulatorMemoryReading: Sendable, Hashable {
     public var processCount: Int
     public var secondsSinceBoot: Double?
     public var complete: Bool
+    /// Processor time of all its processes until now. The difference of two readings is its load; processes that end in between are missing.
+    public var cpuNanoseconds: UInt64 = 0
 
     public init(systemBytes: UInt64, appBytes: UInt64, appProcessCount: Int, processCount: Int, secondsSinceBoot: Double?,
                 complete: Bool) {
@@ -90,6 +92,7 @@ public enum SimulatorFootprintReader {
                 continue
             }
             reading.processCount += 1
+            reading.cpuNanoseconds &+= r.cpuTimeNanoseconds.value ?? 0
             if let path = r.executablePath, path.contains(apps) || path.contains("/RuntimeRoot/Applications/"), !path.contains(".appex/"),
                !systemHosts.contains(where: path.contains) {
                 reading.appProcessCount += 1

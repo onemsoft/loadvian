@@ -1,4 +1,5 @@
 import Foundation
+import HostIntelKit
 import IPCKit
 import LeaseKit
 @testable import SRMCLI
@@ -28,6 +29,10 @@ final class SimulatorMaintenanceTests: XCTestCase {
         var dryRun = MaintenanceCommandResult.succeeded("Would delete: " + SimulatorMaintenanceTests.image)
         var command = MaintenanceCommandResult.succeeded("")
         var commandRunning: Bool? = false
+        var start: SimulatorBootSession?? = .some(nil)
+        var reading: SimulatorMemoryReading? = SimulatorMemoryReading(systemBytes: 2_000, appBytes: 100, appProcessCount: 1, processCount: 3, secondsSinceBoot: 9, complete: true)
+        /// Processor time that passes with every reading.
+        var work: UInt64 = 0
         var effect: @Sendable (inout Mac) -> Void = { _ in }
         var calls: [String] = []
     }
@@ -58,8 +63,16 @@ final class SimulatorMaintenanceTests: XCTestCase {
         func removeRuntime(_ id: String, dryRun: Bool) async -> MaintenanceCommandResult {
             dryRun ? mac.withLock { $0.calls.append("trial " + id); return $0.dryRun } : change("remove " + id)
         }
+        func shutDown(_ udid: String) async -> MaintenanceCommandResult { change("shutdown " + udid) }
+        func start(_ udid: String) -> SimulatorBootSession?? { mac.withLock { $0.start } }
+        func reading(_ udid: String, booted: Set<String>) -> SimulatorMemoryReading? {
+            mac.withLock { m in
+                m.reading?.cpuNanoseconds += m.work
+                return m.reading
+            }
+        }
         func commandRunning(_ target: String) -> Bool? { mac.withLock { $0.commandRunning } }
-        func pause() async {}
+        func pause() async { clock.advance(seconds: 2) }
         private func change(_ call: String) -> MaintenanceCommandResult {
             mac.withLock { m in
                 m.calls.append(call)
@@ -176,6 +189,76 @@ final class SimulatorMaintenanceTests: XCTestCase {
         XCTAssertEqual(system.changes, [])
         let own = try await run(service(system, gate: gate), reset)
         XCTAssertEqual(own, .done(freeBefore: 100, freeAfter: 100))
+    }
+
+    // MARK: - Shutdown (D-448)
+
+    func testOnlyAnIdleSimulatorThatNobodyHoldsIsShutDown() async throws {
+        let o = MaintenanceOperation.shutDown(udid: Self.udid)
+        var open = MaintenanceGate(reset: false, runtimeRemoval: false)
+        XCTAssertFalse(open.shutdown, "the release gate is closed")
+        open.shutdown = true
+        mac.devices[0] = Self.device(state: .booted)
+        mac.start = .some(SimulatorBootSession(processID: 9, startMicroseconds: 5))
+        mac.effect = { m in
+            m.devices[0] = Self.device()
+            m.start = .some(nil)
+        }
+        func blockers(_ change: (inout Mac) -> Void = { _ in }, facts: CoordinationFacts? = nil) async -> [MaintenanceBlocker] {
+            var m = mac
+            change(&m)
+            let holds = Service()
+            if let facts { holds.state.withLock { $0.facts = facts } }
+            return await service(System(m, clock), holds, gate: open).plan(o).blockers
+        }
+        var b = await blockers()
+        XCTAssertEqual(b, [])
+        b = await blockers({ $0.work = 200_000_000 })
+        XCTAssertEqual(b, [.simulatorBusy], "10 % of a processor")
+        b = await blockers({ $0.reading = nil })
+        XCTAssertEqual(b, [.simulatorBusy], "not measured is not idle")
+        b = await blockers({ $0.start = nil })
+        XCTAssertEqual(b, [.notRunning])
+        b = await blockers({ $0.devices[0] = Self.device() })
+        XCTAssertEqual(b, [.notRunning])
+        b = await blockers({ $0.build = true })
+        XCTAssertEqual(b, [.buildRunning])
+        b = await blockers(facts: CoordinationFacts(leased: true, managed: true, runningWorkloads: 1))
+        XCTAssertEqual(b, [.buildRunning, .leased, .managed])
+        b = await blockers(facts: CoordinationFacts(leased: nil, managed: nil, runningWorkloads: nil))
+        XCTAssertEqual(b, [.serviceUnavailable])
+
+        let closed = System(mac, clock)
+        var r = try await run(service(closed, gate: MaintenanceGate(reset: true, runtimeRemoval: true)), o)
+        XCTAssertEqual(r, .refused("not_released"))
+        XCTAssertEqual(closed.changes, [])
+
+        // Restarted after the approval: another start, nothing happens.
+        let restarted = System(mac, clock)
+        r = try await run(service(restarted, gate: open), o) { restarted.mac.withLock { $0.start = .some(SimulatorBootSession(processID: 10, startMicroseconds: 6)) } }
+        XCTAssertEqual(r, .refused("state_changed"))
+        XCTAssertEqual(restarted.changes, [])
+
+        let (system, holds) = (System(mac, clock), Service(records: records))
+        r = try await run(service(system, holds, gate: open), o)
+        XCTAssertEqual(r, .done(freeBefore: nil, freeAfter: nil))
+        XCTAssertEqual(system.changes, ["shutdown " + Self.udid])
+        XCTAssertEqual(holds.log, ["reserve", "begin", "completed"])
+        XCTAssertEqual(records.load("c1")?.run.outcome, .deleted)
+
+        // The command failed and the same start still runs.
+        mac.effect = { _ in }
+        mac.command = .failed("")
+        r = try await run(service(System(mac, clock), gate: open), o)
+        XCTAssertEqual(r, .notChanged("command_failed"))
+        mac.command = .unknown("signaled")
+        r = try await run(service(System(mac, clock), gate: open), o)
+        XCTAssertEqual(r, .uncertain("still_running"))
+    }
+
+    func testTheShutdownCommandNamesOneSimulator() {
+        XCTAssertEqual(MaintenanceCommand.shutDown(Self.udid)?.arguments, ["simctl", "shutdown", Self.udid])
+        for bad in ["all", "booted", "", Self.udid.lowercased()] { XCTAssertNil(MaintenanceCommand.shutDown(bad), bad) }
     }
 
     // MARK: - Approval

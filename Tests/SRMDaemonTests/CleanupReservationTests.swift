@@ -192,6 +192,13 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertNil(check(.resetSimulator, off, [build]))
         XCTAssertEqual(check(.deleteSimulatorRuntime, off, [build]), .deviceBusy)
         XCTAssertEqual(check(.resetSimulator, [other: "Shutdown"], []), .deviceNotObserved)
+        // D-448: a shutdown needs a running simulator that no program uses.
+        let on = [Self.udid: "Booted", other: "Booted"]
+        XCTAssertNil(check(.shutDownSimulator, on, []))
+        XCTAssertEqual(check(.shutDownSimulator, off, []), .deviceStateConflict)
+        XCTAssertEqual(check(.shutDownSimulator, on, nil), .deviceBusy)
+        XCTAssertEqual(check(.shutDownSimulator, on, [program("/usr/bin/xcrun", ["simctl", "launch", Self.udid, "x"])]), .deviceBusy)
+        XCTAssertFalse(CleanupReleaseGate.grants(.shutDownSimulator, target: Self.udid, in: .default), "closed until the Product Owner decides")
     }
 
     /// H1: a started operation stays protected however long it runs; only an unstarted reservation expires.

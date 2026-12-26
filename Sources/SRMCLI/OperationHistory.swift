@@ -206,7 +206,7 @@ extension OperationHistory.Entry {
     public init(_ r: MaintenanceRecord) {
         self.init(id: r.id, kind: r.operation.rawValue, target: r.target, label: r.name, result: "", reportedBytes: r.reportedBytes)
         apply(r.run)
-        if r.run.outcome == .deleted { result = r.operation == .resetSimulator ? "reset" : "removed" }
+        if r.run.outcome == .deleted { result = r.operation == .resetSimulator ? "reset" : r.operation == .shutDownSimulator ? "shut_down" : "removed" }
     }
 
     /// One entry per attempt: deleting what an earlier removal left has its own approval and its own result.

@@ -8,6 +8,7 @@ import StorageKit
 public enum ApprovalTarget: Sendable, Hashable, Identifiable {
     case reset(udid: String)
     case removeRuntime(imageID: String)
+    case shutDown(udid: String)
     case artifact(ArtifactTarget)
     case leftover(id: String)
 
@@ -15,6 +16,7 @@ public enum ApprovalTarget: Sendable, Hashable, Identifiable {
         switch self {
         case .reset(let u): "reset:" + u
         case .removeRuntime(let i): "runtime:" + i
+        case .shutDown(let u): "shutdown:" + u
         case .artifact(let t): "artifact:" + t.path
         case .leftover(let i): "leftover:" + i
         }
@@ -90,6 +92,7 @@ public struct ApprovalDesk: Sendable {
         switch target {
         case .reset(let udid): return await plan(.reset(udid: udid))
         case .removeRuntime(let id): return await plan(.removeRuntime(imageID: id))
+        case .shutDown(let udid): return await plan(.shutDown(udid: udid))
         case .artifact(let t):
             // A closed kind is not even read.
             guard artifacts.gate.permits(t), artifacts.calm() else {
