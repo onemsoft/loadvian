@@ -403,6 +403,34 @@ final class AdvisorEngineTests: XCTestCase {
         }
     }
 
+    /// An app counts as busy only after minutes of load without a pause; work that somebody started never does.
+    func testAnAppThatKeepsTheProcessorBusy() throws {
+        func scan(_ seconds: Double, _ cpu: Double, kind: ApplicationKind = .brave) -> AttributionScan {
+            let at = MeasurementTimestamp(wallClock: now.addingTimeInterval(seconds), monotonicNanoseconds: UInt64((seconds + 1_000) * 1e9))
+            return AttributionScan(collectedAt: at, scanDurationSeconds: 0, processesListed: 1, processesRead: 1, exitedDuringScan: 0, deniedBasicInfo: 0,
+                                   groups: [GroupSummary(id: kind.rawValue, kind: kind, label: "App", key: nil, processCount: 1, footprintBytes: .valid(1, unit: "bytes", source: "t"), footprintUnreadableCount: 0,
+                                                         residentBytesNonAdditive: .valid(1, unit: "bytes", source: "t"), cpuPercent: .valid(cpu, unit: "%", source: "t"), confidence: .high, reasons: [], topProcesses: [])],
+                                   simulatorDevices: [], cpuIntervalSeconds: 60, notes: [])
+        }
+        func busy(_ values: [(Double, Double)], kind: ApplicationKind = .brave) -> [BusyApp] {
+            var h = AppLoadHistory()
+            for (t, c) in values { h.add(scan(t, c, kind: kind)) }
+            return h.busy
+        }
+        let steady = [(-300.0, 120.0), (-240, 95), (-180, 130), (-120, 110), (-60, 99), (0, 101)]
+        let b = busy(steady)
+        XCTAssertEqual(b, [BusyApp(id: "brave", name: "App", observedAt: now, seconds: 300, lowestPercent: 95)])
+        XCTAssertEqual(busy(Array(steady.dropFirst())), [], "too short")
+        XCTAssertEqual(busy(steady.map { ($0.0, $0.0 == -180 ? 10 : $0.1) }), [], "a pause in the load")
+        XCTAssertEqual(busy([(-600, 120), (-300, 120), (-200, 120), (-100, 120), (0, 120)]), [], "a gap between the readings")
+        for k in [ApplicationKind.xcodebuild, .xctest, .simulatorDevice, .macosServices, .ambiguousRuntime, .otherUsers] { XCTAssertEqual(busy(steady, kind: k), [], k.rawValue) }
+        let r = try only(.appBusy) { $0.busyApps = b }
+        XCTAssertEqual(r.subjects.map(\.name), ["App"])
+        XCTAssertEqual(r.action.destination, .resources)
+        XCTAssertTrue(r.limitations.contains(.appMayBeWorking))
+        XCTAssertFalse(rules(run { $0.busyApps = [BusyApp(id: "x", name: "x", observedAt: self.now - 86_400, seconds: 900, lowestPercent: 90)] }).contains(.appBusy), "old")
+    }
+
     func testSeveralBootedSimulators() throws {
         let r = try only(.severalBooted) { $0.simulators?.devices = [self.sim(self.a), self.sim(self.b)]; $0.optimizer = nil }
         XCTAssertEqual(r.action.reasons, [.notDoneByLoadvian])

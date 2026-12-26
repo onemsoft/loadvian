@@ -106,6 +106,7 @@ final class AppModel {
     private(set) var volume: VolumeReading?
     private(set) var attribution: AttributionScan?
     private(set) var simulatorLoads = SimulatorLoadHistory()
+    private(set) var appLoads = AppLoadHistory()
     private(set) var attributionUnavailable = false
 
     // MARK: Simulators and storage (on demand)
@@ -246,6 +247,7 @@ final class AppModel {
     private var hostTask: Task<Void, Never>?
     private var daemonTask: Task<Void, Never>?
     private var attributionTask: Task<Void, Never>?
+    @ObservationIgnored private var attributionOften = false
     private var demoTask: Task<Void, Never>?
     private var scenario: DemoScenario?
     private var started = false
@@ -692,19 +694,18 @@ final class AppModel {
         demoScenarioRunning = false
     }
 
-    // MARK: Process attribution (only while the Resources or Recommendations page is visible)
+    // MARK: Process attribution (often while the Resources or Recommendations page is visible, otherwise once a minute, which is
+    // enough to notice an app that keeps the processor busy; one look takes some hundredths of a second)
 
     private func updateAttributionLoop() {
         guard !Showcase.isActive else { return }
         let shouldRun = (selection == .resources || selection == .recommendations) && isVisible
-        if !shouldRun {
-            attributionTask?.cancel()
-            attributionTask = nil
-            return
-        }
-        guard attributionTask == nil else { return }
+        guard attributionTask == nil || attributionOften != shouldRun else { return }
+        attributionTask?.cancel()
+        attributionOften = shouldRun
         let scanner = scanner
         attributionTask = Task { [weak self] in
+            if !shouldRun { try? await Task.sleep(for: .seconds(60)) }
             while !Task.isCancelled {
                 guard let self else { return }
                 let booted = Set(self.simulators?.devices.filter { $0.state == .booted }.map(\.udid) ?? [])
@@ -714,6 +715,7 @@ final class AppModel {
                 case .success(let s):
                     self.attribution = s
                     self.simulatorLoads.add(s)
+                    self.appLoads.add(s)
                     self.attributionUnavailable = false
                 case .failure:
                     self.attributionUnavailable = true
@@ -724,7 +726,7 @@ final class AppModel {
                 case .critical?: 4
                 default: 1
                 }
-                try? await Task.sleep(for: .seconds(self.cadence.attributionSeconds * stretch))
+                try? await Task.sleep(for: .seconds(shouldRun ? self.cadence.attributionSeconds * stretch : 60))
             }
         }
     }

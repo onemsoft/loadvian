@@ -29649,6 +29649,23 @@
         }
       }
     },
+    "advice.rule.cpu.app_busy.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An app keeps the processor busy"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir uygulama işlemciyi sürekli meşgul ediyor"
+          }
+        }
+      }
+    },
     "advice.rule.cpu.saturated.title": {
       "extractionState": "manual",
       "localizations": {
@@ -29662,6 +29679,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "İşlemci tamamen dolu"
+          }
+        }
+      }
+    },
+    "advice.rule.cpu.app_busy.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It has used most of a processor core for minutes without a pause. If it is not doing something for you, close the busy window or tab, or quit the app under Resources."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dakikalardır aralıksız olarak bir işlemci çekirdeğinin çoğunu kullanıyor. Sizin için bir iş yapmıyorsa yoğun pencereyi ya da sekmeyi kapatın veya uygulamadan Kaynaklar sayfasında çıkın."
           }
         }
       }
@@ -31753,6 +31787,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ayrılmamış bir simülatör yine de kullanılıyor olabilir."
+          }
+        }
+      }
+    },
+    "advice.limit.app_may_be_working": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It may be working for you."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sizin için çalışıyor olabilir."
           }
         }
       }
@@ -36381,6 +36432,40 @@
         }
       }
     },
+    "advice.evidence.lowest_app_cpu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never below (of one core)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiç altına inmediği yük (bir çekirdeğin)"
+          }
+        }
+      }
+    },
+    "advice.evidence.busy_minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minutes without a pause"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aralıksız dakika"
+          }
+        }
+      }
+    },
     "advice.evidence.simulator_memory": {
       "extractionState": "manual",
       "localizations": {
@@ -36421,13 +36506,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It is not reserved and hardly used the processor in the last minutes. If you do not need it, shut it down in Xcode or Simulator."
+            "value": "It is not reserved and hardly used the processor in the last minutes. If you do not need it, shut it down."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ayrılmamış ve son dakikalarda işlemciyi neredeyse hiç kullanmadı. Gerekmiyorsa Xcode veya Simulator'da kapatın."
+            "value": "Ayrılmamış ve son dakikalarda işlemciyi neredeyse hiç kullanmadı. Gerekmiyorsa kapatın."
           }
         }
       }

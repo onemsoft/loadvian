@@ -181,6 +181,62 @@ public struct SimulatorLoadHistory: Sendable, Hashable {
     }
 }
 
+/// An application whose processes kept the processor busy in every reading of a longer time.
+public struct BusyApp: Sendable, Hashable {
+    public var id: String
+    public var name: String
+    public var observedAt: Date
+    public var seconds: TimeInterval
+    /// The lowest reading, in percent of one core.
+    public var lowestPercent: Double
+
+    public init(id: String, name: String, observedAt: Date, seconds: TimeInterval, lowestPercent: Double) {
+        (self.id, self.name, self.observedAt, self.seconds, self.lowestPercent) = (id, name, observedAt, seconds, lowestPercent)
+    }
+}
+
+/// Collects the load of applications from process attributions that ran anyway; starts nothing itself. Builds, tests and
+/// simulators are work somebody started and are left out, like everything whose owner is not known.
+public struct AppLoadHistory: Sendable, Hashable {
+    private struct Series: Sendable, Hashable {
+        var name: String
+        var since: Date
+        var last: Date
+        var count: Int
+        var lowest: Double
+    }
+
+    /// Starting values, not calibrated.
+    public static let percent = 80.0
+    public static let seconds: TimeInterval = 300
+    static let readings = 5
+    static let kinds: Set<ApplicationKind> = [.claudeCodeCLI, .claudeDesktop, .codex, .cursor, .chrome, .brave, .otherApplication]
+    private var series: [String: Series] = [:]
+
+    public init() {}
+
+    public mutating func add(_ scan: AttributionScan) {
+        let at = scan.collectedAt.wallClock
+        var next: [String: Series] = [:]
+        for g in scan.groups where Self.kinds.contains(g.kind) && (g.confidence == .high || g.confidence == .partial) {
+            guard g.cpuPercent.isValid, let cpu = g.cpuPercent.value, cpu.isFinite, cpu >= Self.percent else { continue }
+            var s = Series(name: g.label, since: at, last: at, count: 1, lowest: cpu)
+            if let old = series[g.id], (0...SimulatorLoadHistory.largestGapSeconds).contains(at.timeIntervalSince(old.last)) {
+                (s.since, s.count, s.lowest) = (old.since, old.count + 1, min(old.lowest, cpu))
+            }
+            next[g.id] = s
+        }
+        series = next
+    }
+
+    /// The busiest first.
+    public var busy: [BusyApp] {
+        series.filter { $0.value.count >= Self.readings && $0.value.last.timeIntervalSince($0.value.since) >= Self.seconds }
+            .map { BusyApp(id: $0.key, name: $0.value.name, observedAt: $0.value.last, seconds: $0.value.last.timeIntervalSince($0.value.since), lowestPercent: $0.value.lowest) }
+            .sorted { ($0.lowestPercent, $1.id) > ($1.lowestPercent, $0.id) }
+    }
+}
+
 public struct SimulatorFact: Sendable, Hashable {
     public var udid: String
     public var name: String
@@ -546,6 +602,7 @@ public struct AdvisorInput: Sendable, Hashable {
     public var host: HostFacts?
     public var volume: VolumeFacts?
     public var processes: ProcessFacts?
+    public var busyApps: [BusyApp] = []
     public var coordination: AdvisorCoordination?
     public var simulators: SimulatorFacts?
     public var runtimes: RuntimeFacts?
@@ -553,6 +610,8 @@ public struct AdvisorInput: Sendable, Hashable {
     public var storage: StorageFacts?
     /// This program can remove build output here (development build with a marked test home). False in every release.
     public var cleanupExecutable = false
+    /// The user can shut down an idle simulator here (D-448).
+    public var simulatorShutdown = false
     /// The same for removing a simulator runtime.
     public var runtimeRemovable = false
     /// Interrupted removals, or operations without an established result.

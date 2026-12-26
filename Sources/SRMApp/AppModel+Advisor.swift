@@ -85,6 +85,8 @@ extension AppModel {
         // The demo shows nothing else of this Mac.
         guard !isDemo else { return i }
         i.processes = attribution.map(ProcessFacts.make)
+        i.busyApps = appLoads.busy
+        i.simulatorShutdown = maintenanceOffer.shutdown
         i.simulators = simulators.map {
             SimulatorFacts.make($0, pinned: pins.udids, optimization: optimization.statuses.mapValues(OptimizationFact.make),
                                 unfinished: optimization.unfinished, loads: simulatorLoads.loads)

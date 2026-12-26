@@ -236,6 +236,12 @@ public enum AdvisorEngine {
                     ExpectedBenefit(.lessCPULoad), cpu.confident ? [.gainNotPredictable] : [.gainNotPredictable, .fewReadings],
                     working ? RecommendedAction(.reviewWorkloadPolicy, .policies) : RecommendedAction(.reviewResources, .resources))
             }
+            for a in i.busyApps.prefix(3) where current(a.observedAt, l.processSeconds) {
+                add(.appBusy, scope: a.id, .medium, .high, at: a.observedAt,
+                    [.init(.lowestAppCPU, .measured, .percent(a.lowestPercent)), .init(.busyMinutes, .measured, .count(Int(a.seconds / 60)))],
+                    ExpectedBenefit(.lessCPULoad), [.appMayBeWorking, .gainNotPredictable], RecommendedAction(.reviewResources, .resources),
+                    subjects: [RecommendationSubject(id: a.id, name: a.name)])
+            }
         }
 
         // MARK: Coordination
@@ -312,7 +318,8 @@ public enum AdvisorEngine {
                     [.init(.highestSimulatorCPU, .measured, .percent(loads.flatMap(\.cpuPercent).max() ?? 0)),
                      .bytes(.simulatorMemory, .measured, sizes.count == idle.count ? StorageInventoryBuilder.saturatingSum(sizes) : nil)],
                     ExpectedBenefit(.lessMemoryLoad), [.simulatorMayBeInUse, .gainNotPredictable],
-                    RecommendedAction(.reviewSimulator, .simulators, .reviewOnly, [.notDoneByLoadvian]), subjects: subjects(idle))
+                    i.simulatorShutdown ? RecommendedAction(.reviewSimulator, .simulators, .available, [.needsApproval])
+                        : RecommendedAction(.reviewSimulator, .simulators, .reviewOnly, [.notDoneByLoadvian]), subjects: subjects(idle))
             }
             if booted.count >= 2, !free.isEmpty {
                 var e: [RecommendationEvidence] = [.init(.bootedSimulators, .measured, .count(booted.count))]
