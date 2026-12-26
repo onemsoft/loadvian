@@ -218,6 +218,7 @@ enum ArtifactCLI {
         case .xcodeBuild: "the next build in Xcode"
         case .swiftPM: "the next 'swift build'"
         case .nextJS: "the next 'next build' or 'next dev'"
+        case .nodeModules: "'npm ci', which downloads the packages again"
         case .buildCopy: "nothing"
         }
     }

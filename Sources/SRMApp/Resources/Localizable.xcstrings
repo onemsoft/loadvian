@@ -41668,6 +41668,23 @@
         }
       }
     },
+    "approve.modules.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the installed npm packages of this project?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu projenin kurulu npm paketleri silinsin mi?"
+          }
+        }
+      }
+    },
     "approve.leftover.title": {
       "extractionState": "manual",
       "localizations": {
@@ -41787,6 +41804,23 @@
         }
       }
     },
+    "approve.modules.button": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Permanently"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalıcı Olarak Sil"
+          }
+        }
+      }
+    },
     "approve.leftover.button": {
       "extractionState": "manual",
       "localizations": {
@@ -41868,6 +41902,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klasör Çöp Sepeti’ne gitmez ve Loadvian onu geri getiremez. Derleme aracı onu yeniden oluşturur; sonraki derleme daha uzun sürer. Bu sırada bu projede derleme veya geliştirme sunucusu başlatmayın."
+          }
+        }
+      }
+    },
+    "approve.modules.loss": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder does not go to the Trash. “npm ci” in the project installs the same packages again; that needs the internet. Until then the project does not start. Do not run npm in this project meanwhile."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör Çöp Sepeti’ne gitmez. Projede “npm ci” komutu aynı paketleri yeniden kurar; bunun için internet gerekir. O zamana kadar proje çalışmaz. Bu sırada bu projede npm çalıştırmayın."
           }
         }
       }
@@ -42320,13 +42371,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Build output in your projects"
+            "value": "Build output and packages in your projects"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Projelerinizdeki derleme çıktıları"
+            "value": "Projelerinizdeki derleme çıktıları ve paketler"
           }
         }
       }
@@ -42854,6 +42905,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loadvian bu türü yalnızca gösterir."
+          }
+        }
+      }
+    },
+    "approve.reason.not_reproducible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is not certain that npm would install exactly this folder again: the lock file does not match it, or packages come from another source."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "npm'in bu klasörü aynen yeniden kuracağı kesin değil: kilit dosyası klasörle uyuşmuyor ya da paketler başka bir kaynaktan geliyor."
+          }
+        }
+      }
+    },
+    "approve.reason.modified_files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something in it was changed after the installation."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İçindeki bir şey kurulumdan sonra değiştirilmiş."
+          }
+        }
+      }
+    },
+    "approve.reason.project_active": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project was used within the last 30 days, or its last use is not known."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proje son 30 gün içinde kullanılmış ya da son kullanımı bilinmiyor."
           }
         }
       }

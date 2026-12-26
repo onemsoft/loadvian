@@ -461,7 +461,8 @@ public struct Discovery: Sendable {
             }
             if st.st_mode & S_IFMT == S_IFREG {
                 f.files += 1
-                used = max(used, Self.date(st.st_mtimespec), Self.date(st.st_atimespec))
+                // npm's own list is read by Loadvian and by every npm command; reading it is no use of the packages.
+                used = max(used, Self.date(st.st_mtimespec), depth == 0 && name == NodeModules.installed ? .distantPast : Self.date(st.st_atimespec))
                 let blocks = UInt64(max(st.st_blocks, 0)) * 512
                 // Unknown counts as shared.
                 let own = st.st_nlink > 1 ? 0 : blocks == 0 ? 0 : min(PrivateSize.read(directoryFD: fd, name: name) ?? 0, blocks)

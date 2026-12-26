@@ -61,7 +61,7 @@ struct ApprovalSheet: View {
         switch target {
         case .reset: "reset"
         case .removeRuntime: "runtime"
-        case .artifact: "artifact"
+        case .artifact(let t): t.provider == .nodeModules ? "modules" : "artifact"
         case .leftover: "leftover"
         }
     }

@@ -71,6 +71,8 @@ public struct NextProcesses {
     let calls: ProcessCalls
     var home = NSHomeDirectory()
     var arguments: (pid_t) -> [String]? = NextProcesses.arguments
+    /// The path a program was started with, as the kernel keeps it.
+    var started: (pid_t) -> String? = NextProcesses.started
 
     static let unknown = "use_unknown"
     static let running = "next_running"
@@ -100,7 +102,8 @@ public struct NextProcesses {
         let n = withUnsafeMutableBytes(of: &b) { calls.info(pid, PROC_PIDTBSDINFO, 1, $0.baseAddress!, Int32($0.count)) }
         guard n == MemoryLayout<proc_bsdinfo>.size else { return errno == ESRCH ? nil : Self.unknown }
         if b.pbi_status == UInt32(SZOMB) { return nil }
-        guard let program = calls.program(pid) else { return Self.unknown }
+        // A program whose file was replaced by an update while it runs has no path any more, often for days.
+        guard let program = calls.program(pid) ?? started(pid) else { return Self.unknown }
         if program.hasPrefix("/System/") || program.hasPrefix("/usr/libexec/") || program.hasPrefix("/usr/sbin/") { return nil }
         let name = (program as NSString).lastPathComponent.lowercased()
         let runtime = ["node", "bun", "deno"].contains(where: name.hasPrefix)
@@ -111,12 +114,30 @@ public struct NextProcesses {
         if args.contains(where: { $0.contains("/next/dist/") && isPath($0) || $0.hasPrefix("next-server") || $0.hasPrefix("next-build") }) { return Self.running }
         guard runtime else { return nil }
         if args.contains(where: { ($0 as NSString).lastPathComponent == "next" || $0 == project || $0.contains(project + "/") }) { return Self.running }
+        // Every argument can name the project another way: relative to the program's folder, or through a symbolic link (TD-4029).
+        let real = Self.real(project) ?? project
         var v = proc_vnodepathinfo()
         let m = withUnsafeMutableBytes(of: &v) { calls.info(pid, PROC_PIDVNODEPATHINFO, 0, $0.baseAddress!, Int32($0.count)) }
         guard m == MemoryLayout<proc_vnodepathinfo>.size else { return Self.unknown }
         let cwd = withUnsafeBytes(of: &v.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        for a in args.dropFirst() where a.count < Int(PATH_MAX) && !a.contains("\n") {
+            // `--dir=web`, `file:///x/web`
+            for part in [a, a.firstIndex(of: "=").map { String(a[a.index(after: $0)...]) }] {
+                guard var p = part, !p.isEmpty, !p.hasPrefix("-") else { continue }
+                if p.hasPrefix("file://") { p = URL(string: p)?.path ?? p }
+                guard let r = Self.real(p.hasPrefix("/") ? p : cwd + "/" + p) else { continue }
+                if r == real || r.hasPrefix(real + "/") { return Self.running }
+            }
+        }
         // Started in a folder around the project, such as the root of a monorepo. The home folder and what is above it say nothing.
-        return cwd == project || project.hasPrefix(cwd + "/") && cwd != home && !home.hasPrefix(cwd + "/") && cwd.count > 1 ? Self.running : nil
+        return cwd == project || cwd.hasPrefix(real + "/") || cwd == real || project.hasPrefix(cwd + "/") && cwd != home && !home.hasPrefix(cwd + "/") && cwd.count > 1 ? Self.running : nil
+    }
+
+    /// Nil when nothing is there: such an argument is no path.
+    static func real(_ path: String) -> String? {
+        guard let r = realpath(path, nil) else { return nil }
+        defer { free(r) }
+        return String(cString: r)
     }
 
     /// Whether a program of this user has this word in its arguments, such as a command that names one simulator. Nil: not known.
@@ -131,13 +152,22 @@ public struct NextProcesses {
     }
 
     /// `KERN_PROCARGS2`: the number of arguments, the path of the program, zeros, the arguments, then the environment.
-    static func arguments(_ pid: pid_t) -> [String]? {
+    static func arguments(_ pid: pid_t) -> [String]? { raw(pid).flatMap(parse) }
+
+    static func started(_ pid: pid_t) -> String? {
+        raw(pid).flatMap { b in
+            let p = String(decoding: b.dropFirst(4).prefix { $0 != 0 }, as: UTF8.self)
+            return p.hasPrefix("/") ? p : nil
+        }
+    }
+
+    private static func raw(_ pid: pid_t) -> [UInt8]? {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4, size <= 4 * 1_048_576 else { return nil }
         var b = [UInt8](repeating: 0, count: size)
         guard sysctl(&mib, 3, &b, &size, nil, 0) == 0, size > 4 else { return nil }
-        return parse(Array(b.prefix(size)))
+        return Array(b.prefix(size))
     }
 
     static func parse(_ b: [UInt8]) -> [String]? {

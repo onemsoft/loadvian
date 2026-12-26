@@ -285,7 +285,7 @@ final class DeveloperArtifactTests: XCTestCase {
     }
 
     func testNextIsFoundAmongRunningPrograms() {
-        struct P { var program: String?, args: [String]?, cwd = "/elsewhere" }
+        struct P { var program: String?, args: [String]?, cwd = "/elsewhere", started: String? = nil }
         func problem(_ p: P) -> String? {
             let calls = ProcessCalls(pids: { b, _ in
                 b.storeBytes(of: 4_242, as: pid_t.self)
@@ -298,7 +298,7 @@ final class DeveloperArtifactTests: XCTestCase {
                 }
                 return size
             }, descriptor: { _, _, _, _ in 0 }, program: { _ in p.program })
-            return NextProcesses(calls: calls, home: "/Users/me", arguments: { _ in p.args }).problem("/Users/me/Sites/mono/web")
+            return NextProcesses(calls: calls, home: "/Users/me", arguments: { _ in p.args }, started: { _ in p.started }).problem("/Users/me/Sites/mono/web")
         }
         let node = "/opt/homebrew/bin/node"
         let cases: [(String, P, String?)] = [
@@ -310,8 +310,136 @@ final class DeveloperArtifactTests: XCTestCase {
             ("started at the root", P(program: node, args: ["node", "s.js"], cwd: "/"), nil), ("a branch with that name", P(program: "/usr/bin/git", args: ["git", "checkout", "next"]), nil),
             ("a script that mentions it", P(program: "/bin/zsh", args: ["zsh", "-c", "ls /x/node_modules/next/dist/"]), nil),
             ("no arguments", P(program: node, args: nil), "use_unknown"), ("no program", P(program: nil, args: []), "use_unknown"),
+            ("updated while it runs", P(program: nil, args: ["x"], started: "/Users/me/Apps/x"), nil),
+            ("a node updated while it runs", P(program: nil, args: ["node", "s.js"], cwd: "/Users/me/Sites/mono/web", started: node), "next_running"),
         ]
         for (name, p, expected) in cases { XCTAssertEqual(problem(p), expected, name) }
+    }
+
+    /// TD-4029: a server started from elsewhere, with a relative path, an option, a URL or through a symbolic link.
+    func testAnArgumentIsComparedAsARealPath() throws {
+        try write("web/server.js")
+        try write("other/x.js")
+        try FileManager.default.createSymbolicLink(atPath: root + "/link", withDestinationPath: root + "/web")
+        let root = root
+        func problem(_ args: [String], cwd: String) -> String? {
+            let calls = ProcessCalls(pids: { b, _ in
+                b.storeBytes(of: 4_242, as: pid_t.self)
+                return 4
+            }, info: { _, flavor, _, buffer, size in
+                if flavor == PROC_PIDVNODEPATHINFO {
+                    var v = proc_vnodepathinfo()
+                    withUnsafeMutableBytes(of: &v.pvi_cdir.vip_path) { $0.copyBytes(from: cwd.utf8) }
+                    withUnsafeBytes(of: &v) { buffer!.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+                }
+                return size
+            }, descriptor: { _, _, _, _ in 0 }, program: { _ in "/x/node" })
+            return NextProcesses(calls: calls, home: root, arguments: { _ in args }).problem(root + "/web")
+        }
+        for a in [["../web/server.js"], ["../link/server.js"], [root + "/link/server.js"], ["--dir=../web"], ["--dir", "../web"], ["file://" + root + "/link/server.js"]] {
+            XCTAssertEqual(problem(["node"] + a, cwd: root + "/other"), "next_running", a.joined())
+        }
+        XCTAssertNil(problem(["node", "x.js", "--port=1"], cwd: root + "/other"))
+        XCTAssertEqual(problem(["node", "server.js"], cwd: root + "/web/sub"), "next_running")
+    }
+
+    /// D-447: symbols of a release build stay; the parts beside them go one by one.
+    func testBesideReleaseSymbolsOnlyThePartsWithoutThemAreOffered() throws {
+        _ = try swift()
+        try FileManager.default.removeItem(atPath: root + "/pkg/.build/arm64-apple-macosx")
+        let out = root + "/pkg/.build/out"
+        for f in ["PIF.cache/x", "Intermediates.noindex/a.o", "ModuleCache.noindex/m.pcm", "Products/Debug/app", "Products/Debug/app.dSYM/x"] { try write("pkg/.build/out/" + f) }
+        XCTAssertEqual(ArtifactRecognizer.targets(in: root + "/pkg").map(\.path), [out])
+        try write("pkg/.build/out/Products/Release/app.dSYM/x")
+        let parts = ArtifactRecognizer.targets(in: root + "/pkg")
+        XCTAssertEqual(parts.map(\.path), ArtifactRecognizer.swiftParts.map { out + "/" + $0 })
+        for t in parts {
+            XCTAssertEqual(ArtifactRecognizer.target(at: t.path), t)
+            let r = guardian().review(t)
+            XCTAssertEqual(r.blockers, [], t.name)
+            guard case .removed = ArtifactRemover(guardian()).remove(try XCTUnwrap(r.identity), token: "cln_" + t.name.prefix(1), saveManifest: { _ in true }, commit: { true }) else { return XCTFail(t.name) }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: t.path))
+        }
+        XCTAssertTrue(exists("pkg/.build/out/Products/Release/app.dSYM/x"))
+        try write("pkg/.build/out/Intermediates.noindex/Release/app.dSYM/x")
+        XCTAssertEqual(guardian().review(parts[0]).blockers, [.distribution], "symbols in an unknown place stay")
+        let fd = open(root + "/locks/" + SwiftBuildLock.name(build: root + "/pkg/.build"), O_RDONLY)
+        defer { close(fd) }
+        try FileManager.default.removeItem(atPath: out + "/Intermediates.noindex/Release")
+        XCTAssertEqual(flock(fd, LOCK_EX | LOCK_NB), 0)
+        XCTAssertEqual(guardian().review(parts[0]).blockers, [.toolRunning])
+    }
+
+    // MARK: - node_modules (D-446)
+
+    func modules(_ p: String = "app") throws -> ArtifactTarget {
+        try write(p + "/package.json", #"{"dependencies": {"a": "^1.0.0"}}"#)
+        let a = #""version": "1.0.0", "resolved": "https://registry.npmjs.org/a/-/a-1.0.0.tgz", "integrity": "sha512-a""#
+        let b = #""version": "2.0.0", "resolved": "https://registry.npmjs.org/@s/b/-/b-2.0.0.tgz", "integrity": "sha512-b""#
+        try write(p + "/package-lock.json", #"{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": "^1.0.0"}}, "node_modules/a": {\#(a)}, "node_modules/a/node_modules/@s/b": {\#(b)}, "node_modules/win": {"version": "1.0.0", "optional": true}}}"#)
+        try write(p + "/node_modules/.package-lock.json", #"{"lockfileVersion": 3, "packages": {"node_modules/a": {\#(a)}, "node_modules/a/node_modules/@s/b": {\#(b)}}}"#)
+        try write(p + "/node_modules/a/package.json", "{}")
+        try write(p + "/node_modules/a/index.js", String(repeating: "j", count: 9_000))
+        try write(p + "/node_modules/a/test/node_modules/fixture/x.js")
+        try write(p + "/node_modules/a/node_modules/@s/b/package.json", "{}")
+        try write(p + "/node_modules/a/node_modules/.bin/b")
+        try write(p + "/node_modules/.cache/x/y.json")
+        return .init(provider: .nodeModules, project: root + "/" + p, container: root + "/" + p, name: "node_modules")
+    }
+
+    func modulesGuard(_ use: ProjectUseState = .inactive, next: @escaping @Sendable (String) -> String? = { _ in nil }) -> ArtifactGuard {
+        var g = guardian(next: next)
+        g.projectUse = { _, _ in use }
+        return g
+    }
+
+    func testNodeModulesNeedMoreThanALockFile() throws {
+        let t = try modules()
+        XCTAssertEqual(ArtifactRecognizer.targets(in: t.project), [t])
+        XCTAssertEqual(modulesGuard().review(t).blockers, [])
+        XCTAssertEqual(modulesGuard(.active).review(t).blockers, [.projectActive])
+        XCTAssertEqual(modulesGuard(.unknown).review(t).blockers, [.projectActive])
+        XCTAssertEqual(modulesGuard(next: { _ in "next_running" }).review(t).blockers, [.toolRunning])
+        XCTAssertEqual(guardian().review(t).blockers, [.projectActive], "a new project is not unused")
+
+        func with(_ name: String, _ expected: [ArtifactBlocker], _ change: () throws -> Void) throws {
+            try? FileManager.default.removeItem(atPath: root + "/app")
+            _ = try modules()
+            try change()
+            XCTAssertEqual(modulesGuard().review(t).blockers, expected, name)
+        }
+        func replace(_ file: String, _ a: String, _ b: String) throws { try write(file, try String(contentsOfFile: root + "/" + file, encoding: .utf8).replacingOccurrences(of: a, with: b)) }
+        try with("no lock file", [.notReproducible]) { try FileManager.default.removeItem(atPath: root + "/app/package-lock.json") }
+        try with("another version", [.notReproducible]) { try replace("app/package-lock.json", "2.0.0", "2.0.1") }
+        try with("another checksum", [.notReproducible]) { try replace("app/package-lock.json", "sha512-b", "sha512-c") }
+        try with("another source", [.notReproducible]) { for f in ["app/package-lock.json", "app/node_modules/.package-lock.json"] { try replace(f, "https://registry.npmjs.org/a", "https://example.com/a") } }
+        try with("package.json asks for more", [.notReproducible]) { try write("app/package.json", #"{"dependencies": {"a": "^1.0.0", "c": "1"}}"#) }
+        try with("another manager", [.notReproducible]) { try write("app/yarn.lock") }
+        try with("an own folder", [.unexpectedContent]) { try write("app/node_modules/mine/x.js") }
+        try with("an own file", [.unexpectedContent]) { try write("app/node_modules/notes.txt") }
+        try with("a linked package", [.unexpectedContent]) { try FileManager.default.createSymbolicLink(atPath: root + "/app/node_modules/mine", withDestinationPath: root) }
+        try with("an own folder in a package", [.unexpectedContent]) { try write("app/node_modules/a/node_modules/mine/x.js") }
+        try with("a missing package", [.modifiedFiles]) { try FileManager.default.removeItem(atPath: root + "/app/node_modules/a/node_modules/@s/b") }
+        try with("a database in a cache", [.protectedContent]) { try write("app/node_modules/.cache/x.sqlite") }
+        for f in ["index.js", "package.json", "new.js"] {
+            try with("changed later: " + f, [.modifiedFiles]) {
+                try write("app/node_modules/a/" + f)
+                try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(1_200)], ofItemAtPath: root + "/app/node_modules/a/" + f)
+            }
+        }
+    }
+
+    func testNodeModulesGoAndAnInstallationThatIsFoundLateStops() throws {
+        let t = try modules()
+        let id = try XCTUnwrap(modulesGuard().review(t).identity)
+        let path = t.path
+        let late = modulesGuard(next: { _ in FileManager.default.fileExists(atPath: path) ? nil : "next_running" })
+        guard case .restored("next_running") = ArtifactRemover(late).remove(id, token: "cln_a", saveManifest: { _ in true }, commit: { true }) else { return XCTFail("not refused") }
+        XCTAssertTrue(exists("app/node_modules/a/index.js"), "put back")
+        let again = try XCTUnwrap(modulesGuard().review(t).identity)
+        guard case .removed = ArtifactRemover(modulesGuard()).remove(again, token: "cln_b", saveManifest: { _ in true }, commit: { true }) else { return XCTFail("not removed") }
+        XCTAssertFalse(exists("app/node_modules"))
+        XCTAssertTrue(exists("app/package-lock.json"))
     }
 
     func testArgumentsEndBeforeTheEnvironment() {
@@ -319,6 +447,7 @@ final class DeveloperArtifactTests: XCTestCase {
         XCTAssertEqual(NextProcesses.parse(bytes), ["node", "a b"])
         XCTAssertNil(NextProcesses.parse(Array(bytes.prefix(18))))
         XCTAssertNotNil(NextProcesses.arguments(getpid()))
+        XCTAssertNotNil(NextProcesses.started(getpid()))
     }
 
     /// Review finding F-1: git stores `Büro` composed, a folder made by the Finder is stored decomposed.

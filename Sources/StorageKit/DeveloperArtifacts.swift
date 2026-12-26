@@ -14,6 +14,8 @@ public enum ArtifactProvider: String, Sendable, Hashable, Codable, CaseIterable 
     case swiftPM = "swiftpm_build"
     /// `.next` of a Next.js project.
     case nextJS = "next_build"
+    /// `node_modules` as npm installed it, in a project nobody worked on for 30 days (D-446).
+    case nodeModules = "node_modules"
     /// A copy of a source tree that a Loadvian script made to build it elsewhere, by the marker the script wrote. Shown only.
     case buildCopy = "build_copy"
 
@@ -44,6 +46,12 @@ public enum ArtifactBlocker: String, Sendable, Hashable, Codable, CaseIterable {
     case interlockUnavailable = "interlock_unavailable"
     /// The selected Xcode is unknown, or its build system was not checked by Loadvian.
     case toolchainUnverified = "toolchain_unverified"
+    /// Loadvian cannot show that the package tool would make exactly this folder again.
+    case notReproducible = "not_reproducible"
+    /// Something in it was changed after the installation.
+    case modifiedFiles = "modified_files"
+    /// Somebody worked on the project within the last 30 days, or that is not known.
+    case projectActive = "project_active"
     /// This kind is only shown.
     case displayOnly = "display_only"
 }
@@ -123,10 +131,24 @@ public enum ArtifactRecognizer {
         var out: [ArtifactTarget] = []
         if set.contains("Package.swift"), set.contains(".build") {
             let build = project + "/.build"
-            out += swiftOutputs(build).map { ArtifactTarget(provider: .swiftPM, project: project, container: build, name: $0) }
+            for name in swiftOutputs(build) {
+                // A release build left symbols that may belong to a version somebody uses. They keep `out` as a whole; what holds
+                // none of them is offered by itself (D-447).
+                if name == "out", hasReleaseSymbols(build + "/out") {
+                    out += swiftParts.filter { self.names(build + "/out/" + $0) != nil }.map {
+                        let p = (build + "/out/" + $0) as NSString
+                        return ArtifactTarget(provider: .swiftPM, project: project, container: p.deletingLastPathComponent, name: p.lastPathComponent)
+                    }
+                } else {
+                    out.append(ArtifactTarget(provider: .swiftPM, project: project, container: build, name: name))
+                }
+            }
         }
         if set.contains(".next"), set.contains("package.json"), dependsOnNext(project + "/package.json"), isNextOutput(project + "/.next") {
             out.append(ArtifactTarget(provider: .nextJS, project: project, container: project, name: ".next"))
+        }
+        if set.contains(NodeModules.folder), NodeModules.isInstalled(project) {
+            out.append(ArtifactTarget(provider: .nodeModules, project: project, container: project, name: NodeModules.folder))
         }
         let isXcode = names.contains { $0.hasSuffix(".xcodeproj") || $0.hasSuffix(".xcworkspace") } || set.contains("Package.swift")
         if isXcode {
@@ -140,7 +162,8 @@ public enum ArtifactRecognizer {
     /// The recognized folder with exactly this path.
     public static func target(at path: String) -> ArtifactTarget? {
         let one = (path as NSString).deletingLastPathComponent
-        return [one, (one as NSString).deletingLastPathComponent].lazy.flatMap(targets).first { $0.path == path }
+        // The deepest one is `.build/out/Products/Debug`.
+        return sequence(first: one) { $0.count > 1 ? ($0 as NSString).deletingLastPathComponent : nil }.prefix(4).lazy.flatMap(targets).first { $0.path == path }
     }
 
     static func openFolder(_ path: String) -> Int32? {
@@ -164,9 +187,16 @@ public enum ArtifactRecognizer {
               let names = names(build) else { return [] }
         return names.filter { n in
             guard let inner = self.names(build + "/" + n).map(Set.init) else { return false }
-            if n == "out" { return inner.contains("Products") && (inner.contains("Intermediates.noindex") || inner.contains("ModuleCache.noindex")) }
+            if n == "out" { return inner.contains("Products") && !inner.isDisjoint(with: ["Intermediates.noindex", "ModuleCache.noindex", "SDKStatCaches.noindex", "PIF.cache"]) }
             return n.wholeMatch(of: /(arm64|arm64e|x86_64)-(apple|unknown)-[a-z0-9.]+/) != nil && !inner.isDisjoint(with: ["debug", "release"])
         }
+    }
+
+    /// The parts of `.build/out` that a build makes again and that hold no symbols of a release build.
+    static let swiftParts = ["Intermediates.noindex", "ModuleCache.noindex", "Products/Debug"]
+
+    static func hasReleaseSymbols(_ out: String) -> Bool {
+        (names(out + "/Products") ?? []).filter { $0 != "Debug" }.contains { c in names("\(out)/Products/\(c)")?.contains { $0.lowercased().hasSuffix(".dsym") } == true }
     }
 
     static func dependsOnNext(_ path: String) -> Bool {
@@ -209,6 +239,7 @@ public struct ArtifactGuard: Sendable {
     /// Where SwiftPM keeps its lock files: the user's temporary folder.
     let lockFolder: String?
     let next: NextProject
+    var projectUse: @Sendable (String, Date) -> ProjectUseState = { NodeModules.use($0, now: $1) }
 
     public init(openUse: @escaping @Sendable (String) -> OpenUse = OpenHandleScanner.scan, busy: @escaping @Sendable (ArtifactProvider) -> String?, now: @escaping @Sendable () -> Date = { Date() }) {
         self.init(openUse: openUse, busy: busy, now: now, lockFolder: SwiftBuildLock.folder(), next: .live)
@@ -259,12 +290,16 @@ public struct ArtifactGuard: Sendable {
             if !ArtifactRecognizer.nextNames.union([".DS_Store"]).isSuperset(of: names) { blockers.insert(.unexpectedContent) }
             if names.contains("standalone") { blockers.insert(.distribution) }
         }
-        if t.provider == .swiftPM, let names = BuildTreeInspector.names(fd), !Self.swiftNames(t.name).isSuperset(of: names) { blockers.insert(.unexpectedContent) }
-        switch BuildTreeInspector.entries(fd, checkLayout: t.provider == .xcodeBuild, isDistribution: Self.isDistribution(t.provider), isCancelled: isCancelled) {
+        if t.provider == .swiftPM, !Self.isSwiftPart(t), let names = BuildTreeInspector.names(fd), !Self.swiftNames(t.name).isSuperset(of: names) { blockers.insert(.unexpectedContent) }
+        switch BuildTreeInspector.entries(fd, checkLayout: t.provider == .xcodeBuild, isDistribution: Self.isDistribution(t), isCancelled: isCancelled) {
         case .success(let l):
             r.identity = ArtifactIdentity(target: t, container: StagingArea.identity(c), folder: StagingArea.identity(f), manifest: manifest.digest, gitIndex: git.index, content: l.summary)
             (r.allocatedBytes, r.logicalBytes) = (l.summary.allocatedBytes, l.summary.logicalBytes)
-            if let b = Self.userContent(l.entries) { blockers.insert(b) }
+            if t.provider == .nodeModules {
+                blockers.formUnion(NodeModules.problems(t.project, l.entries))
+            } else if let b = Self.userContent(l.entries) {
+                blockers.insert(b)
+            }
             let newest = max(Self.newest(l.entries), Discovery.date(f.st_mtimespec), manifest.modified)
             if now().timeIntervalSince(newest) < Self.recentSeconds { blockers.insert(.recentActivity) }
         case .failure(let p): blockers.insert(Self.blocker(p))
@@ -274,7 +309,9 @@ public struct ArtifactGuard: Sendable {
         case .success: break
         case .failure(let e): blockers.insert(e.code == "interlock_unavailable" ? .interlockUnavailable : .toolRunning)
         }
-        if t.provider == .nextJS, let code = next.running(t.project) { blockers.insert(code == NextProcesses.running ? .toolRunning : .useUnknown) }
+        if t.provider == .nodeModules, blockers.isEmpty, projectUse(t.project, now()) != .inactive { blockers.insert(.projectActive) }
+        // Looking at every program takes a moment: for `node_modules` only when nothing else speaks against it.
+        if t.provider == .nextJS || t.provider == .nodeModules && blockers.isEmpty, let code = next.running(t.project) { blockers.insert(code == NextProcesses.running ? .toolRunning : .useUnknown) }
         // The project as a whole: a server that runs from it reads the build now and then, without a file open all the time.
         if blockers.isEmpty {
             switch openUse(t.project) {
@@ -286,6 +323,8 @@ public struct ArtifactGuard: Sendable {
         r.blockers = blockers.sorted { $0.rawValue < $1.rawValue }
         return r
     }
+
+    static func usesNode(_ p: ArtifactProvider) -> Bool { p == .nextJS || p == .nodeModules }
 
     static func blocker(_ p: CleanupPathProblem) -> ArtifactBlocker {
         switch p {
@@ -304,8 +343,18 @@ public struct ArtifactGuard: Sendable {
             : ["debug", "release", ".DS_Store"]
     }
 
-    static func isDistribution(_ p: ArtifactProvider) -> @Sendable (String) -> Bool {
-        { path in p == .swiftPM ? BuildProductsLayout.isSwiftPackageDistributionSymbols(path) : BuildProductsLayout.isDistributionSymbols(path) }
+    static func isSwiftPart(_ t: ArtifactTarget) -> Bool { t.provider == .swiftPM && t.container != t.project + "/.build" }
+
+    static func isDistribution(_ t: ArtifactTarget) -> @Sendable (String) -> Bool {
+        let p = t.provider
+        // Paths are relative to the folder; the rule for symbols needs the way from `out`.
+        if isSwiftPart(t) {
+            let way = String(t.path.dropFirst(t.project.count + "/.build/out/".count)) + "/"
+            return { BuildProductsLayout.isSwiftPackageDistributionSymbols(way + $0) }
+        }
+        // What npm unpacked unchanged can be fetched again, also symbols in it.
+        if p == .nodeModules { return { _ in false } }
+        return { path in p == .swiftPM ? BuildProductsLayout.isSwiftPackageDistributionSymbols(path) : BuildProductsLayout.isDistributionSymbols(path) }
     }
 
     /// Files that no compiler or bundler makes: installers, databases of an app, keys, documents of the user. The documents name
@@ -357,8 +406,10 @@ public struct ArtifactGuard: Sendable {
         let t = approved.target
         let git = Self.git(t)
         guard case .untracked = git, git.index == approved.gitIndex else { return .failure(.init(code: "git_index_changed")) }
-        guard t.provider == .nextJS else { return .success(nil) }
-        let locks = NextProject.take(folder)
+        guard Self.usesNode(t.provider) else { return .success(nil) }
+        // npm has no lock. An installation that began before the move is a running program of the project; one that begins later
+        // makes a new folder.
+        let locks = t.provider == .nextJS ? NextProject.take(folder) : .success(nil)
         guard case .success = locks else { return locks }
         if let code = next.running(t.project) { return .failure(.init(code: code)) }
         guard sealed else { return .success(nil) }
@@ -373,13 +424,17 @@ public struct ArtifactGuard: Sendable {
     static func manifest(_ t: ArtifactTarget) -> (digest: String, modified: Date)? {
         let name: String? = switch t.provider {
         case .swiftPM: "Package.swift"
-        case .nextJS: "package.json"
+        case .nextJS, .nodeModules: "package.json"
         case .xcodeBuild: ArtifactRecognizer.names(t.project)?.first { $0.hasSuffix(".xcworkspace") || $0.hasSuffix(".xcodeproj") } ?? "Package.swift"
         case .buildCopy: nil
         }
         var st = stat()
         guard let name, lstat(t.project + "/" + name, &st) == 0, st.st_mode & S_IFMT != S_IFLNK else { return nil }
-        return ("\(name):\(st.st_dev):\(st.st_ino):\(st.st_size):\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)", Discovery.date(st.st_mtimespec))
+        func line(_ n: String) -> String { "\(n):\(st.st_dev):\(st.st_ino):\(st.st_size):\(st.st_mtimespec.tv_sec).\(st.st_mtimespec.tv_nsec)" }
+        let (first, modified) = (line(name), Discovery.date(st.st_mtimespec))
+        guard t.provider == .nodeModules else { return (first, modified) }
+        guard lstat(t.project + "/package-lock.json", &st) == 0, st.st_mode & S_IFMT == S_IFREG else { return (first + ";-", modified) }
+        return (first + ";" + line("package-lock.json"), max(modified, Discovery.date(st.st_mtimespec)))
     }
 
     /// Takes what the build tool itself takes before it writes. For Next.js the deciding look is `recheck`, after the move.
@@ -394,7 +449,12 @@ public struct ArtifactGuard: Sendable {
             case .unavailable: .failure(.init(code: "interlock_unavailable"))
             }
         case .swiftPM:
-            return SwiftBuildLock.take(build: t.container, container, folder: lockFolder)
+            let build = t.project + "/.build"
+            guard Self.isSwiftPart(t) else { return SwiftBuildLock.take(build: build, container, folder: lockFolder) }
+            guard let b = ArtifactRecognizer.openFolder(build) else { return .failure(.init(code: "interlock_unavailable")) }
+            defer { close(b) }
+            return SwiftBuildLock.take(build: build, b, folder: lockFolder)
+        case .nodeModules: return .success(nil)
         case .buildCopy: return .failure(.init(code: "display_only"))
         }
     }
@@ -471,7 +531,7 @@ public struct ArtifactRemover: Sendable {
         var r = BuildProductsRemover(rootPath: t.container, busy: { g.busy(t.provider) }, openUse: guardian.openUse)
         r.name = t.name
         r.checkLayout = t.provider == .xcodeBuild
-        r.isDistribution = ArtifactGuard.isDistribution(t.provider)
+        r.isDistribution = ArtifactGuard.isDistribution(t)
         r.acceptsWhole = true
         return r
     }
