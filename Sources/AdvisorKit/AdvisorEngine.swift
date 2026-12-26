@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import PolicyKit
 import SRMCore
@@ -410,7 +411,9 @@ public enum AdvisorEngine {
                     if let s = scan, let c = s.largestCategory, let b = s.largestCategoryBytes {
                         e += [.init(.largestCategory, .measured, .code(c)), .init(.largestCategoryBytes, .measured, .bytes(b))]
                     }
-                    let action = scan == nil ? rescan : cleanupAction(candidates)
+                    // Under memory pressure a new look is refused, so the dated plan is the way that is open.
+                    let plan = !i.demo && i.map != nil && (scan == nil || candidates.isEmpty)
+                    let action = plan ? RecommendedAction(.reviewRecoveryPlan, .storage, command: "loadvian map --last --goal 50GB") : scan == nil ? rescan : cleanupAction(candidates)
                     add(.diskLow, cause: .disk, .high, .high, at: v.observedAt, e,
                         upper.map { ExpectedBenefit(.freeSpaceUpTo, upperBoundBytes: $0) } ?? ExpectedBenefit(scan == nil ? .knowWhatUsesSpace : .freeSpaceUnknown),
                         partial, action)
@@ -424,6 +427,18 @@ public enum AdvisorEngine {
                     ExpectedBenefit(.freeSpaceUnknown), [],
                     RecommendedAction(.reviewCleanupPlan, .storage, i.cleanupExecutable ? .available : .reviewOnly,
                                       i.cleanupExecutable ? [.needsApproval] : [.executionNotInThisBuild], command: "loadvian cleanup history"))
+            }
+            if !i.demo, let m = i.map, current(m.measuredAt, l.aiSeconds) {
+                if let id = m.grownID, let name = m.grownName, let b = m.before, let a = m.after, let since = m.since, a > b, a - b >= l.notableBytes {
+                    add(.placeGrowth, .low, .high, at: m.measuredAt,
+                        [.init(.growthDelta, .measured, .bytes(a - b)), .init(.growthBaseline, .measured, .bytes(b)), .init(.growthCurrent, .measured, .bytes(a)),
+                         .init(.growthSince, .measured, .date(since))],
+                        ExpectedBenefit(.knowWhatUsesSpace), [], RecommendedAction(.reviewRecoveryPlan, .storage, command: "loadvian map --last"), subjects: [.init(id: id, name: name)])
+                }
+                if let b = m.aiTemporaryBytes, b >= l.notableBytes {
+                    add(.aiTemporary, b >= l.largeBytes ? .medium : .low, .high, at: m.measuredAt, [.init(.aiTemporarySize, .measured, .bytes(b))],
+                        ExpectedBenefit(.freeSpaceUnknown), [.sessionMayNeedIt], RecommendedAction(.searchProjects, .storage, .available, [.needsApproval], command: "loadvian artifacts /private/tmp/claude-\(getuid())"))
+                }
             }
             guard let s = scan else { return }
             if !candidates.isEmpty {

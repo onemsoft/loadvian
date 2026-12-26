@@ -146,6 +146,8 @@ final class ObservationTests: XCTestCase {
             XCTAssertFalse(route.opensCleanupReview)
         }
         XCTAssertTrue(AdvisorRoute.make(RecommendedAction(.reviewCleanupPlan, .storage)).opensCleanupReview)
+        XCTAssertTrue(AdvisorRoute.make(RecommendedAction(.reviewRecoveryPlan, .storage)).opensMap)
+        XCTAssertTrue(AdvisorRoute.make(RecommendedAction(.searchProjects, .storage)).opensProjects)
         XCTAssertFalse(AdvisorRoute.make(RecommendedAction(.runFreshScan, .storage)).opensCleanupReview)
         XCTAssertEqual(AdvisorRoute.make(RecommendedAction(.reviewSimulator, .simulators), subjects: [.init(id: "U", name: "n")]).simulator, "U")
         XCTAssertEqual(Destination.allCases.last, .recommendations, "existing shortcuts keep their order")

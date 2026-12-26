@@ -112,6 +112,7 @@ enum RecommendationsCLI {
             if case .success(let s) = await scanner.scan(bootedUDIDs: booted) { input.processes = ProcessFacts.make(s) }
         }
         if let env = deps.storage {
+            input.map = MapFacts.make(StorageSnapshotStore(home: env.resolver.homeDirectory).load(now: input.now))
             let summary = await SRMCommandLine.observeStorageSummary(env, deps).inventory
             input.runtimes = RuntimeFacts.make(summary.runtimes, at: summary.collectedAt.wallClock)
             if let saved = StorageScanCache.load(cache) {

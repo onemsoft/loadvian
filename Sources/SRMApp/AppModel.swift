@@ -181,6 +181,7 @@ final class AppModel {
     var smartCustomGigabytes = 15.0
     var smartOptimizeRequested = false
     var discoveryRequested = false
+    var mapRequested = false
     var cleanupExecuting = false
     /// The item being cleaned, counted from 1.
     var cleanupProgress: (item: Int, of: Int, label: String)?
@@ -229,6 +230,7 @@ final class AppModel {
     var advice: AdvisorReport?
     @ObservationIgnored var adviceFacts = AdviceFactsCache()
     @ObservationIgnored var adviceAt = Date.distantPast
+    @ObservationIgnored var storedMapAsked = false
     /// What a recommendation asked a page to open; the page clears it when it appears.
     var simulatorToShow: String?
     var cleanupReviewRequested = false

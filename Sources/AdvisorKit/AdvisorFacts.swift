@@ -374,6 +374,30 @@ public struct OptimizerFacts: Sendable, Hashable {
 }
 
 /// Result of one detailed developer storage scan and its cleanup review.
+/// From the last map of the disk (D-445): dated, and never a right to clean anything.
+public struct MapFacts: Sendable, Hashable {
+    public var measuredAt: Date
+    /// The folder where Claude Code keeps temporary work.
+    public var aiTemporaryBytes: UInt64?
+    public var grownID: String?
+    public var grownName: String?
+    public var before: UInt64?
+    public var after: UInt64?
+    public var since: Date?
+
+    public init(measuredAt: Date, aiTemporaryBytes: UInt64? = nil, grownID: String? = nil, grownName: String? = nil, before: UInt64? = nil, after: UInt64? = nil, since: Date? = nil) {
+        (self.measuredAt, self.aiTemporaryBytes, self.grownID, self.grownName) = (measuredAt, aiTemporaryBytes, grownID, grownName)
+        (self.before, self.after, self.since) = (before, after, since)
+    }
+
+    public static func make(_ s: StorageSnapshot?) -> MapFacts? {
+        guard let s, let m = s.map else { return nil }
+        var f = MapFacts(measuredAt: m.collectedAt, aiTemporaryBytes: m.areas.first { $0.id == "ai-temporary:claude" }?.allocatedBytes)
+        if let g = s.largestGrowth { (f.grownID, f.grownName, f.before, f.after, f.since) = (g.area.id, g.area.name, g.before, g.area.allocatedBytes, g.since) }
+        return f
+    }
+}
+
 public struct StorageFacts: Sendable, Hashable {
     public struct Candidate: Sendable, Hashable {
         /// DerivedData project folder.
@@ -603,6 +627,7 @@ public struct AdvisorInput: Sendable, Hashable {
     public var volume: VolumeFacts?
     public var processes: ProcessFacts?
     public var busyApps: [BusyApp] = []
+    public var map: MapFacts?
     public var coordination: AdvisorCoordination?
     public var simulators: SimulatorFacts?
     public var runtimes: RuntimeFacts?

@@ -48,6 +48,8 @@ public struct AdvisorRoute: Sendable, Hashable {
     public var page: Destination
     public var aiTab: AIWorkspaceTab?
     public var opensCleanupReview = false
+    public var opensMap = false
+    public var opensProjects = false
     /// Simulator to select on the Simulators page.
     public var simulator: String?
 
@@ -56,7 +58,8 @@ public struct AdvisorRoute: Sendable, Hashable {
         case .overview: AdvisorRoute(page: .overview)
         case .resources: AdvisorRoute(page: .resources)
         case .simulators: AdvisorRoute(page: .simulators, simulator: subjects.first?.id)
-        case .storage: AdvisorRoute(page: .storage, opensCleanupReview: action.kind == .reviewCleanupPlan)
+        case .storage: AdvisorRoute(page: .storage, opensCleanupReview: action.kind == .reviewCleanupPlan, opensMap: action.kind == .reviewRecoveryPlan,
+                                      opensProjects: action.kind == .searchProjects)
         case .production: AdvisorRoute(page: .production)
         case .queue: AdvisorRoute(page: .queue)
         case .policies: AdvisorRoute(page: .policies)

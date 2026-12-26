@@ -32,11 +32,22 @@ extension AppModel {
         guard isVisible, selection == .overview || selection == .recommendations,
               force || Date().timeIntervalSince(adviceAt) >= Self.adviceSeconds else { return }
         adviceAt = Date()
+        loadStoredMap()
         let new = AdvisorEngine.evaluate(adviceInput())
         // The time alone redraws nothing.
         var same = advice
         same?.generatedAt = new.generatedAt
         if same != new { advice = new }
+    }
+
+    /// One small file, read once; a new look at the disk replaces it in `StorageMapModel`.
+    private func loadStoredMap() {
+        guard !storedMapAsked, !isDemo, !Showcase.isActive else { return }
+        storedMapAsked = true
+        Task {
+            await storageMap.loadSaved(home: AppModel.cleanupResolver.homeDirectory)
+            refreshAdvice(force: true)
+        }
     }
 
     /// Opening the page completes cheap facts once: the installed AI tools (no traversal), saved history and past cleanups.
@@ -56,6 +67,7 @@ extension AppModel {
         if let tab = route.aiTab { aiTab = tab }
         simulatorToShow = route.simulator
         cleanupReviewRequested = route.opensCleanupReview
+        (mapRequested, discoveryRequested) = (route.opensMap, route.opensProjects)
         show(route.page)
     }
 
@@ -87,6 +99,7 @@ extension AppModel {
         i.processes = attribution.map(ProcessFacts.make)
         i.busyApps = appLoads.busy
         i.simulatorShutdown = maintenanceOffer.shutdown
+        i.map = MapFacts.make(storageMap.saved)
         i.simulators = simulators.map {
             SimulatorFacts.make($0, pinned: pins.udids, optimization: optimization.statuses.mapValues(OptimizationFact.make),
                                 unfinished: optimization.unfinished, loads: simulatorLoads.loads)

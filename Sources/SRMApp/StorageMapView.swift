@@ -41,6 +41,10 @@ final class StorageMapModel {
         (saved, free, removable) = r
     }
 
+    func loadSaved(home: String) async {
+        saved = await Task.detached(priority: .utility) { StorageSnapshotStore(home: home).load(now: Date()) }.value
+    }
+
     func start(folders: [String], runtimes: [RuntimeImage]?, home: String) {
         guard !running, !Showcase.isActive else { return }
         (running, problem, entries) = (true, nil, 0)
@@ -53,6 +57,7 @@ final class StorageMapModel {
             case .success(let m):
                 map = m
                 await Task.detached(priority: .utility) { _ = StorageSnapshotStore(home: home).save(map: m, now: Date()) }.value
+                await loadSaved(home: home)
             case .failure: problem = L("discover.problem.pressure")
             }
         }

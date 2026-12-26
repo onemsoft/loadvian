@@ -431,6 +431,29 @@ final class AdvisorEngineTests: XCTestCase {
         XCTAssertFalse(rules(run { $0.busyApps = [BusyApp(id: "x", name: "x", observedAt: self.now - 86_400, seconds: 900, lowestPercent: 90)] }).contains(.appBusy), "old")
     }
 
+    func testTheStoredMapGivesDatedAdvice() throws {
+        let map = MapFacts(measuredAt: now - 3_600, aiTemporaryBytes: 14 * gb, grownID: "x", grownName: "Homebrew", before: gb, after: 4 * gb, since: now - 200_000)
+        let r = run { $0.map = map }
+        XCTAssertEqual(Set(rules(r)), [.placeGrowth, .aiTemporary])
+        let t = try XCTUnwrap(r.recommendations.first { $0.rule == .aiTemporary })
+        XCTAssertEqual(t.action.kind, .searchProjects)
+        XCTAssertNil(t.benefit.upperBoundBytes, "the size of a folder is no promise")
+        XCTAssertEqual(rules(run { i in
+            i.map = map
+            i.map?.measuredAt = self.now - 30 * 86_400
+        }), [], "too old")
+        XCTAssertEqual(rules(run { $0.map = MapFacts(measuredAt: self.now, aiTemporaryBytes: 5, grownID: "x", grownName: "x", before: 1, after: 2, since: self.now - 200_000) }), [])
+        // A new look is refused under memory pressure; the dated plan is not.
+        let low = run { i in
+            i.volume?.freeBytes = 1
+            i.storage = nil
+            i.map = MapFacts(measuredAt: self.now - 86_400)
+            i.host = self.host(.warning)
+        }
+        let d = try XCTUnwrap(low.recommendations.first { $0.rule == .diskLow })
+        XCTAssertEqual([d.action.kind.rawValue, d.action.availability.rawValue], ["review_recovery_plan", "available"])
+    }
+
     func testSeveralBootedSimulators() throws {
         let r = try only(.severalBooted) { $0.simulators?.devices = [self.sim(self.a), self.sim(self.b)]; $0.optimizer = nil }
         XCTAssertEqual(r.action.reasons, [.notDoneByLoadvian])

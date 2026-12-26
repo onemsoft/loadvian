@@ -33,6 +33,9 @@ struct StorageView: View {
         .onChange(of: model.cleanupReviewRequested) { _, asked in
             if asked { open() }
         }
+        .onChange(of: model.discoveryRequested || model.mapRequested) { _, asked in
+            if asked { open() }
+        }
         .onChange(of: model.smartOptimizeRequested) { _, asked in
             if asked { open() }
         }
@@ -41,7 +44,8 @@ struct StorageView: View {
     private func open() {
         if model.smartOptimizeRequested { mode = .smart } else if model.cleanupReviewRequested { mode = .review }
         if model.discoveryRequested { mode = .discover }
-        model.discoveryRequested = false
+        if model.mapRequested { mode = .map }
+        (model.discoveryRequested, model.mapRequested) = (false, false)
         model.smartOptimizeRequested = false
         model.cleanupReviewRequested = false
     }

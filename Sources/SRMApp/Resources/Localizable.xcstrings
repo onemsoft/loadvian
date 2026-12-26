@@ -30125,6 +30125,23 @@
         }
       }
     },
+    "advice.rule.storage.growth.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One place grew a lot"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir konum çok büyüdü"
+          }
+        }
+      }
+    },
     "advice.rule.storage.old_items.title": {
       "extractionState": "manual",
       "localizations": {
@@ -30138,6 +30155,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eski geliştirici dosyaları yer kaplıyor"
+          }
+        }
+      }
+    },
+    "advice.rule.storage.growth.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It takes much more space than at an earlier look at the disk. The plan shows what can be removed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diske daha önce bakıldığından çok daha fazla yer kaplıyor. Nelerin kaldırılabileceğini plan gösterir."
           }
         }
       }
@@ -30329,6 +30363,23 @@
         }
       }
     },
+    "advice.rule.ai_storage.temporary.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary work of Claude Code uses space"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code geçici çalışmaları yer kaplıyor"
+          }
+        }
+      }
+    },
     "advice.rule.ai_storage.old_artifacts.title": {
       "extractionState": "manual",
       "localizations": {
@@ -30342,6 +30393,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eski yapay zekâ aracı dosyaları yer kaplıyor"
+          }
+        }
+      }
+    },
+    "advice.rule.ai_storage.temporary.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished sessions leave copies and builds behind. Loadvian can look for build output there and delete it after your approval."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biten oturumlar geride kopyalar ve derlemeler bırakır. Loadvian orada derleme çıktısı arayabilir ve onayınızdan sonra silebilir."
           }
         }
       }
@@ -30886,6 +30954,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "En çok işlemci"
+          }
+        }
+      }
+    },
+    "advice.evidence.ai_temporary_size": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary work of Claude Code"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code geçici çalışmaları"
           }
         }
       }
@@ -31808,6 +31893,23 @@
         }
       }
     },
+    "advice.limit.session_may_need_it": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An open session may still need files there. Loadvian offers only build output that can be made again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık bir oturumun oradaki dosyalara hâlâ ihtiyacı olabilir. Loadvian yalnızca yeniden üretilebilen derleme çıktısını önerir."
+          }
+        }
+      }
+    },
     "advice.limit.process_groups_incomplete": {
       "extractionState": "manual",
       "localizations": {
@@ -32080,6 +32182,23 @@
         }
       }
     },
+    "advice.action.review_recovery_plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the plan"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planı aç"
+          }
+        }
+      }
+    },
     "advice.action.review_resources": {
       "extractionState": "manual",
       "localizations": {
@@ -32110,6 +32229,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "İstekleri incele"
+          }
+        }
+      }
+    },
+    "advice.action.search_projects": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look for build output"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derleme çıktısı ara"
           }
         }
       }

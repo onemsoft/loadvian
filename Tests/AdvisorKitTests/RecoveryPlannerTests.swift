@@ -122,4 +122,25 @@ final class RecoveryPlannerTests: XCTestCase {
         try Data("{".utf8).write(to: store.url)
         XCTAssertNil(store.load(now: now))
     }
+
+    /// What grew is told only between two complete looks that lie apart.
+    func testTheStoredMapKnowsWhatGrew() throws {
+        let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/snap-" + UUID().uuidString
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+        let store = StorageSnapshotStore(home: home)
+        func map(_ ago: Double, _ sizes: [(String, UInt64, StorageMapState)]) -> StorageMap {
+            StorageMap(collectedAt: now - ago, seconds: 1, entries: 1, areas: sizes.map { StorageMapArea(id: $0.0, group: .ai, name: $0.0, location: "~", state: $0.2, allocatedBytes: $0.1) })
+        }
+        store.save(map: map(200_000, [("a", 1, .complete), ("b", 10, .complete), ("c", 1, .partial)]), now: now)
+        XCTAssertNil(store.load(now: now)?.largestGrowth)
+        store.save(map: map(100_000, [("a", 6, .complete), ("b", 9, .complete), ("c", 900, .complete), ("ai-temporary:claude", 7, .complete)]), now: now)
+        let first = try XCTUnwrap(MapFacts.make(store.load(now: now)))
+        XCTAssertEqual([first.before, first.after, first.aiTemporaryBytes], [1, 6, 7])
+        XCTAssertEqual(first.grownID, "a", "c was not complete before")
+        XCTAssertEqual(first.since, now - 200_000)
+        store.save(map: map(99_000, [("a", 8, .complete)]), now: now)
+        XCTAssertEqual(MapFacts.make(store.load(now: now))?.since, now - 200_000, "minutes apart: still compared with the older one")
+        XCTAssertNil(MapFacts.make(nil))
+    }
 }

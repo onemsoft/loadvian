@@ -98,6 +98,7 @@ public enum EvidenceKey: String, Sendable, Hashable, Codable, CaseIterable {
     case simulatorMemory = "simulator_memory"
     case lowestAppCPU = "lowest_app_cpu"
     case busyMinutes = "busy_minutes"
+    case aiTemporarySize = "ai_temporary_size"
     case activeWorkloads = "active_workloads"
     case queuedWorkloads = "queued_workloads"
     case waitReason = "wait_reason"
@@ -186,6 +187,7 @@ public enum LimitationCode: String, Sendable, Hashable, Codable, CaseIterable {
     case leasesUnknown = "leases_unknown"
     case simulatorMayBeInUse = "simulator_may_be_in_use"
     case appMayBeWorking = "app_may_be_working"
+    case sessionMayNeedIt = "session_may_need_it"
     case processGroupsIncomplete = "process_groups_incomplete"
     case nextBuildIsSlower = "next_build_is_slower"
     case deletionIsFinal = "deletion_is_final"
@@ -199,6 +201,10 @@ public enum LimitationCode: String, Sendable, Hashable, Codable, CaseIterable {
 
 public enum ActionKind: String, Sendable, Hashable, Codable, CaseIterable {
     case reviewCleanupPlan = "review_cleanup_plan"
+    /// The plan for a goal of free space. It can be shown at any memory pressure.
+    case reviewRecoveryPlan = "review_recovery_plan"
+    /// Build output and packages in folders the user names.
+    case searchProjects = "search_projects"
     case reviewOptimization = "review_optimization"
     case reviewWorkloadPolicy = "review_workload_policy"
     case reviewSimulator = "review_simulator"
@@ -296,12 +302,14 @@ public enum AdvisorRule: String, Sendable, Hashable, Codable, CaseIterable {
     case diskLow = "storage.disk_low"
     case derivedDataLarge = "storage.derived_data_large"
     case oldItems = "storage.old_items"
+    case placeGrowth = "storage.growth"
     case cleanupCandidates = "cleanup.candidates"
     case cleanupUnfinished = "cleanup.unfinished"
     case aiStorageLarge = "ai_storage.large"
     case aiProjectLarge = "ai_storage.project"
     case aiGrowth = "ai_storage.growth"
     case aiOld = "ai_storage.old_artifacts"
+    case aiTemporary = "ai_storage.temporary"
     case aiVersionUnverified = "compatibility.ai_provider"
     case runtimeUnverified = "compatibility.runtime"
 
