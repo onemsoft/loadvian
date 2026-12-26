@@ -630,6 +630,56 @@ final class DeveloperArtifactTests: XCTestCase {
         XCTAssertNil(GitWorktree.read(repository: root + "/none"))
     }
 
+    /// D-449: git's own command appears only when nothing that exists only there would go with it.
+    func testAWorktreeIsGivenBackOnlyWhenNothingIsLost() throws {
+        try write("re po/.git/HEAD", "ref: refs/heads/main")
+        let admin = "re po/.git/worktrees/one/"
+        try write(admin + "gitdir", root + "/it's/.git\n")
+        try write(admin + "HEAD", "ref: refs/heads/x\n")
+        XCTAssertTrue(FileManager.default.createFile(atPath: root + "/" + admin + "index", contents: gitIndex(["Sources/A.swift", "README"])))
+        try write("it's/.git", "gitdir: ...")
+        for f in ["Sources/a.swift", "README", ".build/debug/x.o"] { try write("it's/" + f) }
+        func review(_ use: OpenUse = .none) throws -> WorktreeReview {
+            WorktreeReview.review(try XCTUnwrap(GitWorktree.read(repository: root + "/re po")?.first), use: { _ in use })
+        }
+        let good = try review()
+        XCTAssertEqual(good.reasons, [])
+        XCTAssertEqual(good.unknownToGit, [".build"])
+        XCTAssertEqual(good.command, "git -C '\(root)/re po' worktree remove '\(root)/it'\\''s'")
+        XCTAssertFalse(try XCTUnwrap(good.command).contains("force"))
+        XCTAssertEqual(try review(.inUse).reasons, [.inUse])
+        XCTAssertEqual(try review(.unknown).reasons, [.unreadable])
+        XCTAssertNil(try review(.unknown).command)
+
+        try write("it's/Sources/.env", "KEY=1")
+        XCTAssertEqual(try review().reasons, [.ownFiles])
+        XCTAssertEqual(try review().unknownToGit, [".build", "Sources/.env"])
+        try FileManager.default.removeItem(atPath: root + "/it's/Sources/.env")
+        try write(admin + "MERGE_HEAD")
+        XCTAssertEqual(try review().reasons, [.operationRunning])
+        try FileManager.default.removeItem(atPath: root + "/" + admin + "MERGE_HEAD")
+        try write(admin + "HEAD", "0123456789\n")
+        XCTAssertEqual(try review().reasons, [.noBranch])
+        try write(admin + "HEAD", "ref: refs/heads/x\n")
+        try write(admin + "index", "damaged")
+        XCTAssertEqual(try review().reasons, [.unreadable])
+
+        try FileManager.default.removeItem(atPath: root + "/it's")
+        XCTAssertEqual(try review().command, "git -C '\(root)/re po' worktree prune")
+        XCTAssertNotNil(try review().previewCommand)
+        try write(admin + "gitdir", "/Volumes/Away/one/.git\n")
+        XCTAssertNil(try review().command, "the disk may only be disconnected")
+    }
+
+    func testTheTemporaryFolderOfAnAIToolIsAnOwnFolder() throws {
+        XCTAssertNil(AITemporaryWork.folder(in: root))
+        try write("claude-\(getuid())/s/x")
+        XCTAssertEqual(AITemporaryWork.folder(in: root), root + "/claude-\(getuid())")
+        try FileManager.default.moveItem(atPath: root + "/claude-\(getuid())", toPath: root + "/real")
+        try FileManager.default.createSymbolicLink(atPath: root + "/claude-\(getuid())", withDestinationPath: root + "/real")
+        XCTAssertNil(AITemporaryWork.folder(in: root), "a link")
+    }
+
     func testOnlyAMarkedCopyInItsOwnPlaceIsABuildCopy() throws {
         try write("tmp/work/Package.swift")
         XCTAssertEqual(BuildCopy.find(in: root + "/tmp"), [], "a source tree without the marker belongs to somebody")

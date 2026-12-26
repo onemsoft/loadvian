@@ -15,12 +15,33 @@ enum GitIndex {
     /// Git stores names composed (NFC), the file system keeps them as they were made, and APFS ignores case. So names are compared
     /// in one form; a pair that differs only in this counts as the same.
     static func tracks(_ relative: String, index: [UInt8]) -> Bool? {
+        let wanted = folded(relative)
+        guard !wanted.isEmpty else { return nil }
+        return walk(index) { related($0, wanted) }
+    }
+
+    /// Every path in it, folded, and every folder above one. Nil like `tracks`.
+    static func paths(_ index: [UInt8]) -> (files: Set<[UInt8]>, folders: Set<[UInt8]>)? {
+        var (files, folders) = (Set<[UInt8]>(), Set<[UInt8]>())
+        let done = walk(index) { name in
+            guard let text = String(validating: name, as: UTF8.self) else { return nil }
+            var f = folded(text)
+            files.insert(f)
+            while let slash = f.lastIndex(of: UInt8(ascii: "/")) {
+                f = Array(f[..<slash])
+                if !folders.insert(f).inserted { break }
+            }
+            return false
+        }
+        return done == nil ? nil : (files, folders)
+    }
+
+    /// Calls `visit` with each path until it says true (found) or nil (not understood).
+    private static func walk(_ index: [UInt8], _ visit: (ArraySlice<UInt8>) -> Bool?) -> Bool? {
         guard checksum(index) != nil else { return nil }
         let b = Array(index.dropLast(20))
         guard b[0..<4].elementsEqual("DIRC".utf8), b[4] == 0, b[5] == 0, b[6] == 0, b[7] == 2 || b[7] == 3 else { return nil }
         let count = b[8..<12].reduce(0) { $0 << 8 | Int($1) }
-        let wanted = folded(relative)
-        guard !wanted.isEmpty else { return nil }
         var at = 12
         for _ in 0..<count {
             // Times, device, inode, mode, owner, size: 40 bytes; hash: 20; flags: 2.
@@ -40,8 +61,8 @@ enum GitIndex {
             var name = b[start..<end]
             // A folder of a sparse index stands for everything in it.
             if name.last == UInt8(ascii: "/") { name = name.dropLast() }
-            guard let same = related(name, wanted) else { return nil }
-            if same { return true }
+            guard let found = visit(name) else { return nil }
+            if found { return true }
             at = next
         }
         return extensionsAreKnown(b[at...]) ? false : nil
@@ -83,7 +104,7 @@ enum GitIndex {
         return n == wanted.count || wanted[n] == slash
     }
 
-    private static func folded(_ s: String) -> [UInt8] {
+    static func folded(_ s: String) -> [UInt8] {
         Array(s.decomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil).precomposedStringWithCanonicalMapping.utf8)
     }
 }

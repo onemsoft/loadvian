@@ -35,6 +35,18 @@ final class DiscoveryModel {
         save()
     }
 
+    /// The folder where an AI tool keeps temporary work, while it is not in the list.
+    var suggestion: String? {
+        guard !Showcase.isActive, let f = AITemporaryWork.folder() else { return nil }
+        return folders.contains { f == $0 || f.hasPrefix($0 + "/") } ? nil : f
+    }
+
+    func add(_ folder: String) {
+        guard case .success(let p) = DiscoveryFolder.check(folder, home: StorageRootResolver().homeDirectory) else { return }
+        folders = DiscoveryFolder.outermost(folders + [p])
+        save()
+    }
+
     func remove(_ folder: String) {
         folders.removeAll { $0 == folder }
         result = nil
@@ -74,6 +86,7 @@ struct DiscoveryPage: View {
     @Environment(AppModel.self) private var model
     let back: () -> Void
     @State private var targets: [ArtifactTarget] = []
+    @State private var worktrees: [WorktreeReview] = []
 
     var body: some View {
         let d = model.discovery
@@ -87,6 +100,7 @@ struct DiscoveryPage: View {
                 }
                 dependencies(r.report)
                 if !targets.isEmpty { ArtifactsCard(targets: targets) }
+                if !worktrees.isEmpty { WorktreesCard(worktrees: worktrees) }
                 if !r.report.largeFiles.isEmpty {
                     list(L("discover.large"), help: L("discover.large.help"), r.report.largeFiles) {
                         FindingRow(path: $0.path, bytes: $0.allocatedBytes, assessment: $0.assessment, reasons: $0.reasons,
@@ -107,6 +121,9 @@ struct DiscoveryPage: View {
             guard model.approving == nil else { return }
             let (gate, all) = (model.artifactOffer, d.result?.report.projects.map(\.path) ?? [])
             targets = await Task.detached(priority: .utility) { all.flatMap(ArtifactRecognizer.targets).filter(gate.permits) }.value
+            worktrees = await Task.detached(priority: .utility) {
+                WorktreeReview.repositories(of: all).flatMap { GitWorktree.read(repository: $0) ?? [] }.map { WorktreeReview.review($0) }
+            }.value
         }
     }
 
@@ -174,6 +191,35 @@ struct DiscoveryPage: View {
         Card {
             CardHeader(title, help: help)
             Rows(items: items, row: row)
+        }
+    }
+}
+
+/// Linked worktrees with git's own command to copy (D-449). Loadvian runs none of them.
+private struct WorktreesCard: View {
+    let worktrees: [WorktreeReview]
+
+    var body: some View {
+        Card {
+            CardHeader(L("worktrees.title"), symbol: "arrow.triangle.branch", help: L("worktrees.help"))
+            Rows(items: worktrees.sorted { ($0.command != nil ? 1 : 0, $0.allocatedBytes ?? 0) > ($1.command != nil ? 1 : 0, $1.allocatedBytes ?? 0) }) { w in
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    HStack {
+                        Text(FindingRow.short(w.worktree.path)).font(DS.Font.body).lineLimit(1).truncationMode(.middle).help(w.worktree.path)
+                        Spacer()
+                        if let b = w.allocatedBytes { Text(Fmt.diskBytes(b)).font(DS.Font.body).monospacedDigit().foregroundStyle(.secondary) }
+                    }
+                    Text(([w.worktree.exists ? w.worktree.branch.map { L("worktrees.branch", $0) } : L("worktrees.gone")].compactMap { $0 } + w.reasons.map { L("worktrees.reason.\($0.rawValue)") }).joined(separator: " · "))
+                        .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if w.unknownCount > 0 {
+                        Text(L("worktrees.unknown", w.unknownToGit.joined(separator: ", ") + (w.unknownCount > w.unknownToGit.count ? " …" : "")))
+                            .font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let p = w.previewCommand { CommandRow(command: p) }
+                    if let c = w.command { CommandRow(command: c) }
+                }
+                .padding(.vertical, DS.Space.s)
+            }
         }
     }
 }
@@ -255,6 +301,13 @@ private struct FoldersCard: View {
                     Spacer()
                     Button { discovery.remove(f) } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless).disabled(discovery.running).help(L("discover.remove")).accessibilityLabel(L("discover.remove") + ", " + f)
+                }
+            }
+            if let s = discovery.suggestion {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(L("discover.ai", s)).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(L("discover.ai.add")) { discovery.add(s) }.disabled(discovery.running)
                 }
             }
             HStack(spacing: DS.Space.m) {

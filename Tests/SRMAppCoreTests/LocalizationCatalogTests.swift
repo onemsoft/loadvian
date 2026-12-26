@@ -70,6 +70,7 @@ final class LocalizationCatalogTests: XCTestCase {
         keys += (MaintenanceBlocker.allCases.map(\.rawValue) + ArtifactBlocker.allCases.map(\.rawValue) + ["not_released", "approval_invalid", "content_changed", "git_index_changed", "memory_pressure", "next_running"]).map { "approve.reason.\($0)" }
         keys += ["reset", "runtime", "artifact", "modules", "shutdown", "leftover"].flatMap { k in ["title", "loss", "button"].map { "approve.\(k).\($0)" } }
         keys += ["simulator_state_unknown", "simulator_operation_unknown", "operation_running", "identity_missing", "artifact_operation_open"].map { "cleanup.reconcile.\($0)" }
+        keys += WorktreeReview.Reason.allCases.map { "worktrees.reason.\($0.rawValue)" }
         for k in keys { XCTAssertNotNil(c[k], k) }
     }
 

@@ -211,6 +211,9 @@ public enum StorageMapPlaces {
             free(r)
             out.append(StorageMapPlace(id: "user:\(n)", group: .temporary, name: name, path: p, location: "/private/var/folders/…/" + (p as NSString).lastPathComponent))
         }
+        if let t = AITemporaryWork.folder() {
+            out.append(StorageMapPlace(id: "ai-temporary:claude", group: .ai, name: "Claude Code temporary work", path: t, location: t))
+        }
         out += folders.map { f in
             StorageMapPlace(id: "folder:" + f, group: .projects, name: (f as NSString).lastPathComponent, path: f, location: f.hasPrefix(h + "/") ? "~" + f.dropFirst(h.count) : f)
         }

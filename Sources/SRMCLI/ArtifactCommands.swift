@@ -15,7 +15,7 @@ enum ArtifactCLI {
         /// False when the search for projects ended early: there can be more.
         var complete: Bool
         var artifacts: [ArtifactReview]
-        var worktrees: [GitWorktree]
+        var worktrees: [WorktreeReview]
         /// Repositories whose worktrees could not be read.
         var unreadRepositories: [String]
         var buildCopies: [BuildCopy]
@@ -81,21 +81,10 @@ enum ArtifactCLI {
             options.findDuplicates = false
             let found = Discovery(options: options, lastOpened: { _ in nil }, mayContinue: { pressure() == .normal }).run(folders, home: home)
             let projects = Set(found.projects.map(\.path)).sorted()
-            var repositories = Set<String>()
-            for path in projects + found.folders {
-                var up = path
-                while up.count > 1 {
-                    if access(up + "/.git/HEAD", F_OK) == 0 {
-                        repositories.insert(up)
-                        break
-                    }
-                    up = (up as NSString).deletingLastPathComponent
-                }
-            }
-            let trees = repositories.sorted().map { ($0, GitWorktree.read(repository: $0)) }
+            let trees = WorktreeReview.repositories(of: projects + found.folders).map { ($0, GitWorktree.read(repository: $0)) }
             return Report(folders: found.folders, complete: found.stop == nil && found.unreadable == 0,
                           artifacts: projects.flatMap(ArtifactRecognizer.targets).map { g.review($0) }.sorted { ($0.allocatedBytes ?? 0, $1.id) > ($1.allocatedBytes ?? 0, $0.id) },
-                          worktrees: trees.flatMap { $0.1 ?? [] }, unreadRepositories: trees.filter { $0.1 == nil }.map(\.0), buildCopies: BuildCopy.find(in: temporary))
+                          worktrees: trees.flatMap { $0.1 ?? [] }.map { WorktreeReview.review($0) }, unreadRepositories: trees.filter { $0.1 == nil }.map(\.0), buildCopies: BuildCopy.find(in: temporary))
         }.value
         return Phase04CLI.success(p, group, deps, report, text)
     }
@@ -108,8 +97,13 @@ enum ArtifactCLI {
             out += a.isEligible ? "  can be rebuilt\n" : "  keep: \(a.blockers.map(\.rawValue).joined(separator: ", "))\n"
         }
         if !r.worktrees.isEmpty { out += "\nGit worktrees\n" }
-        for w in r.worktrees {
-            out += "  \(w.path)  \(w.branch ?? "no branch")\(w.locked ? "  locked" : "")\(w.exists ? "" : "  folder is gone")  of \(w.repository)\n"
+        for v in r.worktrees {
+            let w = v.worktree
+            out += "  \(v.allocatedBytes.map(MaintenanceCLI.size) ?? "size unknown")  \(w.path)  \(w.branch ?? "no branch")\(w.locked ? "  locked" : "")\(w.exists ? "" : "  folder is gone")  of \(w.repository)\n"
+            if !v.reasons.isEmpty { out += "    keep: \(v.reasons.map(\.rawValue).joined(separator: ", "))\n" }
+            if v.unknownCount > 0 { out += "    not in git: \(v.unknownToGit.joined(separator: ", "))\(v.unknownCount > v.unknownToGit.count ? " and \(v.unknownCount - v.unknownToGit.count) more" : "")\n" }
+            if let p = v.previewCommand { out += "    look first: \(p)\n" }
+            if let c = v.command { out += "    if you do not need it any more: \(c)\n" }
         }
         for u in r.unreadRepositories { out += "  \(u)  could not be read\n" }
         if !r.buildCopies.isEmpty { out += "\nMarked build copies\n" }

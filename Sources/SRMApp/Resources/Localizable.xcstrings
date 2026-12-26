@@ -37401,6 +37401,227 @@
         }
       }
     },
+    "discover.ai": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code keeps temporary work in %1$@. Loadvian can look for build output there. It keeps everything else, because it cannot know whether a session still needs it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code geçici çalışmalarını %1$@ içinde tutar. Loadvian orada derleme çıktısı arayabilir. Bir oturumun hâlâ ihtiyacı olup olmadığını bilemeyeceği için geri kalan her şeye dokunmaz."
+          }
+        }
+      }
+    },
+    "discover.ai.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add This Folder"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu Klasörü Ekle"
+          }
+        }
+      }
+    },
+    "worktrees.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git worktrees"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git çalışma ağaçları"
+          }
+        }
+      }
+    },
+    "worktrees.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the work in one is finished, copy the command and run it in Terminal. The branch stays. Git refuses when files are changed; Loadvian runs nothing itself."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Birindeki iş bittiyse komutu kopyalayıp Terminal’de çalıştırın. Dal kalır. Değişen dosya varsa Git reddeder; Loadvian kendisi bir şey çalıştırmaz."
+          }
+        }
+      }
+    },
+    "worktrees.branch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch %1$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dal %1$@"
+          }
+        }
+      }
+    },
+    "worktrees.gone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is gone; only the entry in the repository is left"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasör yok; yalnızca depodaki kaydı kalmış"
+          }
+        }
+      }
+    },
+    "worktrees.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not in Git and would be deleted with it: %1$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git’te yok ve birlikte silinir: %1$@"
+          }
+        }
+      }
+    },
+    "worktrees.reason.locked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked in Git"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git’te kilitli"
+          }
+        }
+      }
+    },
+    "worktrees.reason.no_branch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on a branch: commits could be lost"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir dalda değil: commit’ler kaybolabilir"
+          }
+        }
+      }
+    },
+    "worktrees.reason.operation_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A merge or rebase has not ended"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir birleştirme ya da rebase bitmemiş"
+          }
+        }
+      }
+    },
+    "worktrees.reason.in_use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A program uses it"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir program kullanıyor"
+          }
+        }
+      }
+    },
+    "worktrees.reason.own_files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holds files that exist only here"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca burada bulunan dosyalar var"
+          }
+        }
+      }
+    },
+    "worktrees.reason.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not be checked completely"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tam olarak denetlenemedi"
+          }
+        }
+      }
+    },
     "discover.add": {
       "extractionState": "manual",
       "localizations": {
