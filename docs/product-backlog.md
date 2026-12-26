@@ -613,3 +613,38 @@ Accepted as a development version at `4d922f9` (D-435). Order of the open checks
 | TD-4031 | A leftover whose folder the user removed, and a record whose project was made again, stay listed for ever; the user cannot clear the row (F-4). Nothing is blocked | P3 |
 | TD-4032 | A shell or an editor in the project refuses the removal with `in_use` (F-6). Safe; the window says so since 1.6.0, the command shows only the code | P3 |
 | TD-4033 | After build output was deleted, the card "Dependency folders" on the same page keeps the size of `.build` from the last look until "Look now" is pressed again. Seen in V-4014. The deletion and its result are right | P3 |
+
+## After 1.6.0 (PO direction of 2026-12-26, D-443)
+
+**Not approved for implementation.** Safety design and acceptance criteria are decided first, for each item.
+
+### 1.6.1 — Usability & Reliability
+
+| ID | Item | Limit |
+|---|---|---|
+| S-4101 | Keep the last successful storage map | – |
+| S-4102 | Show the age of all shown data | – |
+| S-4103 | A read-only, limited plan while memory is under pressure | no heavy scan is started |
+| S-4104 | The existing recovery planner knows the new cleanup providers | no second planner |
+
+Dated data is never a direct authority to delete: every deletion reads again, as today.
+
+### 1.7.0 — Real Resource Recovery
+
+| ID | Item | To be decided first |
+|---|---|---|
+| S-4201 | Safe handling of finished temporary work folders of AI agents | when a folder counts as finished; provider data stays untouched |
+| S-4202 | Temporary copies of builds | recognition |
+| S-4203 | Safe handling of Git worktrees | uncommitted and unpushed work, sessions in use |
+| S-4204 | The open safety conditions of Next.js cleanup | TD-4029, own review |
+| S-4205 | Unused project dependencies | what "unused" means; offline restore |
+| S-4206 | Feasibility: shut down idle simulators with the user's approval | D-238 says Loadvian never shuts one down |
+| S-4207 | Validate the coordination engine with two real AI agents | clients, projects, measurement |
+| S-4208 | Measurable gain in memory and disk | method, before and after |
+
+### Open items of rc.2
+
+| ID | Item | Priority |
+|---|---|---|
+| TD-4034 | `cleanup prune` and "Remove old records" cover the records of DerivedData and package caches only; those of project build output, reset and runtime removal stay | P3 |
+| TD-4035 | A reset with an unknown end keeps `uncertain` or `no_result` in the history after the user released it | P3 |

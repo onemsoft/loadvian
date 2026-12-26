@@ -5,8 +5,8 @@
   </picture>
 </p>
 
-<p align="center"><strong>Build smarter. Run lighter.</strong><br>The resource manager for AI-powered development.<br>
-A native, local-first macOS app, CLI and MCP server that coordinates simulators, builds and system resources when several AI coding agents work on one Mac.</p>
+<p align="center"><strong>Build smarter. Run lighter.</strong><br>Native macOS resource and simulator management for developers.<br>
+A local-first app, CLI and MCP server for simulators, storage, safe cleanup and system resources, aware of the AI coding tools on your Mac.</p>
 
 <p align="center">
   <a href="https://loadvian.com">loadvian.com</a> ·

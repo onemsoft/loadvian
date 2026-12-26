@@ -164,6 +164,7 @@ docs/production-activation.md §2–5.
 | A build starts during the removal | lock of the build database (Xcode), SwiftPM's own lock file; open file check twice | Next.js: atomic move, then its own lock, programs and open files are checked in the sealed folder; a custom server that shows the project nowhere is not seen |
 | The git index is damaged or replaced so that a tracked folder looks untracked | SHA-1 mandatory, unknown parts refuse, the checksum is bound to the approval (D-436) | someone with the same user rights can write a valid index |
 | An interruption leaves a hold or a half-deleted folder | settled from the durable record by the one reconciler; the rest only with a new approval | – |
+| An irreversible operation leaves no trace, or a false one | the record is on the disk before the command, or nothing starts; the result is on the disk before the hold ends, or the hold stays (D-441) | someone with the same user rights can change or delete the records; they are evidence, no decision reads them |
 | A reset runs beside an isolated service that does not know the leases of this Mac | the release gates count only beside the production service (D-438) | – |
 | The trial options are misused | not in release builds; one exact object; never beside the installed service or inside a user's home as test home | – |
 | A browser helper is wrongly taken for idle | signature and path only give a name; `work_below` still refuses | – |

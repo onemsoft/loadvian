@@ -131,7 +131,7 @@ Secondary filters sit in one compact "More Filters" menu and combine with the ma
 
 ## 6. Reset and runtime removal (M21-E, D-429)
 
-Both are built and **closed** (`CleanupReleaseGate.simulatorReset`, `.runtimeRemoval`). Loadvian never deletes folders of simulators; it only calls Apple's `simctl`.
+Both are open since D-438 (`CleanupReleaseGate.simulatorReset`, `.runtimeRemoval`), only beside the production service. Loadvian never deletes folders of simulators; it only calls Apple's `simctl`.
 
 | | Reset of one simulator | Removal of one runtime |
 |---|---|---|
@@ -141,11 +141,11 @@ Both are built and **closed** (`CleanupReleaseGate.simulatorReset`, `.runtimeRem
 | Bound to | UDID, name, runtime, device type and the list of all other simulators and images; not the size. The state is read again under the hold | image id, build number, bundle, the list of devices and images |
 | After | the same UDID is there and Shutdown; free space measured | the image is gone, every other one is there; free space measured |
 
-`simctl runtime delete` shuts booted simulators down by itself; that is why any booted simulator refuses. The approval is used once and lasts 120 s, counted from the moment the plan is shown for confirmation. If the command does not end clearly, the hold stays. `cleanup recover` and the app then read again and never repeat a command: a runtime that is gone is settled as removed, one that is Ready as not removed; whether a simulator was erased cannot be told from outside, so the user looks and releases it. While a command that names the simulator or image still runs, nothing is settled (D-436).
+`simctl runtime delete` shuts booted simulators down by itself; that is why any booted simulator refuses. The approval is used once and lasts 120 s, counted from the moment the plan is shown for confirmation. If the command does not end clearly, the hold stays. `cleanup recover` and the app then read again and never repeat a command: a runtime that is gone is settled as removed, one that is Ready as not removed; whether a simulator was erased cannot be told from outside, so the user looks and releases it. While a command that names the simulator or image still runs, nothing is settled (D-436). Since D-441 each run has a durable record, written before the command and completed before the hold ends (`docs/storage-cleanup.md` §10.17).
 
 **In the app** the question for one simulator or runtime shows what is lost, needs a checkbox and expires after 120 s. While a gate is closed there is no button.
 
-**Evidence:** synthetic tests (`SimulatorMaintenanceTests`, `CleanupReservationTests`); the reset also on two disposable simulators (V-4008, 2026-12-25, `docs/phases/m21-validation-plans.md`). The real output of `simctl runtime delete --dry-run` was not seen; the parser refuses anything but the one image id. Physical plans: V-4008, V-4009 in `docs/phases/m21-validation-plans.md`.
+**Evidence:** synthetic tests (`SimulatorMaintenanceTests`, `CleanupReservationTests`); physically V-4008 and V-4013 (reset of disposable simulators) and V-4009 (removal of one disposable runtime), all with development builds and an isolated service (`docs/phases/m21-validation-plans.md`). The signed build has done neither.
 
 ## 7. Why a runtime has no action (M21-A)
 

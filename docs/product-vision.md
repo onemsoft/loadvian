@@ -56,3 +56,7 @@ Android emulators, cloud/remote device farms, multi-Mac federation, UI automatio
 ## Positioning and checkpoint
 
 At least six open-source projects shipped simulator leasing for AI agents in late 2026 (`competitive-analysis.md`). Uniqueness is **not claimed**. The bet is that host-wide resource intelligence, pressure-driven admission and native coordination give measurable benefits. The Phase 02 differentiation checkpoint tests this with evidence; if the benefit is not measurable, contributing to an existing MIT project is the fallback (D-001).
+
+## Positioning since 1.6.0 (D-443, 2026-12-26)
+
+**Native macOS resource and simulator management for developers.** Named are only verified capabilities: simulator management and optimization, storage intelligence, safe developer cleanup, resource monitoring, AI workspace awareness. Not claimed: all-in-one, a guaranteed number of gigabytes, a general speed-up. The all-in-one positioning is postponed. Strategy after 1.6.0: first usability and reliability (1.6.1), then more real recovery of disk and memory (1.7.0); both are directions, not approvals.

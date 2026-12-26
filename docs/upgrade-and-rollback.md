@@ -288,3 +288,13 @@ M21 adds three operations to the existing cleanup hold: `reset_simulator`, `dele
 | 1.5.0 CLI → 1.6.0 service | DerivedData cleanup works |
 
 Not tried: the app's windows in a mixed installation; an open reset or runtime removal read by 1.5.0 (same ledger, other operation name).
+
+**Records of rc.2 (D-441).** `artifact-operations/*.json` got the optional field `runs`; the folder `maintenance-operations` is new. The version number of the records is unchanged.
+
+| Reader | What it does |
+|---|---|
+| rc.2 with records of rc.1 | Shows them as `result_not_recorded`, without a time or a size. Recovery works as before. Tested |
+| rc.1 with records of rc.2 | Passes over the new field. Tested with the shape of rc.1 (`testARecordOfRC1IsShownWithoutInventedValues`), not with the signed rc.1 program |
+| 1.4.0, 1.5.0 | Do not know either folder and never read or change them. From the source, still to be tried with the signed programs before the release |
+
+If rc.1 finishes something that rc.2 started, it writes the record without `runs`; the history then shows it as `result_not_recorded`.

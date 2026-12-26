@@ -35,6 +35,8 @@ Phases keep their identifiers and are grouped into milestones. This is a plannin
 | v1.5.0 | Release candidate 1 | – | 1.5.0 | **Source accepted (D-421), signed, installed locally on 2026-12-25 (D-422), not released.** Contains M19 and M20. Composer and SwiftPM caches can be emptied after approval; npm (V-4007 blocked), pip, uv and Yarn 1 stay closed. Not a new milestone. Open: checks by hand, daily use, release. `release/v1.5.0/` |
 | M21 | Storage Recovery & Resource Intelligence | M21 | 1.6.0 | **Development technical acceptance by the PO at `4d922f9` (D-435, 2026-12-25), not a release acceptance.** Implemented in D-423–D-434; independent review and difference review by another model of the same provider, no audit across providers. Optimizing on iOS 27.2 iPhone and iPad (V-2505). Storage map, recovery plan, reasons for refusals, AI helpers in browsers, repeated process check, closed window. Simulator reset, runtime removal and project build output are built and closed. Report: `docs/phases/m21-report.md`; open checks in order: `docs/phases/m21-production-readiness.md` |
 
+Continued: **1.6.0 rc.2** (D-441 to D-443, branch `claude/project-thread-piqvg1`) repairs history, records and texts; rc.1 is not published. Next directions, **not approved for implementation**: 1.6.1 Usability & Reliability, 1.7.0 Real Resource Recovery (`docs/product-backlog.md`, "After 1.6.0").
+
 ## M8 milestones and acceptance criteria (D-167; M8-B restricted by D-171/D-172)
 
 | Milestone | Scope | Acceptance (summary) |

@@ -1,6 +1,8 @@
 # Loadvian 1.6.0
 
-*Candidate. Not released.*
+*Candidate rc.2. Not released.*
+
+**Native macOS resource and simulator management for developers.** Simulator management and optimization, storage intelligence, safe developer cleanup, resource monitoring and AI workspace awareness.
 
 ## What's new
 
@@ -10,6 +12,7 @@
 - **Large open apps that are not offered** are shown with the reason, for example a browser that is connected to Claude or ChatGPT.
 - **Simulator optimization on iOS 27.2** (24B8117), iPhone and iPad, besides iOS 26.5 (23F73) on iPhone.
 - **Build output inside projects**, **resetting one simulator** and **removing one unused runtime**, each after your own approval of exactly that object.
+- **One cleanup history** of everything Loadvian deleted, reset or removed, in the app and in `loadvian cleanup history`. The record is written before anything irreversible starts; without it nothing starts. Unknown stays unknown: no size, time or gain is guessed.
 
 ## What Loadvian can do with each kind of data
 
@@ -31,15 +34,19 @@ Nothing is cleaned automatically, and no AI agent can start any of this.
 - something changed after you approved it, or the approval is older than two minutes
 - a build, a test, a server or another program uses the object, or Loadvian could not find out
 - the project changed within the last hour, Git tracks files in the folder, or it holds something the build tool did not write
-- memory is under pressure (build output)
+- memory is under pressure: **scans of the whole disk, the storage map and the removal of build output do not start** until macOS reports normal memory pressure. The page then shows what is known from before or nothing; it does not queue the scan
 - an agent holds the simulator, or any simulator runs (runtime)
 
 ## Known limits
 
 - **There is no way back.** Before the deletion starts, any doubt puts the folder back. Once it has started, an interruption leaves a part, which Loadvian shows and finishes only after a new approval.
+- **What cannot be undone:** deleting build output, emptying a package cache, erasing a simulator and removing a runtime. Build output and packages are made or downloaded again when a project needs them; the apps, data and accounts inside an erased simulator are lost; a runtime has to be downloaded again.
 - **The size Xcode reports is not the gain.** Two resets freed 0.2 and 0.3 GB where Xcode had reported 4.8 and 5.7 GB; one runtime freed 12.2 GB where it had reported 8.0 GB.
 - Whether an interrupted reset took place cannot be seen from outside. You look and release it.
 - **How reset and runtime removal were tried:** on disposable simulators and one disposable runtime, with a development build and an isolated service. The shipped build beside the production service has not erased a simulator or removed a runtime yet, a real lease as the reason for a refusal was tested automatically only, and an interruption during a runtime removal was not tried on a real one.
+- **Where the sizes were measured:** the resets on disposable iOS 27.2 simulators and the runtime removal on one disposable runtime, with development builds on 2026-12-25, not with this signed build.
+- Resets, runtime removals and project build output cleaned with a test build before rc.2 appear in the history without a result, or not at all.
+- Loadvian does not shut simulators down and does not close programs without you.
 - A terminal or an editor that is open in a project counts as use; its build output is then refused.
 - A new simulator sets itself up after its first start; optimizing it in the first minutes can end as "partly applied". Restoring works.
 - Places that only root or Full Disk Access can read stay "not measured".

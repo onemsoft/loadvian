@@ -2,6 +2,8 @@
 
 **Source accepted (D-440). Signed, notarized, stapled and verified. Installed on the reference Mac on 2026-12-26. Not published.** The DMG below is final: it is installed and published as it is, never rebuilt or changed.
 
+> **Superseded for publication (D-441, 2026-12-26).** The Product Owner decided not to publish rc.1. The artifact stays as it is, unchanged and installed on the reference Mac; rc.2 gets a manifest of its own after its technical acceptance.
+
 | Item | Value |
 |---|---|
 | Version | app, CLI and service 1.6.0; IPC 8; store schema 6 (no migration) |

@@ -363,6 +363,25 @@ Observations:
 - One run on one project and one Xcode build; it is not evidence for other Xcode versions (V-2603).
 - No simulator was used.
 
+### 10.17 One history of every operation (D-441)
+
+`loadvian cleanup history` and "Cleanup history" in the app read the same list (`OperationHistory`), made from three folders of records in `~/Library/Application Support/Loadvian/`:
+
+| Records | Operations | Written by |
+|---|---|---|
+| `cleanup` | DerivedData, unavailable simulators, package caches | unchanged since 1.4.0 |
+| `artifact-operations` | build output inside projects | since rc.2 with one run per attempt: start, end, result, deleted size, free space before and after |
+| `maintenance-operations` | reset, runtime removal | new in rc.2 |
+
+- **Before anything irreversible** the record is on the disk; if it cannot be written, nothing starts (`journal_failed`). **After it** the result is written first and the service is told second. If the result cannot be written, the service is told `uncertain`: the hold stays and `cleanup recover` settles it.
+- **Results** are kept apart: `deleted`, `reset`, `removed`, `refused`, `failed`, `partially_deleted`, `preserved`, `uncertain`, `no_result` (still running, or interrupted), `result_not_recorded` (a record of rc.1, which had no result, time or size; only the date of its file is shown, named as such). A result that recovery finds later carries `settledAt` and no end time.
+- **Sizes** are four separate facts: approved, deleted, reported by Xcode, change of the free space. Nothing is filled in: a reset and a runtime removal never show a deleted size.
+- **"No cleanup is recorded."** appears only when all three folders could be read and are empty. Unreadable records, lists without a record and unreadable folders are counted, and the history says that it is not complete.
+- `cleanup verify <id>` knows every kind. It never confirms a reset, because nobody can tell from outside.
+- The records are evidence, not authority: no approval, hold or gate reads the history.
+
+Limits: resets and runtime removals made with rc.1 or older left no record and are not shown. A reset whose end is unknown keeps `uncertain` or `no_result` after the user releases it. `cleanup prune` removes records of the first folder only (TD-4034).
+
 ## 11. Build output inside projects (M21-F, D-430)
 
 **Open for the candidate of 1.6.0 (D-438).** `CleanupReleaseGate.developerArtifacts` names `swiftpm_build` and `xcode_build`, each on its own evidence from one real project (V-4010, `docs/phases/m21-validation-plans.md`). A kind that is not named is only listed: `--remove` and `--finish` answer `not_released`, and the app shows no button.
