@@ -1,6 +1,6 @@
 # M21: plans for the physical checks
 
-Status: **V-2505 and V-4008 were run on 2026-12-25 with the PO's approval (results below). V-4013 was run on 2026-12-25 as well (result below). V-4009 and V-4010 were run on 2026-12-25 too (results below). V-4012 is by hand and open.** The order is in `docs/phases/m21-production-readiness.md`. Synthetic tests are no physical evidence. Each run needs the Product Owner's approval for the exact object named in it.
+Status: **V-2505 and V-4008 were run on 2026-12-25 with the PO's approval (results below). V-4013 was run on 2026-12-25 as well (result below). V-4009 and V-4010 were run on 2026-12-25 too (results below). V-4012 was done by hand on 2026-12-26, reported by the PO.** The order is in `docs/phases/m21-production-readiness.md`. Synthetic tests are no physical evidence. Each run needs the Product Owner's approval for the exact object named in it.
 
 Common rules: development build, isolated service (`--test-namespace --state-dir --runtime-dir`), normal memory pressure, no other build, evidence written once into a new folder below `build/validation/`, stop at the first unexpected result, no repetition of a failed step without a new approval.
 

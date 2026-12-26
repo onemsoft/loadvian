@@ -17,7 +17,7 @@ Bu belge bir silme, indirme, imza, kurulum veya yayın izni değildir. Yetkiler 
 | 5 | Yetki kararları: her sağlayıcı kendi kanıtıyla | Ürün sahibi | verildi | **beşi de açıldı** (D-438), denetim şartıyla |
 | 6 | Nihai aday SHA | Claude | – | §5 |
 | 7 | Tek tam regresyon ve bağımsız fark denetimi (`4d922f9` ile nihai aday arası, D-437 servis düzeltmesi dahil) | Claude ve ayrı oturum | – | regresyon geçti (§5); denetim bekliyor |
-| 8 | V-2901 ve V-4012: elle arayüz ve erişilebilirlik, nihai adayda | Ürün sahibi | – | bekliyor |
+| 8 | V-2901 ve V-4012: elle arayüz ve erişilebilirlik, nihai adayda | Ürün sahibi | – | yapıldı, 2026-12-26 (ürün sahibi bildirdi) |
 | 9 | İmza, notarization, yerel kurulum | Claude | ayrı ayrı | bekliyor |
 | 10 | V-4011: imzalı ve kurulu nihai adayla uzun kullanım | Ürün sahibi kullanır, Claude ölçer | – | bekliyor |
 
@@ -90,6 +90,6 @@ Bir sağlayıcının başarısı diğerini açmaz. Başarısız olan kapalı kal
 
 **Yeni aday: `456f6c50505f69a770d6eed023c0842f8f95d53e`.** Sonraki commit'ler yalnızca belgedir; yalnızca `30d2f11..456f6c5` farkı incelenir. `0fae368` sonrasında yalnızca uygulama (`Sources/SRMApp`) değişti.
 
-**Açık:** V-2901 ve V-4012 (elle), V-4011 (imzalı ve kurulu adayla), TD-4018 ve TD-4020 (uzun kullanım).
+**Açık:** V-4011 (imzalı ve kurulu adayla), TD-4018 ve TD-4020 (uzun kullanım).
 
 **İkinci bakış (`30d2f11..456f6c5`, 2026-12-26):** teknik kabul GO (açık nokta S-1), sıfırlama, SwiftPM ve Xcode GO, runtime kaldırma CONDITIONAL GO (penceresi gerçek bir runtime ile denenmedi; koşulu olan sürüm notu yerine getirildi), Next.js kapalı, imza hazırlığı tek paketleme için GO. S-1 = V-4014, yayından önce. Pencere denemesinin ekran görüntüleri denetimden sonra `build/validation-m21/window-r3/screens/` altına kopyalandı (yerel).

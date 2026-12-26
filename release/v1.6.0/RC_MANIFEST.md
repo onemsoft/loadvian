@@ -44,8 +44,8 @@ Every run needs the user's own approval.
 | Physical trials | V-4009, V-4010, V-4013 and the approval window, with development builds and an isolated service (`docs/phases/m21-validation-plans.md`, `docs/phases/m21-production-readiness.md` §5) |
 | Installation on the reference Mac | done 2026-12-26 on the Product Owner's instruction (see "Installation record") |
 | V-4014 (S-1), window of the installed signed build | **passed** 2026-12-26: `.build/out` of a SwiftPM and `dd/Build` of an Xcode project made for this (62 and 301 files) deleted beside the production service, each after its own approval; the result was shown, the other 9 files identical by SHA-256, the SwiftPM project built again, nothing open in `cleanup recover`. The Product Owner chose the folder in the macOS panel, Claude pressed the rest |
-| V-4011 | open |
-| Checks by hand (V-2901, V-4012) | open ([list, Turkish](../../docs/phases/v1.6.0-manual-checklist.md)) |
+| V-4011 | open. A first reading on 2026-12-26, 11 h after the start with sleep in between, **window open**: app 0.8 % of one core and 114 MB, service 0.3 % and 6.8 MB (one sample of 60 s). The closed window was not measured |
+| Checks by hand (V-2901, V-4012) | done 2026-12-26, reported by the Product Owner as a whole, without findings ([list, Turkish](../../docs/phases/v1.6.0-manual-checklist.md)) |
 | Publication | open, on the Product Owner's instruction. `loadvian.acceptedCommit` is set by the PO only |
 
 ## Known limitations
@@ -63,6 +63,6 @@ Every run needs the user's own approval.
 | Install | DMG checksum matched; the installed app is identical to the one in the DMG; `codesign` and `spctl` (Notarized Developer ID) passed |
 | Service | `loadviand 1.6.0 protocol 8`, default namespace, mode normal, schema v6, no migration |
 | Data | Row counts identical except the start itself (`daemon_instances` 25 → 26, `audit_events` 183 → 184); activation still off; settings unchanged |
-| Not checked | The checks by hand (V-2901, V-4012), long use (V-4011) |
+| Not checked at installation | The checks by hand (V-2901, V-4012; done later the same day), long use (V-4011) |
 
 Way back: quit, move 1.6.0 away, put 1.5.0 back. The store has the same schema, so the backup is not needed. First let `loadvian cleanup recover` show nothing open (`docs/upgrade-and-rollback.md` §14).

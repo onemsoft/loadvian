@@ -489,7 +489,7 @@ Recorded from the Product Owner's request; they belong to M8-D and later safety 
 
 | ID | Item | P |
 |---|---|---|
-| V-2901 | By hand in the running app, EN and TR: VoiceOver order, full keyboard use, Reduce Motion, Increase Contrast, the approval sheets with a real preview. M13 checked them by code and by screenshots with synthetic data **v1.5.0:** still open; list for the Product Owner in `docs/phases/v1.5.0-install-report.md` | P0, M14 |
+| V-2901 | By hand in the running app, EN and TR: VoiceOver order, full keyboard use, Reduce Motion, Increase Contrast, the approval sheets with a real preview. M13 checked them by code and by screenshots with synthetic data **v1.5.0:** still open; list for the Product Owner in `docs/phases/v1.5.0-install-report.md` **v1.6.0, 2026-12-26:** the Product Owner reported the whole list `docs/phases/v1.6.0-manual-checklist.md` as done on the installed signed build, without findings | Done |
 | V-2902 | CPU and memory of the signed release build on the open Overview and with only the menu bar; M13 compared debug builds in short runs **Measured on the installed signed 1.5.0, 2026-12-25:** `docs/benchmarks/v1.5.0-signed-performance.md`; finding TD-4020 | Done |
 | S-2901 | The sidebar selection uses the system accent color, because the app has no accent color asset | P2 |
 | S-2902 | A sidebar row can stay bold after the page was left (seen in the showcase with Settings) | P2 |
@@ -596,8 +596,8 @@ Accepted as a development version at `4d922f9` (D-435). Order of the open checks
 | V-4008 | Reset of one disposable simulator with the real `simctl erase` | **Passed 2026-12-25** on an iPhone and an iPad, with the limits named in `docs/phases/m21-validation-plans.md`. The gate stays closed |
 | V-4009 | Removal of one disposable runtime. Needs its own approval and a runtime that nobody needs; never iOS 26.5 | Open, same plan |
 | V-4010 | One real project per kind, as fresh clones in a test home: SwiftPM, Xcode, Next.js. One PO approval each | Prepared, `docs/phases/m21-validation-plans.md` |
-| V-4011 | Closed window after hours of ordinary use, signed build | Open |
-| V-4012 | Closing and opening the window by hand from the menu bar panel, the Dock and the Window menu; VoiceOver and keyboard on the map and the runtime card | Open, with V-2901 |
+| V-4011 | Closed window after hours of ordinary use, signed build | Open. A first reading on 2026-12-26, 11 h after the start with sleep in between, **window open**: app 0.8 % of one core and 114 MB, service 0.3 % and 6.8 MB (one sample of 60 s). The closed window was not measured |
+| V-4012 | Closing and opening the window by hand from the menu bar panel, the Dock and the Window menu; VoiceOver and keyboard on the map and the runtime card | Done 2026-12-26, reported by the Product Owner with V-2901 |
 | V-4013 | Reset through the real command and the open optimization steps on two disposable iOS 27.2 simulators | **CONDITIONAL PASS 2026-12-25 (PO)**, `docs/phases/m21-validation-plans.md`; late code and real lease only by automated tests |
 | V-4014 | S-1 of the second look: with the installed signed build, delete one SwiftPM and one Xcode build folder made for this purpose through the app window | **PASS 2026-12-26 (PO approved)**, `release/v1.6.0/RC_MANIFEST.md` |
 | TD-4021 | **Closed in the source by D-436, not yet reviewed.** Approval in app and CLI for reset, runtime removal and project build output (no button while a gate is closed); interrupted operations are settled by `CleanupReconciler`; a partly deleted folder is finished with a new approval. The physical part is V-4009, V-4010 and V-4013 | Review with the final candidate |
