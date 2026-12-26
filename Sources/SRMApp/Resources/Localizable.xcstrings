@@ -28907,13 +28907,166 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Records that could not be read: %@"
+            "value": "Records that could not be read: %@. This history is not complete."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Okunamayan kayıt: %@"
+            "value": "Okunamayan kayıt: %@. Bu geçmiş eksiktir."
+          }
+        }
+      }
+    },
+    "cleanup.history.kind.delete_developer_artifact": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build output in a project"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proje içindeki derleme çıktısı"
+          }
+        }
+      }
+    },
+    "cleanup.history.kind.reset_simulator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator reset"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör sıfırlama"
+          }
+        }
+      }
+    },
+    "cleanup.history.kind.delete_simulator_runtime": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime removal"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime kaldırma"
+          }
+        }
+      }
+    },
+    "cleanup.history.started": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "started %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "başlangıç %@"
+          }
+        }
+      }
+    },
+    "cleanup.history.settled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "interrupted; Loadvian found out the result later, %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yarıda kaldı; Loadvian sonucu daha sonra belirledi, %@"
+          }
+        }
+      }
+    },
+    "cleanup.history.recordWritten": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "time and size were not recorded; record file of %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zaman ve boyut kaydedilmedi; kayıt dosyasının tarihi %@"
+          }
+        }
+      }
+    },
+    "cleanup.history.reported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode reported %@ before; this is not the gain"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode önceden %@ bildirdi; bu, kazanç değildir"
+          }
+        }
+      }
+    },
+    "cleanup.history.unreadableFolders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record folders that could not be read: %@. This history is not complete."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okunamayan kayıt klasörü: %@. Bu geçmiş eksiktir."
+          }
+        }
+      }
+    },
+    "approve.result.unsaved.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The operation has ended, but its record could not be written. Conflicting work waits until this is settled on the Storage page."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlem sona erdi, ancak kaydı yazılamadı. Bu, Depolama sayfasında sonuçlandırılana kadar çakışan işler bekler."
           }
         }
       }
@@ -39237,6 +39390,74 @@
         }
       }
     },
+    "cleanup.outcome.reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sıfırlandı"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldırıldı"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.no_result": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No result recorded"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç kaydı yok"
+          }
+        }
+      }
+    },
+    "cleanup.outcome.result_not_recorded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ended, result not recorded"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sona erdi, sonucu kaydedilmedi"
+          }
+        }
+      }
+    },
     "cleanup.code.rest_left": {
       "extractionState": "manual",
       "localizations": {
@@ -40558,7 +40779,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Akıllı İyileştirme'yi bu hedefle aç"
+            "value": "Akıllı Optimizasyon'u bu hedefle aç"
           }
         }
       }
@@ -40694,7 +40915,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Akıllı İyileştirme'de, her seferinde onayınızla."
+            "value": "Akıllı Optimizasyon'da, her seferinde onayınızla."
           }
         }
       }
@@ -40898,7 +41119,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yol: Akıllı İyileştirme."
+            "value": "Yol: Akıllı Optimizasyon."
           }
         }
       }
@@ -41906,6 +42127,23 @@
         }
       }
     },
+    "approve.result.unsaved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result could not be saved"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonuç kaydedilemedi"
+          }
+        }
+      }
+    },
     "approve.artifacts.title": {
       "extractionState": "manual",
       "localizations": {
@@ -42565,6 +42803,159 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu Mac’in belleği baskı altında. Daha sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "approve.reason.journal_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The record could not be saved, so nothing was started."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıt saklanamadığı için hiçbir şey başlatılmadı."
+          }
+        }
+      }
+    },
+    "approve.reason.state_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something changed since the check. Nothing was started."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denetimden sonra bir şey değişti. Hiçbir şey başlatılmadı."
+          }
+        }
+      }
+    },
+    "approve.reason.command_not_started": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple’s command could not be started. Nothing was changed."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple’ın komutu başlatılamadı. Hiçbir şey değiştirilmedi."
+          }
+        }
+      }
+    },
+    "approve.reason.command_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple’s command reported an error."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple’ın komutu bir hata bildirdi."
+          }
+        }
+      }
+    },
+    "approve.reason.simulator_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afterwards the simulator was not as expected."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simülatör işlemden sonra beklenen durumda değildi."
+          }
+        }
+      }
+    },
+    "approve.reason.other_simulator_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another simulator was missing afterwards."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlemden sonra başka bir simülatör eksikti."
+          }
+        }
+      }
+    },
+    "approve.reason.something_else_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another simulator or runtime was missing afterwards."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşlemden sonra başka bir simülatör veya runtime eksikti."
+          }
+        }
+      }
+    },
+    "approve.reason.size_grew": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode reported a larger size afterwards."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode işlemden sonra daha büyük bir boyut bildirdi."
+          }
+        }
+      }
+    },
+    "approve.reason.still_listed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode still listed the runtime."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode runtime’ı hâlâ listeliyordu."
           }
         }
       }

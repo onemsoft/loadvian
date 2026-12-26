@@ -1,6 +1,7 @@
 import AdvisorKit
 @testable import HostIntelKit
 import PolicyKit
+import ProviderKit
 import SRMCore
 import StorageKit
 import XCTest
@@ -426,6 +427,16 @@ final class AdvisorEngineTests: XCTestCase {
         let rt = try only(.runtimesUnreferenced) { $0.runtimes?.withoutDevice = [.init(id: "r", name: "iOS 26.5", reportedBytes: nil)]; $0.simulators?.runtimeIDs = ["r"] }
         XCTAssertEqual(evidence(rt, .reportedSize)?.kind, .unknown)
         XCTAssertTrue(rt.limitations.contains(.runtimeMayBeNeeded))
+        XCTAssertEqual(rt.action.reasons, [.notDoneByLoadvian])
+        let open = try only(.runtimesUnreferenced) { $0.runtimes?.withoutDevice = [.init(id: "r", name: "iOS 18", reportedBytes: nil)]; $0.simulators?.runtimeIDs = ["r"]; $0.runtimeRemovable = true }
+        XCTAssertEqual(open.action.reasons, [.needsApproval])
+        // One that Loadvian needs itself is not proposed: it would refuse to remove it.
+        func model(_ build: String) -> RuntimeDependencyModel {
+            RuntimeDependencyResolver.resolve(inventory: SimulatorInventory(runtimes: [SimulatorRuntime(identifier: "r", name: "iOS", platform: nil, version: nil, buildVersion: build, availability: .available, isInternal: nil)],
+                                                                            deviceTypes: [], devices: [], issues: [], isPartial: false, source: "t", collectedAt: SystemClock().now()), images: [])
+        }
+        XCTAssertEqual(RuntimeFacts.make(model("22A1"), at: now).withoutDevice.count, 1)
+        XCTAssertEqual(RuntimeFacts.make(model(try XCTUnwrap(OptimizationCompatibility.requiredBuilds.first)), at: now).withoutDevice, [])
     }
 
     /// The runtime overview may be hours older than the device list.

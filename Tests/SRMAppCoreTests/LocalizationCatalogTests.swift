@@ -73,6 +73,19 @@ final class LocalizationCatalogTests: XCTestCase {
         for k in keys { XCTAssertNotNil(c[k], k) }
     }
 
+    /// D-441: every result and kind the merged history can show, in both languages, and one Turkish name for Smart Optimize.
+    func testTheHistoryIsLocalized() throws {
+        let c = try catalog()
+        let outcomes: [CleanupOutcome] = [.movedToTrash, .deleted, .refused, .failed, .cancelled, .uncertain, .preserved, .partiallyDeleted]
+        var keys = (outcomes.map(\.rawValue) + ["nothing_removed", "reset", "removed", "no_result", "result_not_recorded"]).map { "cleanup.outcome.\($0)" }
+        keys += [CleanupReservationOperation.deleteDeveloperArtifact, .resetSimulator, .deleteSimulatorRuntime].map { "cleanup.history.kind.\($0.rawValue)" }
+        keys += ["journal_failed", "state_changed", "command_not_started", "command_failed", "simulator_changed", "other_simulator_missing", "something_else_missing", "size_grew", "still_listed"].map { "approve.reason.\($0)" }
+        for k in keys { XCTAssertNotNil(c[k]?["en"], k); XCTAssertNotNil(c[k]?["tr"], k) }
+        XCTAssertNotEqual(c["cleanup.outcome.no_result"]?["tr"], c["cleanup.outcome.uncertain"]?["tr"])
+        let name = try XCTUnwrap(c["smart.title"]?["tr"])
+        for (k, v) in c where v["en"]?.contains("Smart Optimize") == true { XCTAssertTrue(v["tr"]?.contains(name) == true, k) }
+    }
+
     /// M11: the app shows the advisor's English texts, translated; codes of other modules have their own keys.
     func testAdvisorTextsAreTheCatalogTexts() throws {
         let c = try catalog()

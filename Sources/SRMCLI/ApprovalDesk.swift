@@ -69,7 +69,8 @@ public struct ApprovalDesk: Sendable {
     public static func live(_ deps: CLIDependencies, coordination: DaemonCleanupCoordination, testHome: CleanupTestHome?, approvals: SingleUseApprovals) async -> ApprovalDesk? {
         guard let env = deps.storage else { return nil }
         return ApprovalDesk(
-            maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: deps.commandRunner, storage: env), coordination: coordination, gate: .current(service: await coordination.service())),
+            maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: deps.commandRunner, storage: env), coordination: coordination, gate: .current(service: await coordination.service()),
+                                              journal: MaintenanceJournal(home: testHome?.path ?? env.resolver.homeDirectory)),
             artifacts: ArtifactCleanup(guardian: await ArtifactCLI.guardian(deps), coordination: coordination, journal: ArtifactJournal(home: testHome?.path ?? env.resolver.homeDirectory), gate: .current(testHome: testHome), calm: { env.pressure() == .normal }),
             approvals: approvals)
     }

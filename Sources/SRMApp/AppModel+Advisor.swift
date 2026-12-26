@@ -73,6 +73,7 @@ extension AppModel {
         i.volume = volume.map { .make(at: $0.collectedAt, important: $0.importantUsageBytes, available: $0.availableBytes) }
         if daemonObserved { i.coordination = coordinationFacts }
         i.cleanupExecutable = cleanupExecutionEnabled
+        i.runtimeRemovable = maintenanceOffer.runtimeRemoval
         if let inv = shownDeveloperStorage {
             let context = cleanupContext
             let key = AdviceFactsCache.StorageKey(snapshot: inv.snapshotID, context: context)

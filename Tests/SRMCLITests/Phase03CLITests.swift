@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import IPCKit
 import ResourceKit
 @testable import SRMCLI
 import SRMCore
@@ -210,6 +211,18 @@ final class Phase03CLITests: XCTestCase {
                                                  "--category", "xcode-caches"]).get().options.categories,
                        ["simulator-logs", "xcode-caches"])
         XCTAssertTrue(SRMCommandLine.helpText.contains("storage plan"))
+    }
+
+    /// D-441: the texts follow the gate and what optimization really does.
+    func testTheTextsSayWhatThisVersionDoes() async {
+        for args in [["storage", "summary"], ["storage", "runtimes"]] {
+            let t = await run(args).stdout
+            XCTAssertFalse(t.lowercased().contains("removal disabled") || t.contains("removal is disabled"), t)
+            if args[1] == "runtimes" { XCTAssertEqual(t.contains("maintenance remove-runtime"), CleanupReleaseGate.runtimeRemoval) }
+        }
+        let help = SRMCommandLine.helpText
+        XCTAssertFalse(help.contains("restarts a running simulator"))
+        XCTAssertFalse(help.contains("removal disabled"))
     }
 
     func testUsageExitCode() async {

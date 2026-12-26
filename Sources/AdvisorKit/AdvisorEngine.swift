@@ -365,7 +365,9 @@ public enum AdvisorEngine {
                     [.init(.runtimeCount, .measured, .count(unused.count)),
                      .bytes(.reportedSize, .reported, sizes.count == unused.count ? StorageInventoryBuilder.saturatingSum(sizes) : nil)],
                     ExpectedBenefit(.freeSpaceUnknown), [.runtimeMayBeNeeded, .reportedNotMeasured],
-                    RecommendedAction(.reviewSimulator, .simulators, .reviewOnly, [.notDoneByLoadvian], command: "loadvian storage runtimes"),
+                    !i.demo && i.runtimeRemovable
+                        ? RecommendedAction(.reviewSimulator, .simulators, .available, [.needsApproval], command: "loadvian storage runtimes")
+                        : RecommendedAction(.reviewSimulator, .simulators, .reviewOnly, [.notDoneByLoadvian], command: "loadvian storage runtimes"),
                     subjects: unused.map { .init(id: $0.id, name: $0.name) })
             }
         }

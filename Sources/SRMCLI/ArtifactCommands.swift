@@ -178,6 +178,7 @@ enum ArtifactCLI {
             case .refused("approval_invalid"): return refuse("approval_invalid", "The approval is older than \(Int(SingleUseApprovals.seconds)) seconds. Nothing was deleted. Run the command again.")
             case .refused(let c): return refuse(c, "Nothing was deleted. The folder is where it was.")
             case .partial(let c, let l): return refuse("partial", "Something is left (\(c)) in \(l). See: loadvian artifacts --leftovers")
+            case .uncertain("journal_failed"): return refuse("uncertain", "The removal has ended, but its result could not be saved. Run: loadvian cleanup recover")
             case .uncertain(let c): return refuse("uncertain", "The result is not known (\(c)). Run: loadvian cleanup recover")
             }
         }

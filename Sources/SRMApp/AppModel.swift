@@ -186,9 +186,10 @@ final class AppModel {
     /// Goal of the run that gave `cleanupResults`.
     var cleanupRunGoal: UInt64?
     var cleanupResults: [CleanupItemResult] = []
-    var cleanupHistory: [CleanupItemResult] = []
+    var cleanupHistory: [OperationHistory.Entry] = []
     /// Records that could not be read (shown, never hidden).
     var cleanupHistoryUnreadable = 0
+    var cleanupHistoryUnreadableFolders = 0
     /// What interrupted removals left; deleting it needs a new approval.
     var cleanupLeftovers: [CleanupCandidate] = []
     /// Staging folders that are not what the recorded operation left. Loadvian does not touch them.

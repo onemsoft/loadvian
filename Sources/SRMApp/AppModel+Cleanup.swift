@@ -263,7 +263,7 @@ extension AppModel {
         guard !Showcase.isActive else { return }
         let journal = Self.cleanupJournal
         Task {
-            let (all, left, unrecognized, artifacts) = await Task.detached(priority: .utility) {
+            let (history, left, unrecognized, artifacts) = await Task.detached(priority: .utility) {
                 let all = journal.all()
                 let system = Self.cleanupSystem()
                 var left: [CleanupCandidate] = []
@@ -277,10 +277,13 @@ extension AppModel {
                     case .failure: break
                     }
                 }
-                return (all, left, unrecognized, ArtifactCleanup.leftovers(home: Self.cleanupResolver.homeDirectory))
+                let home = Self.cleanupResolver.homeDirectory
+                return (OperationHistory.read(cleanup: journal, artifacts: ArtifactJournal(home: home), maintenance: MaintenanceJournal(home: home)), left, unrecognized,
+                        ArtifactCleanup.leftovers(home: home))
             }.value
-            self.cleanupHistory = all.records.compactMap(\.result)
-            self.cleanupHistoryUnreadable = all.unreadable
+            self.cleanupHistory = history.entries
+            self.cleanupHistoryUnreadable = history.unreadable
+            self.cleanupHistoryUnreadableFolders = history.unreadableFolders
             self.cleanupLeftovers = left
             self.cleanupUnrecognized = unrecognized
             self.artifactLeftovers = artifacts

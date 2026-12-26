@@ -18,7 +18,7 @@ enum MaintenanceCLI {
     }
 
     static func run(_ arguments: [String], _ deps: CLIDependencies, system injected: (any MaintenanceSystem)? = nil, coordination injectedCoordination: (any MaintenanceCoordination)? = nil,
-                    gate injectedGate: MaintenanceGate? = nil, standstill: () -> Result<ProductionStandstill, ProductionStandstill.Problem> = { ProductionStandstill.acquire() }, approvals: SingleUseApprovals = SingleUseApprovals(), confirm: (String) -> Bool = { ProductionCLI.confirm($0, approve: true) }) async -> CLIOutput {
+                    gate injectedGate: MaintenanceGate? = nil, journal injectedJournal: MaintenanceJournal? = nil, standstill: () -> Result<ProductionStandstill, ProductionStandstill.Problem> = { ProductionStandstill.acquire() }, approvals: SingleUseApprovals = SingleUseApprovals(), confirm: (String) -> Bool = { ProductionCLI.confirm($0, approve: true) }) async -> CLIOutput {
         var execute = false
         var trial: MaintenanceGate.RuntimeTrial?
         var words: [String] = []
@@ -64,7 +64,12 @@ enum MaintenanceCLI {
         }
         let gate: MaintenanceGate
         if let injectedGate { gate = injectedGate } else { gate = .current(service: await live.service(), trialRuntime: trial) }
-        let service = SimulatorMaintenance(system: injected ?? LiveMaintenanceSystem(runner: deps.commandRunner, storage: storage), coordination: injectedCoordination ?? live, gate: gate)
+        // A mocked Mac never writes among the user's records.
+        let journal: MaintenanceJournal
+        if let injectedJournal { journal = injectedJournal } else if injected != nil { journal = MaintenanceJournal(folder: URL(fileURLWithPath: "/dev/null/none")) } else {
+            journal = records(of: await live.service(), socket: p.socket ?? deps.socketPath(), storage)
+        }
+        let service = SimulatorMaintenance(system: injected ?? LiveMaintenanceSystem(runner: deps.commandRunner, storage: storage), coordination: injectedCoordination ?? live, gate: gate, journal: journal)
         let name = "maintenance " + words[1]
         let plan = await service.plan(operation)
         let released = gate.permits(plan)
@@ -86,8 +91,15 @@ enum MaintenanceCLI {
         case .refused("approval_invalid"): return refuse("approval_invalid", "The approval is older than \(Int(SingleUseApprovals.seconds)) seconds. Nothing was started. Run the command again.")
         case .refused(let c): return refuse(c, "Nothing was started.")
         case .notChanged(let c): return refuse(c, "The command failed. Xcode still lists the same.")
+        case .uncertain("journal_failed"): return refuse("uncertain", "The command has ended, but its result could not be saved. Loadvian keeps the simulator reserved until this is settled: loadvian cleanup recover.")
         case .uncertain(let c): return refuse("uncertain", "The result is not known (\(c)). Loadvian keeps the simulator reserved until this is settled: loadvian cleanup recover.")
         }
+    }
+
+    /// An isolated service has its records beside it, like a marked test home; the user's own hold only what the installed service did.
+    static func records(of service: CleanupServiceState?, socket: String, _ storage: StorageEnvironment) -> MaintenanceJournal {
+        if service?.namespace == .test { return MaintenanceJournal(home: (socket as NSString).deletingLastPathComponent) }
+        return MaintenanceJournal(home: storage.resolver.homeDirectory)
     }
 
     static func usage(_ m: String) -> CLIOutput { CLIOutput(exitCode: .usage, stderr: "loadvian: \(m)\n") }

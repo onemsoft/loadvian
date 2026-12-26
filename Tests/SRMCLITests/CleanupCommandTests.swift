@@ -224,6 +224,34 @@ final class CleanupCommandTests: XCTestCase {
         XCTAssertEqual((history.1["operations"] as? [[String: Any]])?.count, 1)
     }
 
+    /// D-441: the command and the app read the same list, in which every kind of operation is.
+    func testTheHistoryHoldsEveryKindOfOperation() async throws {
+        let (_, data, _) = try await cli(["run", Self.dd])
+        let own = try XCTUnwrap((data["result"] as? [String: Any])?["operationID"] as? String)
+        let records = MaintenanceJournal(home: home), simulators = SimulatorMaintenanceTests.System(.init(devices: [], images: []), ManualClock())
+        let plan = MaintenancePlan(operation: .reset(udid: SimulatorMaintenanceTests.udid), device: .init(udid: SimulatorMaintenanceTests.udid, name: "Demo", runtime: "r", deviceType: nil), runtime: nil,
+                                   otherDevices: [], otherImages: [], blockers: [], runtimeBlockers: [], reportedBytes: 9, losesAppData: true)
+        var reset = MaintenanceRecord(plan, hold: "cln_r", at: Date())
+        reset.run.outcome = .deleted
+        XCTAssertTrue(records.save(reset))
+        var c = try context()
+        c.settlers = CleanupSettlers(maintenance: SimulatorMaintenance(system: simulators, coordination: SimulatorMaintenanceTests.Service(), gate: .init(reset: false, runtimeRemoval: false), journal: records),
+                                     artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: ArtifactCleanupTests.Fake(), journal: ArtifactJournal(home: home), calm: { false }))
+        let shown = try await cli(["history"], c)
+        let entries = try XCTUnwrap(shown.1["entries"] as? [[String: Any]])
+        XCTAssertEqual(entries.compactMap { $0["id"] as? String }, ["cln_r", own])
+        XCTAssertEqual(entries.compactMap { $0["result"] as? String }, ["reset", "deleted"])
+        XCTAssertEqual((shown.1["operations"] as? [[String: Any]])?.count, 1, "the older field keeps its meaning")
+        let app = OperationHistory.read(cleanup: journal, artifacts: ArtifactJournal(home: home), maintenance: records)
+        XCTAssertEqual(app.entries.map(\.id), ["cln_r", own])
+        XCTAssertEqual(app.entries.map(\.result), ["reset", "deleted"])
+        let verified = try await cli(["verify", "cln_r"], c)
+        XCTAssertEqual(verified.0, .partial, "a reset cannot be confirmed from outside")
+        XCTAssertEqual((verified.1["operation"] as? [String: Any])?["result"] as? String, "reset")
+        let known = try await cli(["verify", own], c)
+        XCTAssertEqual(known.0, .success)
+    }
+
     func testAChangeWhileTheUserReadsTheConfirmationRefuses() async throws {
         // A new file is a use of the project right now; one with an old date is still a change.
         for (date, code) in [(Date(), "project_active"), (Date(timeIntervalSinceNow: -5 * 86_400), "changed_since_review")] {

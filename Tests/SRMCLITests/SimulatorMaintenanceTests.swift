@@ -79,11 +79,16 @@ final class SimulatorMaintenanceTests: XCTestCase {
             /// Answers before the list of simulators of the service is up to date.
             var early: [LeaseReasonCode] = []
             var log: [String] = []
+            /// What the record on the disk said when the service was asked: an outcome, `none`, or nil without a record.
+            var atBegin: String?
+            var atFinish: String?
         }
         let state = Mutex(State())
+        let records: MaintenanceJournal?
         /// Runs while the hold exists and before the command: what other programs may do in between.
         let onReserve: @Sendable () -> Void
-        init(onReserve: @escaping @Sendable () -> Void = {}) { self.onReserve = onReserve }
+        init(records: MaintenanceJournal? = nil, onReserve: @escaping @Sendable () -> Void = {}) { (self.records, self.onReserve) = (records, onReserve) }
+        private func recorded(_ id: String) -> String? { records?.load(id).map { $0.run.outcome?.rawValue ?? "none" } }
 
         func reserve(_ o: MaintenanceOperation, planID: String) async -> Result<CleanupReservation, CleanupReservationRefusal> {
             if let r = state.withLock({ $0.early.isEmpty ? $0.refusal : $0.early.removeFirst() }) { return .failure(.init(code: r)) }
@@ -93,11 +98,11 @@ final class SimulatorMaintenanceTests: XCTestCase {
         }
         func begin(_ r: CleanupReservation, identity: CleanupIdentityRecord?) async -> Result<CleanupReservation, CleanupReservationRefusal> {
             if let c = state.withLock({ $0.beginRefusal }) { return .failure(.init(code: c)) }
-            state.withLock { $0.log.append("begin") }
+            state.withLock { ($0.atBegin) = recorded(r.id); $0.log.append("begin") }
             return .success(r)
         }
         func finish(_ id: String, outcome: CleanupFinishOutcome, reason: String?) async -> CleanupReportAck {
-            state.withLock { $0.log.append(outcome.rawValue) }
+            state.withLock { $0.atFinish = recorded(id); $0.log.append(outcome.rawValue) }
             return .acknowledged
         }
         func facts(udid: String?) async -> CoordinationFacts { state.withLock { $0.facts } }
@@ -113,12 +118,20 @@ final class SimulatorMaintenanceTests: XCTestCase {
     }
 
     let clock = ManualClock()
+    let home = NSTemporaryDirectory() + "mnt-" + UUID().uuidString.prefix(8)
+    var records: MaintenanceJournal { MaintenanceJournal(home: home) }
+
+    override func tearDown() {
+        chmod(records.folder.path, 0o700)
+        try? FileManager.default.removeItem(atPath: home)
+    }
+
     let reset = MaintenanceOperation.reset(udid: udid)
     let removal = MaintenanceOperation.removeRuntime(imageID: image)
     var mac = Mac(devices: [device(), device(other, name: "Mine", state: .shutdown)], images: [runtime(image, oldRuntime, "A"), runtime(image2, newRuntime, "B")])
 
     func service(_ system: System, _ holds: Service = Service(), gate: MaintenanceGate = .init(reset: true, runtimeRemoval: true), required: Set<String> = []) -> SimulatorMaintenance {
-        SimulatorMaintenance(system: system, coordination: holds, gate: gate, requiredBuilds: required)
+        SimulatorMaintenance(system: system, coordination: holds, gate: gate, journal: records, requiredBuilds: required)
     }
 
     func run(_ s: SimulatorMaintenance, _ o: MaintenanceOperation, after: (() -> Void)? = nil) async throws -> MaintenanceOutcome {
@@ -189,7 +202,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
         let gate = MaintenanceGate(reset: true, runtimeRemoval: true)
         for (wait, code) in [(SingleUseApprovals.seconds + 1, nil), (SingleUseApprovals.seconds - 1, .success)] as [(Double, ExitCode?)] {
             let (system, holds) = (System(mac, clock), Service())
-            let out = await MaintenanceCLI.run(["maintenance", "reset", Self.udid, "--execute", "--json"], .live(), system: system, coordination: holds, gate: gate,
+            let out = await MaintenanceCLI.run(["maintenance", "reset", Self.udid, "--execute", "--json"], .live(), system: system, coordination: holds, gate: gate, journal: records,
                                                approvals: SingleUseApprovals(clock: clock)) { _ in
                 self.clock.advance(seconds: wait)
                 return true
@@ -211,7 +224,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
         for words in [["reset", Self.udid], ["remove-runtime", Self.image]] {
             let (system, holds) = (System(mac, clock), Service())
             let asked = Mutex(0)
-            let out = await MaintenanceCLI.run(["maintenance"] + words + ["--execute", "--json"], .live(), system: system, coordination: holds, gate: gate,
+            let out = await MaintenanceCLI.run(["maintenance"] + words + ["--execute", "--json"], .live(), system: system, coordination: holds, gate: gate, journal: records,
                                                approvals: SingleUseApprovals(clock: clock)) { _ in
                 asked.withLock { $0 += 1 }
                 return false
@@ -315,7 +328,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
     func testTheRuntimeOfTheVerifiedOptimizationStays() async {
         var m = mac
         m.images = [Self.runtime(Self.image, "com.apple.CoreSimulator.SimRuntime.iOS-26-5", "23F73"), Self.runtime(Self.image2, Self.newRuntime, "B")]
-        let p = await SimulatorMaintenance(system: System(m, clock), coordination: Service(), gate: .init(runtimeRemoval: true)).plan(removal)
+        let p = await SimulatorMaintenance(system: System(m, clock), coordination: Service(), gate: .init(runtimeRemoval: true), journal: records).plan(removal)
         XCTAssertEqual(p.runtimeBlockers, [.requiredByLoadvian])
     }
 
@@ -458,6 +471,113 @@ final class SimulatorMaintenanceTests: XCTestCase {
             XCTAssertEqual(system.changes, [])
             XCTAssertEqual(holds.log, [])
         }
+    }
+
+    // MARK: - Records (D-441)
+
+    func testEveryEndIsWrittenBeforeTheHoldEnds() async throws {
+        typealias Case = (MaintenanceOperation, MaintenanceCommandResult, @Sendable (inout Mac) -> Void, String, String?, String)
+        let cases: [Case] = [
+            (reset, .succeeded(""), { $0.free = 9_000 }, "reset", nil, "completed"),
+            (reset, .failed("no"), { _ in }, "uncertain", "command_failed", "uncertain"),
+            (reset, .notStarted, { _ in }, "refused", "command_not_started", "not_started"),
+            (removal, .succeeded(""), { $0.images?.removeFirst() }, "removed", nil, "completed"),
+            (removal, .failed("no"), { _ in }, "failed", "command_failed", "not_started"),
+            (removal, .succeeded(""), { _ in }, "uncertain", "still_listed", "uncertain"),
+        ]
+        for (n, (operation, command, effect, result, code, told)) in cases.enumerated() {
+            var m = mac
+            (m.command, m.effect) = (command, effect)
+            let holds = Service(records: records)
+            _ = try await run(service(System(m, clock), holds), operation)
+            let e = try XCTUnwrap(history().entries.first), record = try XCTUnwrap(records.load("c1"))
+            XCTAssertEqual([e.result, e.code, e.kind], [result, code, operation.hold.rawValue], "\(n)")
+            XCTAssertEqual(holds.log.last, told, "\(n)")
+            XCTAssertEqual(holds.state.withLock { $0.atBegin }, "none", "\(n): recorded, without a result, before the command")
+            XCTAssertEqual(holds.state.withLock { $0.atFinish }, record.run.outcome?.rawValue, "\(n): the result was on the disk when the service was told")
+            XCTAssertEqual(e.observedFreeDelta, n == 0 ? 8_900 : n == 3 ? 0 : nil, "\(n)")
+            XCTAssertNil(e.removal, "\(n): Loadvian counted nothing, so it claims nothing")
+        }
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: records.folder.path + "/c1.json")[.posixPermissions] as? Int, 0o600)
+    }
+
+    func history() -> OperationHistory { OperationHistory.read(cleanup: FileCleanupJournal(homeDirectory: home), artifacts: ArtifactJournal(home: home), maintenance: records) }
+
+    func testWithoutARecordNothingStarts() async throws {
+        try FileManager.default.createDirectory(atPath: records.folder.path, withIntermediateDirectories: true)
+        chmod(records.folder.path, 0o500)
+        for o in [reset, removal] {
+            let (system, holds) = (System(mac, clock), Service())
+            let r = try await run(service(system, holds), o)
+            XCTAssertEqual(r, .refused("journal_failed"))
+            XCTAssertEqual(system.changes, [])
+            XCTAssertEqual(holds.log, ["reserve", "not_started"])
+        }
+    }
+
+    func testAnUnsavedResultKeepsTheHoldAndRecoveryWritesIt() async throws {
+        let folder = records.folder.path
+        for (operation, command) in [(reset, .succeeded("")), (removal, .succeeded("")), (reset, .notStarted)] as [(MaintenanceOperation, MaintenanceCommandResult)] {
+            chmod(folder, 0o700)
+            var m = mac
+            m.command = command
+            m.effect = { m in
+                chmod(folder, 0o500)
+                if operation != .reset(udid: Self.udid) { m.images?.removeFirst() }
+            }
+            let (system, holds) = (System(m, clock), Service())
+            let r = try await run(service(system, holds), operation)
+            XCTAssertEqual(r, .uncertain("journal_failed"))
+            XCTAssertEqual(holds.log.last, "uncertain", "the hold stays")
+            XCTAssertEqual(history().entries.first?.result, "no_result")
+        }
+        // The runtime is gone. While the record cannot be written, the operation stays open.
+        var m = mac
+        m.images?.removeFirst()
+        let s = service(System(m, clock)), op = CleanupReservation(id: "c1", kind: .simulator, target: Self.image, planId: "p", operation: .deleteSimulatorRuntime, state: .uncertain,
+                                                                   generation: "g", appInstanceId: "a", createdAt: Date(), expiresAt: nil)
+        let stuck = await s.settle(op)
+        XCTAssertEqual(stuck, .open("journal_failed"))
+        chmod(folder, 0o700)
+        let settled = await s.settle(op)
+        XCTAssertEqual(settled, .settled(.completed, kept: nil))
+        let run = try XCTUnwrap(records.load("c1")?.run)
+        XCTAssertEqual(run.outcome, .deleted)
+        XCTAssertEqual(run.code, "interrupted")
+        XCTAssertNotNil(run.settledAt)
+        XCTAssertNil(run.finishedAt, "nobody knows when it ended")
+        XCTAssertNil(run.freeAfter)
+        // A known result is not replaced.
+        var back = mac
+        back.images?[0].state = "Ready"
+        _ = await service(System(back, clock)).settle(op)
+        XCTAssertEqual(records.load("c1")?.run, run)
+    }
+
+    /// rc.1 left no record of these: its open operations settle as before.
+    func testAnOperationWithoutARecordIsStillSettled() async {
+        let op = CleanupReservation(id: "c9", kind: .simulator, target: Self.image, planId: "p", operation: .deleteSimulatorRuntime, state: .uncertain, generation: "g", appInstanceId: "a", createdAt: Date(), expiresAt: nil)
+        let r = await service(System(mac, clock)).settle(op)
+        XCTAssertEqual(r, .settled(.notApplied, kept: nil))
+        XCTAssertEqual(history().entries, [])
+    }
+
+    func testVerifyComparesWithWhatXcodeLists() async throws {
+        mac.effect = { $0.images?.removeFirst() }
+        let system = System(mac, clock)
+        _ = try await run(service(system), removal)
+        let record = try XCTUnwrap(records.load("c1"))
+        let gone = await OperationVerification.check(record, system)
+        XCTAssertEqual(gone, .init(state: "not_listed", consistent: true))
+        let back = await OperationVerification.check(record, System(mac, clock))
+        XCTAssertEqual(back.consistent, false)
+        system.mac.withLock { $0.unreadable = true }
+        let unknown = await OperationVerification.check(record, system)
+        XCTAssertEqual(unknown, .init(state: "unknown"))
+        mac.effect = { _ in }
+        _ = try await run(service(System(mac, clock)), reset)
+        let erased = await OperationVerification.check(try XCTUnwrap(records.load("c1")), System(mac, clock))
+        XCTAssertEqual(erased, .init(state: "listed"), "nobody can tell from outside")
     }
 
     func testTheCommandsNameOneExactTarget() {

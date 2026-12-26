@@ -288,8 +288,10 @@ public struct RuntimeFacts: Sendable, Hashable {
         self.withoutDevice = withoutDevice
     }
 
+    /// A runtime that Loadvian needs itself is left out: Loadvian would refuse to remove it.
     public static func make(_ m: RuntimeDependencyModel, at: Date) -> RuntimeFacts {
-        RuntimeFacts(observedAt: at, withoutDevice: m.runtimes.filter { $0.dependency == .noDiscoveredReference }.map {
+        let needed = OptimizationCompatibility.requiredBuilds
+        return RuntimeFacts(observedAt: at, withoutDevice: m.runtimes.filter { $0.dependency == .noDiscoveredReference && $0.build.map(needed.contains) != true }.map {
             Runtime(id: $0.runtimeIdentifier, name: ($0.name ?? $0.runtimeIdentifier) + ($0.build.map { " (\($0))" } ?? ""),
                     reportedBytes: $0.reportedBytes.isValid ? $0.reportedBytes.value : nil)
         })
@@ -551,6 +553,8 @@ public struct AdvisorInput: Sendable, Hashable {
     public var storage: StorageFacts?
     /// This program can remove build output here (development build with a marked test home). False in every release.
     public var cleanupExecutable = false
+    /// The same for removing a simulator runtime.
+    public var runtimeRemovable = false
     /// Interrupted removals, or operations without an established result.
     public var unfinishedCleanups = 0
     public var ai: AIFacts?

@@ -1,5 +1,6 @@
 import AdvisorKit
 import SRMAppCore
+import SRMCLI
 import StorageKit
 import SwiftUI
 
@@ -33,7 +34,7 @@ struct SmartOptimizePage: View {
             if model.cleanupExecuting { ProgressCard() }
             if !model.isDemo && !model.cleanupResults.isEmpty {
                 RunSummaryCard(summary: CleanupRunSummary(model.cleanupResults, goalBytes: model.cleanupRunGoal))
-                ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
+                ResultsCard(title: L("cleanup.results"), results: model.cleanupResults.map(OperationHistory.Entry.init))
             }
             GoalCard(plan: plan)
             if plan.status == .staleEvidence {

@@ -1,4 +1,5 @@
 import Foundation
+import IPCKit
 import SRMCore
 import StorageKit
 
@@ -381,7 +382,7 @@ extension Render {
         out += table(["CATEGORY", "ITEMS", "ALLOCATED", "REPORTED", "PROTECTED", "REVIEW"], rows)
         let booted = inv.devices.filter { $0.state != "Shutdown" }.count
         out += "Simulator devices: \(inv.devices.count) (\(booted) not shut down), all unmanaged\n"
-        out += "Runtimes: \(inv.runtimes.runtimes.count) (shared; counted once each; removal disabled)\n"
+        out += "Runtimes: \(inv.runtimes.runtimes.count) (shared; counted once each; not part of cleanup)\n"
         let projects = inv.derivedData
         if !projects.isEmpty {
             let byLevel = Dictionary(grouping: projects, by: \.level).mapValues(\.count)
@@ -436,7 +437,10 @@ extension Render {
              r.protection.status.rawValue]
         }
         var out = table(["RUNTIME", "VERSION", "STATE", "DEVICES", "ACTIVE", "DEPENDENCY", "REPORTED", "PROTECTION"], rows)
-        out += "Runtime removal is disabled. A runtime without discovered devices may still be needed.\n"
+        out += "A runtime without discovered devices may still be needed. Cleanup never removes a runtime.\n"
+        out += CleanupReleaseGate.runtimeRemoval
+            ? "Loadvian can remove one that no simulator uses, after your approval: loadvian maintenance remove-runtime <image-id>\n"
+            : "This version of Loadvian does not remove runtimes. Use Xcode: Settings > Components.\n"
         if !model.unknownRuntimeReferences.isEmpty {
             out += "Devices reference unknown runtimes: \(model.unknownRuntimeReferences.joined(separator: ", "))\n"
         }

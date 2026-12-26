@@ -85,7 +85,7 @@ let package = Package(
         .testTarget(name: "StorageKitTests", dependencies: ["StorageKit", "SRMCore"],
                     swiftSettings: [.define("LOADVIAN_CLEANUP_DEVELOPMENT", .when(configuration: .debug))]),
         .testTarget(name: "LeaseKitTests", dependencies: ["LeaseKit"]),
-        .testTarget(name: "AdvisorKitTests", dependencies: ["AdvisorKit", "SRMCore", "HostIntelKit", "PolicyKit", "StorageKit"]),
+        .testTarget(name: "AdvisorKitTests", dependencies: ["AdvisorKit", "SRMCore", "HostIntelKit", "PolicyKit", "ProviderKit", "StorageKit"]),
         .testTarget(name: "PolicyKitTests", dependencies: ["PolicyKit"]),
         .testTarget(name: "StateStoreTests", dependencies: ["StateStore", "LeaseKit"],
                     resources: [.copy("Fixtures")]),

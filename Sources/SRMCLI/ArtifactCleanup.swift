@@ -19,6 +19,14 @@ public struct ArtifactRecord: Sendable, Codable, Hashable {
     public var phase: Phase
     /// The hold of a removal of what was left.
     public var finishing: String?
+    /// For the history only: every attempt and how it ended, the current one last. Nil in records of 1.6.0 rc.1.
+    public var runs: [OperationRun]?
+
+    /// Changes the current attempt.
+    mutating func note(_ change: (inout OperationRun) -> Void) {
+        guard let last = runs?.indices.last else { return }
+        change(&runs![last])
+    }
 }
 
 /// What an interrupted removal left, as it is now.
@@ -92,6 +100,17 @@ public struct ArtifactJournal: Sendable {
         url(r.id, ".list").flatMap { PrivateFile.read($0, maxBytes: BuildManifest.maxBytes) }.flatMap { BuildManifest($0, digest: r.identity.content.digest) }
     }
 
+    /// When the file of a record was last written.
+    func writtenAt(_ id: String) -> Date? {
+        url(id, ".json").flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }
+    }
+
+    /// The record that holds this attempt.
+    func record(of run: String) -> ArtifactRecord? {
+        if let r = load(run) { return r }
+        return RecordFolder.ids(RecordFolder.names(folder) ?? [], list: nil).records.lazy.compactMap(load).first { $0.runs?.contains { $0.id == run } == true }
+    }
+
     /// Settled operations that left something.
     public var leftIDs: [String] { open().filter { $0.phase == .left }.map(\.id) }
 
@@ -131,10 +150,11 @@ public struct ArtifactCleanup: Sendable {
     /// Memory pressure is normal. A complete reading of a folder is not started otherwise.
     let calm: @Sendable () -> Bool
     let freeBytes: @Sendable (String) -> UInt64?
+    let now: @Sendable () -> Date
 
     public init(guardian: ArtifactGuard, coordination: any ArtifactCoordination, journal: ArtifactJournal, gate: ArtifactGate = ArtifactGate(), calm: @escaping @Sendable () -> Bool,
-                freeBytes: @escaping @Sendable (String) -> UInt64? = { VolumeSpace.read($0)?.availableBytes }) {
-        (self.guardian, self.coordination, self.journal, self.gate, self.calm, self.freeBytes) = (guardian, coordination, journal, gate, calm, freeBytes)
+                freeBytes: @escaping @Sendable (String) -> UInt64? = { VolumeSpace.read($0)?.availableBytes }, now: @escaping @Sendable () -> Date = { Date() }) {
+        (self.guardian, self.coordination, self.journal, self.gate, self.calm, self.freeBytes, self.now) = (guardian, coordination, journal, gate, calm, freeBytes, now)
     }
 
     public func run(_ approved: ArtifactIdentity, approval: SingleUseApprovals.Approval, in approvals: SingleUseApprovals) async -> ArtifactOutcome {
@@ -148,22 +168,30 @@ public struct ArtifactCleanup: Sendable {
         case .success(let r): hold = r
         case .failure(let r): return .refused(r.code?.rawValue ?? "service_unavailable")
         }
-        var record = ArtifactRecord(id: hold.id, identity: approved, phase: .prepared)
+        var record = ArtifactRecord(id: hold.id, identity: approved, phase: .prepared, runs: [OperationRun(id: hold.id, startedAt: now())])
         guard journal.save(record) else {
             _ = await coordination.finish(hold.id, outcome: .notStarted, reason: "journal_failed")
             return .refused("journal_failed")
         }
         let ids = CleanupIdentityRecord(rootDevice: approved.container.device, rootInode: approved.container.inode, targetDevice: approved.folder.device, targetInode: approved.folder.inode)
         if case .failure(let r) = await coordination.begin(hold, identity: ids) {
+            let code = r.code?.rawValue ?? "service_unavailable"
             record.phase = .finished
+            record.note { ($0.outcome, $0.code, $0.finishedAt) = (.refused, code, now()) }
             _ = journal.save(record)
             _ = await coordination.finish(hold.id, outcome: .notStarted, reason: "begin_refused")
-            return .refused(r.code?.rawValue ?? "service_unavailable")
+            return .refused(code)
         }
         let before = freeBytes(t.container)
         let result = ArtifactRemover(guardian).remove(approved, token: hold.id, saveManifest: { journal.saveManifest(hold.id, $0) }, commit: {
+            let was = record.phase
             record.phase = .committed
-            return journal.save(record)
+            guard journal.save(record) else {
+                // Not on the disk, so nothing that is written later may say it.
+                record.phase = was
+                return false
+            }
+            return true
         }, isCancelled: { Task.isCancelled })
         return await end(result, &record, hold: hold.id, before: before)
     }
@@ -171,6 +199,13 @@ public struct ArtifactCleanup: Sendable {
     /// Writes down how it ended, then tells the service. What is left lies in Loadvian's own folder, in the way of nothing, so the
     /// hold ends; only an unknown end keeps it.
     private func end(_ result: BuildRemovalResult, _ record: inout ArtifactRecord, hold: String, before: UInt64?) async -> ArtifactOutcome {
+        let (outcome, _, code, stats) = CleanupExecutor.map(result)
+        // The free space is compared only when something was deleted.
+        let after = stats == nil ? nil : freeBytes(record.identity.target.container)
+        record.note {
+            ($0.outcome, $0.code, $0.removal, $0.finishedAt) = (outcome, code, stats, now())
+            if stats != nil { ($0.freeBefore, $0.freeAfter) = (before, after) }
+        }
         func close(_ phase: ArtifactRecord.Phase, _ outcome: CleanupFinishOutcome, _ reason: String?, _ r: ArtifactOutcome) async -> ArtifactOutcome {
             (record.phase, record.finishing) = (phase, nil)
             guard journal.save(record) else {
@@ -182,11 +217,13 @@ public struct ArtifactCleanup: Sendable {
         }
         let continues = record.finishing != nil
         switch result {
-        case .removed(let s): return await close(.finished, .completed, nil, .removed(s, freeBefore: before, freeAfter: freeBytes(record.identity.target.container)))
+        case .removed(let s): return await close(.finished, .completed, nil, .removed(s, freeBefore: before, freeAfter: after))
         case .refused(let c), .restored(let c): return await close(continues ? .left : .finished, .notStarted, c, .refused(c))
         case .preserved(let c, let l): return await close(.left, .notStarted, c, .partial(c, location: l))
         case .partial(_, let c, let l): return await close(.left, .completed, c, .partial(c, location: l))
         case .uncertain(let c):
+            // The phase stays, so recovery finds the operation as open as before.
+            _ = journal.save(record)
             _ = await coordination.finish(hold, outcome: .uncertain, reason: c)
             return .uncertain(c)
         }
@@ -221,6 +258,7 @@ public struct ArtifactCleanup: Sendable {
         case .failure(let r): return .refused(r.code?.rawValue ?? "service_unavailable")
         }
         record.finishing = hold.id
+        record.runs = (record.runs ?? []) + [OperationRun(id: hold.id, startedAt: now())]
         guard journal.save(record) else {
             _ = await coordination.finish(hold.id, outcome: .notStarted, reason: "journal_failed")
             return .refused("journal_failed")
@@ -231,8 +269,14 @@ public struct ArtifactCleanup: Sendable {
         }
         let before = freeBytes(t.container)
         let result = ArtifactRemover(guardian).finish(record.identity, token: record.id, manifest: list, reviewed: left, commit: {
+            let was = record.phase
             record.phase = .committed
-            return journal.save(record)
+            guard journal.save(record) else {
+                // Not on the disk, so nothing that is written later may say it.
+                record.phase = was
+                return false
+            }
+            return true
         }, isCancelled: { Task.isCancelled })
         return await end(result, &record, hold: hold.id, before: before)
     }
@@ -250,15 +294,18 @@ public struct ArtifactCleanup: Sendable {
     func settle(_ old: ArtifactRecord) -> CleanupSettlement {
         // Read again: the owner may have finished it meanwhile.
         guard var r = journal.load(old.id) else { return .open("identity_missing") }
-        func close(_ phase: ArtifactRecord.Phase, _ resolution: CleanupResolution, kept: String? = nil) -> CleanupSettlement {
+        // A continuation that had not started to delete changed nothing.
+        let untouched = r.finishing != nil && r.phase == .left
+        func close(_ phase: ArtifactRecord.Phase, _ resolution: CleanupResolution, _ outcome: CleanupOutcome, kept: String? = nil) -> CleanupSettlement {
             (r.phase, r.finishing) = (phase, nil)
+            r.note { $0.settle(outcome, at: now()) }
             return journal.save(r) ? .settled(resolution, kept: kept) : .open("journal_failed")
         }
         switch ArtifactRemover(guardian).reconcile(r.identity, token: r.id, committed: r.phase != .prepared) {
-        case .completed: return close(.finished, .completed)
-        case .notApplied, .restored: return close(.finished, .notApplied)
-        case .partial(let l): return close(.left, .completed, kept: l)
-        case .preserved(let l): return close(.left, .preserved, kept: l)
+        case .completed: return close(.finished, .completed, .deleted)
+        case .notApplied, .restored: return close(.finished, .notApplied, .refused)
+        case .partial(let l): return close(.left, .completed, untouched ? .refused : .partiallyDeleted, kept: l)
+        case .preserved(let l): return close(.left, .preserved, untouched ? .refused : .preserved, kept: l)
         case .unknown(let c): return .open(c)
         }
     }
@@ -293,7 +340,7 @@ public struct CleanupSettlers: Sendable {
 
     /// Reads and settles only: no gate is needed, and none is opened.
     public static func live(coordination: DaemonCleanupCoordination, storage: StorageEnvironment, home: String, runner: any CommandRunner = ProcessCommandRunner()) -> CleanupSettlers {
-        CleanupSettlers(maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: runner, storage: storage), coordination: coordination, gate: MaintenanceGate(reset: false, runtimeRemoval: false)),
+        CleanupSettlers(maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: runner, storage: storage), coordination: coordination, gate: MaintenanceGate(reset: false, runtimeRemoval: false), journal: MaintenanceJournal(home: home)),
                         artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: coordination, journal: ArtifactJournal(home: home), gate: ArtifactGate(released: []), calm: { false }))
     }
 }

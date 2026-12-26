@@ -57,7 +57,7 @@ final class PhysicalMaintenanceTests: XCTestCase {
         let hold = DaemonCleanupCoordination(socketPath: base + "/run/" + SRMPaths.socketFileName, surface: .cli, appInstanceID: "cli-" + UUID().uuidString.lowercased())
         let gate = MaintenanceGate.current(service: await hold.service())
         XCTAssertEqual(gate.trialPrefix, MaintenanceGate.trialName)
-        let real = SimulatorMaintenance(system: live, coordination: hold, gate: gate), s = SimulatorMaintenance(system: Quiet(live: live), coordination: hold, gate: gate)
+        let real = SimulatorMaintenance(system: live, coordination: hold, gate: gate, journal: MaintenanceJournal(home: base)), s = SimulatorMaintenance(system: Quiet(live: live), coordination: hold, gate: gate, journal: MaintenanceJournal(home: base))
 
         // Something that only a reset removes.
         if start.devices.first(where: { $0.udid == udid })?.state != .booted { _ = try await simctl(["boot", udid]) }

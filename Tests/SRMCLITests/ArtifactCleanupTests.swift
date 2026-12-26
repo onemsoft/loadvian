@@ -406,10 +406,140 @@ final class ArtifactCleanupTests: XCTestCase {
         XCTAssertTrue(exists)
     }
 
+    // MARK: - History (D-441)
+
+    func history() -> OperationHistory { OperationHistory.read(cleanup: FileCleanupJournal(homeDirectory: root), artifacts: journal, maintenance: MaintenanceJournal(home: root)) }
+    var records: String { journal.folder.path }
+
+    func testARemovalIsInTheHistoryWithWhatWasCounted() async throws {
+        let f = Fake(), a = SingleUseApprovals(), r = guardian().review(target)
+        guard case .removed(let stats, _, _) = await service(f).run(try XCTUnwrap(r.identity), approval: try XCTUnwrap(a.grant(r)), in: a) else { return XCTFail("not removed") }
+        let e = try XCTUnwrap(history().entries.first)
+        XCTAssertEqual([e.id, e.kind, e.target, e.result], ["cln_1", "delete_developer_artifact", target.path, "deleted"])
+        XCTAssertEqual(e.removal, stats)
+        XCTAssertEqual(e.observedFreeDelta, 0, "deleted bytes and free space are two numbers")
+        XCTAssertGreaterThan(stats.logicalBytes, 0)
+        XCTAssertNotNil(e.startedAt)
+        XCTAssertNotNil(e.finishedAt)
+        XCTAssertNil(e.settledAt)
+        XCTAssertNil(e.recordWrittenAt)
+        let record = try XCTUnwrap(journal.load("cln_1"))
+        XCTAssertEqual(OperationVerification.check(record, e), .init(state: "absent", leftover: false, consistent: true))
+        try newBuild()
+        XCTAssertEqual(OperationVerification.check(record, e), .init(state: "rebuilt", leftover: false, consistent: true))
+    }
+
+    func testRefusalsAreRecordedAsRefusals() async throws {
+        let a = SingleUseApprovals(), r = guardian().review(target), path = target.path
+        _ = await service(Fake(refuse: "begin")).run(try XCTUnwrap(r.identity), approval: try XCTUnwrap(a.grant(r)), in: a)
+        XCTAssertEqual(history().entries.map(\.result), ["refused"])
+        _ = await service(Fake(atBegin: { try? Data("new".utf8).write(to: URL(fileURLWithPath: path + "/server/new.js")) })).run(try XCTUnwrap(r.identity), approval: try XCTUnwrap(a.grant(r)), in: a)
+        let e = try XCTUnwrap(history().entries.first)
+        XCTAssertEqual([e.result, e.code], ["refused", "content_changed"])
+        XCTAssertNil(e.removal)
+        XCTAssertNil(e.observedFreeDelta)
+    }
+
+    func testAnUnsavedResultKeepsTheHold() async throws {
+        let folder = records, path = target.path, f = Fake(), a = SingleUseApprovals(), r = guardian().review(target)
+        defer { chmod(folder, 0o700) }
+        let s = ArtifactCleanup(guardian: guardian(), coordination: f, journal: journal, gate: ArtifactGate(released: ["next_build"]), calm: { true }, freeBytes: { _ in
+            // Read again only after the deletion.
+            if !FileManager.default.fileExists(atPath: path) { chmod(folder, 0o500) }
+            return 1_000
+        })
+        let o = await s.run(try XCTUnwrap(r.identity), approval: try XCTUnwrap(a.grant(r)), in: a)
+        XCTAssertEqual(o, .uncertain("journal_failed"))
+        XCTAssertEqual(f.calls.withLock { $0 }.last, "finish uncertain")
+        XCTAssertEqual(history().entries.map(\.result), ["no_result"])
+        chmod(folder, 0o700)
+        let (_, told) = try await reconcile()
+        XCTAssertEqual(told, [.completed])
+        let e = try XCTUnwrap(history().entries.first)
+        XCTAssertEqual([e.result, e.code], ["deleted", "interrupted"])
+        XCTAssertNotNil(e.settledAt)
+        XCTAssertNil(e.finishedAt)
+        XCTAssertNil(e.removal, "not counted, so not claimed")
+    }
+
+    func testAnInterruptionAndItsContinuationAreTwoEntries() async throws {
+        try interrupt(.committed, staged: "cln_1.removing", without: ["server/a.js"])
+        var r = try XCTUnwrap(journal.load("cln_1"))
+        r.runs = [OperationRun(id: "cln_1", startedAt: Date())]
+        XCTAssertTrue(journal.save(r))
+        XCTAssertEqual(history().entries.map(\.result), ["no_result"])
+        _ = try await reconcile()
+        var e = try XCTUnwrap(history().entries.first)
+        XCTAssertEqual([e.result, e.code], ["partially_deleted", "interrupted"])
+        XCTAssertTrue(e.hasLeftover)
+        XCTAssertEqual(OperationVerification.check(try XCTUnwrap(journal.load("cln_1")), e), .init(state: "absent", leftover: true, consistent: true))
+
+        // The rest is removed under a hold of its own; one more attempt is interrupted before it deletes anything.
+        r = try XCTUnwrap(journal.load("cln_1"))
+        let before = r
+        r.finishing = "cln_2"
+        r.runs?.append(OperationRun(id: "cln_2", startedAt: Date()))
+        XCTAssertTrue(journal.save(r))
+        _ = try await reconcile(held: false)
+        XCTAssertEqual(history().entries.first { $0.id == "cln_2" }?.result, "refused")
+        XCTAssertEqual(journal.record(of: "cln_2")?.id, "cln_1")
+        XCTAssertTrue(journal.save(before))
+        let a = SingleUseApprovals(), left = try XCTUnwrap(service(Fake()).leftovers().first)
+        guard case .removed(let stats, _, _) = await service(Fake()).finish(left, approval: try XCTUnwrap(a.grant(left)), in: a) else { return XCTFail("not finished") }
+        let runs = try XCTUnwrap(journal.load("cln_1")?.runs)
+        XCTAssertEqual(runs.map(\.outcome), [.partiallyDeleted, .deleted])
+        XCTAssertEqual(runs.last?.removal, stats)
+        e = try XCTUnwrap(history().entries.first { $0.result == "partially_deleted" })
+        XCTAssertFalse(e.hasLeftover)
+    }
+
+    /// The exact shape 1.6.0 rc.1 wrote: no dates, no result, no size.
+    func testARecordOfRC1IsShownWithoutInventedValues() throws {
+        try interrupt(.finished)
+        let file = URL(fileURLWithPath: records + "/cln_1.json")
+        let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]).keys
+        XCTAssertEqual(Set(keys), ["version", "id", "identity", "phase"])
+        let e = try XCTUnwrap(history().entries.first)
+        XCTAssertEqual(e.result, "result_not_recorded")
+        XCTAssertEqual([e.startedAt, e.finishedAt, e.settledAt], [nil, nil, nil])
+        XCTAssertNotNil(e.recordWrittenAt)
+        XCTAssertNil(e.removal)
+        XCTAssertNil(e.observedFreeDelta)
+        XCTAssertNil(OperationVerification.check(try XCTUnwrap(journal.load("cln_1")), e).consistent)
+
+        // rc.1 reads a new record: it knows `version` 1 and passes over what it does not know.
+        struct RC1: Decodable { var version: Int; var id: String; var identity: ArtifactIdentity; var phase: ArtifactRecord.Phase; var finishing: String? }
+        var r = try XCTUnwrap(journal.load("cln_1"))
+        r.runs = [OperationRun(id: "cln_1", startedAt: Date())]
+        XCTAssertTrue(journal.save(r))
+        XCTAssertEqual(try JSONDecoder().decode(RC1.self, from: Data(contentsOf: file)).phase, .finished)
+    }
+
+    func testAnIncompleteHistoryNeverSaysThatNothingWasRun() throws {
+        func text(_ h: OperationHistory) -> String {
+            CleanupCLI.Text.history(.init(operations: [], unreadableRecords: h.unreadable, entries: h.entries, unreadableFolders: h.unreadableFolders))
+        }
+        XCTAssertTrue(history().isComplete)
+        XCTAssertEqual(text(history()), "No cleanup is recorded.\n")
+        try interrupt(.finished)
+        // A list without its record, a damaged record of each kind, and a folder that cannot be read.
+        try FileManager.default.removeItem(atPath: records + "/cln_1.json")
+        XCTAssertEqual(history().unreadable, 1)
+        let other = MaintenanceJournal(home: root).folder
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        for f in [records + "/cln_7.json", other.path + "/cln_8.json"] { try Data("{".utf8).write(to: URL(fileURLWithPath: f)) }
+        XCTAssertEqual(history().unreadable, 3)
+        chmod(records, 0)
+        defer { chmod(records, 0o700) }
+        XCTAssertEqual(history().unreadableFolders, 1)
+        XCTAssertFalse(text(history()).contains("No cleanup"))
+        XCTAssertTrue(text(history()).contains("not complete"))
+    }
+
     // MARK: - The question of the app
 
     func desk(_ f: Fake, _ released: Set<String> = ["next_build"], _ g: ArtifactGuard? = nil, clock: any SRMClock = SystemClock()) -> ApprovalDesk {
-        let sim = SimulatorMaintenance(system: SimulatorMaintenanceTests.System(.init(devices: [], images: []), ManualClock()), coordination: SimulatorMaintenanceTests.Service(), gate: .init(reset: false, runtimeRemoval: false))
+        let sim = SimulatorMaintenance(system: SimulatorMaintenanceTests.System(.init(devices: [], images: []), ManualClock()), coordination: SimulatorMaintenanceTests.Service(), gate: .init(reset: false, runtimeRemoval: false), journal: MaintenanceJournal(home: root))
         return ApprovalDesk(maintenance: sim, artifacts: service(f, released: released, g), approvals: SingleUseApprovals(clock: clock))
     }
 

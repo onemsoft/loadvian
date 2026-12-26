@@ -90,11 +90,11 @@ struct StorageView: View {
             GuidedCleanupCard()
             // Live results only: demo mode never shows (or produces) real cleanup results.
             if !model.isDemo && !model.cleanupResults.isEmpty {
-                ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
+                ResultsCard(title: L("cleanup.results"), results: model.cleanupResults.map(OperationHistory.Entry.init))
             }
-            if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable > 0) {
+            if !model.isDemo && (!model.cleanupHistory.isEmpty || model.cleanupHistoryUnreadable + model.cleanupHistoryUnreadableFolders > 0) {
                 ResultsCard(title: L("cleanup.history"), results: Array(model.cleanupHistory.prefix(10)),
-                            unreadable: model.cleanupHistoryUnreadable, retention: model.cleanupExecutionEnabled)
+                            unreadable: model.cleanupHistoryUnreadable, unreadableFolders: model.cleanupHistoryUnreadableFolders, retention: model.cleanupExecutionEnabled)
             }
         }
     }
@@ -533,7 +533,7 @@ private struct CleanupReviewPage: View {
         } content: {
             // What the approval led to belongs where it was given; the Storage page shows it as well.
             if !model.isDemo && !model.cleanupResults.isEmpty {
-                ResultsCard(title: L("cleanup.results"), results: model.cleanupResults)
+                ResultsCard(title: L("cleanup.results"), results: model.cleanupResults.map(OperationHistory.Entry.init))
             }
             Card {
                 Picker(L("cleanup.detail.class"), selection: $filter) {
@@ -833,8 +833,9 @@ private struct RetentionControl: View {
 
 struct ResultsCard: View {
     let title: String
-    let results: [CleanupItemResult]
+    let results: [OperationHistory.Entry]
     var unreadable = 0
+    var unreadableFolders = 0
     var retention = false
 
     var body: some View {
@@ -843,9 +844,9 @@ struct ResultsCard: View {
             ForEach(results) { r in
                 VStack(alignment: .leading, spacing: 1) {
                     HStack {
-                        Text(r.label).lineLimit(1)
+                        Text(r.label).lineLimit(1).truncationMode(.middle).help(r.target)
                         Spacer()
-                        StatusPill(level: level(r.outcome), text: L("cleanup.outcome.\(r.verdict)"), showsSymbol: false)
+                        StatusPill(level: level(r.level), text: L("cleanup.outcome.\(r.result)"), showsSymbol: false)
                     }
                     Text(detail(r)).font(DS.Font.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -854,23 +855,31 @@ struct ResultsCard: View {
             if unreadable > 0 {
                 Text(L("cleanup.history.unreadable", Fmt.count(unreadable))).font(DS.Font.caption).foregroundStyle(DS.Palette.warning)
             }
+            if unreadableFolders > 0 {
+                Text(L("cleanup.history.unreadableFolders", Fmt.count(unreadableFolders))).font(DS.Font.caption).foregroundStyle(DS.Palette.warning)
+            }
             Text(L("cleanup.results.note")).font(DS.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if retention { RetentionControl() }
         }
     }
 
-    private func level(_ o: CleanupOutcome) -> StatusLevel {
-        switch o {
-        case .movedToTrash, .deleted: .normal
-        case .refused, .cancelled: .neutral
-        case .failed: .critical
-        case .uncertain, .preserved, .partiallyDeleted: .warning
+    private func level(_ l: OperationHistory.Entry.Level) -> StatusLevel {
+        switch l {
+        case .good: .normal
+        case .neutral: .neutral
+        case .bad: .critical
+        case .open: .warning
         }
     }
 
-    private func detail(_ r: CleanupItemResult) -> String {
-        var parts = [Fmt.dateTime(r.finishedAt)]
+    private func detail(_ r: OperationHistory.Entry) -> String {
+        var parts: [String] = []
+        if Loc.has("cleanup.history.kind.\(r.kind)") { parts.append(L("cleanup.history.kind.\(r.kind)")) }
+        // Only times that are in the record; the date of the file is named as such.
+        if let d = r.finishedAt { parts.append(Fmt.dateTime(d)) } else if let d = r.startedAt { parts.append(L("cleanup.history.started", Fmt.dateTime(d))) }
+        if let d = r.settledAt { parts.append(L("cleanup.history.settled", Fmt.dateTime(d))) }
+        if let d = r.recordWrittenAt { parts.append(L("cleanup.history.recordWritten", Fmt.dateTime(d))) }
         if let s = r.removal {
             parts.append(L("cleanup.result.removed", Fmt.count(s.deleted), Fmt.count(s.failed), Fmt.count(s.skipped)))
             parts.append(L("cleanup.result.removedSize", Fmt.diskBytes(s.logicalBytes), Fmt.diskBytes(s.allocatedBytes)))
@@ -879,10 +888,11 @@ struct ResultsCard: View {
                 if t.kept > 0 { parts.append(L("cleanup.result.kept", Fmt.count(t.kept), Fmt.diskBytes(t.keptBytes))) }
                 if t.added > 0 { parts.append(L("cleanup.result.added", Fmt.count(t.added))) }
             }
-        } else if let e = r.estimatedBytes { parts.append(L("cleanup.result.estimate", Fmt.diskBytes(e))) }
+        } else if let e = r.approvedBytes { parts.append(L("cleanup.result.estimate", Fmt.diskBytes(e))) }
+        if let b = r.reportedBytes { parts.append(L("cleanup.history.reported", Fmt.diskBytes(b))) }
         if let d = r.observedFreeDelta { parts.append(L("cleanup.result.observed", Fmt.bytes(d))) }
         if !r.failures.isEmpty { parts.append(r.failures.map { L("cleanup.preflight.\($0.rawValue)") }.joined(separator: ", ")) }
-        if let c = r.errorCode, r.failures.isEmpty { parts.append(Loc.has("cleanup.code.\(c)") ? L("cleanup.code.\(c)") : c) }
+        if let c = r.code, r.failures.isEmpty { parts.append(["cleanup.code.", "approve.reason."].map { $0 + c }.first(where: Loc.has).map { L($0) } ?? c) }
         if r.recordSaved == false { parts.append(L("cleanup.result.unsaved")) }
         return parts.joined(separator: " · ")
     }

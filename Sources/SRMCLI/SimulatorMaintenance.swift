@@ -212,10 +212,12 @@ public struct SimulatorMaintenance: Sendable {
     public let system: any MaintenanceSystem
     public let coordination: any MaintenanceCoordination
     public let gate: MaintenanceGate
+    public let journal: MaintenanceJournal
     let requiredBuilds: Set<String>
 
-    public init(system: any MaintenanceSystem, coordination: any MaintenanceCoordination, gate: MaintenanceGate, requiredBuilds: Set<String> = OptimizationCompatibility.requiredBuilds) {
-        (self.system, self.coordination, self.gate, self.requiredBuilds) = (system, coordination, gate, requiredBuilds)
+    public init(system: any MaintenanceSystem, coordination: any MaintenanceCoordination, gate: MaintenanceGate, journal: MaintenanceJournal,
+                requiredBuilds: Set<String> = OptimizationCompatibility.requiredBuilds) {
+        (self.system, self.coordination, self.gate, self.journal, self.requiredBuilds) = (system, coordination, gate, journal, requiredBuilds)
     }
 
     // MARK: - Plan (reads only)
@@ -323,15 +325,41 @@ public struct SimulatorMaintenance: Sendable {
         }
         guard await self.plan(plan.operation, underHold: true).digest == plan.digest else { return await giveBack("state_changed") }
         if Task.isCancelled { return await giveBack("cancelled") }
+        // Without a durable record nothing starts (D-441).
+        var record = MaintenanceRecord(plan, hold: hold.id, at: system.now().wallClock)
+        guard journal.save(record) else { return await giveBack("journal_failed") }
+        /// False: the end is not on the disk, so the hold has to stay.
+        func note(_ outcome: CleanupOutcome, _ code: String?, before: UInt64? = nil, after: UInt64? = nil) -> Bool {
+            (record.run.outcome, record.run.code, record.run.finishedAt) = (outcome, code, system.now().wallClock)
+            (record.run.freeBefore, record.run.freeAfter) = (before, after)
+            return journal.save(record)
+        }
         let before = system.freeBytes()
         // The service looks at simulators and programs again here, immediately before the command.
-        if case .failure(let r) = await whileListRefreshes({ await coordination.begin(hold, identity: nil) }) { return await giveBack(r.code?.rawValue ?? "service_unavailable") }
+        if case .failure(let r) = await whileListRefreshes({ await coordination.begin(hold, identity: nil) }) {
+            let code = r.code?.rawValue ?? "service_unavailable"
+            // Never begun, so there is nothing to protect.
+            _ = note(.refused, code)
+            return await giveBack(code)
+        }
         let command = switch plan.operation {
         case .reset(let udid): await system.erase(udid)
         case .removeRuntime(let id): await system.removeRuntime(id, dryRun: false)
         }
-        if command == .notStarted { return await giveBack("command_not_started") }
+        func unsaved() async -> MaintenanceOutcome {
+            _ = await coordination.finish(hold.id, outcome: .uncertain, reason: "journal_failed")
+            return .uncertain("journal_failed")
+        }
+        if command == .notStarted { return note(.refused, "command_not_started") ? await giveBack("command_not_started") : await unsaved() }
         let result = await verify(plan, command, before)
+        let saved = switch result {
+        case .done(let b, let a): note(.deleted, nil, before: b, after: a)
+        case .notChanged(let c): note(.failed, c)
+        case .uncertain(let c): note(.uncertain, c)
+        case .refused: true
+        }
+        // An unknown end keeps the hold anyway, with its own reason.
+        if !saved, case .uncertain = result {} else if !saved { return await unsaved() }
         switch result {
         case .done: _ = await coordination.finish(hold.id, outcome: .completed, reason: nil)
         case .notChanged(let r): _ = await coordination.finish(hold.id, outcome: .notStarted, reason: r)
@@ -384,11 +412,13 @@ public struct SimulatorMaintenance: Sendable {
         guard system.commandRunning(op.target) == false else { return .open("operation_running") }
         guard op.operation == .deleteSimulatorRuntime else { return .open("simulator_operation_unknown") }
         guard let images = await system.images(), let i = await system.inventory(), !i.isPartial else { return .open("simulator_state_unknown") }
-        return switch images.first(where: { $0.imageID.caseInsensitiveCompare(op.target) == .orderedSame }) {
-        case nil: .settled(.completed, kept: nil)
-        case let image? where image.state == "Ready": .settled(.notApplied, kept: nil)
-        default: .open("operation_running")
+        let (resolution, outcome): (CleanupResolution, CleanupOutcome)
+        switch images.first(where: { $0.imageID.caseInsensitiveCompare(op.target) == .orderedSame }) {
+        case nil: (resolution, outcome) = (.completed, .deleted)
+        case let image? where image.state == "Ready": (resolution, outcome) = (.notApplied, .refused)
+        default: return .open("operation_running")
         }
+        return journal.settle(op.id, outcome, at: system.now().wallClock) ? .settled(resolution, kept: nil) : .open("journal_failed")
     }
 }
 

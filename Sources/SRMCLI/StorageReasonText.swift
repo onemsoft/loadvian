@@ -29,7 +29,7 @@ enum StorageReasonText {
         case .notACandidate: return "not a potential candidate"
         case .noCandidates: return "no potential candidates"
         case .candidatesIncomplete: return "one or more candidates lack a complete measurement"
-        case .runtimeRemovalDisabled: return "runtime removal is disabled"
+        case .runtimeRemovalDisabled: return "runtimes are not part of cleanup"
         case .measurementOverflow: return "measurement overflowed"
         case .lowerBoundNotEstablished: return "no guaranteed minimum: APFS private size is an observation, not a reclaimable floor"
         case .snapshotsMayRetainBlocks: return "local snapshots can keep blocks allocated"

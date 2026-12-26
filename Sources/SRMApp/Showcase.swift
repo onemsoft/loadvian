@@ -443,6 +443,7 @@ enum ShowcaseDriver {
                     model.discoveryRequested = o["discover"] == "1"
                     model.smartChoice = o["smart"].flatMap(Int.init).map { SmartGoalChoice.gigabytes($0) } ?? .recommended
                     (model.cleanupResults, model.cleanupRunGoal) = o["results"] == "1" ? (cleanupResults(), 5_000_000_000) : ([], nil)
+                    model.cleanupHistory = o["history"] == "1" ? cleanupHistory() : []
                     if p == .simulators, let f = o["filter"].flatMap(SimulatorFilter.init(rawValue:)) { model.simulatorQuery.filter = f }
                     model.selection = p
                 }
@@ -481,6 +482,21 @@ enum ShowcaseDriver {
         return [result("clr_1", "DemoPhotos-dddddddddddddddddddddddddddd", .deleted, nil, 2_900_000_000, 73_300_000_000,
                        removed),
                 result("clr_2", "DemoShop-aaaaaaaaaaaaaaaaaaaaaaaaaaaa", .refused, "project_active", 3_400_000_000, nil, nil)]
+    }
+
+    /// One row of every kind of operation and of every end that needs words of its own.
+    private static func cleanupHistory() -> [OperationHistory.Entry] {
+        let at = Date().addingTimeInterval(-7_200)
+        func record(_ id: String, _ name: String, _ run: String) -> OperationHistory.Entry? {
+            let json = #"{"version":1,"id":"\#(id)","operation":"reset_simulator","target":"\#(ShowcaseFactory.udid(1))","name":"\#(name)","reportedBytes":4800000000,"run":{"id":"\#(id)","startedAt":\#(at.timeIntervalSinceReferenceDate)\#(run)}}"#
+            return (try? JSONDecoder().decode(MaintenanceRecord.self, from: Data(json.utf8))).map(OperationHistory.Entry.init)
+        }
+        let end = #","finishedAt":\#(at.timeIntervalSinceReferenceDate + 9)"#
+        return cleanupResults().map(OperationHistory.Entry.init) + [
+            record("clr_3", "iPhone 17 Pro", end + #","outcome":"deleted","freeBefore":71000000000,"freeAfter":71200000000"#),
+            record("clr_4", "iPhone 17e", end + #","outcome":"uncertain","code":"command_failed""#),
+            record("clr_5", "iPad Pro 11-inch (M5)", ""),
+        ].compactMap(\.self)
     }
 
     /// The approval sheets on their own; their buttons stay disabled because the showcase has no execution.

@@ -328,9 +328,21 @@ enum CleanupCLI {
             }
             return await execute(candidate, planID: CleanupCandidate.leftoverPlanID(record.id)) { Text.leftover(record, $0.identity) }
         case .history:
-            let all = c.journal.all()
-            return Phase04CLI.success(p4, name, deps, HistoryData(operations: all.records.map(HistoryData.Entry.init), unreadableRecords: all.unreadable), Text.history)
+            let all = OperationHistory.read(cleanup: c.journal, artifacts: c.settlers.artifacts?.journal, maintenance: c.settlers.maintenance?.journal)
+            return Phase04CLI.success(p4, name, deps, HistoryData(operations: c.journal.all().records.map(HistoryData.Entry.init), unreadableRecords: all.unreadable,
+                                                                  entries: all.entries, unreadableFolders: all.unreadableFolders), Text.history)
         case .verify:
+            var other: OperationVerifyData?
+            if let r = c.settlers.artifacts?.journal.record(of: argument), let e = OperationHistory.Entry.of(r, writtenAt: c.settlers.artifacts?.journal.writtenAt(r.id)).first(where: { $0.id == argument }) {
+                other = .init(operation: e, disk: .check(r, e))
+            } else if let r = c.settlers.maintenance?.journal.load(argument) {
+                other = .init(operation: .init(r), disk: await .check(r, c.settlers.maintenance?.system))
+            }
+            if let other {
+                var out = Phase04CLI.success(p4, name, deps, other, Text.verify)
+                if other.disk.consistent != true { out.exitCode = .partial }
+                return out
+            }
             guard let record = c.journal.load(argument) else { return refuse("not_found", "No operation with this id.") }
             let v = CleanupVerification.check(record, resolver: c.storage.resolver)
             var out = Phase04CLI.success(p4, name, deps, VerifyData(operation: .init(record), disk: v), Text.verify)
@@ -569,8 +581,18 @@ enum CleanupCLI {
                 hasLeftover = r.hasLeftover
             }
         }
+        /// Cleanups of DerivedData and package caches only, as before 1.6.0 rc.2.
         var operations: [Entry]
+        /// Of every kind.
         var unreadableRecords: Int
+        /// Every kind of operation.
+        var entries: [OperationHistory.Entry]
+        var unreadableFolders: Int
+    }
+
+    struct OperationVerifyData: Codable {
+        var operation: OperationHistory.Entry
+        var disk: OperationVerification
     }
 
     struct VerifyData: Codable {
@@ -801,11 +823,37 @@ enum CleanupCLI {
         }
 
         static func history(_ d: HistoryData) -> String {
-            var s = d.operations.isEmpty ? "No cleanup was run.\n" : Render.table(["OPERATION", "STARTED", "FOLDER", "RESULT", "DELETED ON DISK", "FREE SPACE CHANGE"], d.operations.map {
-                [$0.id, Phase04CLI.Text.date($0.startedAt), $0.folder, $0.outcome?.rawValue ?? $0.phase.rawValue, size($0.removal?.allocatedBytes), signed($0.observedFreeDelta)]
+            let complete = d.unreadableRecords == 0 && d.unreadableFolders == 0
+            // Never "nothing was run": an earlier version may have left no record.
+            var s = d.entries.isEmpty ? (complete ? "No cleanup is recorded.\n" : "") : Render.table(["OPERATION", "STARTED", "KIND", "TARGET", "RESULT", "DELETED ON DISK", "FREE SPACE CHANGE"], d.entries.map {
+                [$0.id, $0.startedAt.map(Phase04CLI.Text.date) ?? "unknown", $0.kind, $0.kind == $0.label || $0.target == $0.label ? $0.target : "\($0.label) (\($0.target))", result($0), size($0.removal?.allocatedBytes), signed($0.observedFreeDelta)]
             })
-            if d.unreadableRecords > 0 { s += "\(d.unreadableRecords) records could not be read.\n" }
+            if d.entries.contains(where: { $0.result == "result_not_recorded" }) { s += "result_not_recorded: an earlier build wrote no result, time or size. 'cleanup verify <id>' shows what is on the disk now.\n" }
+            if d.entries.contains(where: { $0.result == "no_result" }) { s += "no_result: the operation still runs, or it was interrupted. See: \(SRMIdentity.cliName) cleanup recover\n" }
+            if d.unreadableRecords > 0 { s += "\(d.unreadableRecords) records could not be read. This history is not complete.\n" }
+            if d.unreadableFolders > 0 { s += "\(d.unreadableFolders) folders of records could not be read. This history is not complete.\n" }
             return s
+        }
+
+        static func result(_ e: OperationHistory.Entry) -> String {
+            e.result + (e.code.map { " (\($0))" } ?? "") + (e.settledAt == nil ? "" : ", found out later")
+        }
+
+        static func verify(_ d: OperationVerifyData) -> String {
+            var s = "\(d.operation.id) (\(d.operation.target))\n  recorded:  \(result(d.operation))\n"
+            if let r = d.operation.removal { s += removal(r) }
+            if let f = d.operation.observedFreeDelta { s += "  free space: \(signed(f)) observed at the time\n" }
+            let state = switch d.disk.state {
+            case "absent": "the folder is gone"
+            case "rebuilt": "the folder is gone; there is a new one with its name"
+            case "original": "the original folder is there"
+            case "listed": "Xcode lists it"
+            case "not_listed": "Xcode does not list it"
+            default: "it could not be read"
+            }
+            s += "  now:       \(state)\(d.disk.leftover == true ? "; a rest is in Loadvian's staging folder" : "")\n"
+            let undecided = d.operation.kind == CleanupReservationOperation.resetSimulator.rawValue ? "Nobody can tell from outside whether a simulator was erased." : "This cannot be decided."
+            return s + "  \(d.disk.consistent.map { $0 ? "The Mac agrees with the record." : "The Mac does NOT agree with the record." } ?? undecided)\n"
         }
 
         static func verify(_ d: VerifyData) -> String {

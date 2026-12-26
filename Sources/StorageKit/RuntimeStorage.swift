@@ -115,7 +115,8 @@ public struct RuntimeDependencyModel: Sendable, Hashable, Codable {
     public var unmatchedImages: [RuntimeImage]
 }
 
-/// Builds the read-only runtime ↔ device dependency model. Runtime removal is disabled in every case.
+/// Builds the read-only runtime ↔ device dependency model. Cleanup never includes a runtime; its removal has an approval of its
+/// own (`CleanupReleaseGate.runtimeRemoval`).
 public enum RuntimeDependencyResolver {
     public static func resolve(inventory: SimulatorInventory?, images: [RuntimeImage]?) -> RuntimeDependencyModel {
         let devices = inventory?.devices ?? []

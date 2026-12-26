@@ -128,7 +128,7 @@ public enum SRMCommandLine {
           storage summary      Lightweight developer-storage inventory (no recursive scan)
           storage scan         Bounded detailed scan; refused unless memory pressure is normal
           storage devices      Per-simulator storage view (all devices unmanaged)
-          storage runtimes     Runtime images and their device dependencies (removal disabled)
+          storage runtimes     Runtime images and their device dependencies (read-only)
           storage plan         Non-executable cleanup preview (to delete build output, see STORAGE CLEANUP)
           storage ai providers Installed AI tool variants, versions and compatibility (no scan)
           storage ai scan      Metadata-only inventory of Claude Code, Cursor and Codex storage; every
@@ -204,8 +204,9 @@ public enum SRMCommandLine {
                                What would stop working; changes nothing
           optimize apply <UDID> --profile balanced|maximum [--keep <id,...>]
           optimize restore <UDID>
-                               Change one simulator after a typed confirmation (interactive terminal only); it
-                               restarts a running simulator. Restore goes back to the state before Loadvian
+                               Change one simulator after a typed confirmation (interactive terminal only).
+                               Apply stops services until the next start of the simulator, which keeps running.
+                               Restore waits until you restart the simulator yourself, then checks it
           optimize recover <UDID>
                                After an interruption: read the real state and release the simulator
 

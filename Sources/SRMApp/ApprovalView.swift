@@ -158,6 +158,7 @@ struct ApprovalSheet: View {
             NoticeView(level: .normal, title: L("approve.result.done"), message: space ?? L("approve.result.spaceUnknown"))
         case .refused(let c): NoticeView(level: .warning, title: L("approve.result.refused"), message: Self.reason(c))
         case .left(_, let location): NoticeView(level: .warning, title: L("approve.result.left"), message: L("approve.result.left.message", location))
+        case .uncertain("journal_failed"): NoticeView(level: .critical, title: L("approve.result.unsaved"), message: L("approve.result.unsaved.message"))
         case .uncertain: NoticeView(level: .critical, title: L("approve.result.uncertain"), message: L("approve.result.uncertain.message"))
         }
     }
