@@ -1,3 +1,4 @@
+import AdvisorKit
 import AppKit
 import SRMAppCore
 import SRMCLI
@@ -57,7 +58,10 @@ final class DiscoveryModel {
             running = false
             compareContents = false
             switch r {
-            case .success(let v): result = v
+            case .success(let v):
+                result = v
+                let home = AppModel.cleanupResolver.homeDirectory
+                await Task.detached(priority: .utility) { _ = StorageSnapshotStore(home: home).save(discovery: v.report, now: Date()) }.value
             case .failure: problem = L("discover.problem.pressure")
             }
         }

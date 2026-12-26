@@ -40155,6 +40155,57 @@
         }
       }
     },
+    "map.measuredAt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured %1$@ (%2$@)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ölçüm: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "map.dated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier measurement: %1$@ (%2$@). Measure again for current numbers."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki ölçüm: %1$@ (%2$@). Güncel sayılar için yeniden ölçün."
+          }
+        }
+      }
+    },
+    "map.dated.stillThere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The earlier measurement below stays usable for planning."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aşağıdaki önceki ölçüm plan için kullanılabilir."
+          }
+        }
+      }
+    },
     "map.disk": {
       "extractionState": "manual",
       "localizations": {
@@ -40750,6 +40801,74 @@
         }
       }
     },
+    "recovery.purgeable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS may free up to %1$@ more by itself when space gets short. Nobody can force that, so it does not count here."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alan azaldığında macOS kendiliğinden %1$@ kadar daha boşaltabilir. Bu zorlanamaz, bu yüzden hesaba katılmaz."
+          }
+        }
+      }
+    },
+    "recovery.purgeable.enough": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS may free up to %1$@ by itself, which would be enough for this goal. Nobody can force that, so the plan does not rely on it."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS kendiliğinden %1$@ kadar boşaltabilir ve bu, hedefe yeter. Bu zorlanamaz, bu yüzden plan buna dayanmaz."
+          }
+        }
+      }
+    },
+    "recovery.dated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on an earlier measurement. Before any cleanup Loadvian reads the item again."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki bir ölçüme dayanır. Her temizlikten önce Loadvian öğeyi yeniden okur."
+          }
+        }
+      }
+    },
+    "recovery.ask.runtime": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldır…"
+          }
+        }
+      }
+    },
     "recovery.noFreeSpace": {
       "extractionState": "manual",
       "localizations": {
@@ -40790,13 +40909,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The space is already there: up to %1$@ are available."
+            "value": "The space is already there: %1$@ are free."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu alan zaten var: %1$@ kadar kullanılabilir."
+            "value": "Bu alan zaten boş: %1$@ boş alan var."
           }
         }
       }
@@ -40909,13 +41028,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Smart Optimize, each time with your approval."
+            "value": "Each time with your approval."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Akıllı Optimizasyon'da, her seferinde onayınızla."
+            "value": "Her seferinde onayınızla."
           }
         }
       }
@@ -41120,6 +41239,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yol: Akıllı Optimizasyon."
+          }
+        }
+      }
+    },
+    "recovery.route.runtime_removal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Way: the Simulators page, or the button here."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yol: Simülatörler sayfası ya da buradaki düğme."
+          }
+        }
+      }
+    },
+    "recovery.route.project_folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Way: Folders and projects, or the button here."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yol: Klasörler ve projeler ya da buradaki düğme."
           }
         }
       }
@@ -41375,6 +41528,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neyin silineceğine araç karar verir."
+          }
+        }
+      }
+    },
+    "recovery.limit.dated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured earlier."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daha önce ölçüldü."
           }
         }
       }

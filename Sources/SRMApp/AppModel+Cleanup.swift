@@ -81,6 +81,10 @@ extension AppModel {
                 self.storageGrowth.add(Self.growthPoint(r.inventory))
                 self.storageGrowth.save(to: Self.growthURL)
             }
+            if let review = self.cleanupReview {
+                let home = Self.cleanupResolver.homeDirectory
+                Task.detached(priority: .utility) { StorageSnapshotStore(home: home).save(review: review, now: Date()) }
+            }
             self.developerStorageNotSaved = Self.cleanupTestHome == nil && !StorageScanCache.save(r.inventory, to: StorageScanCache.url())
             if r.inventory.scans.contains(where: { $0.stopReason == .cancelled }) {
                 self.developerStorageProblem = DiagnosticError(code: .commandCancelled, message: "scan cancelled")

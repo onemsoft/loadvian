@@ -107,7 +107,7 @@ public enum SRMCommandLine {
         COMMANDS:
           status               Host, Xcode, simulator and memory-pressure summary
           discover <folder>... Projects with their dependency folders, large and old files (read-only; --duplicates compares contents)
-          map [<folder>...]    Where the space of this Mac went (read-only; --goal 100GB adds a plan for that much free space)
+          map [<folder>...]    Where the space of this Mac went (read-only; --goal 100GB adds a plan for that much free space, --last shows the stored look without a new one)
           artifacts <folder>...
                                Build output inside projects, git worktrees and marked build copies; --remove <path>,
                                --leftovers and --finish <id> delete one folder after a typed code

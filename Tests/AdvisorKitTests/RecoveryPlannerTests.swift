@@ -19,7 +19,7 @@ final class RecoveryPlannerTests: XCTestCase {
     }
 
     func plan(_ target: UInt64, builds: [CleanupCandidate] = [], areas: [StorageMapArea] = [], runtimes: [RuntimeAssessment] = []) -> RecoveryPlan {
-        RecoveryPlanner.plan(targetBytes: target * gb, availableBytes: 100 * gb, review: CleanupReview(planID: "p", createdAt: now, candidates: builds),
+        RecoveryPlanner.plan(targetBytes: target * gb, freeBytes: 100 * gb, review: CleanupReview(planID: "p", createdAt: now, candidates: builds),
                              map: StorageMap(collectedAt: now, seconds: 1, entries: 1, areas: areas), runtimes: runtimes, discovery: nil, now: now)
     }
 
@@ -77,5 +77,49 @@ final class RecoveryPlannerTests: XCTestCase {
         XCTAssertEqual(p.candidates.first?.kind, .executable)
         XCTAssertFalse(p.candidates[0].chosen, "used lately: never chosen for the user")
         XCTAssertEqual(p.executableUpperBytes, 0)
+    }
+
+    func dependency(_ path: String, _ size: UInt64) -> DependencyFolder {
+        DependencyFolder(path: path, name: "x", allocatedBytes: size * gb, ownBytes: size * gb, sharedFiles: 0, files: 1, complete: true, assessment: .regenerable, reasons: [])
+    }
+
+    func testWhatHasAnEngineAndAnOpenGateIsExecutable() {
+        var d = DiscoveryReport(folders: ["/p"], collectedAt: now)
+        d.projects = [ProjectFinding(path: "/p/a", markers: [], use: .inactive, dependencies: [dependency("/p/a/.build", 7), dependency("/p/a/node_modules", 3)])]
+        let r = RuntimeAssessment(runtimeIdentifier: "x.iOS-1", image: .init(imageID: "i", runtimeIdentifier: "x.iOS-1", build: "b"), use: .unused, blockers: [], devices: [], reportedBytes: 8 * gb)
+        let p = RecoveryPlanner.plan(targetBytes: 109 * gb, freeBytes: 100 * gb, purgeableBytes: 50 * gb, review: nil, map: nil, runtimes: [r], discovery: d,
+                                     removable: ["/p/a/.build/out"], runtimeRemoval: true, dated: true, now: now)
+        XCTAssertEqual(p.status, .reachable)
+        XCTAssertEqual(p.neededBytes, 9 * gb, "what macOS may free never counts")
+        XCTAssertTrue(p.purgeableWouldDo)
+        XCTAssertEqual(p.executableUpperBytes, 15 * gb)
+        XCTAssertEqual(p.smartUpperBytes, 0)
+        XCTAssertEqual(Set(p.candidates.filter(\.chosen).compactMap(\.route)), [.runtimeRemoval, .projectFolders])
+        XCTAssertEqual(p.candidates(.manual).map(\.location), ["/p/a/node_modules"])
+        XCTAssertTrue(p.candidates.allSatisfy { $0.limits.contains(.dated) })
+    }
+
+    func testTheSnapshotKeepsTheLastCompleteLookAndDropsWhatIsGone() throws {
+        let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path + "/snap-" + UUID().uuidString
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        try FileManager.default.createDirectory(atPath: home + "/p/node_modules", withIntermediateDirectories: true)
+        let store = StorageSnapshotStore(home: home)
+        XCTAssertNil(store.load(now: now))
+        XCTAssertFalse(store.save(now: now))
+        var d = DiscoveryReport(folders: [home + "/p"], collectedAt: now - 50)
+        d.projects = [ProjectFinding(path: home + "/p", markers: [], use: .inactive, dependencies: [dependency(home + "/p/node_modules", 1), dependency(home + "/p/gone", 1)])]
+        let full = StorageMap(collectedAt: now - 100, seconds: 1, entries: 1, areas: [])
+        XCTAssertTrue(store.save(map: full, review: CleanupReview(planID: "p", createdAt: now - 10, candidates: [build("gone", 5)]), discovery: d, now: now))
+        var early = StorageMap(collectedAt: now - 1, seconds: 1, entries: 1, areas: [])
+        early.stop = .cancelled
+        store.save(map: early, now: now)
+        let s = try XCTUnwrap(store.load(now: now))
+        XCTAssertEqual(s.map, full, "a look that ended early does not replace a complete one")
+        XCTAssertEqual(s.review?.candidates.count, 0)
+        XCTAssertEqual(s.discovery?.projects.first?.dependencies.map(\.path), [home + "/p/node_modules"])
+        XCTAssertEqual(s.measuredAt, now - 100)
+        XCTAssertNil(store.load(now: now - 1_000), "from the future")
+        try Data("{".utf8).write(to: store.url)
+        XCTAssertNil(store.load(now: now))
     }
 }
