@@ -414,3 +414,10 @@ A name, or a line in `.gitignore`, proves nothing.
 After the deletion has begun there is no way back.
 
 **`next_build` is closed (D-439):** the independent review of 1.6.0 (F-1) removed `.next` under a server written by hand that was started from another folder with a relative path, or through a symbolic link. The real trial V-4010 did not show this. The kind is shown only, until the arguments are compared as real paths and that change is reviewed (TD-4029).
+
+## 12. Additions of the Product Completion Sprint (not accepted)
+
+- **Parts of a Swift build** (D-447): when `.build/out` holds release symbols, `Intermediates.noindex`, `ModuleCache.noindex` and `Products/Debug` are separate targets with the same checks, approval, staging and record.
+- **`node_modules`** (D-446, closed): recognized and judged; reasons `not_reproducible`, `modified_files`, `project_active`.
+- **Stored look** (D-445): shown with its age; no approval can be made from it.
+- **Git worktrees** (D-449) and **temporary work of AI tools** (D-450): Loadvian deletes neither.

@@ -25,11 +25,11 @@ MCP serves the same report as `get_recommendations` (M12, D-270). Saved AI stora
 
 | Category | Rules |
 |---|---|
-| memory, cpu | pressure warning/critical; lasting swap-out; lasting CPU load |
+| memory, cpu | pressure warning/critical; lasting swap-out; lasting CPU load; one app that keeps a core busy for 5 minutes (D-451) |
 | workloads | service recovery, waiting work with its reason, open approvals, locked devices |
 | simulators | several running, seems idle, optimization possible (verified runtime, not reserved), interrupted optimization, unavailable, not started for 90 days, runtime without a simulator |
-| storage, cleanup | low disk, large DerivedData, old items, cleanup candidates (`potentiallyEligible` of the existing review only), unfinished cleanup |
-| ai_storage | size, project share, growth between comparable measurements, old artifacts. Never a cleanup action |
+| storage, cleanup | low disk (leads to the dated plan when there is no fresh scan, D-445), the place that grew most since an older map, large DerivedData, old items, cleanup candidates (`potentiallyEligible` of the existing review only), unfinished cleanup |
+| ai_storage | size, project share, growth between comparable measurements, old artifacts: never a cleanup action. Temporary work of Claude Code: leads to the search for build output (D-450) |
 | compatibility | AI tool versions, runtimes of running simulators (only when SimSlim is installed) |
 
 Pressure, swap, CPU and free-disk limits are those of `PolicyConfiguration`. The others (10 GB large, 1 GB notable, 90 days, 3 readings over 10 s) only decide what is worth mentioning; they are chosen, not calibrated.
