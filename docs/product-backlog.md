@@ -660,4 +660,7 @@ Done in the source, not accepted: S-4201 (D-450), S-4202 (existing engine, D-447
 | TD-4037 | Homebrew, CocoaPods, npm and pnpm stay commands to copy: none names exactly what it will remove (D-300) | P3 |
 | V-4015 | Measured disk gain of at least 10 GB on real data, each folder approved by the PO | Open |
 | V-4016 | Shutdown of one idle simulator with a measured fall in memory use, target 2 GB; needs the gate or a disposable simulator | Open |
-| V-4017 | Trial with two real agents (`docs/phases/two-agent-trial-plan.md`) | Open |
+| V-4017 | Trial with two real agents (`docs/phases/two-agent-trial-plan.md`) | Run on 2026-12-29: no overlap, but 87 % and 364 % longer; benefit **not proven**; third pair incomplete (quota of one agent) |
+| TD-4038 | SwiftPM's lock file lies in the temporary folder of the user and disappears; build output without it is refused (`interlock_unavailable`), so old output cannot be cleaned (D-454) | P1 |
+| TD-4039 | One heavy workload at a time, with the wait after memory pressure, costs small builds more time than it saves (V-4017) | P1 |
+| TD-4040 | Test data such as `.sqlite3` copied into `Products/Debug` blocks the whole folder, also when the same file is in the sources | P2 |

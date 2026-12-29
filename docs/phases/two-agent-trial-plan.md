@@ -1,6 +1,6 @@
 # Trial with two real agents (V-4017, D-452)
 
-Status: **plan, not run.** It starts two AI agents on this Mac, uses their quota and lets them talk to a Loadvian service, so it needs the Product Owner's approval. Synthetic clients do not count as this trial.
+Status: **run on 2026-12-29, benefit not proven** (`docs/phases/v1.6.0-sprint-validation-report.md` §1). Differences from the plan: Claude Code ran as a subagent and used the CLI, because its command was signed out; every run started only when the policy was no longer constrained. It starts two AI agents on this Mac, uses their quota and lets them talk to a Loadvian service, so it needs the Product Owner's approval. Synthetic clients do not count as this trial.
 
 ## Question
 
