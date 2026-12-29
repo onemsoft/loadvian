@@ -22,6 +22,7 @@ enum Phase05CLI {
         var fence: String?
         var sessionFile: String?
         var waitSeconds: Double?
+        var untilAdmitted = false
         var state: String?
         var limit: Int?
         var outcome: WorkloadOutcome?
@@ -42,6 +43,7 @@ enum Phase05CLI {
             let a = arguments[i]
             switch a {
             case "--json": p.json = true
+            case "--until-admitted": p.untilAdmitted = true
             case "--socket", "--category", "--project", "--build-identity", "--lease-id", "--fence", "--session-file",
                  "--state", "--outcome", "--fixture":
                 guard let v = value(a) else { return .failure(usage("\(a) needs a value")) }
@@ -174,10 +176,47 @@ enum Phase05CLI {
         guard let file = p.sessionFile else {
             return Phase04CLI.failure(p4, name, deps, usage("--session-file <absolute path> is required"), .usage)
         }
-        return withSession(p4, name, socket, deps, file: file, allowOpen: true) { (client: IPCClient) throws(IPCClientError) -> Result<CLIOutput, IPCErrorBody> in
-            try client.call(.workloadSubmit, params, as: WorkloadSubmitResult.self).map {
-                Phase04CLI.success(p4, name, deps, $0, Text.submit)
+        guard p.untilAdmitted else {
+            return withSession(p4, name, socket, deps, file: file, allowOpen: true) { (client: IPCClient) throws(IPCClientError) -> Result<CLIOutput, IPCErrorBody> in
+                try client.call(.workloadSubmit, params, as: WorkloadSubmitResult.self).map {
+                    Phase04CLI.success(p4, name, deps, $0, Text.submit)
+                }
             }
+        }
+        guard let wait = p.waitSeconds else {
+            return Phase04CLI.failure(p4, name, deps, usage("--until-admitted needs --wait-seconds"), .usage)
+        }
+        return withSession(p4, name, socket, deps, file: file, allowOpen: true) { (client: IPCClient) throws(IPCClientError) -> Result<CLIOutput, IPCErrorBody> in
+            var result: WorkloadSubmitResult
+            switch try client.call(.workloadSubmit, params, as: WorkloadSubmitResult.self) {
+            case .success(let r): result = r
+            case .failure(let e): return .failure(e)
+            }
+            // The daemon answers at once with a place in the queue. An agent that calls a command cannot poll well: with this
+            // option the command itself ends when the work may start (V-4017).
+            let deadline = deps.clock.now().monotonicNanoseconds &+ UInt64(wait * 1e9)
+            while let w = result.workload, w.state == .queued {
+                let method: IPCMethod
+                if deps.clock.now().monotonicNanoseconds < deadline {
+                    usleep(250_000)
+                    method = .workloadInspect
+                } else {
+                    // Without its owner waiting, the entry would only hold up the others.
+                    method = .workloadCancel
+                }
+                let next = method == .workloadInspect
+                    ? try client.call(method, WorkloadInspectParams(workloadId: w.id), as: WorkloadResult.self)
+                    : try client.call(method, WorkloadMutationParams(requestId: Phase04CLI.requestId(), workloadId: w.id), as: WorkloadResult.self)
+                switch next {
+                case .success(let r): result.workload = r.workload
+                case .failure(let e): return .failure(e)
+                }
+            }
+            let admitted = result.workload?.state == .admitted
+            result.status = admitted ? .admitted : .rejected
+            if let last = result.workload?.lastEvaluation { result.evaluation = last }
+            let out = Phase04CLI.success(p4, name, deps, result, Text.submit)
+            return .success(admitted ? out : CLIOutput(exitCode: .refused, stdout: out.stdout, stderr: out.stderr))
         }
     }
 

@@ -37,6 +37,15 @@ final class Phase05CLITests: XCTestCase {
         guard case .failure = Phase05CLI.submitParams(q) else { return XCTFail("lease id without fence accepted") }
     }
 
+    func testUntilAdmittedNeedsABoundedWait() async {
+        let base = ["workloads", "submit", "--category", "build", "--project", "p", "--session-file", "/nonexistent/s"]
+        guard case .success(let p) = Phase05CLI.parse(base + ["--until-admitted", "--wait-seconds", "5"]) else { return XCTFail("parse") }
+        XCTAssertTrue(p.untilAdmitted)
+        guard case .success(let q) = Phase05CLI.parse(base + ["--until-admitted"]) else { return XCTFail("parse") }
+        let out = Phase05CLI.submit(q, Phase04CLI.Parsed(words: q.words, json: false), "workloads submit", "/nonexistent/x.sock", .live())
+        XCTAssertEqual(out.exitCode, .usage)
+    }
+
     func testFixtureAdapterRunsOnlyFixedCommands() async {
         XCTAssertEqual(FixtureWorkload.allCases.map(\.spec.executablePath).sorted(),
                        ["/bin/sleep", "/usr/bin/false", "/usr/bin/true"])

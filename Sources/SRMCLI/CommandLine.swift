@@ -169,7 +169,8 @@ public enum SRMCommandLine {
           workloads inspect <id>
                                One workload with its latest decision and reasons
           workloads submit     Test namespace only: --category <c> --project <p> --session-file <path>
-                               [--build-identity <id>] [--lease-id <id> --fence <token>] [--wait-seconds <s>]
+                               [--build-identity <id>] [--lease-id <id> --fence <token>]
+                       [--wait-seconds <s> [--until-admitted]] (returns only when the work may start)
           workloads start|cancel <id> --session-file <path>
           workloads complete <id> --outcome succeeded|failed --session-file <path>
           queue status         Queued workloads in admission order with positions and reasons (read-only)
