@@ -60,9 +60,9 @@ Common rules: development build, isolated service (`--test-namespace --state-dir
 
 | Order | Kind | Repository and commit | Folder to remove (below the test home) | Build |
 |---|---|---|---|---|
-| 1 | `swiftpm_build` | `hayirmatik` at `e59ff91` | `hayirmatik/research/prayer-times/poc-main/.build/out` | `swift build -j 2` |
-| 2 | `xcode_build` | `butambenlik` at `18d5db0` | `butambenlik/ios/DerivedData/Build` | `xcodebuild build`, generic simulator destination, `-jobs 2`, no signing; no simulator is started |
-| 3 | `next_build` | `giyimvemoda-react` at `ecbf0c1` (Next.js 16.4.6) | `giyimvemoda-react/.next` | `next build` with a copy of the installed `node_modules`; no `.env` file is copied. If the build needs one, stop and choose another project |
+| 1 | `swiftpm_build` | `project-a` at `e59ff91` | `project-a/research/prayer-times/poc-main/.build/out` | `swift build -j 2` |
+| 2 | `xcode_build` | `project-b` at `18d5db0` | `project-b/ios/DerivedData/Build` | `xcodebuild build`, generic simulator destination, `-jobs 2`, no signing; no simulator is started |
+| 3 | `next_build` | `project-c` at `ecbf0c1` (Next.js 16.4.6) | `project-c/.next` | `next build` with a copy of the installed `node_modules`; no `.env` file is copied. If the build needs one, stop and choose another project |
 
 - **Before:** memory pressure normal; one hour without a change in the clone, because the guard asks for it; `loadvian artifacts <project>` says "can be rebuilt"; SHA-256 of every file outside the folder.
 - **Refusals first:** while the build runs; Next.js also with `next dev` running; after one changed file; wrong code.

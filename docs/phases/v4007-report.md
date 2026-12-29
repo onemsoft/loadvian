@@ -45,7 +45,7 @@ Bütün paket araçlarının üretim yetkisi kapalı kaldı. Kaynak kodu değiş
 
 **SwiftPM boş alanı:** 7,2 MB silindi ama diskte yalnızca 20 KB fark görüldü. Fark bütün diski kapsar ve başka yazmalar da etkiler. APFS'in paylaşılan blokları olası bir nedendir; doğrulanmadı. Silinen boyut, kazanılan boş alan olarak sunulmamalı.
 
-**npm:** 09:18:16'da `modernnews` için `npm run dev`, 09:18:31'de MCP sunucuları için `npm exec` komutları başladı. Bunlar önbelleğe yazdı ve npm'in kendi 10 günlük sınırı yüzünden eski günlükleri sildi; başlık satırları bu komutları gösteriyor. Loadvian'ın temizlik komutu başlamadı. Bu yüzden `_logs` koruması ve geçici günlük klasörü bu çalıştırmayla **kanıtlanmadı**. TD-4005'in anlattığı durum gerçek ortamda görüldü: son kontrolden önceki kullanım yakalanıyor, sonrasında başlayan kullanım yakalanamaz.
+**npm:** 09:18:16'da başka bir proje için `npm run dev`, 09:18:31'de MCP sunucuları için `npm exec` komutları başladı. Bunlar önbelleğe yazdı ve npm'in kendi 10 günlük sınırı yüzünden eski günlükleri sildi; başlık satırları bu komutları gösteriyor. Loadvian'ın temizlik komutu başlamadı. Bu yüzden `_logs` koruması ve geçici günlük klasörü bu çalıştırmayla **kanıtlanmadı**. TD-4005'in anlattığı durum gerçek ortamda görüldü: son kontrolden önceki kullanım yakalanıyor, sonrasında başlayan kullanım yakalanamaz.
 
 ## 5. Kanıt
 

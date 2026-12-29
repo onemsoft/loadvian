@@ -2,6 +2,18 @@
 
 Status: **prepared, not published** (M5-D). Nothing below exists publicly until the Product Owner runs the publication sequence.
 
+## v1.6.0 public release (prepared 2026-12-29, not published)
+
+| Item | Value |
+|---|---|
+| Binary source | `09ad7d49cd62d35bd3ed3c391d510528b4f92a62` (D-463); later commits change documents and packaging metadata only |
+| Asset 1 | `build/release/v1.6.0/rc.2-f199e28/Loadvian-1.6.0.dmg`, 24,093,867 bytes, signed, notarized, stapled ([manifest](../release/v1.6.0/RC2_MANIFEST.md)) |
+| Asset 2 | `build/release/v1.6.0/rc.2-f199e28/Loadvian-1.6.0.dmg.sha256` |
+| SHA-256 | `e2b37ce9521b1af8b5182cdc0c755d6ec8a6741c477f02810f2c29c0af86d6f8` |
+| Body | [release/v1.6.0/RELEASE_NOTES.md](../release/v1.6.0/RELEASE_NOTES.md) |
+
+Same steps as 1.3.0 below: branch, fast-forward of `main`, tag `v1.6.0`, GitHub Release, Homebrew tap, then the website. Each needs the Product Owner, who records the pushed commit in `loadvian.acceptedCommit`.
+
 ## v1.4.0 public release (published 2026-12-24, D-305)
 
 <https://github.com/onemsoft/loadvian/releases/tag/v1.4.0>. Tag `v1.4.0` (annotated) and `main` on `df54aedf6393379bdc8a550c79f1a31dc4d4e783`; the DMG is `rc-e975e70`, never rebuilt ([manifest](../release/v1.4.0/RC_MANIFEST.md)). The published asset was downloaded once: SHA-256 and staple are correct.

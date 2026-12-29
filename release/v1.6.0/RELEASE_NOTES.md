@@ -1,7 +1,5 @@
 # Loadvian 1.6.0
 
-*Draft for the final candidate (D-460). Not released.*
-
 **Native macOS resource and simulator management for developers.** Simulator management and optimization, storage intelligence, safe developer cleanup, resource monitoring and AI workspace awareness.
 
 ## What's new
@@ -65,6 +63,10 @@ Nothing is cleaned automatically, and no AI agent can start any of this.
 
 Apple silicon, macOS 26 or later.
 
+## Since 1.4.0
+
+1.5.0 was not published. If you come from 1.4.0, its changes are new for you as well: emptying the caches of Composer and SwiftPM after your approval, projects in folders you add, storage growth, and the ordinary quit of open apps ([notes of 1.5.0](https://github.com/onemsoft/loadvian/blob/main/release/v1.5.0/RELEASE_NOTES.md)).
+
 ## Upgrade
 
-Quit Loadvian, replace the app, open it again. Store format and protocol are those of 1.5.0; nothing is migrated. Before going back to 1.5.0, settle every open cleanup first ([upgrade and rollback](https://github.com/onemsoft/loadvian/blob/main/docs/upgrade-and-rollback.md)).
+Quit Loadvian, replace the app, open it again. Store format and protocol are those of 1.4.0 and 1.5.0; nothing is migrated. Before going back to an older version, settle every open cleanup first ([upgrade and rollback](https://github.com/onemsoft/loadvian/blob/main/docs/upgrade-and-rollback.md)).

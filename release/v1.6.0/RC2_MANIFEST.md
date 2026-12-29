@@ -1,6 +1,6 @@
 # Loadvian 1.6.0 — release manifest (v1.6.0-rc.2, 2026-12-29)
 
-**Source accepted (D-463). Signed, notarized, stapled and verified. Not installed, not published.** The DMG below is final: it is installed and published as it is, never rebuilt or changed. It replaces [rc.1](RC_MANIFEST.md), which is not published (D-441).
+**Source accepted (D-463). Signed, notarized, stapled and verified. Installed on the reference Mac on 2026-12-29. Not published.** The DMG below is final: it is installed and published as it is, never rebuilt or changed. It replaces [rc.1](RC_MANIFEST.md), which is not published (D-441).
 
 | Item | Value |
 |---|---|
@@ -47,10 +47,23 @@ Full output: `build/validation-m21/signed-rc.2/` (local).
 | Full regression | 1,101 tests, exit 0, on `09ad7d4` |
 | Independent review | Claude Fable 5.2, separate session, two looks ([record](../../docs/reviews/v1.6.0-sprint-independent-review.md)): technical acceptance GO, `simulatorShutdown` GO, signing CONDITIONAL GO; both conditions met (full run; idle measurement on a real simulator, D-463) |
 | Physical trials | V-4015 and V-4016 partly passed, development builds ([report](../../docs/phases/v1.6.0-sprint-validation-report.md)) |
-| Installation, V-4011, publication | open, each on the Product Owner's instruction. `loadvian.acceptedCommit` is set by the PO only |
+| Installation on the reference Mac | done 2026-12-29 on the Product Owner's instruction (below) |
+| V-4011, publication | open, each on the Product Owner's instruction. `loadvian.acceptedCommit` is set by the PO only |
 
 ## Known limitations
 
 - Shutting down a simulator from the window of the app was not tried with a real one, only with sample data; the command was.
 - An idle simulator counts as busy while it settles after its start (3 min 45 s in one measurement) and in about one of six readings later.
 - Those of [rc.1](RC_MANIFEST.md) that this manifest does not name as closed.
+
+## Installation record (2026-12-29)
+
+| Step | Result |
+|---|---|
+| Before | rc.1 running; store schema 6, `integrity_check` ok; 0 leases, sessions and open cleanup operations; activation off; no build, no booted simulator |
+| Backup | `authority-v1.6.0-rc.1-pre-rc.2-20261229` and `artifact-operations-pre-rc.2-20261229`, identical (`diff -r`), taken after the app and the service had ended |
+| rc.1 kept | Moved to `~/Applications/Loadvian-1.6.0-rc.1.app`, signature valid |
+| Install | DMG checksum matched; the installed app is identical to the one in the DMG; `codesign` and `spctl` (Notarized Developer ID) passed |
+| Service | `loadviand 1.6.0 protocol 8`, default namespace, mode normal, schema v6, no migration |
+| Data | Row counts identical except the restart itself (`daemon_instances` 26 to 27, `audit_events` 351 to 353); activation still off; settings unchanged; two earlier cleanups appear in the history without a result, as the release notes say |
+| Not checked | The window of this build was not looked at by the agent; long use |

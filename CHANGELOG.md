@@ -2,9 +2,9 @@
 
 All notable changes to Loadvian are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.6.0] — 2026-12-29
 
-Candidate of 1.6.0 (M21), not released. Full notes: [release/v1.6.0/RELEASE_NOTES.md](release/v1.6.0/RELEASE_NOTES.md).
+Contains 1.5.0, which was not published on its own. Full notes: [release/v1.6.0/RELEASE_NOTES.md](release/v1.6.0/RELEASE_NOTES.md).
 
 ### Added
 
@@ -14,16 +14,22 @@ Candidate of 1.6.0 (M21), not released. Full notes: [release/v1.6.0/RELEASE_NOTE
 - Large open apps that Loadvian does not ask to quit are shown with their reason. Known helpers of Claude and ChatGPT in browsers are named.
 - Build output inside projects, git worktrees and marked build copies are listed with what speaks against removing them (`loadvian artifacts`, Storage page). One folder of a SwiftPM or Xcode project can be deleted after your approval.
 - One simulator that is shut down can be erased, and one runtime that nothing uses can be removed, each after your approval (app, `loadvian maintenance`).
+- One idle simulator can be shut down after your approval, to give its memory back.
+- When release symbols keep a Swift build folder, its intermediate parts can still be deleted after your approval.
+- The storage map and the plan show the last look with its date. Advice names lasting load and growth.
+- One history of everything Loadvian deleted, reset or removed (app, `loadvian cleanup history`).
+- Git worktrees with git's own command to copy, and the build output in the temporary folder of Claude Code.
 - An interrupted removal is shown and finished only after a new approval.
 - Optimizing a running simulator also works on iOS 27.2 (24B8117), iPhone and iPad.
 
 ### Changed
 
+- A file handle whose volume is gone no longer makes every deletion on the Mac refuse.
 - The check for open files repeats an incomplete answer up to three times before it refuses.
 - A closed window gives its views back.
 - Optimizing waits for services that end slowly before it reports the result.
 
-## [1.5.0] — release candidate 1, not released
+## [1.5.0] — not published on its own, part of 1.6.0
 
 Full notes: [release/v1.5.0/RELEASE_NOTES.md](release/v1.5.0/RELEASE_NOTES.md).
 

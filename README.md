@@ -61,7 +61,7 @@ No root, no privileged helper, no network listener, no telemetry, no account. Ag
 
 Requirements: a Mac with **Apple silicon**, **macOS 26 or later** (tested on macOS 27.3.1 with Xcode 27.3), and Xcode for simulator features.
 
-1. Download `Loadvian-1.4.0.dmg` from [GitHub Releases](https://github.com/onemsoft/loadvian/releases) and verify its checksum (see [installation](docs/installation.md#verify-the-download)).
+1. Download `Loadvian-1.6.0.dmg` from [GitHub Releases](https://github.com/onemsoft/loadvian/releases) and verify its checksum (see [installation](docs/installation.md#verify-the-download)).
 2. Open the DMG and drag **Loadvian** to Applications. The app is signed with Developer ID and notarized by Apple.
 3. Open Loadvian. The CLI ships inside the app at `/Applications/Loadvian.app/Contents/Helpers/loadvian`.
 
@@ -133,12 +133,12 @@ On the reference Mac (MacBook Pro, Apple M4, 16 GB, macOS 27.2.1, single 60-seco
 
 ## Known limitations
 
-The current version is [1.4.0](https://github.com/onemsoft/loadvian/releases/tag/v1.4.0). This source is the candidate of 1.6.0. 1.5.0 and 1.6.0 are not published. Versions 1.1.0 and 1.2.0 were never published.
+The current version is [1.6.0](https://github.com/onemsoft/loadvian/releases/tag/v1.6.0). It contains 1.5.0, which was not published on its own. Versions 1.1.0 and 1.2.0 were never published.
 
 - Apple silicon and macOS 26+ only; tested on one reference configuration.
 - Coordination covers only participating agents configured to use Loadvian; other agents and processes are observed, not controlled.
 - Policy thresholds are starting values from the reference Mac, not universally calibrated.
-- Cleanup covers only the build output of Xcode projects built with Xcode 27.3 (27C47) from 1.5.0 the caches of Composer and SwiftPM, and from 1.6.0 build output inside projects, one simulator or one runtime at a time. What was deleted cannot be restored; the next build takes longer, packages and runtimes are downloaded again, and the data of an erased simulator is gone.
+- Cleanup covers only the build output of Xcode projects built with Xcode 27.3 (27C47), from 1.5.0 the caches of Composer and SwiftPM, and from 1.6.0 build output inside projects, one simulator or one runtime at a time. What was deleted cannot be restored; the next build takes longer, packages and runtimes are downloaded again, and the data of an erased simulator is gone.
 - Sizes of folders are upper bounds. The free space of the disk can grow by less than what was deleted. The size Xcode reports for a simulator or a runtime is no bound at all: the gain can be much less, or more.
 - MCP clients: see the table above. 1.0.0 was released with Claude Code verified, Cursor partially verified and Codex not verified.
 - Simulator optimization works on iOS 26.5 (23F73) iPhone and, from 1.6.0, iOS 27.2 (24B8117) iPhone and iPad simulators. Everything else is refused as not verified.
