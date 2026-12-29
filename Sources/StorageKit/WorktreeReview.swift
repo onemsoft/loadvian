@@ -38,7 +38,7 @@ public struct WorktreeReview: Sendable, Hashable, Codable, Identifiable {
     public static let maxNames = 5
     static let maxEntries = 300_000
     /// Written again by the tool that made them.
-    static let rebuilt: Set<String> = ["node_modules", ".build", ".next", ".swiftpm", "DerivedData", ".DS_Store", "__pycache__"]
+    static let rebuilt: Set<String> = ["node_modules", ".build", ".next", "DerivedData", ".DS_Store", "__pycache__"]
     static let operations = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply", "sequencer"]
 
     static func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -67,8 +67,11 @@ public struct WorktreeReview: Sendable, Hashable, Codable, Identifiable {
         let admin = w.repository + "/.git/worktrees/" + w.name
         if w.locked { reasons.insert(.locked) }
         guard w.exists else {
-            // A disk that is not connected looks the same as a folder that is gone.
-            if w.path.hasPrefix("/Volumes/") { reasons.insert(.unreadable) }
+            // A disk that is not connected looks the same as a folder that is gone. Only a place on the disk of the repository, whose
+            // folder above is still there, says that it is gone.
+            var (above, home) = (stat(), stat())
+            if lstat((w.path as NSString).deletingLastPathComponent, &above) != 0 || above.st_mode & S_IFMT != S_IFDIR
+                || lstat(w.repository, &home) != 0 || above.st_dev != home.st_dev { reasons.insert(.unreadable) }
             r.reasons = reasons.sorted { $0.rawValue < $1.rawValue }
             return r
         }
@@ -76,7 +79,7 @@ public struct WorktreeReview: Sendable, Hashable, Codable, Identifiable {
         if operations.contains(where: { access(admin + "/" + $0, F_OK) == 0 }) { reasons.insert(.operationRunning) }
         if let index = PrivateFile.read(URL(fileURLWithPath: admin + "/index"), maxBytes: 64_000_000), let known = GitIndex.paths([UInt8](index)), let look = look(w.path, known) {
             (r.allocatedBytes, r.unknownCount, r.unknownToGit) = (look.bytes, look.unknown.count, Array(look.unknown.sorted().prefix(maxNames)))
-            if look.unknown.contains(where: { !rebuilt.contains(($0 as NSString).lastPathComponent) }) { reasons.insert(.ownFiles) }
+            if look.release || look.unknown.contains(where: { !rebuilt.contains(($0 as NSString).lastPathComponent) }) { reasons.insert(.ownFiles) }
         } else { reasons.insert(.unreadable) }
         if reasons.isEmpty {
             switch use(w.path) {
@@ -90,8 +93,8 @@ public struct WorktreeReview: Sendable, Hashable, Codable, Identifiable {
     }
 
     /// Sizes, and the highest files and folders that hold nothing git knows. Nil when something could not be read.
-    private static func look(_ root: String, _ known: (files: Set<[UInt8]>, folders: Set<[UInt8]>)) -> (bytes: UInt64, unknown: [String])? {
-        var (bytes, entries, unknown) = (UInt64(0), 0, [String]())
+    private static func look(_ root: String, _ known: (files: Set<[UInt8]>, folders: Set<[UInt8]>)) -> (bytes: UInt64, unknown: [String], release: Bool)? {
+        var (bytes, entries, unknown, release) = (UInt64(0), 0, [String](), false)
         /// - Parameter counted: a folder above is already in `unknown`.
         func walk(_ relative: String, counted: Bool) -> Bool {
             guard let names = ArtifactRecognizer.names(relative.isEmpty ? root : root + "/" + relative) else { return false }
@@ -101,6 +104,7 @@ public struct WorktreeReview: Sendable, Hashable, Codable, Identifiable {
                 var st = stat()
                 guard entries <= maxEntries, lstat(root + "/" + path, &st) == 0 else { return false }
                 bytes &+= UInt64(max(st.st_blocks, 0)) &* 512
+                release = release || holdsReleaseSymbols(path)
                 let key = counted ? [] : GitIndex.folded(path)
                 if st.st_mode & S_IFMT == S_IFDIR {
                     // A folder that is an entry itself is a submodule; git refuses to remove those.
@@ -111,7 +115,14 @@ public struct WorktreeReview: Sendable, Hashable, Codable, Identifiable {
             }
             return true
         }
-        return walk("", counted: false) ? (bytes, unknown) : nil
+        return walk("", counted: false) ? (bytes, unknown, release) : nil
+    }
+
+    /// Symbols of a release build of SwiftPM, which nothing makes again for a program that was shipped.
+    static func holdsReleaseSymbols(_ path: String) -> Bool {
+        let parts = path.split(separator: "/")
+        guard let i = parts.firstIndex(of: ".build"), parts.count > i + 2 else { return false }
+        return BuildProductsLayout.isSwiftPackageDistributionSymbols(parts[(i + 2)...].joined(separator: "/"))
     }
 }
 

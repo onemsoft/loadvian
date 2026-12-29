@@ -110,8 +110,7 @@ public enum SRMCommandLine {
           map [<folder>...]    Where the space of this Mac went (read-only; --goal 100GB adds a plan for that much free space, --last shows the stored look without a new one)
           artifacts <folder>...
                                Build output inside projects, git worktrees and marked build copies; --remove <path>,
-                               --leftovers and --finish <id> delete one folder after a typed code; --deep also
-                       counts node_modules of projects you use, unless they are in use now
+                               --leftovers and --finish <id> delete one folder after a typed code
           maintenance reset <udid> | remove-runtime <image-id>
                                What erasing a simulator or removing a runtime would mean; --execute does it after a
                                typed code

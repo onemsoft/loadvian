@@ -738,6 +738,14 @@ final class DeveloperArtifactTests: XCTestCase {
         XCTAssertEqual(try review(.unknown).reasons, [.unreadable])
         XCTAssertNil(try review(.unknown).command)
 
+        // F-5: what only this folder has.
+        for f in [".swiftpm/xcode/x.xcscheme", ".build/arm64-apple-macosx/release/x.dSYM/Contents/Info.plist"] {
+            try write("it's/" + f)
+            XCTAssertEqual(try review().reasons, [.ownFiles], f)
+            try FileManager.default.removeItem(atPath: root + "/it's/" + (f.hasPrefix(".swiftpm") ? ".swiftpm" : ".build/arm64-apple-macosx"))
+        }
+        try write("it's/.build/arm64-apple-macosx/debug/x.dSYM/Contents/Info.plist")
+        XCTAssertEqual(try review().reasons, [])
         try write("it's/Sources/.env", "KEY=1")
         XCTAssertEqual(try review().reasons, [.ownFiles])
         XCTAssertEqual(try review().unknownToGit, [".build", "Sources/.env"])
@@ -756,6 +764,10 @@ final class DeveloperArtifactTests: XCTestCase {
         XCTAssertNotNil(try review().previewCommand)
         try write(admin + "gitdir", "/Volumes/Away/one/.git\n")
         XCTAssertNil(try review().command, "the disk may only be disconnected")
+        try write(admin + "gitdir", root + "/mount/one/.git\n")
+        XCTAssertNil(try review().command, "the folder above is gone as well")
+        try write(admin + "gitdir", "/dev/one/.git\n")
+        XCTAssertNil(try review().command, "another volume")
     }
 
     func testTheTemporaryFolderOfAnAIToolIsAnOwnFolder() throws {

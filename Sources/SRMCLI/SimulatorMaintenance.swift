@@ -310,7 +310,7 @@ public struct SimulatorMaintenance: Sendable {
                 if let b, b.complete, seconds > 0.5 {
                     p.memoryBytes = b.systemBytes &+ b.appBytes
                     p.openApps = b.appProcessCount
-                    p.cpuPercent = Double(b.cpuNanoseconds > a.cpuNanoseconds ? b.cpuNanoseconds - a.cpuNanoseconds : 0) / 1e7 / seconds
+                    p.cpuPercent = b.cpuNanoseconds(since: a).map { Double($0) / 1e7 / seconds }
                 }
             }
             if (p.cpuPercent ?? 100) >= Self.idleCPUPercent { blockers.insert(.simulatorBusy) }
@@ -399,6 +399,10 @@ public struct SimulatorMaintenance: Sendable {
             (record.run.freeBefore, record.run.freeAfter) = (before, after)
             return journal.save(record)
         }
+        func unsaved() async -> MaintenanceOutcome {
+            _ = await coordination.finish(hold.id, outcome: .uncertain, reason: "journal_failed")
+            return .uncertain("journal_failed")
+        }
         let before = system.freeBytes()
         // The service looks at simulators and programs again here, immediately before the command.
         if case .failure(let r) = await whileListRefreshes({ await coordination.begin(hold, identity: nil) }) {
@@ -407,14 +411,14 @@ public struct SimulatorMaintenance: Sendable {
             _ = note(.refused, code)
             return await giveBack(code)
         }
+        // Everything above takes seconds, and simctl knows a simulator only by its name: another start is not the approved one.
+        if case .shutDown(let udid) = plan.operation, plan.device?.start == nil || system.start(udid) != .some(plan.device?.start) {
+            return note(.refused, "state_changed") ? await giveBack("state_changed") : await unsaved()
+        }
         let command = switch plan.operation {
         case .reset(let udid): await system.erase(udid)
         case .removeRuntime(let id): await system.removeRuntime(id, dryRun: false)
         case .shutDown(let udid): await system.shutDown(udid)
-        }
-        func unsaved() async -> MaintenanceOutcome {
-            _ = await coordination.finish(hold.id, outcome: .uncertain, reason: "journal_failed")
-            return .uncertain("journal_failed")
         }
         if command == .notStarted { return note(.refused, "command_not_started") ? await giveBack("command_not_started") : await unsaved() }
         let result = await verify(plan, command, before)

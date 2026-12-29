@@ -289,6 +289,8 @@ M21 adds three operations to the existing cleanup hold: `reset_simulator`, `dele
 
 Not tried: the app's windows in a mixed installation; an open reset or runtime removal read by 1.5.0 (same ledger, other operation name).
 
+**A fourth operation, `shut_down_simulator`** (D-448, D-457), is in the source since the product completion sprint. The installed candidate rc.1 of 1.6.0 and every older service do not know the name: with an open shutdown they refuse every cleanup (`store_unavailable`) until the newer version has settled it. Settle it first, as above. Read in the source, not tried with real binaries.
+
 **Records of rc.2 (D-441).** `artifact-operations/*.json` got the optional field `runs`; the folder `maintenance-operations` is new. The version number of the records is unchanged.
 
 | Reader | What it does |

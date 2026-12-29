@@ -136,7 +136,7 @@ public struct OperationHistory: Sendable, Hashable {
         public var date: Date? { startedAt ?? recordWrittenAt }
         public var level: Level {
             switch result {
-            case "deleted", "moved_to_trash", "reset", "removed": .good
+            case "deleted", "moved_to_trash", "reset", "removed", "shut_down": .good
             case "refused", "cancelled": .neutral
             case "failed", "nothing_removed": .bad
             default: .open

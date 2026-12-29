@@ -143,13 +143,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Manages only simulators you enroll: they are booted or shut down for authorized device leases and are never erased, deleted or cloned. Physical devices are never managed."
+            "value": "Changes a simulator only after you approve it, or, if you enroll it, boots and shuts it down for authorized device leases. Simulators are never deleted or cloned; one is erased only when you ask for its reset. Physical devices are never managed."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca kaydettiğiniz simülatörleri yönetir: yetkili cihaz tahsisleri için başlatılır ya da kapatılır, asla silinmez, sıfırlanmaz veya kopyalanmaz. Fiziksel cihazlar asla yönetilmez."
+            "value": "Bir simülatörü yalnızca siz onayladıktan sonra değiştirir; kaydettiğiniz simülatörleri ise yetkili cihaz tahsisleri için başlatır ya da kapatır. Simülatörler asla silinmez veya kopyalanmaz; biri yalnızca sıfırlanmasını istediğinizde sıfırlanır. Fiziksel cihazlar asla yönetilmez."
           }
         }
       }
@@ -10377,13 +10377,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing on this page changes a simulator before you approve it in its details. Optimizing stops some services until the next start, and Loadvian does not restart the simulator for it. After you enroll a simulator and turn on active management, Loadvian boots or shuts it down only for authorized device leases. Physical devices are observed only."
+            "value": "Nothing on this page changes a simulator before you approve it in its details. Optimizing stops some services until the next start, and Loadvian does not restart the simulator for it. After you enroll a simulator and turn on active management, Loadvian also boots or shuts it down for authorized device leases. Physical devices are observed only."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu sayfadaki hiçbir şey, siz ayrıntılarında onay vermeden bir simülatörü değiştirmez. Optimize etmek bazı servisleri bir sonraki açılışa kadar durdurur; Loadvian bunun için simülatörü yeniden başlatmaz. Bir simülatörü kaydedip aktif yönetimi açtığınızda Loadvian onu yalnızca yetkili cihaz tahsisleri için başlatır ya da kapatır. Fiziksel cihazlar yalnızca gözlenir."
+            "value": "Bu sayfadaki hiçbir şey, siz ayrıntılarında onay vermeden bir simülatörü değiştirmez. Optimize etmek bazı servisleri bir sonraki açılışa kadar durdurur; Loadvian bunun için simülatörü yeniden başlatmaz. Bir simülatörü kaydedip aktif yönetimi açtığınızda Loadvian onu yetkili cihaz tahsisleri için de başlatır ya da kapatır. Fiziksel cihazlar yalnızca gözlenir."
           }
         }
       }
@@ -29876,13 +29876,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each running simulator uses memory. Shut down the ones you do not need in Xcode or Simulator."
+            "value": "Each running simulator uses memory. Shut down the ones you do not need."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çalışan her simülatör bellek kullanır. Gerek duymadıklarınızı Xcode ya da Simulator’dan kapatın."
+            "value": "Çalışan her simülatör bellek kullanır. Gerek duymadıklarınızı kapatın."
           }
         }
       }
@@ -42207,7 +42207,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kapat…"
+            "value": "Simülatörü Kapat…"
           }
         }
       }
@@ -42241,7 +42241,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kapat"
+            "value": "Simülatörü Kapat"
           }
         }
       }
@@ -42269,13 +42269,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What an open app has not saved is lost. An open app that only waits looks idle as well, so check that you do not need it now."
+            "value": "Open apps and a debugger that is attached to them end, and what they have not saved is lost. An app that only waits, also at a breakpoint, looks idle as well, so check that you do not need it now."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Açık bir uygulamanın kaydetmediği içerik kaybolur. Yalnızca bekleyen açık bir uygulama da boşta görünür; şu anda ihtiyacınız olmadığından emin olun."
+            "value": "Açık uygulamalar ve onlara bağlı hata ayıklayıcı sonlanır; kaydedilmemiş içerik kaybolur. Yalnızca bekleyen, örneğin bir kesme noktasında duran uygulama da boşta görünür; şu anda ihtiyacınız olmadığından emin olun."
           }
         }
       }
@@ -43068,13 +43068,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Build output and packages in your projects"
+            "value": "Build output in your projects"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Projelerinizdeki derleme çıktıları ve paketler"
+            "value": "Projelerinizdeki derleme çıktıları"
           }
         }
       }

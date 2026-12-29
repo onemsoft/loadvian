@@ -11,8 +11,16 @@ public struct SimulatorMemoryReading: Sendable, Hashable {
     public var processCount: Int
     public var secondsSinceBoot: Double?
     public var complete: Bool
-    /// Processor time of all its processes until now. The difference of two readings is its load; processes that end in between are missing.
-    public var cpuNanoseconds: UInt64 = 0
+    /// Processor time of each of its processes until now. Nil when one of them could not be read.
+    public var cpuTimes: [ProcessIdentity: UInt64]? = [:]
+
+    /// Processor time its processes used since `earlier`. Nil when that cannot be said: a reading has a hole, a process that had
+    /// worked is gone and took its last part with it, or a time went backwards. A new process counts with all of its time.
+    public func cpuNanoseconds(since earlier: SimulatorMemoryReading) -> UInt64? {
+        guard complete, earlier.complete, let now = cpuTimes, let then = earlier.cpuTimes else { return nil }
+        guard then.allSatisfy({ $0.value == 0 || now[$0.key].map { [was = $0.value] in $0 >= was } == true }) else { return nil }
+        return now.reduce(0) { $0 &+ ($1.value - (then[$1.key] ?? 0)) }
+    }
 
     public init(systemBytes: UInt64, appBytes: UInt64, appProcessCount: Int, processCount: Int, secondsSinceBoot: Double?,
                 complete: Bool) {
@@ -92,7 +100,7 @@ public enum SimulatorFootprintReader {
                 continue
             }
             reading.processCount += 1
-            reading.cpuNanoseconds &+= r.cpuTimeNanoseconds.value ?? 0
+            if let t = r.cpuTimeNanoseconds.value { reading.cpuTimes?[r.identity] = t } else { reading.cpuTimes = nil }
             if let path = r.executablePath, path.contains(apps) || path.contains("/RuntimeRoot/Applications/"), !path.contains(".appex/"),
                !systemHosts.contains(where: path.contains) {
                 reading.appProcessCount += 1

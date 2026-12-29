@@ -101,6 +101,7 @@ enum RecommendationsCLI {
         var input = AdvisorInput(now: deps.clock.now().wallClock)
         input.cleanupExecutable = CleanupFeatureGate.mayExecute(testHome: nil)
         input.runtimeRemovable = CleanupReleaseGate.runtimeRemoval
+        input.simulatorShutdown = CleanupReleaseGate.simulatorShutdown
         input.host = host
         input.volume = volume
         input.coordination = coordination

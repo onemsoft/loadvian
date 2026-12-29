@@ -177,7 +177,7 @@ public enum AdvisorText {
         "advice.rule.simulators.runtime_without_device.title": "A simulator system version has no simulator",
         "advice.rule.simulators.seems_idle.body": "It is not reserved and hardly used the processor in the last minutes. If you do not need it, shut it down.",
         "advice.rule.simulators.seems_idle.title": "A running simulator seems idle",
-        "advice.rule.simulators.several_booted.body": "Each running simulator uses memory. Shut down the ones you do not need in Xcode or Simulator.",
+        "advice.rule.simulators.several_booted.body": "Each running simulator uses memory. Shut down the ones you do not need.",
         "advice.rule.simulators.several_booted.title": "Several simulators are running",
         "advice.rule.simulators.unavailable.body": "Xcode reports them as unavailable, usually because their system version is not installed.",
         "advice.rule.simulators.unavailable.title": "Some simulators can no longer be used",

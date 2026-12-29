@@ -34,6 +34,8 @@ final class SimulatorMaintenanceTests: XCTestCase {
         /// Processor time that passes with every reading.
         var work: UInt64 = 0
         var effect: @Sendable (inout Mac) -> Void = { _ in }
+        /// Runs with every reading.
+        var measured: @Sendable (inout Mac) -> Void = { _ in }
         var calls: [String] = []
     }
 
@@ -67,7 +69,8 @@ final class SimulatorMaintenanceTests: XCTestCase {
         func start(_ udid: String) -> SimulatorBootSession?? { mac.withLock { $0.start } }
         func reading(_ udid: String, booted: Set<String>) -> SimulatorMemoryReading? {
             mac.withLock { m in
-                m.reading?.cpuNanoseconds += m.work
+                m.reading?.cpuTimes?[ProcessIdentity(pid: 9, startMicroseconds: 5), default: 1] += m.work
+                m.measured(&m)
                 return m.reading
             }
         }
@@ -100,7 +103,10 @@ final class SimulatorMaintenanceTests: XCTestCase {
         let records: MaintenanceJournal?
         /// Runs while the hold exists and before the command: what other programs may do in between.
         let onReserve: @Sendable () -> Void
-        init(records: MaintenanceJournal? = nil, onReserve: @escaping @Sendable () -> Void = {}) { (self.records, self.onReserve) = (records, onReserve) }
+        let onBegin: @Sendable () -> Void
+        init(records: MaintenanceJournal? = nil, onReserve: @escaping @Sendable () -> Void = {}, onBegin: @escaping @Sendable () -> Void = {}) {
+            (self.records, self.onReserve, self.onBegin) = (records, onReserve, onBegin)
+        }
         private func recorded(_ id: String) -> String? { records?.load(id).map { $0.run.outcome?.rawValue ?? "none" } }
 
         func reserve(_ o: MaintenanceOperation, planID: String) async -> Result<CleanupReservation, CleanupReservationRefusal> {
@@ -112,6 +118,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
         func begin(_ r: CleanupReservation, identity: CleanupIdentityRecord?) async -> Result<CleanupReservation, CleanupReservationRefusal> {
             if let c = state.withLock({ $0.beginRefusal }) { return .failure(.init(code: c)) }
             state.withLock { ($0.atBegin) = recorded(r.id); $0.log.append("begin") }
+            onBegin()
             return .success(r)
         }
         func finish(_ id: String, outcome: CleanupFinishOutcome, reason: String?) async -> CleanupReportAck {
@@ -217,6 +224,14 @@ final class SimulatorMaintenanceTests: XCTestCase {
         XCTAssertEqual(b, [])
         b = await blockers({ $0.work = 200_000_000 })
         XCTAssertEqual(b, [.simulatorBusy], "10 % of a processor")
+        // F-2: a process that worked and ended takes its time with it, and an unreadable time or a hole is not zero.
+        let worker = ProcessIdentity(pid: 10, startMicroseconds: 6)
+        b = await blockers({ $0.reading?.cpuTimes = [worker: 500]; $0.measured = { m in if m.reading?.cpuTimes?[worker] == 500 { m.reading?.cpuTimes?[worker] = 501 } else { m.reading?.cpuTimes?[worker] = nil } } })
+        XCTAssertEqual(b, [.simulatorBusy], "ended in between")
+        b = await blockers({ $0.measured = { $0.reading?.cpuTimes = nil } })
+        XCTAssertEqual(b, [.simulatorBusy], "unreadable")
+        b = await blockers({ $0.reading?.complete = false; $0.measured = { m in if m.reading?.appProcessCount == 1 { m.reading?.appProcessCount = 2 } else { m.reading?.complete = true } } })
+        XCTAssertEqual(b, [.simulatorBusy], "a hole in the first reading only")
         b = await blockers({ $0.reading = nil })
         XCTAssertEqual(b, [.simulatorBusy], "not measured is not idle")
         b = await blockers({ $0.start = nil })
@@ -240,6 +255,19 @@ final class SimulatorMaintenanceTests: XCTestCase {
         r = try await run(service(restarted, gate: open), o) { restarted.mac.withLock { $0.start = .some(SimulatorBootSession(processID: 10, startMicroseconds: 6)) } }
         XCTAssertEqual(r, .refused("state_changed"))
         XCTAssertEqual(restarted.changes, [])
+
+        // F-1: restarted after the last check, while the service looks again.
+        let late = System(mac, clock)
+        let waiting = Service(records: records, onBegin: { late.mac.withLock { $0.start = .some(SimulatorBootSession(processID: 10, startMicroseconds: 6)) } })
+        r = try await run(service(late, waiting, gate: open), o)
+        XCTAssertEqual(r, .refused("state_changed"))
+        XCTAssertEqual(late.changes, [])
+        XCTAssertEqual(waiting.log, ["reserve", "begin", "not_started"])
+        XCTAssertEqual(records.load("c1")?.run.code, "state_changed")
+        let unreadable = System(mac, clock)
+        r = try await run(service(unreadable, Service(onBegin: { unreadable.mac.withLock { $0.start = nil } }), gate: open), o)
+        XCTAssertEqual(r, .refused("state_changed"))
+        XCTAssertEqual(unreadable.changes, [])
 
         let (system, holds) = (System(mac, clock), Service(records: records))
         r = try await run(service(system, holds, gate: open), o)
