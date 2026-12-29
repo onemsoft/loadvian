@@ -123,7 +123,7 @@ final class CoordinatorTests: XCTestCase {
 
     /// D-456: the first build is measured from its admission; the queued second one starts as soon as that is known to be little.
     func testASecondBuildStartsBesideASmallOne() throws {
-        policy = PolicyConfiguration(startupWarmupMilliseconds: 0)
+        policy = PolicyConfiguration(startupWarmupMilliseconds: 0, smallBuilds: SmallBuildRule())
         try make()
         func available(_ gb: Double) {
             var o = ObservationBox.signals()
@@ -161,7 +161,7 @@ final class CoordinatorTests: XCTestCase {
     }
 
     func testASecondBuildWaitsForALargeOne() throws {
-        policy = PolicyConfiguration(startupWarmupMilliseconds: 0)
+        policy = PolicyConfiguration(startupWarmupMilliseconds: 0, smallBuilds: SmallBuildRule())
         try make()
         var o = ObservationBox.signals()
         o.signals?.memoryAvailableBytes = 8 * 1_073_741_824

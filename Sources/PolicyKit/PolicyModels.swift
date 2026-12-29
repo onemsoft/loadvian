@@ -277,7 +277,7 @@ public struct BuildMeasurement: Sendable, Hashable {
     public init(runningMilliseconds: Int64, peakBytes: Int64) { (self.runningMilliseconds, self.peakBytes) = (runningMilliseconds, peakBytes) }
 }
 
-/// When a second small build may run beside the first (D-456). Hypotheses for the 16 GB reference host, from the trial V-4017:
+/// When a second small build may run beside the first (D-456). Not used by default since D-462: its benefit is not proven. Hypotheses for the 16 GB reference host, from the trial V-4017:
 /// two builds of a small package took about 1.2 GB together, with 4.2 to 5.2 GB available before.
 public struct SmallBuildRule: Codable, Sendable, Hashable {
     /// Builds at the same time, the first included.
@@ -334,9 +334,9 @@ public struct PolicyConfiguration: Codable, Sendable, Hashable {
                 maxNonTerminalWorkloadsPerSession: Int = 4, minFreeDiskBytes: Int64 = 10 * 1_073_741_824,
                 swapOutWarnBytesPerSecond: Double = 200 * 16_384, swapOutCriticalBytesPerSecond: Double = 1_000 * 16_384,
                 cpuBusyDeferPercent: Double = 95, heavyAdmissionCooldownMilliseconds: Int64 = 45_000,
-                constrainedExitHoldMilliseconds: Int64 = 30_000, startupWarmupMilliseconds: Int64 = 30_000,
+                constrainedExitHoldMilliseconds: Int64 = 120_000, startupWarmupMilliseconds: Int64 = 30_000,
                 warnDeviceWork: WarnDeviceWorkMode = .requestUserApproval, defaultRetryAfterMilliseconds: Int64 = 5_000,
-                smallBuilds: SmallBuildRule? = SmallBuildRule()) {
+                smallBuilds: SmallBuildRule? = nil) {
         self.smallBuilds = smallBuilds
         self.maxObservationAgeMilliseconds = maxObservationAgeMilliseconds
         self.maxConcurrentHeavyWorkloads = maxConcurrentHeavyWorkloads

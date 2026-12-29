@@ -67,7 +67,7 @@ The engine **never** terminates, shuts down, suspends or reassigns an active lea
 ## 6. Hysteresis and cooldown (hypotheses)
 
 - Enter the constrained state when pressure ≥ warn for ≥ 30 s, or swap-out EWMA > `swapWarn`.
-- Leave it only when pressure = normal for ≥ 30 s (120 s before D-456) **and** swap-out EWMA < `swapWarn / 2`.
+- Leave it only when pressure = normal for ≥ 120 s **and** swap-out EWMA < `swapWarn / 2`.
 - After a `BOOT_NEW` or `BUILD` admission: cooldown 45 s, because pressure readings lag the boot or compile ramp.
 - Startup: the first 30 s after daemon start are treated as "unknown history" and constrained-state rules apply until enough samples exist (validated in spike S-05).
 
@@ -83,7 +83,7 @@ The engine **never** terminates, shuts down, suspends or reassigns an active lea
 | Parameter | 16 GB default | Note |
 |---|---|---|
 | `maxBootedSimulators` | 2 slim / 1 full | Host was at warn with none booted [V] |
-| `maxConcurrentBuilds` | 1, or 2 beside a build measured as small | D-456, to be confirmed by a repeated V-4017 |
+| `maxConcurrentBuilds` | 1 | A second one beside a build measured as small is in the source and not used (D-456, D-462) |
 | `minFreeDiskGB` | 10 | manzanas uses 5 GiB [V] |
 | `swapWarn` / `swapCritical` | 200 / 1,000 swap-outs/s | To calibrate |
 | `cooldown` | 45 s | To calibrate |

@@ -87,13 +87,13 @@ final class PolicyEngineTests: XCTestCase {
         let warmup = PolicyEngineState(health: .normal, nowMilliseconds: 10_000, startedMilliseconds: 0)
         XCTAssertEqual(eval(.build, state: warmup).reasons.first?.code, .startupWarmup)
         let recent = PolicyEngineState(health: .normal, nowMilliseconds: 100_000, startedMilliseconds: 0,
-                                       lastConstrainedMilliseconds: 90_000)
+                                       lastConstrainedMilliseconds: 50_000)
         let held = eval(.build, state: recent)
         XCTAssertEqual(held.decision, .wait)
         XCTAssertEqual(held.reasons.first?.code, .constrainedHysteresis)
-        XCTAssertEqual(held.reasons.first?.args["remaining_ms"], "20000")
-        let later = PolicyEngineState(health: .normal, nowMilliseconds: 121_000, startedMilliseconds: 0,
-                                      lastConstrainedMilliseconds: 90_000)
+        XCTAssertEqual(held.reasons.first?.args["remaining_ms"], "70000")
+        let later = PolicyEngineState(health: .normal, nowMilliseconds: 171_000, startedMilliseconds: 0,
+                                      lastConstrainedMilliseconds: 50_000)
         XCTAssertEqual(eval(.build, state: later).decision, .allow)
     }
 
@@ -147,6 +147,12 @@ final class PolicyEngineTests: XCTestCase {
         XCTAssertFalse(try2(.build, .critical).decision.admits)
         XCTAssertEqual(try2(load: CoordinatorLoad(reserved: [.build: 1], reservedHeavyByProject: ["proj": 1])).reasons.first?.code, .projectQuotaReached)
         XCTAssertEqual(try2(load: CoordinatorLoad(reserved: [.build: 1], queuedAhead: 1)).reasons.first?.code, .queueHasWaiters)
+    }
+
+    /// D-462: the values of 1.5.0, until a trial shows a benefit of others.
+    func testTheStandardAllowsOneBuildAndWaitsTwoMinutes() {
+        XCTAssertNil(PolicyConfiguration().smallBuilds)
+        XCTAssertEqual(PolicyConfiguration().constrainedExitHoldMilliseconds, 120_000)
     }
 
     func testAConfigurationOfAnOlderServiceIsRead() throws {
