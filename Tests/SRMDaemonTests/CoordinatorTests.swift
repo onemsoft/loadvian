@@ -121,6 +121,66 @@ final class CoordinatorTests: XCTestCase {
                        .workloadStateConflict)
     }
 
+    /// D-456: the first build is measured from its admission; the queued second one starts as soon as that is known to be little.
+    func testASecondBuildStartsBesideASmallOne() throws {
+        policy = PolicyConfiguration(startupWarmupMilliseconds: 0)
+        try make()
+        func available(_ gb: Double) {
+            var o = ObservationBox.signals()
+            o.signals?.memoryAvailableBytes = Int64(gb * 1_073_741_824)
+            observation.set(o)
+        }
+        available(5)
+        let (a, b, c) = (try session(), try session(), try session())
+        let first = try submit(a, project: "one")
+        XCTAssertEqual(first.status, .admitted)
+        let second = try submit(b, project: "two", wait: 120_000)
+        XCTAssertEqual(second.status, .queued)
+        clock.advance(seconds: 20)
+        coordinator.tick()
+        XCTAssertEqual(try state(second.workload), .queued, "admitted is not running: nothing was measured")
+        _ = try coordinator.start(sessionId: a, op(a, first.workload))
+        coordinator.tick()
+        available(4.4)
+        clock.advance(seconds: 14)
+        coordinator.tick()
+        XCTAssertEqual(try state(second.workload), .queued)
+        clock.advance(seconds: 2)
+        coordinator.tick()
+        XCTAssertEqual(try state(second.workload), .admitted)
+        _ = try coordinator.start(sessionId: b, op(b, second.workload))
+        // A third waits for both, also when one of them ends: what the rest takes was not measured.
+        let third = try submit(c, project: "three", wait: 300_000)
+        _ = try coordinator.complete(sessionId: a, op(a, first.workload, outcome: .succeeded))
+        clock.advance(seconds: 60)
+        coordinator.tick()
+        XCTAssertEqual(try state(third.workload), .queued)
+        _ = try coordinator.complete(sessionId: b, op(b, second.workload, outcome: .succeeded))
+        coordinator.tick()
+        XCTAssertEqual(try state(third.workload), .admitted)
+    }
+
+    func testASecondBuildWaitsForALargeOne() throws {
+        policy = PolicyConfiguration(startupWarmupMilliseconds: 0)
+        try make()
+        var o = ObservationBox.signals()
+        o.signals?.memoryAvailableBytes = 8 * 1_073_741_824
+        observation.set(o)
+        let (a, b) = (try session(), try session())
+        let first = try submit(a, project: "one")
+        _ = try coordinator.start(sessionId: a, op(a, first.workload))
+        o.signals?.memoryAvailableBytes = 6 * 1_073_741_824
+        observation.set(o)
+        coordinator.tick()
+        // It gives the memory back, but it was large once.
+        o.signals?.memoryAvailableBytes = 8 * 1_073_741_824
+        observation.set(o)
+        let second = try submit(b, project: "two", wait: 120_000)
+        clock.advance(seconds: 60)
+        coordinator.tick()
+        XCTAssertEqual(try state(second.workload), .queued)
+    }
+
     func testUnknownObservationWaitsInQueueUntilFresh() throws {
         try make()
         let s = try session()

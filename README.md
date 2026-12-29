@@ -51,6 +51,7 @@ Loadvian observes by default. **Active management is off by default** and every 
 | Emptying the download cache of Composer or SwiftPM (from 1.5.0, checked tool versions only) | Off | You approve a list of exactly what is deleted. In the app one approval covers every item you selected, each named in the window; in the terminal each item needs its own typed code. An agent can never start one |
 | Deleting build output inside a project (from 1.6.0): SwiftPM `.build/out`, Xcode `DerivedData/Build`; Next.js output is only shown | Off | You approve exactly one folder, in the app or with a typed code in the terminal. An agent can never start one |
 | Erasing one simulator that is shut down (from 1.6.0) | Off | You approve exactly this simulator. Never one that is enrolled or leased. An agent can never start one |
+| Shutting down one idle simulator that is not managed (from 1.6.0) | Off | You approve exactly this running simulator. Its apps and data stay; what an open app has not saved is lost. An agent can never start one |
 | Removing one simulator runtime that nothing uses (from 1.6.0) | Off | You approve exactly this runtime. Never one that Loadvian needs. An agent can never start one |
 | Deleting anything else, creating or deleting simulators, killing other processes | Not available | — |
 

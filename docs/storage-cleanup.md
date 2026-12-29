@@ -389,7 +389,7 @@ Limits: resets and runtime removals made with rc.1 or older left no record and a
 | Kind | Recognized by (all of it) | Removed folder | Keeps the tool out |
 |---|---|---|---|
 | `xcode_build` | an Xcode project or package; a folder in it with an `info.plist` whose `WorkspacePath` lies in the project, and `Build/Intermediates.noindex/XCBuildData/build.db` | its `Build` | the lock of the build database, as in §10.2 |
-| `swiftpm_build` | `Package.swift`, `.build/workspace-state.json` of SwiftPM | `.build/out` or `.build/<triple>`, never `.build` | `flock` on the lock file SwiftPM keeps for this `.build` in the user's temporary folder (never created by Loadvian), and a process number in `.build/.lock` must be of no living process. Proved on 2026-12-25: a real `swift build` waited while the lock was held |
+| `swiftpm_build` | `Package.swift`, `.build/workspace-state.json` of SwiftPM | `.build/out` or `.build/<triple>`, never `.build` | `flock` on the lock file SwiftPM keeps for this `.build` in the user's temporary folder (never created by Loadvian, except behind the closed gate of D-455), and a process number in `.build/.lock` must be of no living process. Proved on 2026-12-25: a real `swift build` waited while the lock was held |
 | `next_build` | `package.json` that depends on `next`; `.next` with `server`, `static` and a `build-manifest.json` of Next.js | `.next` | the atomic move, see "Next.js" below. A version of Next.js without its own lock file is refused (`interlock_unavailable`) |
 | `build_copy` | the marker of `docs/milestone-closing.md` §5 | shown only | – |
 
@@ -418,6 +418,6 @@ After the deletion has begun there is no way back.
 ## 12. Additions of the Product Completion Sprint (not accepted)
 
 - **Parts of a Swift build** (D-447): when `.build/out` holds release symbols, `Intermediates.noindex`, `ModuleCache.noindex` and `Products/Debug` are separate targets with the same checks, approval, staging and record.
-- **`node_modules`** (D-446, closed): recognized and judged; reasons `not_reproducible`, `modified_files`, `project_active`.
+- **`node_modules`** (D-446, closed): recognized and judged; reasons `not_reproducible`, `modified_files`, `project_active`. `artifacts --deep` (D-455, closed) replaces only `project_active` by a check of use at this moment.
 - **Stored look** (D-445): shown with its age; no approval can be made from it.
 - **Git worktrees** (D-449) and **temporary work of AI tools** (D-450): Loadvian deletes neither.

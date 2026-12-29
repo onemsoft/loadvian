@@ -10,11 +10,7 @@ import SwiftUI
 extension AppModel {
     /// What a button may offer. The service, the gate and the evidence are read again for the question and for the run.
     var maintenanceOffer: MaintenanceGate {
-        if isDemo { return {
-            var g = MaintenanceGate(reset: false, runtimeRemoval: false)
-            g.shutdown = false
-            return g
-        }() }
+        if isDemo { return .closed }
         return .current(service: Self.cleanupTestHome.map { _ in CleanupServiceState(namespace: .test, executionAvailable: false) })
     }
 

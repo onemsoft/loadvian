@@ -16,12 +16,17 @@ public enum CleanupReleaseGate {
     /// for the candidate of 1.6.0. What the independent review does not accept is closed again before signing.
     public static let simulatorReset = true
     public static let runtimeRemoval = true
-    /// Shutting down one running simulator after an approval of its own. **Closed:** D-238 says that only the user does that; opening
-    /// it changes that rule and needs its own decision of the Product Owner (D-448).
-    public static let simulatorShutdown = false
+    /// Shutting down one idle simulator after an approval of its own. Open in the source since D-457 (Product Owner, 2026-12-29), which
+    /// changes D-238; a restore of an optimization still waits for the user's own restart. What the independent review does not
+    /// accept is closed again before signing.
+    public static let simulatorShutdown = true
     /// M21: build output inside project folders, by the name of its `ArtifactProvider`. Open since D-438, each on its own evidence.
     /// `next_build` is closed (D-439): a running server of the project is not found in every ordinary case (TD-4029).
     public static let developerArtifacts: Set<String> = ["swiftpm_build", "xcode_build"]
+    /// Deep Developer Cleanup, and old Swift output whose lock file macOS took away (D-454, D-455). **Both closed** until an
+    /// independent review and a decision of the Product Owner. Deep also needs `node_modules` in `developerArtifacts`.
+    public static let deepCleanup = false
+    public static let staleSwiftOutput = false
 
     /// - Parameter target: what the operation works on. A package cache is granted by the name of its tool, never without one.
     public static func grants(_ operation: CleanupReservationOperation, target: String?, in namespace: AuthorityNamespaceKind,

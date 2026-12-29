@@ -143,7 +143,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
     let removal = MaintenanceOperation.removeRuntime(imageID: image)
     var mac = Mac(devices: [device(), device(other, name: "Mine", state: .shutdown)], images: [runtime(image, oldRuntime, "A"), runtime(image2, newRuntime, "B")])
 
-    func service(_ system: System, _ holds: Service = Service(), gate: MaintenanceGate = .init(reset: true, runtimeRemoval: true), required: Set<String> = []) -> SimulatorMaintenance {
+    func service(_ system: System, _ holds: Service = Service(), gate: MaintenanceGate = .init(reset: true, runtimeRemoval: true, shutdown: false), required: Set<String> = []) -> SimulatorMaintenance {
         SimulatorMaintenance(system: system, coordination: holds, gate: gate, journal: records, requiredBuilds: required)
     }
 
@@ -162,17 +162,20 @@ final class SimulatorMaintenanceTests: XCTestCase {
         XCTAssertTrue(CleanupReleaseGate.simulatorReset)
         XCTAssertTrue(CleanupReleaseGate.runtimeRemoval)
         let own = MaintenanceGate.current(service: CleanupServiceState(namespace: .default, executionAvailable: true))
-        XCTAssertEqual(own, MaintenanceGate(reset: true, runtimeRemoval: true))
+        XCTAssertEqual(own, MaintenanceGate(reset: true, runtimeRemoval: true, shutdown: true))
         let isolated = MaintenanceGate.current(service: CleanupServiceState(namespace: .test, executionAvailable: true))
         XCTAssertFalse(isolated.reset)
         XCTAssertFalse(isolated.runtimeRemoval)
+        XCTAssertTrue(CleanupReleaseGate.simulatorShutdown, "D-457")
+        XCTAssertFalse(isolated.shutdown || MaintenanceGate.closed.shutdown || MaintenanceGate.closed.reset || MaintenanceGate.closed.runtimeRemoval)
+        XCTAssertFalse(isolated.offersShutdown(name: "iPhone 17 Pro"))
         XCTAssertFalse(isolated.offersReset(name: "iPhone 17 Pro"))
     }
 
     func testAClosedGateStartsNothing() async throws {
         for o in [reset, removal] {
             let (system, holds) = (System(mac, clock), Service())
-            let r = try await run(service(system, holds, gate: .init(reset: false, runtimeRemoval: false)), o)
+            let r = try await run(service(system, holds, gate: .init(reset: false, runtimeRemoval: false, shutdown: false)), o)
             XCTAssertEqual(r, .refused("not_released"))
             XCTAssertEqual(system.changes, [])
             XCTAssertEqual(holds.log, [])
@@ -180,7 +183,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
     }
 
     func testATrialReachesOnlyDisposableSimulators() async throws {
-        let gate = MaintenanceGate(reset: false, runtimeRemoval: false, trialPrefix: MaintenanceGate.trialName)
+        let gate = MaintenanceGate(reset: false, runtimeRemoval: false, shutdown: false, trialPrefix: MaintenanceGate.trialName)
         let system = System(mac, clock)
         let mine = try await run(service(system, gate: gate), .reset(udid: Self.other))
         XCTAssertEqual(mine, .refused("not_released"))
@@ -195,8 +198,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
 
     func testOnlyAnIdleSimulatorThatNobodyHoldsIsShutDown() async throws {
         let o = MaintenanceOperation.shutDown(udid: Self.udid)
-        var open = MaintenanceGate(reset: false, runtimeRemoval: false)
-        XCTAssertFalse(open.shutdown, "the release gate is closed")
+        var open = MaintenanceGate(reset: false, runtimeRemoval: false, shutdown: false)
         open.shutdown = true
         mac.devices[0] = Self.device(state: .booted)
         mac.start = .some(SimulatorBootSession(processID: 9, startMicroseconds: 5))
@@ -229,7 +231,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
         XCTAssertEqual(b, [.serviceUnavailable])
 
         let closed = System(mac, clock)
-        var r = try await run(service(closed, gate: MaintenanceGate(reset: true, runtimeRemoval: true)), o)
+        var r = try await run(service(closed, gate: MaintenanceGate(reset: true, runtimeRemoval: true, shutdown: false)), o)
         XCTAssertEqual(r, .refused("not_released"))
         XCTAssertEqual(closed.changes, [])
 
@@ -282,7 +284,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
 
     /// Review finding F-2: the 120 s run while the question is on the screen.
     func testACodeTypedTooLateStartsNothing() async {
-        let gate = MaintenanceGate(reset: true, runtimeRemoval: true)
+        let gate = MaintenanceGate(reset: true, runtimeRemoval: true, shutdown: false)
         for (wait, code) in [(SingleUseApprovals.seconds + 1, nil), (SingleUseApprovals.seconds - 1, .success)] as [(Double, ExitCode?)] {
             let (system, holds) = (System(mac, clock), Service())
             let out = await MaintenanceCLI.run(["maintenance", "reset", Self.udid, "--execute", "--json"], .live(), system: system, coordination: holds, gate: gate, journal: records,
@@ -303,7 +305,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
 
     /// N-1 (a): no is no. Also with everything open and a plan that is ready.
     func testADeclinedQuestionStartsNothing() async {
-        let gate = MaintenanceGate(reset: true, runtimeRemoval: true)
+        let gate = MaintenanceGate(reset: true, runtimeRemoval: true, shutdown: false)
         for words in [["reset", Self.udid], ["remove-runtime", Self.image]] {
             let (system, holds) = (System(mac, clock), Service())
             let asked = Mutex(0)
@@ -322,7 +324,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
     /// The app's question: the same plan, gate and approval as the command.
     func testTheQuestionOfTheAppFollowsTheSameRules() async {
         func desk(_ system: System, _ holds: Service, _ open: Bool) -> ApprovalDesk {
-            ApprovalDesk(maintenance: service(system, holds, gate: .init(reset: open, runtimeRemoval: open)),
+            ApprovalDesk(maintenance: service(system, holds, gate: .init(reset: open, runtimeRemoval: open, shutdown: false)),
                          artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: ArtifactCleanupTests.Fake(), journal: ArtifactJournal(home: "/nonexistent"), gate: ArtifactGate(released: []), calm: { true }),
                          approvals: SingleUseApprovals(clock: clock))
         }
@@ -411,7 +413,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
     func testTheRuntimeOfTheVerifiedOptimizationStays() async {
         var m = mac
         m.images = [Self.runtime(Self.image, "com.apple.CoreSimulator.SimRuntime.iOS-26-5", "23F73"), Self.runtime(Self.image2, Self.newRuntime, "B")]
-        let p = await SimulatorMaintenance(system: System(m, clock), coordination: Service(), gate: .init(runtimeRemoval: true), journal: records).plan(removal)
+        let p = await SimulatorMaintenance(system: System(m, clock), coordination: Service(), gate: .init(reset: true, runtimeRemoval: true, shutdown: false), journal: records).plan(removal)
         XCTAssertEqual(p.runtimeBlockers, [.requiredByLoadvian])
     }
 
@@ -499,7 +501,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
             let c = CleanupExecutorTests.MockCoordination()
             c.stored = [CleanupReservation(id: "c1", kind: .simulator, target: o.target, planId: "p", operation: o.hold, state: .uncertain, generation: "g", appInstanceId: c.appInstanceID, createdAt: Date(), expiresAt: nil)]
             let (s, _) = await CleanupReconciler.run(system: CleanupExecutorTests.MockSystem(clock: clock), coordination: c, pending: [],
-                                                     settlers: CleanupSettlers(maintenance: service(system, gate: .init(reset: false, runtimeRemoval: false))))
+                                                     settlers: CleanupSettlers(maintenance: service(system, gate: .init(reset: false, runtimeRemoval: false, shutdown: false))))
             return (try XCTUnwrap(s), c.reconciled.map(\.1))
         }
         var (s, told) = try await reconcile(removal)
@@ -533,7 +535,7 @@ final class SimulatorMaintenanceTests: XCTestCase {
         let id = "5E0A055B-67F6-4E97-832E-2A9C7AA8C233"
         for bad in ["", id, id + ":", id + ":24B8117", id + ":23F73", "all:23A343", id + ":23A343:x", id + ":x"] { XCTAssertNil(MaintenanceGate.RuntimeTrial(bad), bad) }
         let trial = try XCTUnwrap(MaintenanceGate.RuntimeTrial(Self.image + ":23A343"))
-        let gate = MaintenanceGate(reset: false, runtimeRemoval: false, trialRuntime: trial)
+        let gate = MaintenanceGate(reset: false, runtimeRemoval: false, shutdown: false, trialRuntime: trial)
         func permitted(_ image: String, _ build: String) async -> Bool {
             var m = mac
             m.images = [Self.runtime(image, Self.oldRuntime, build), Self.runtime(Self.image2, Self.newRuntime, "B")]

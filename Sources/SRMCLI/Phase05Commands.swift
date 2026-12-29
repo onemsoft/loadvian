@@ -391,7 +391,7 @@ enum Phase05CLI {
             let reserved = s.reserved.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
             out += "  reserved:    \(reserved.isEmpty ? "none" : reserved)\n"
             out += "  queue:       \(s.queueLength)/\(s.limits.maxQueueLength)\n"
-            out += "  limits:      heavy \(s.configuration.maxConcurrentHeavyWorkloads), total \(s.configuration.maxConcurrentWorkloads), "
+            out += "  limits:      heavy \(s.configuration.maxConcurrentHeavyWorkloads)\(s.configuration.smallBuilds.map { " (\($0.maxBuilds) for small builds)" } ?? ""), total \(s.configuration.maxConcurrentWorkloads), "
                 + "per project \(s.configuration.maxHeavyWorkloadsPerProject) (hypotheses)\n"
             return out
         }

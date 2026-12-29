@@ -87,7 +87,8 @@ enum MaintenanceCLI {
         case .done(let before, let after):
             let freed = before.flatMap { b in after.map { Int64(clamping: $0) - Int64(clamping: b) } }
             return Phase04CLI.success(p, name, deps, PlanData(plan: plan, ready: true, released: true, result: "done", freedBytes: freed)) { d in
-                "Done and checked.\n" + (d.freedBytes.map { "Free space of the disk changed by \($0 < 0 ? "-" : "+")\(size(UInt64($0.magnitude))). Other programs change it as well.\n" } ?? "The free space could not be compared.\n")
+                if case .shutDown = d.plan.operation { return "The simulator is shut down. It used \(d.plan.memoryBytes.map(size) ?? "an unknown amount") of memory before.\n" }
+                return "Done and checked.\n" + (d.freedBytes.map { "Free space of the disk changed by \($0 < 0 ? "-" : "+")\(size(UInt64($0.magnitude))). Other programs change it as well.\n" } ?? "The free space could not be compared.\n")
             }
         case .refused("approval_invalid"): return refuse("approval_invalid", "The approval is older than \(Int(SingleUseApprovals.seconds)) seconds. Nothing was started. Run the command again.")
         case .refused(let c): return refuse(c, "Nothing was started.")
@@ -140,7 +141,7 @@ enum MaintenanceCLI {
     static func text(_ d: PlanData) -> String {
         var out = "Would \(summary(d.plan))\n"
         if let b = d.plan.reportedBytes { out += "Xcode reports \(size(b)). That is not the gain: the disk can gain much less, or more. The free space is measured after the operation.\n" }
-        if let b = d.plan.memoryBytes { out += "It uses \(size(b)) of memory and \(String(format: "%.1f", d.plan.cpuPercent ?? 0)) % of one processor. What this Mac gains is measured afterwards.\n" }
+        if let b = d.plan.memoryBytes { out += "It uses \(size(b)) of memory and \(String(format: "%.1f", d.plan.cpuPercent ?? 0)) % of one processor. macOS gets most of it back when it is shut down; other programs change the amount as well.\n" }
         out += d.ready ? "Nothing speaks against it.\n" : reasons(d.plan).map { "- " + $0 + "\n" }.joined()
         if !d.released { out += "This version only shows the plan. Use Xcode to do it.\n" }
         return out

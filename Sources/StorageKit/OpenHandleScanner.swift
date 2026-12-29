@@ -83,6 +83,12 @@ struct ProcessCalls: Sendable {
     var descriptor: @Sendable (pid_t, Int32, UnsafeMutableRawPointer, Int32) -> Int32
     /// Path of the program; nil when it cannot be read.
     var program: @Sendable (pid_t) -> String?
+    /// Process, descriptor: whether the kernel says that the descriptor belongs to no file any more (`PROC_PIDFDVNODEINFO`).
+    var isRevoked: @Sendable (pid_t, Int32) -> Bool = { pid, fd in
+        var info = vnode_fdinfo()
+        errno = 0
+        return proc_pidfdinfo(pid, fd, PROC_PIDFDVNODEINFO, &info, Int32(MemoryLayout<vnode_fdinfo>.size)) <= 0 && errno == ENOENT
+    }
 
     static let live = ProcessCalls(
         pids: { proc_listpids(UInt32(PROC_UID_ONLY), getuid(), $0, $1) },
@@ -243,6 +249,9 @@ struct ProcessPass {
             // macOS hides its own protected files even from their owner. Loadvian could not have listed a folder with such a file,
             // and only a program of the system can have one open here.
             case EPERM where isSystemProgram(pid): continue
+            // Revoked: its volume or device is gone, and nothing can be read or written through it. Both calls must say so. One such
+            // descriptor in a long-running program stopped every cleanup (D-459, found in V-4015).
+            case ENOENT where calls.isRevoked(pid, f.proc_fd): continue
             default: return .incomplete
             }
         }

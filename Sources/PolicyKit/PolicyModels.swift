@@ -146,9 +146,13 @@ public struct HostSignals: Codable, Sendable, Hashable {
     public var diskAvailableBytes: Int64?
     /// Swap occupancy, informational only (stays high long after pressure ends).
     public var swapUsedBytes: UInt64?
+    /// Physical memory that is neither active, wired nor held by the compressor. Compared only with itself over a short time;
+    /// it is no "free memory" and not shown to the user. nil from a service before 1.6.0.
+    public var memoryAvailableBytes: Int64?
 
     public init(pressure: PressureLevel, swapOutBytesPerSecond: Double? = nil, cpuBusyPercent: Double? = nil,
-                diskAvailableBytes: Int64? = nil, swapUsedBytes: UInt64? = nil) {
+                diskAvailableBytes: Int64? = nil, swapUsedBytes: UInt64? = nil, memoryAvailableBytes: Int64? = nil) {
+        self.memoryAvailableBytes = memoryAvailableBytes
         self.pressure = pressure
         self.swapOutBytesPerSecond = swapOutBytesPerSecond
         self.cpuBusyPercent = cpuBusyPercent
@@ -250,14 +254,46 @@ public struct PolicyEngineState: Sendable, Hashable {
     /// Last time a non-normal (or unknown) pressure or high swap activity was observed.
     public var lastConstrainedMilliseconds: Int64?
     public var lastHeavyAdmissionMilliseconds: Int64?
+    /// What the only running build has been seen to take.
+    public var runningBuild: BuildMeasurement?
 
     public init(health: EngineHealth, nowMilliseconds: Int64, startedMilliseconds: Int64,
-                lastConstrainedMilliseconds: Int64? = nil, lastHeavyAdmissionMilliseconds: Int64? = nil) {
+                lastConstrainedMilliseconds: Int64? = nil, lastHeavyAdmissionMilliseconds: Int64? = nil, runningBuild: BuildMeasurement? = nil) {
+        self.runningBuild = runningBuild
         self.health = health
         self.nowMilliseconds = nowMilliseconds
         self.startedMilliseconds = startedMilliseconds
         self.lastConstrainedMilliseconds = lastConstrainedMilliseconds
         self.lastHeavyAdmissionMilliseconds = lastHeavyAdmissionMilliseconds
+    }
+}
+
+/// What this Mac lost in available memory since a build was admitted, measured only while that build is the one heavy workload.
+/// Other programs count as well, so it is an upper hint for the build and never shown as its size.
+public struct BuildMeasurement: Sendable, Hashable {
+    public var runningMilliseconds: Int64
+    public var peakBytes: Int64
+
+    public init(runningMilliseconds: Int64, peakBytes: Int64) { (self.runningMilliseconds, self.peakBytes) = (runningMilliseconds, peakBytes) }
+}
+
+/// When a second small build may run beside the first (D-456). Hypotheses for the 16 GB reference host, from the trial V-4017:
+/// two builds of a small package took about 1.2 GB together, with 4.2 to 5.2 GB available before.
+public struct SmallBuildRule: Codable, Sendable, Hashable {
+    /// Builds at the same time, the first included.
+    public var maxBuilds = 2
+    /// The first must have run this long, so that its size was seen.
+    public var minRunningMilliseconds: Int64 = 15_000
+    /// And must not have taken more than this.
+    public var maxBuildBytes: Int64 = 1_073_741_824
+    /// What has to stay available after the second took as much as allowed.
+    public var reserveBytes: Int64 = 2_684_354_560
+
+    public init() {}
+
+    func admits(running: BuildMeasurement?, available: Int64?) -> Bool {
+        guard let running, let available else { return false }
+        return running.runningMilliseconds >= minRunningMilliseconds && running.peakBytes <= maxBuildBytes && available - maxBuildBytes >= reserveBytes
     }
 }
 
@@ -290,14 +326,18 @@ public struct PolicyConfiguration: Codable, Sendable, Hashable {
     public var warnDeviceWork: WarnDeviceWorkMode
     /// Retry hint for `defer` without a better estimate.
     public var defaultRetryAfterMilliseconds: Int64
+    /// nil: only `maxConcurrentHeavyWorkloads` counts, as in every service before 1.6.0.
+    public var smallBuilds: SmallBuildRule?
 
     public init(maxObservationAgeMilliseconds: Int64 = 15_000, maxConcurrentHeavyWorkloads: Int = 1,
                 maxConcurrentWorkloads: Int = 4, maxHeavyWorkloadsPerProject: Int = 1,
                 maxNonTerminalWorkloadsPerSession: Int = 4, minFreeDiskBytes: Int64 = 10 * 1_073_741_824,
                 swapOutWarnBytesPerSecond: Double = 200 * 16_384, swapOutCriticalBytesPerSecond: Double = 1_000 * 16_384,
                 cpuBusyDeferPercent: Double = 95, heavyAdmissionCooldownMilliseconds: Int64 = 45_000,
-                constrainedExitHoldMilliseconds: Int64 = 120_000, startupWarmupMilliseconds: Int64 = 30_000,
-                warnDeviceWork: WarnDeviceWorkMode = .requestUserApproval, defaultRetryAfterMilliseconds: Int64 = 5_000) {
+                constrainedExitHoldMilliseconds: Int64 = 30_000, startupWarmupMilliseconds: Int64 = 30_000,
+                warnDeviceWork: WarnDeviceWorkMode = .requestUserApproval, defaultRetryAfterMilliseconds: Int64 = 5_000,
+                smallBuilds: SmallBuildRule? = SmallBuildRule()) {
+        self.smallBuilds = smallBuilds
         self.maxObservationAgeMilliseconds = maxObservationAgeMilliseconds
         self.maxConcurrentHeavyWorkloads = maxConcurrentHeavyWorkloads
         self.maxConcurrentWorkloads = maxConcurrentWorkloads

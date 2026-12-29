@@ -658,9 +658,9 @@ Done in the source, not accepted: S-4201 (D-450), S-4202 (existing engine, D-447
 | TD-4029 | *Update 2026-12-26:* arguments are resolved against the working folder of the program and compared as real paths, with `file://`, `--option=path` and links; a program whose file was replaced by an update is identified by its start path. `next_build` stays closed until its own review | Review |
 | TD-4036 | The limits of `cpu.app_busy` (80 %, 5 minutes) and of the idle check before a shutdown (5 %, one interval) are chosen, not calibrated | P3 |
 | TD-4037 | Homebrew, CocoaPods, npm and pnpm stay commands to copy: none names exactly what it will remove (D-300) | P3 |
-| V-4015 | Measured disk gain of at least 10 GB on real data, each folder approved by the PO | Open |
-| V-4016 | Shutdown of one idle simulator with a measured fall in memory use, target 2 GB; needs the gate or a disposable simulator | Open |
+| V-4015 | Measured disk gain of at least 10 GB on real data, each folder approved by the PO | Partly passed 2026-12-29: six folders of a trial, 1.17 GB, history correct, nothing else changed. 10 GB not shown |
+| V-4016 | Shutdown of one idle simulator with a measured fall in memory use, target 2 GB; needs the gate or a disposable simulator | Partly passed 2026-12-29: one disposable simulator, about 1.6 GB (one measurement). 2 GB not shown |
 | V-4017 | Trial with two real agents (`docs/phases/two-agent-trial-plan.md`) | Run on 2026-12-29: no overlap, but 87 % and 364 % longer; benefit **not proven**; third pair incomplete (quota of one agent) |
-| TD-4038 | SwiftPM's lock file lies in the temporary folder of the user and disappears; build output without it is refused (`interlock_unavailable`), so old output cannot be cleaned (D-454) | P1 |
-| TD-4039 | One heavy workload at a time, with the wait after memory pressure, costs small builds more time than it saves (V-4017) | P1 |
-| TD-4040 | Test data such as `.sqlite3` copied into `Products/Debug` blocks the whole folder, also when the same file is in the sources | P2 |
+| TD-4038 | SwiftPM's lock file lies in the temporary folder of the user and disappears; build output without it is refused (`interlock_unavailable`), so old output cannot be cleaned (D-454). Answered in the source by D-455, closed | P1 |
+| TD-4039 | One heavy workload at a time, with the wait after memory pressure, costs small builds more time than it saves (V-4017). Limits changed by D-456, to be measured again | P1 |
+| TD-4040 | Test data such as `.sqlite3` copied into `Products/Debug` blocks the whole folder, also when the same file is in the sources. Since D-458 the intermediates beside it can go; the products stay | P2 |

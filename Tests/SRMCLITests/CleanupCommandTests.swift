@@ -235,7 +235,7 @@ final class CleanupCommandTests: XCTestCase {
         reset.run.outcome = .deleted
         XCTAssertTrue(records.save(reset))
         var c = try context()
-        c.settlers = CleanupSettlers(maintenance: SimulatorMaintenance(system: simulators, coordination: SimulatorMaintenanceTests.Service(), gate: .init(reset: false, runtimeRemoval: false), journal: records),
+        c.settlers = CleanupSettlers(maintenance: SimulatorMaintenance(system: simulators, coordination: SimulatorMaintenanceTests.Service(), gate: .init(reset: false, runtimeRemoval: false, shutdown: false), journal: records),
                                      artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: ArtifactCleanupTests.Fake(), journal: ArtifactJournal(home: home), calm: { false }))
         let shown = try await cli(["history"], c)
         let entries = try XCTUnwrap(shown.1["entries"] as? [[String: Any]])

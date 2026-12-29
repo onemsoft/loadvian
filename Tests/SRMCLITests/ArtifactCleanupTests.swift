@@ -85,6 +85,8 @@ final class ArtifactCleanupTests: XCTestCase {
 
     func testEachKindHasItsOwnGate() async throws {
         XCTAssertEqual(CleanupReleaseGate.developerArtifacts, ["swiftpm_build", "xcode_build"], "D-438, D-439")
+        XCTAssertFalse(CleanupReleaseGate.deepCleanup || CleanupReleaseGate.staleSwiftOutput, "D-455: closed until the review and the PO")
+        XCTAssertFalse(ArtifactGate().allowsDeep || ArtifactGate().allowsStaleSwift)
         for p in ArtifactProvider.allCases {
             XCTAssertEqual(p == .swiftPM || p == .xcodeBuild, CleanupReleaseGate.grants(.deleteDeveloperArtifact, target: p.rawValue + ":" + String(repeating: "a", count: 64), in: .default))
         }
@@ -539,7 +541,7 @@ final class ArtifactCleanupTests: XCTestCase {
     // MARK: - The question of the app
 
     func desk(_ f: Fake, _ released: Set<String> = ["next_build"], _ g: ArtifactGuard? = nil, clock: any SRMClock = SystemClock()) -> ApprovalDesk {
-        let sim = SimulatorMaintenance(system: SimulatorMaintenanceTests.System(.init(devices: [], images: []), ManualClock()), coordination: SimulatorMaintenanceTests.Service(), gate: .init(reset: false, runtimeRemoval: false), journal: MaintenanceJournal(home: root))
+        let sim = SimulatorMaintenance(system: SimulatorMaintenanceTests.System(.init(devices: [], images: []), ManualClock()), coordination: SimulatorMaintenanceTests.Service(), gate: .init(reset: false, runtimeRemoval: false, shutdown: false), journal: MaintenanceJournal(home: root))
         return ApprovalDesk(maintenance: sim, artifacts: service(f, released: released, g), approvals: SingleUseApprovals(clock: clock))
     }
 

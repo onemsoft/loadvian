@@ -56,6 +56,8 @@ public final class WorkloadCoordinator: @unchecked Sendable {
     private var idempotency: [String: [IdempotencyEntry]] = [:]
     private var lastConstrainedMilliseconds: Int64?
     private var lastHeavyAdmissionMilliseconds: Int64?
+    /// The one build whose size is being measured (D-456). Dropped as soon as anything else heavy is reserved beside it.
+    private var measured: (id: String, available: Int64, peak: Int64, runningSince: Int64?)?
     // M4-B real execution support.
     private let approvals: ApprovalBook?
     private let processes: (any ProcessObserving)?
@@ -197,6 +199,16 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         guard let signals = observation.signals,
               let age = observation.ageMilliseconds, age <= configuration.maxObservationAgeMilliseconds else { return }
         if PolicyEngine.isNonNormal(signals, configuration: configuration) { lastConstrainedMilliseconds = nowMs }
+        guard let m = measured, let available = signals.memoryAvailableBytes else { return }
+        measured?.peak = max(m.peak, m.available - available)
+        if m.runningSince == nil, active[m.id]?.state == .running { measured?.runningSince = nowMs }
+    }
+
+    /// Only for a build that runs alone. Builds that Loadvian itself starts for the user (Xcode) are never taken for small ones.
+    private func measurementLocked(nowMs: Int64) -> BuildMeasurement? {
+        let heavy = active.values.filter { $0.category.isHeavy && $0.state.holdsReservation }
+        guard let m = measured, let since = m.runningSince, heavy.count == 1, let w = heavy.first, w.id == m.id, w.state == .running, w.execution == nil else { return nil }
+        return BuildMeasurement(runningMilliseconds: nowMs - since, peakBytes: m.peak)
     }
 
     private func evaluateLocked(_ request: WorkloadRequest, load: CoordinatorLoad, nowMs: Int64) -> PolicyEvaluation {
@@ -204,7 +216,7 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         noteObservationLocked(observation, nowMs: nowMs)
         let state = PolicyEngineState(health: health, nowMilliseconds: nowMs, startedMilliseconds: startedMilliseconds,
                                       lastConstrainedMilliseconds: lastConstrainedMilliseconds,
-                                      lastHeavyAdmissionMilliseconds: lastHeavyAdmissionMilliseconds)
+                                      lastHeavyAdmissionMilliseconds: lastHeavyAdmissionMilliseconds, runningBuild: measurementLocked(nowMs: nowMs))
         return PolicyEngine.evaluate(request, observation: observation, load: load, state: state,
                                      configuration: configuration)
     }
@@ -232,7 +244,7 @@ public final class WorkloadCoordinator: @unchecked Sendable {
             let usable = observation.ageMilliseconds.map { $0 <= configuration.maxObservationAgeMilliseconds } ?? false
             let state = PolicyEngineState(health: health, nowMilliseconds: nowMs, startedMilliseconds: startedMilliseconds,
                                           lastConstrainedMilliseconds: lastConstrainedMilliseconds,
-                                          lastHeavyAdmissionMilliseconds: lastHeavyAdmissionMilliseconds)
+                                          lastHeavyAdmissionMilliseconds: lastHeavyAdmissionMilliseconds, runningBuild: measurementLocked(nowMs: nowMs))
             var reserved: [String: Int] = [:]
             for w in active.values where w.state.holdsReservation { reserved[w.category.rawValue, default: 0] += 1 }
             return PolicyStatusResult(
@@ -357,7 +369,14 @@ public final class WorkloadCoordinator: @unchecked Sendable {
         w.queuePosition = nil
         startDeadline[w.id] = now.monotonicNanoseconds &+ UInt64(max(limits.admissionStartTimeoutMilliseconds, 1)) &* 1_000_000
         queueDeadline[w.id] = nil
-        if w.category.isHeavy { lastHeavyAdmissionMilliseconds = Self.ms(now.monotonicNanoseconds) }
+        guard w.category.isHeavy else { return }
+        lastHeavyAdmissionMilliseconds = Self.ms(now.monotonicNanoseconds)
+        // With another one running, what each takes cannot be told apart: no measurement, and so no further build beside it.
+        let id = w.id
+        let alone = !active.values.contains { $0.id != id && $0.category.isHeavy && $0.state.holdsReservation }
+        let o = observe()
+        let known = o.ageMilliseconds.map { $0 <= configuration.maxObservationAgeMilliseconds } == true ? o.signals?.memoryAvailableBytes : nil
+        measured = alone ? known.map { (id, $0, 0, nil) } : nil
     }
 
     /// `admitted → running`. A new-work boundary: refused during shutdown and recovery; simulator work

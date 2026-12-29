@@ -195,6 +195,19 @@ final class OpenHandleScannerTests: XCTestCase {
         XCTAssertEqual(Kernel([Program(pid: 10, files: ["/x"], errors: [Self.fdFlavor: (EBADF, 1)])]).scan(), .none, "closed since the listing")
     }
 
+    /// D-459: a descriptor whose volume is gone belongs to no file. The second call has to say the same.
+    func testARevokedDescriptorIsNoUse() {
+        for (error, revoked, expected) in [(ENOENT, true, OpenUse.none), (ENOENT, false, .unknown), (EIO, true, .unknown)] {
+            var calls = Kernel([Program(pid: 10, path: "/Applications/X.app/x", files: ["/x"], errors: [Self.fdFlavor: (error, 1)])]).calls
+            calls.isRevoked = { _, _ in revoked }
+            XCTAssertEqual(OpenHandleScanner.verify(Self.folder, calls, pause: { _ in }), expected, "\(error) \(revoked)")
+        }
+        // An open file of our own is never revoked.
+        let fd = open("/dev/null", O_RDONLY)
+        defer { close(fd) }
+        XCTAssertFalse(ProcessCalls.live.isRevoked(getpid(), fd))
+    }
+
     func testAnEndedProcessIsBelievedOnlyWhenItIsGone() {
         XCTAssertEqual(Kernel([Program(pid: 10, zombie: true, cwd: Self.folder)]).scan(), .none)
         // It ends while it is read, at each step.

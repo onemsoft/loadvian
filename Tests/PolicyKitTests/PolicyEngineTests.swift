@@ -87,13 +87,13 @@ final class PolicyEngineTests: XCTestCase {
         let warmup = PolicyEngineState(health: .normal, nowMilliseconds: 10_000, startedMilliseconds: 0)
         XCTAssertEqual(eval(.build, state: warmup).reasons.first?.code, .startupWarmup)
         let recent = PolicyEngineState(health: .normal, nowMilliseconds: 100_000, startedMilliseconds: 0,
-                                       lastConstrainedMilliseconds: 50_000)
+                                       lastConstrainedMilliseconds: 90_000)
         let held = eval(.build, state: recent)
         XCTAssertEqual(held.decision, .wait)
         XCTAssertEqual(held.reasons.first?.code, .constrainedHysteresis)
-        XCTAssertEqual(held.reasons.first?.args["remaining_ms"], "70000")
-        let later = PolicyEngineState(health: .normal, nowMilliseconds: 171_000, startedMilliseconds: 0,
-                                      lastConstrainedMilliseconds: 50_000)
+        XCTAssertEqual(held.reasons.first?.args["remaining_ms"], "20000")
+        let later = PolicyEngineState(health: .normal, nowMilliseconds: 121_000, startedMilliseconds: 0,
+                                      lastConstrainedMilliseconds: 90_000)
         XCTAssertEqual(eval(.build, state: later).decision, .allow)
     }
 
@@ -120,6 +120,39 @@ final class PolicyEngineTests: XCTestCase {
         XCTAssertEqual(eval(.build, load: CoordinatorLoad(sessionNonTerminal: 4)).decision, .deny)
         XCTAssertEqual(eval(.simulatorIndependent, load: CoordinatorLoad(queuedAhead: 2)).reasons.first?.code,
                        .queueHasWaiters)
+    }
+
+    /// D-456: a second build only beside one whose measured size was small, and only while every other gate is open.
+    func testASecondSmallBuildNeedsAMeasuredFirstOne() {
+        let gb: Int64 = 1_073_741_824
+        func try2(_ category: WorkloadCategory = .build, _ p: PressureLevel = .normal, available: Int64? = 4 * gb, ran: Int64 = 20_000, took: Int64? = 700_000_000,
+                  load: CoordinatorLoad = CoordinatorLoad(reserved: [.build: 1], reservedHeavyByProject: ["other": 1]), rule: SmallBuildRule? = SmallBuildRule()) -> PolicyEvaluation {
+            var s = signals(p)
+            s.memoryAvailableBytes = available
+            var state = settled
+            state.lastHeavyAdmissionMilliseconds = 80_000
+            state.runningBuild = took.map { BuildMeasurement(runningMilliseconds: ran, peakBytes: $0) }
+            var c = config
+            c.smallBuilds = rule
+            return eval(category, fresh(s), load: load, state: state, configuration: c)
+        }
+        XCTAssertEqual(try2().decision, .allow, "the cooldown is replaced by the measurement")
+        for (name, e) in [("tests", try2(.test)), ("not measured", try2(took: nil)), ("too early", try2(ran: 14_000)), ("too large", try2(took: 2 * gb)),
+                          ("too little left", try2(available: 3 * gb)), ("memory unknown", try2(available: nil)), ("older service", try2(rule: nil)),
+                          ("a third", try2(load: CoordinatorLoad(reserved: [.build: 2]))), ("beside a test", try2(load: CoordinatorLoad(reserved: [.test: 1])))] {
+            XCTAssertEqual(e.reasons.first?.code, .heavySlotsFull, name)
+            XCTAssertFalse(e.decision.admits, name)
+        }
+        XCTAssertEqual(try2(.build, .warning).reasons.first?.code, .memoryPressureWarning)
+        XCTAssertFalse(try2(.build, .critical).decision.admits)
+        XCTAssertEqual(try2(load: CoordinatorLoad(reserved: [.build: 1], reservedHeavyByProject: ["proj": 1])).reasons.first?.code, .projectQuotaReached)
+        XCTAssertEqual(try2(load: CoordinatorLoad(reserved: [.build: 1], queuedAhead: 1)).reasons.first?.code, .queueHasWaiters)
+    }
+
+    func testAConfigurationOfAnOlderServiceIsRead() throws {
+        var j = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(config)) as? [String: Any])
+        j["smallBuilds"] = nil
+        XCTAssertNil(try JSONDecoder().decode(PolicyConfiguration.self, from: JSONSerialization.data(withJSONObject: j)).smallBuilds)
     }
 
     func testDeviceLeaseCertaintyAndReuse() {

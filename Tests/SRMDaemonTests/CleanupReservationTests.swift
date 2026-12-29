@@ -198,7 +198,7 @@ final class CleanupReservationTests: XCTestCase {
         XCTAssertEqual(check(.shutDownSimulator, off, []), .deviceStateConflict)
         XCTAssertEqual(check(.shutDownSimulator, on, nil), .deviceBusy)
         XCTAssertEqual(check(.shutDownSimulator, on, [program("/usr/bin/xcrun", ["simctl", "launch", Self.udid, "x"])]), .deviceBusy)
-        XCTAssertFalse(CleanupReleaseGate.grants(.shutDownSimulator, target: Self.udid, in: .default), "closed until the Product Owner decides")
+        XCTAssertTrue(CleanupReleaseGate.grants(.shutDownSimulator, target: Self.udid, in: .default), "D-457")
     }
 
     /// H1: a started operation stays protected however long it runs; only an unstarted reservation expires.

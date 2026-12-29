@@ -21,15 +21,17 @@ enum ArtifactCLI {
         var buildCopies: [BuildCopy]
     }
 
-    static func guardian(_ deps: CLIDependencies) async -> ArtifactGuard {
+    static func guardian(_ deps: CLIDependencies, staleSwift: Bool = CleanupReleaseGate.staleSwiftOutput) async -> ArtifactGuard {
         let x = await deps.xcode()
         let verified = x.xcodeVersion.flatMap { v in x.buildVersion.map { BuildToolchain(version: v, build: $0).isVerified } } == true
-        return ArtifactGuard(busy: { provider in
+        var g = ArtifactGuard(busy: { provider in
             guard provider == .xcodeBuild else { return nil }
             guard verified else { return ArtifactBlocker.toolchainUnverified.rawValue }
             let a = ActivitySampler.observe(probe: DarwinProcessProbe(), at: SystemClock().now())
             return a.xcodeRunning == false && a.xcodebuildRunning == false && a.xctestRunning == false ? nil : "build_running"
         })
+        g.makesSwiftLock = staleSwift && verified
+        return g
     }
 
     static func run(_ arguments: [String], _ deps: CLIDependencies, guardian injected: ArtifactGuard? = nil, temporary: String = "/private/tmp", coordination: (any ArtifactCoordination)? = nil,
@@ -43,6 +45,7 @@ enum ArtifactCLI {
         while let a = rest.popFirst() {
             switch a {
             case "--json": p.json = true
+            case "--deep": act.deep = true
             case "--leftovers": act.verb = .leftovers
             case "--finish":
                 guard let v = rest.popFirst(), !v.hasPrefix("-") else { return usage("--finish needs the id that --leftovers shows") }
@@ -65,14 +68,16 @@ enum ArtifactCLI {
             guard folders.isEmpty else { return usage("--remove, --finish and --leftovers take no other folder") }
             return await perform(act, p, deps, guardian: injected, coordination: coordination, standstill: standstill, approvals: approvals, confirm: confirm)
         }
-        guard act == Action(), p.socket == nil else { return usage("--test-home, --trial-project and --socket belong to --remove, --finish or --leftovers") }
+        guard act == Action(deep: act.deep), p.socket == nil else { return usage("--test-home, --trial-project and --socket belong to --remove, --finish or --leftovers") }
         guard !folders.isEmpty else { return usage("use: loadvian artifacts <folder>... [--json]") }
         guard let env = deps.storage else { return usage("storage observation unavailable") }
         for f in folders {
             guard case .success = DiscoveryFolder.check(f, home: env.resolver.homeDirectory) else { return usage("'\(f)' cannot be used: name an own folder inside your home folder or on another disk") }
         }
-        let g: ArtifactGuard
+        var g: ArtifactGuard
         if let injected { g = injected } else { g = await guardian(deps) }
+        g.deep = act.deep
+        let reviewer = g
         guard env.pressure() == .normal else { return CLIOutput(exitCode: .tempFailure, stderr: "The memory of this Mac is under pressure. Try again later.\n") }
         let home = env.resolver.homeDirectory
         let pressure = env.pressure
@@ -83,7 +88,7 @@ enum ArtifactCLI {
             let projects = Set(found.projects.map(\.path)).sorted()
             let trees = WorktreeReview.repositories(of: projects + found.folders).map { ($0, GitWorktree.read(repository: $0)) }
             return Report(folders: found.folders, complete: found.stop == nil && found.unreadable == 0,
-                          artifacts: projects.flatMap(ArtifactRecognizer.targets).map { g.review($0) }.sorted { ($0.allocatedBytes ?? 0, $1.id) > ($1.allocatedBytes ?? 0, $0.id) },
+                          artifacts: projects.flatMap { reviewer.reviews($0) }.sorted { ($0.allocatedBytes ?? 0, $1.id) > ($1.allocatedBytes ?? 0, $0.id) },
                           worktrees: trees.flatMap { $0.1 ?? [] }.map { WorktreeReview.review($0) }, unreadRepositories: trees.filter { $0.1 == nil }.map(\.0), buildCopies: BuildCopy.find(in: temporary))
         }.value
         return Phase04CLI.success(p, group, deps, report, text)
@@ -119,6 +124,7 @@ enum ArtifactCLI {
         var verb: Verb?
         var testHome: String?
         var trialProject: String?
+        var deep = false
     }
 
     struct ActionData: Codable {
@@ -158,10 +164,13 @@ enum ArtifactCLI {
             }
         }
         let live = DaemonCleanupCoordination(socketPath: p.socket ?? home?.socketPath ?? deps.socketPath(), surface: .cli, appInstanceID: "cli-" + UUID().uuidString.lowercased())
-        let g: ArtifactGuard
-        if let injected { g = injected } else { g = await guardian(deps) }
+        let gate = ArtifactGate.current(testHome: home, trialProject: act.trialProject)
+        guard !act.deep || gate.allowsDeep else { return refuse("not_released", "This version of Loadvian only shows what a deep cleanup would find.") }
+        var g: ArtifactGuard
+        if let injected { g = injected } else { g = await guardian(deps, staleSwift: gate.allowsStaleSwift) }
+        g.deep = act.deep
         let service = ArtifactCleanup(guardian: g, coordination: injectedCoordination ?? live, journal: ArtifactJournal(home: home?.path ?? env.resolver.homeDirectory),
-                                      gate: .current(testHome: home, trialProject: act.trialProject), calm: { env.pressure() == .normal })
+                                      gate: gate, calm: { env.pressure() == .normal })
         func answer(_ path: String, _ o: ArtifactOutcome) -> CLIOutput {
             switch o {
             case .removed(let s, let before, let after):
@@ -188,7 +197,7 @@ enum ArtifactCLI {
             guard service.calm() else { return refuse("memory_pressure", "The memory of this Mac is under pressure. Try again later.") }
             let r = g.review(t)
             guard let id = r.identity, let approval = approvals.grant(r) else { return refuse("not_ready", "Keep this folder: \(r.blockers.map(\.rawValue).joined(separator: ", ")).") }
-            let what = "delete \(path) for good: \(id.content.files) files, \(MaintenanceCLI.size(id.content.allocatedBytes)). It does not go to the Trash and cannot be brought back; \(rebuild(t.provider)) makes it again."
+            let what = "delete \(path) for good: \(id.content.files) files, \(MaintenanceCLI.size(id.content.allocatedBytes)). It does not go to the Trash and cannot be brought back; \(rebuild(t.provider)) makes it again.\(act.deep ? " You worked on this project lately: it does not run until you do that." : "")"
             guard confirm(what) else { return ProductionCLI.notConfirmed(p, group, deps) }
             return answer(path, await service.run(id, approval: approval, in: approvals))
         case .finish(let id):

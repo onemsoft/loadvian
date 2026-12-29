@@ -182,7 +182,7 @@ public enum MaintenanceOutcome: Sendable, Hashable {
 public struct MaintenanceGate: Sendable, Hashable {
     public var reset: Bool
     public var runtimeRemoval: Bool
-    public var shutdown = CleanupReleaseGate.simulatorShutdown
+    public var shutdown: Bool
     /// Trials of a development build: only simulators with this prefix in their name (disposable ones).
     public var trialPrefix: String?
     /// The one runtime image of a trial (V-4009), by its identifier and its build. Both must be the ones of the plan.
@@ -201,20 +201,23 @@ public struct MaintenanceGate: Sendable, Hashable {
         }
     }
 
-    public init(reset: Bool = CleanupReleaseGate.simulatorReset, runtimeRemoval: Bool = CleanupReleaseGate.runtimeRemoval, trialPrefix: String? = nil, trialRuntime: RuntimeTrial? = nil) {
+    /// Every operation is named, so that a gate that is meant to be closed is closed for all of them.
+    public init(reset: Bool, runtimeRemoval: Bool, shutdown: Bool, trialPrefix: String? = nil, trialRuntime: RuntimeTrial? = nil) {
+        self.shutdown = shutdown
         (self.reset, self.runtimeRemoval, self.trialPrefix, self.trialRuntime) = (reset, runtimeRemoval, trialPrefix, trialRuntime)
     }
+
+    public static let released = MaintenanceGate(reset: CleanupReleaseGate.simulatorReset, runtimeRemoval: CleanupReleaseGate.runtimeRemoval, shutdown: CleanupReleaseGate.simulatorShutdown)
+    public static let closed = MaintenanceGate(reset: false, runtimeRemoval: false, shutdown: false)
 
     public static let trialName = "Loadvian-M21-"
 
     /// The release gates count only beside the production service: an isolated one does not know the leases of this Mac. With an
     /// isolated service a development build may work on disposable objects, and a release build on nothing.
     public static func current(service: CleanupServiceState?, trialRuntime: RuntimeTrial? = nil) -> MaintenanceGate {
-        guard service?.namespace == .test else { return MaintenanceGate() }
-        guard CleanupFeatureGate.developmentBuild else { return MaintenanceGate(reset: false, runtimeRemoval: false) }
-        var g = MaintenanceGate(reset: false, runtimeRemoval: false, trialPrefix: trialName, trialRuntime: trialRuntime)
-        g.shutdown = false
-        return g
+        guard service?.namespace == .test else { return released }
+        guard CleanupFeatureGate.developmentBuild else { return closed }
+        return MaintenanceGate(reset: false, runtimeRemoval: false, shutdown: false, trialPrefix: trialName, trialRuntime: trialRuntime)
     }
 
     /// Whether a reset of a simulator with this name can be offered at all.

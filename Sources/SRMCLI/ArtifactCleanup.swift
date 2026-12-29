@@ -66,6 +66,11 @@ public struct ArtifactGate: Sendable, Hashable {
         return ArtifactGate(released: [], trialProject: trialProject, testHome: testHome.path)
     }
 
+    /// Deep Developer Cleanup and old Swift output: only by their own gate, or in a trial of a development build.
+    public var isTrial: Bool { testHome != nil && CleanupFeatureGate.developmentBuild }
+    public var allowsDeep: Bool { CleanupReleaseGate.deepCleanup || isTrial }
+    public var allowsStaleSwift: Bool { CleanupReleaseGate.staleSwiftOutput || isTrial }
+
     public func permits(_ t: ArtifactTarget) -> Bool {
         t.provider.hasEngine && (released.contains(t.provider.rawValue) || t.project == trialProject || testHome.map { t.project.hasPrefix($0 + "/") } == true)
     }
@@ -340,7 +345,7 @@ public struct CleanupSettlers: Sendable {
 
     /// Reads and settles only: no gate is needed, and none is opened.
     public static func live(coordination: DaemonCleanupCoordination, storage: StorageEnvironment, home: String, runner: any CommandRunner = ProcessCommandRunner()) -> CleanupSettlers {
-        CleanupSettlers(maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: runner, storage: storage), coordination: coordination, gate: MaintenanceGate(reset: false, runtimeRemoval: false), journal: MaintenanceJournal(home: home)),
+        CleanupSettlers(maintenance: SimulatorMaintenance(system: LiveMaintenanceSystem(runner: runner, storage: storage), coordination: coordination, gate: .closed, journal: MaintenanceJournal(home: home)),
                         artifacts: ArtifactCleanup(guardian: ArtifactGuard(busy: { _ in nil }), coordination: coordination, journal: ArtifactJournal(home: home), gate: ArtifactGate(released: []), calm: { false }))
     }
 }

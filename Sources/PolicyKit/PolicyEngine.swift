@@ -113,7 +113,11 @@ public enum PolicyEngine {
         }
 
         // 7. Hard concurrency limits (reservations) and FIFO order.
-        if heavy, load.reservedHeavy >= c.maxConcurrentHeavyWorkloads {
+        // A second build beside one whose measured size was small. Every other gate still counts, so only at normal pressure.
+        let beside = category == .build && load.reservedHeavy >= c.maxConcurrentHeavyWorkloads
+            && load.reservedHeavy == load.reserved[.build, default: 0] && load.reservedHeavy < c.smallBuilds?.maxBuilds ?? 0
+            && c.smallBuilds?.admits(running: state.runningBuild, available: signals?.memoryAvailableBytes) == true
+        if heavy, load.reservedHeavy >= c.maxConcurrentHeavyWorkloads, !beside {
             block(.wait, .heavySlotsFull, ["reserved": String(load.reservedHeavy),
                                            "limit": String(c.maxConcurrentHeavyWorkloads)])
         }
@@ -167,7 +171,8 @@ public enum PolicyEngine {
         // 9. Pacing for heavy work: cooldown after a heavy admission (pressure readings lag the ramp),
         //    then CPU saturation (secondary signal).
         if heavy {
-            if let last = state.lastHeavyAdmissionMilliseconds,
+            // The cooldown waits for what the last build takes; `beside` has measured that.
+            if !beside, let last = state.lastHeavyAdmissionMilliseconds,
                state.nowMilliseconds - last < c.heavyAdmissionCooldownMilliseconds {
                 let remaining = c.heavyAdmissionCooldownMilliseconds - (state.nowMilliseconds - last)
                 block(.defer, .heavyAdmissionCooldown, ["remaining_ms": String(remaining)], retry: remaining)

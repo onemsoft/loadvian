@@ -370,6 +370,27 @@ final class DeveloperArtifactTests: XCTestCase {
         XCTAssertEqual(guardian().review(parts[0]).blockers, [.toolRunning])
     }
 
+    /// D-458, found in V-4015: a database among the products kept 0.4 GB of intermediates that hold none.
+    func testAProtectedFileKeepsTheProductsAndNotTheRest() throws {
+        _ = try swift()
+        try FileManager.default.removeItem(atPath: root + "/pkg/.build/arm64-apple-macosx")
+        let out = root + "/pkg/.build/out"
+        for f in ["PIF.cache/x", "Intermediates.noindex/a.o", "ModuleCache.noindex/m.pcm", "Products/Debug/T.xctest/fixture.sqlite3"] { try write("pkg/.build/out/" + f) }
+        var all = guardian().reviews(root + "/pkg")
+        XCTAssertEqual(all.map(\.target.path), [out, out + "/Intermediates.noindex", out + "/ModuleCache.noindex"])
+        XCTAssertEqual(all[0].blockers, [.protectedContent])
+        XCTAssertTrue(all[1].isEligible && all[2].isEligible)
+        let t = try XCTUnwrap(ArtifactRecognizer.target(at: out + "/Intermediates.noindex"))
+        XCTAssertEqual(guardian().review(try XCTUnwrap(ArtifactRecognizer.target(at: out + "/Products/Debug"))).blockers, [.protectedContent])
+        guard case .removed = ArtifactRemover(guardian()).remove(try approved(t), token: "cln_p", saveManifest: { _ in true }, commit: { true }) else { return XCTFail("not removed") }
+        XCTAssertFalse(exists("pkg/.build/out/Intermediates.noindex"))
+        XCTAssertTrue(exists("pkg/.build/out/Products/Debug/T.xctest/fixture.sqlite3"))
+        try write("pkg/.build/out/ModuleCache.noindex/own.sqlite")
+        all = guardian().reviews(root + "/pkg")
+        XCTAssertEqual(all.map(\.target.path), [out])
+        XCTAssertNil(ArtifactRecognizer.target(at: out + "/PIF.cache"))
+    }
+
     // MARK: - node_modules (D-446)
 
     func modules(_ p: String = "app") throws -> ArtifactTarget {
@@ -427,6 +448,72 @@ final class DeveloperArtifactTests: XCTestCase {
                 try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(1_200)], ofItemAtPath: root + "/app/node_modules/a/" + f)
             }
         }
+    }
+
+    /// D-454: recent work does not count, use at this moment does, and nothing else gets weaker.
+    func testDeepCleanupLooksAtUseNowOnly() throws {
+        let t = try modules()
+        func deep(changed: Date? = Date(), use: OpenUse = .none, next: String? = nil) -> ArtifactGuard {
+            let at = later
+            var g = ArtifactGuard(openUse: { _ in use }, busy: { _ in nil }, now: { at }, lockFolder: nil, next: NextProject(running: { _ in next }))
+            g.projectUse = { _, _ in .active }
+            g.projectChanged = { _ in changed }
+            XCTAssertFalse(g.review(t).isEligible, "the ordinary cleanup keeps it")
+            g.deep = true
+            return g
+        }
+        XCTAssertEqual(deep().review(t).blockers, [])
+        XCTAssertEqual(deep(changed: later.addingTimeInterval(-3_000)).review(t).blockers, [.recentActivity])
+        XCTAssertEqual(deep(changed: nil).review(t).blockers, [.useUnknown])
+        XCTAssertEqual(deep(use: .inUse).review(t).blockers, [.inUse])
+        XCTAssertEqual(deep(use: .unknown).review(t).blockers, [.useUnknown])
+        XCTAssertEqual(deep(next: "next_running").review(t).blockers, [.toolRunning])
+        XCTAssertEqual(deep(next: "use_unknown").review(t).blockers, [.useUnknown])
+        // Work that begins after the approval stops the removal.
+        let id = try XCTUnwrap(deep().review(t).identity)
+        guard case .refused("recent_activity") = ArtifactRemover(deep(changed: later)).remove(id, token: "cln_d", saveManifest: { _ in true }, commit: { true }) else { return XCTFail("not refused") }
+        try write("app/node_modules/mine/x.js")
+        XCTAssertEqual(deep().review(t).blockers, [.unexpectedContent])
+        try FileManager.default.removeItem(atPath: root + "/app/node_modules/mine")
+        guard case .removed = ArtifactRemover(deep()).remove(try XCTUnwrap(deep().review(t).identity), token: "cln_e", saveManifest: { _ in true }, commit: { true }) else { return XCTFail("not removed") }
+        XCTAssertTrue(exists("app/package-lock.json"))
+    }
+
+    func testTheLastChangeOfAProjectIsOfItsOwnFiles() throws {
+        _ = try modules()
+        let old = Date().addingTimeInterval(-90_000)
+        for f in ["package.json", "package-lock.json"] { try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: root + "/app/" + f) }
+        XCTAssertEqual(try XCTUnwrap(ProjectTouch.lastChange(root + "/app")).timeIntervalSince(old), 0, accuracy: 2, "node_modules does not count")
+        try write("app/src/a.ts")
+        XCTAssertGreaterThan(try XCTUnwrap(ProjectTouch.lastChange(root + "/app")), old.addingTimeInterval(80_000))
+        XCTAssertNil(ProjectTouch.lastChange(root + "/none"))
+    }
+
+    /// TD-4038: macOS takes SwiftPM's lock file out of the temporary folder.
+    func testOldSwiftOutputWithoutItsLockFile() throws {
+        let t = try swift()
+        let lock = root + "/locks/" + SwiftBuildLock.name(build: t.container)
+        try FileManager.default.removeItem(atPath: lock)
+        func g(_ makes: Bool, running: Bool? = false) -> ArtifactGuard {
+            var g = guardian()
+            (g.makesSwiftLock, g.swiftRunning) = (makes, { running })
+            return g
+        }
+        XCTAssertEqual(g(false).review(t).blockers, [.interlockUnavailable])
+        XCTAssertEqual(g(true, running: true).review(t).blockers, [.interlockUnavailable])
+        XCTAssertEqual(g(true, running: nil).review(t).blockers, [.interlockUnavailable])
+        XCTAssertEqual(g(true).review(t).blockers, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lock), "a review writes nothing")
+        let id = try XCTUnwrap(g(true).review(t).identity)
+        var heldWhileDeleting = false
+        guard case .removed = ArtifactRemover(g(true)).remove(id, token: "cln_s", saveManifest: { _ in true }, commit: {
+            let fd = open(lock, O_RDWR | O_CREAT, 0o644)
+            heldWhileDeleting = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0
+            close(fd)
+            return true
+        }) else { return XCTFail("not removed") }
+        XCTAssertTrue(heldWhileDeleting, "a build of SwiftPM waits for the same file")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: lock), "SwiftPM leaves it as well")
     }
 
     func testNodeModulesGoAndAnInstallationThatIsFoundLateStops() throws {

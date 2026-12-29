@@ -135,10 +135,7 @@ public enum ArtifactRecognizer {
                 // A release build left symbols that may belong to a version somebody uses. They keep `out` as a whole; what holds
                 // none of them is offered by itself (D-447).
                 if name == "out", hasReleaseSymbols(build + "/out") {
-                    out += swiftParts.filter { self.names(build + "/out/" + $0) != nil }.map {
-                        let p = (build + "/out/" + $0) as NSString
-                        return ArtifactTarget(provider: .swiftPM, project: project, container: p.deletingLastPathComponent, name: p.lastPathComponent)
-                    }
+                    out += parts(of: project)
                 } else {
                     out.append(ArtifactTarget(provider: .swiftPM, project: project, container: build, name: name))
                 }
@@ -160,10 +157,26 @@ public enum ArtifactRecognizer {
     }
 
     /// The recognized folder with exactly this path.
+    /// The parts of `.build/out` that never hold a product.
+    static func parts(of project: String) -> [ArtifactTarget] {
+        let build = project + "/.build"
+        guard swiftOutputs(build).contains("out") else { return [] }
+        return swiftParts.filter { names(build + "/out/" + $0) != nil }.map {
+            let p = (build + "/out/" + $0) as NSString
+            return ArtifactTarget(provider: .swiftPM, project: project, container: p.deletingLastPathComponent, name: p.lastPathComponent)
+        }
+    }
+
+    /// Whether the target is one of this project, also as a part of an `out` that is offered as a whole.
+    static func knows(_ t: ArtifactTarget) -> Bool {
+        targets(in: t.project).contains(t) || t.provider == .swiftPM && names(t.project)?.contains("Package.swift") == true && parts(of: t.project).contains(t)
+    }
+
     public static func target(at path: String) -> ArtifactTarget? {
         let one = (path as NSString).deletingLastPathComponent
         // The deepest one is `.build/out/Products/Debug`.
-        return sequence(first: one) { $0.count > 1 ? ($0 as NSString).deletingLastPathComponent : nil }.prefix(4).lazy.flatMap(targets).first { $0.path == path }
+        return sequence(first: one) { $0.count > 1 ? ($0 as NSString).deletingLastPathComponent : nil }.prefix(4).lazy
+            .flatMap { p in targets(in: p) + (names(p)?.contains("Package.swift") == true ? parts(of: p) : []) }.first { $0.path == path }
     }
 
     static func openFolder(_ path: String) -> Int32? {
@@ -240,6 +253,15 @@ public struct ArtifactGuard: Sendable {
     let lockFolder: String?
     let next: NextProject
     var projectUse: @Sendable (String, Date) -> ProjectUseState = { NodeModules.use($0, now: $1) }
+    /// Deep Developer Cleanup (D-454): that a project was worked on in the last 30 days does not keep `node_modules`. Use at this
+    /// moment still does: a file of the project changed within the hour, a program of it, an open file. Asked for by the user each
+    /// time, never the default, and no replacement for any other check.
+    public var deep = false
+    var projectChanged: @Sendable (String) -> Date? = { ProjectTouch.lastChange($0) }
+    /// SwiftPM's lock file lies in the temporary folder and macOS takes it away, so that old output could never be removed (TD-4038).
+    /// Only with a verified toolchain, which is known to lock this way, Loadvian makes the file SwiftPM would make.
+    public var makesSwiftLock = false
+    var swiftRunning: @Sendable () -> Bool? = { SwiftBuildLock.toolRuns() }
 
     public init(openUse: @escaping @Sendable (String) -> OpenUse = OpenHandleScanner.scan, busy: @escaping @Sendable (ArtifactProvider) -> String?, now: @escaping @Sendable () -> Date = { Date() }) {
         self.init(openUse: openUse, busy: busy, now: now, lockFolder: SwiftBuildLock.folder(), next: .live)
@@ -249,6 +271,16 @@ public struct ArtifactGuard: Sendable {
         (self.openUse, self.busy, self.now, self.lockFolder, self.next) = (openUse, busy, now, lockFolder, next)
     }
 
+    /// Everything of one project. Files that may be somebody's own (a database a test copies, for example) keep `.build/out` as a
+    /// whole; its parts that hold none are offered by themselves (D-458).
+    public func reviews(_ project: String, isCancelled: () -> Bool = { false }) -> [ArtifactReview] {
+        ArtifactRecognizer.targets(in: project).flatMap { t -> [ArtifactReview] in
+            let r = review(t, isCancelled: isCancelled)
+            guard t.provider == .swiftPM, t.name == "out", !Self.isSwiftPart(t), r.blockers.contains(.protectedContent) else { return [r] }
+            return [r] + ArtifactRecognizer.parts(of: project).map { review($0, isCancelled: isCancelled) }.filter(\.isEligible)
+        }
+    }
+
     public func review(_ t: ArtifactTarget, isCancelled: () -> Bool = { false }) -> ArtifactReview {
         var r = ArtifactReview(target: t, blockers: [])
         guard t.provider.hasEngine else {
@@ -256,7 +288,7 @@ public struct ArtifactGuard: Sendable {
             return r
         }
         // Recognition is repeated: the target may come from an older list.
-        guard ArtifactRecognizer.targets(in: t.project).contains(t) else {
+        guard ArtifactRecognizer.knows(t) else {
             r.blockers = [.unexpectedContent]
             return r
         }
@@ -309,7 +341,7 @@ public struct ArtifactGuard: Sendable {
         case .success: break
         case .failure(let e): blockers.insert(e.code == "interlock_unavailable" ? .interlockUnavailable : .toolRunning)
         }
-        if t.provider == .nodeModules, blockers.isEmpty, projectUse(t.project, now()) != .inactive { blockers.insert(.projectActive) }
+        if t.provider == .nodeModules, blockers.isEmpty { blockers.formUnion(useProblems(t.project)) }
         // Looking at every program takes a moment: for `node_modules` only when nothing else speaks against it.
         if t.provider == .nextJS || t.provider == .nodeModules && blockers.isEmpty, let code = next.running(t.project) { blockers.insert(code == NextProcesses.running ? .toolRunning : .useUnknown) }
         // The project as a whole: a server that runs from it reads the build now and then, without a file open all the time.
@@ -322,6 +354,12 @@ public struct ArtifactGuard: Sendable {
         }
         r.blockers = blockers.sorted { $0.rawValue < $1.rawValue }
         return r
+    }
+
+    private func useProblems(_ project: String) -> Set<ArtifactBlocker> {
+        guard deep else { return projectUse(project, now()) == .inactive ? [] : [.projectActive] }
+        guard let changed = projectChanged(project) else { return [.useUnknown] }
+        return now().timeIntervalSince(changed) < Self.recentSeconds ? [.recentActivity] : []
     }
 
     static func usesNode(_ p: ArtifactProvider) -> Bool { p == .nextJS || p == .nodeModules }
@@ -438,7 +476,8 @@ public struct ArtifactGuard: Sendable {
     }
 
     /// Takes what the build tool itself takes before it writes. For Next.js the deciding look is `recheck`, after the move.
-    func interlock(_ t: ArtifactTarget, _ container: Int32, _ folder: Int32) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
+    /// - Parameter removing: false for a review, which writes nothing.
+    func interlock(_ t: ArtifactTarget, _ container: Int32, _ folder: Int32, removing: Bool = false) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
         switch t.provider {
         // Looked at and given back at once: before the move a lock of ours would only stop the user's own build.
         case .nextJS: return NextProject.takesLocks(t.project) ? NextProject.take(folder).map { _ in nil } : .failure(.init(code: "interlock_unavailable"))
@@ -450,10 +489,11 @@ public struct ArtifactGuard: Sendable {
             }
         case .swiftPM:
             let build = t.project + "/.build"
-            guard Self.isSwiftPart(t) else { return SwiftBuildLock.take(build: build, container, folder: lockFolder) }
+            let missing: SwiftBuildLock.Missing = !makesSwiftLock || swiftRunning() != false ? .refuse : removing ? .make : .accept
+            guard Self.isSwiftPart(t) else { return SwiftBuildLock.take(build: build, container, folder: lockFolder, missing: missing) }
             guard let b = ArtifactRecognizer.openFolder(build) else { return .failure(.init(code: "interlock_unavailable")) }
             defer { close(b) }
-            return SwiftBuildLock.take(build: build, b, folder: lockFolder)
+            return SwiftBuildLock.take(build: build, b, folder: lockFolder, missing: missing)
         case .nodeModules: return .success(nil)
         case .buildCopy: return .failure(.init(code: "display_only"))
         }
@@ -478,9 +518,32 @@ final class SwiftBuildLock {
 
     static func name(build: String) -> String { build.replacingOccurrences(of: ":", with: "_").replacingOccurrences(of: "/", with: "_") + ".lock" }
 
-    /// The lock file is never created here: without the one SwiftPM made for this folder, nothing shows that this version of
-    /// SwiftPM still locks this way.
-    static func take(build: String, _ container: Int32, folder: String?) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
+    /// What to do when SwiftPM's file for this folder is not there. Without it nothing in the folder shows that the SwiftPM that is
+    /// used here still locks this way, so the caller has to know that: `ArtifactGuard.makesSwiftLock`.
+    enum Missing { case refuse, accept, make }
+
+    /// Whether a command of SwiftPM runs, of any version and for any folder. Nil: not known.
+    static func toolRuns(_ calls: ProcessCalls = .live) -> Bool? {
+        var pids = [pid_t](repeating: 0, count: 16_384)
+        let size = pids.count * MemoryLayout<pid_t>.stride
+        let bytes = Int(pids.withUnsafeMutableBytes { calls.pids($0.baseAddress!, Int32(size)) })
+        guard bytes > 0, bytes < size else { return nil }
+        var known = true
+        for pid in pids.prefix(bytes / MemoryLayout<pid_t>.stride) where pid > 0 && pid != getpid() {
+            guard let program = calls.program(pid) ?? NextProcesses.started(pid) else {
+                // Ended since the listing, or it cannot be told what it is.
+                var b = proc_bsdinfo()
+                errno = 0
+                let n = withUnsafeMutableBytes(of: &b) { calls.info(pid, PROC_PIDTBSDINFO, 1, $0.baseAddress!, Int32($0.count)) }
+                if n == MemoryLayout<proc_bsdinfo>.size ? b.pbi_status != UInt32(SZOMB) : errno != ESRCH { known = false }
+                continue
+            }
+            if ["swift-build", "swift-test", "swift-run", "swift-package", "swift-sdk", "swiftpm"].contains(where: (program as NSString).lastPathComponent.hasPrefix) { return true }
+        }
+        return known ? false : nil
+    }
+
+    static func take(build: String, _ container: Int32, folder: String?, missing: Missing = .refuse) -> Result<AnyObject?, BuildProductsRemover.Refusal> {
         let unavailable = Result<AnyObject?, BuildProductsRemover.Refusal>.failure(.init(code: "interlock_unavailable"))
         // A command with another temporary folder has another lock, but writes its number here all the same.
         let note = openat(container, ".lock", O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
@@ -495,7 +558,15 @@ final class SwiftBuildLock {
         guard let folder, let dir = ArtifactRecognizer.openFolder(folder) else { return unavailable }
         defer { close(dir) }
         let name = name(build: build)
-        let fd = openat(dir, name, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        var fd = openat(dir, name, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        if fd < 0, errno == ENOENT {
+            switch missing {
+            case .refuse: return unavailable
+            case .accept: return .success(nil)
+            // The file SwiftPM opens or makes itself. It stays, as SwiftPM's own does: taking it away would give two commands two locks.
+            case .make: fd = openat(dir, name, O_RDWR | O_CREAT | O_NOFOLLOW_ANY | O_CLOEXEC, 0o644)
+            }
+        }
         guard fd >= 0 else { return unavailable }
         var held = stat()
         guard fstat(fd, &held) == 0, held.st_mode & S_IFMT == S_IFREG, held.st_uid == getuid() else {
@@ -513,6 +584,30 @@ final class SwiftBuildLock {
             return .failure(.init(code: "build_lock_busy"))
         }
         return .success(SwiftBuildLock(fd: fd))
+    }
+}
+
+/// When somebody last worked on a project: the newest file that is not made by a tool.
+enum ProjectTouch {
+    static let limit = 50_000
+    static let made: Set<String> = ["node_modules", ".git", ".next", ".build", "DerivedData", "vendor", ".venv"]
+
+    /// Nil when it was not read completely.
+    static func lastChange(_ project: String) -> Date? {
+        var complete = true
+        var newest = Date.distantPast
+        var count = 0
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isDirectoryKey]
+        guard let e = FileManager.default.enumerator(at: URL(fileURLWithPath: project, isDirectory: true), includingPropertiesForKeys: keys, errorHandler: { _, _ in complete = false; return false }) else { return nil }
+        for case let u as URL in e {
+            count += 1
+            guard count <= limit, let v = try? u.resourceValues(forKeys: Set(keys)), let m = v.contentModificationDate else { return nil }
+            if v.isDirectory == true {
+                // The date of a folder changes with every tool that writes beside the sources.
+                if made.contains(u.lastPathComponent) { e.skipDescendants() }
+            } else if u.lastPathComponent != ".DS_Store" { newest = max(newest, m) }
+        }
+        return complete && newest > .distantPast ? newest : nil
     }
 }
 
@@ -544,7 +639,7 @@ public struct ArtifactRemover: Sendable {
         guard now.isEligible else { return .refused(now.blockers.first?.rawValue ?? "unreadable") }
         guard now.identity == approved else { return .refused("content_changed") }
         let r = remover(t).remove(directory: "", project: approved.container, build: approved.folder, root: approved.container, content: approved.content, token: token,
-                                  interlock: { guardian.interlock(t, $0, $1) }, recheck: { guardian.recheck(approved, $0, sealed: $1) }, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
+                                  interlock: { guardian.interlock(t, $0, $1, removing: true) }, recheck: { guardian.recheck(approved, $0, sealed: $1) }, saveManifest: saveManifest, commit: commit, isCancelled: isCancelled)
         removeEmptyStaging(t)
         return r
     }

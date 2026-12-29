@@ -43,7 +43,10 @@ final class HostSignalSampler: @unchecked Sendable {
                            swapOutBytesPerSecond: r.swapOutBytesPerSecond.isValid ? r.swapOutBytesPerSecond.value : nil,
                            cpuBusyPercent: r.cpuIdlePercent.isValid ? r.cpuIdlePercent.value.map { max(0, 100 - $0) } : nil,
                            diskAvailableBytes: disk,
-                           swapUsedBytes: sample.swap.isValid ? sample.swap.value?.usedBytes : nil)
+                           swapUsedBytes: sample.swap.isValid ? sample.swap.value?.usedBytes : nil,
+                           memoryAvailableBytes: sample.vmCounters.isValid ? sample.vmCounters.value.map { v in
+                               Int64(clamping: ProcessInfo.processInfo.physicalMemory) - Int64(clamping: (v.activePages + v.wiredPages + v.compressorPages) * v.pageSizeBytes)
+                           } : nil)
     }
 }
 
